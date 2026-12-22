@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,7 @@ DEFAULT_UA = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
-MAX_SHARE_BYTES = 10 * 1024 * 1024  # 10 MiB
+MAX_SHARE_BYTES = 35 * 1024 * 1024  # 35 MiB (multi-month SSR archives)
 ALLOWED_SHARE_HOSTS = ("share.gemini.google", "gemini.google.com", "g.co")
 
 
@@ -98,13 +99,26 @@ def ingest_gemini_share(
 ) -> dict[str, Any]:
     """Fetch and convert the latest `count` editions from a Gemini share URL or HTML file."""
     if source.startswith(("http://", "https://")):
-        html_text = fetch_share_html(source)
         source_url = source
+        last_err: Exception | None = None
+        title = ""
+        turns: list[dict[str, Any]] = []
+        for attempt in range(4):
+            html_text = fetch_share_html(source)
+            try:
+                title, turns = extract_turns_from_html(html_text)
+                last_err = None
+                break
+            except RuntimeError as exc:
+                last_err = exc
+                if attempt < 3:
+                    time.sleep(1.5)
+        if last_err is not None:
+            raise last_err
     else:
         html_text = Path(source).read_text(encoding="utf-8", errors="replace")
         source_url = ""
-
-    title, turns = extract_turns_from_html(html_text)
+        title, turns = extract_turns_from_html(html_text)
     editions: list[dict[str, Any]] = []
 
     for idx in range(len(turns) - 1, -1, -1):

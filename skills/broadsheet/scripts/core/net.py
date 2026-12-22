@@ -9,6 +9,7 @@ import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from typing import Iterable
 
 DEFAULT_TIMEOUT_SECONDS = 20
@@ -275,17 +276,49 @@ def safe_fetch_bytes(
             except ValueError:
                 pass
 
+        is_gzip = (resp.headers.get("Content-Encoding") or "").strip().lower() == "gzip"
+        decompressor = zlib.decompressobj(16 + zlib.MAX_WBITS) if is_gzip else None
         chunks: list[bytes] = []
-        total = 0
+        wire_total = 0
+        out_total = 0
         chunk_size = 65536
         while True:
             chunk = resp.read(chunk_size)
             if not chunk:
                 break
-            total += len(chunk)
-            if total > max_bytes:
+            wire_total += len(chunk)
+            if wire_total > max_bytes:
                 raise URLSecurityError(f"Remote response exceeded maximum allowed size ({max_bytes} bytes).")
-            chunks.append(chunk)
+            if decompressor is not None:
+                data_in = chunk
+                while data_in:
+                    remaining = max_bytes - out_total
+                    out = decompressor.decompress(data_in, remaining + 1)
+                    out_total += len(out)
+                    if out_total > max_bytes or decompressor.unconsumed_tail:
+                        raise URLSecurityError(
+                            f"Remote gzip response exceeded maximum allowed decompressed size ({max_bytes} bytes)."
+                        )
+                    if out:
+                        chunks.append(out)
+                    if decompressor.eof:
+                        # Support concatenated multi-member gzip streams (e.g. SSR HTML streaming)
+                        data_in = decompressor.unused_data
+                        decompressor = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                    else:
+                        data_in = b""
+            else:
+                out_total += len(chunk)
+                chunks.append(chunk)
+        if decompressor is not None:
+            tail = decompressor.flush(max_bytes - out_total + 1)
+            out_total += len(tail)
+            if out_total > max_bytes:
+                raise URLSecurityError(
+                    f"Remote gzip response exceeded maximum allowed decompressed size ({max_bytes} bytes)."
+                )
+            if tail:
+                chunks.append(tail)
         return b"".join(chunks)
 
 
