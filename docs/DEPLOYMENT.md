@@ -2,22 +2,23 @@
 
 Broadsheet works **100% locally** via Agent Skills and `stdio` MCP (`python3 skills/broadsheet/scripts/mcp_server.py`) with zero hosting cost.
 
-Use this guide **only** when you want to host a public HTTPS Streamable HTTP MCP endpoint—for example, to publish Broadsheet in the **ChatGPT Web Public Plugin Directory** or as a **remote Claude.ai MCP connector**.
+Use this runbook when you want to self-host a public HTTPS Streamable HTTP MCP endpoint—for example, to publish Broadsheet in the **ChatGPT Web Public Plugin Directory** or connect remote MCP clients. (A public maintainer-hosted instance is live at `https://broadsheet-mcp.cloud.run/mcp`.)
 
 ---
 
-## 1. Security & Multi-Instance Reliability Built Into `--transport http`
+## 1. Production Defaults in `--transport http`
 
-When launched with `--transport http`, `mcp_server.py` automatically enforces production remote-safe mode:
-- **100% stateless across instances (default):** Every tool call (`broadsheet_build`, `broadsheet_render`, `broadsheet_ingest_rss`, `broadsheet_ingest_markdown`, `broadsheet_list_themes`) executes statelessly with **zero cross-instance session loss**, **zero scale-to-zero breakage**, and **zero user content retained in RAM after the HTTP response finishes**. Live 5-theme switching runs client-side in the MCP Apps widget (`ui://broadsheet/magazine`) or statelessly via `broadsheet_render(bundle=...)`. *(Single-instance stateful sessions with `Mcp-Session-Id` + 30-min TTL remain available via `--stateful-sessions` for local/dev use.)*
-- **No disk writes:** Local `output_path` and `broadsheet_profile` are disabled in remote mode.
-- **DNS-pinned SSRF protection & HTTP hardening:** All RSS/share fetches pin validated public IPs at socket connect time, cap redirects and streaming bytes, enforce socket read timeouts (`15s`), cap concurrent requests (`BROADSHEET_MAX_CONCURRENT_REQUESTS`, default `20` → `503 Service Unavailable`), and enforce proxy-safe per-IP rate limiting (`BROADSHEET_TRUST_PROXY=1`, `BROADSHEET_TRUSTED_PROXY_HOPS=1` reading the rightmost proxy-appended IP so client-spoofed `X-Forwarded-For` entries cannot evade limits).
+Launching `mcp_server.py --transport http` automatically enables remote-safe hardening (full threat model in [`docs/SECURITY.md`](SECURITY.md)):
+
+- **100% stateless across instances (default):** Zero cross-instance session loss, zero scale-to-zero breakage, and zero user content retained in RAM after each HTTP response completes. Live 5-theme switching runs client-side in `ui://broadsheet/magazine` or statelessly via `broadsheet_render(bundle=...)`. *(Optional `--stateful-sessions` remains available for single-instance dev deployments.)*
+- **Filesystem writes disabled:** Local `output_path` and `broadsheet_profile` are disabled; RSS ingestion enforces `allow_local_files=False`.
+- **Network &amp; abuse protection:** DNS-pinned SSRF validation, streaming payload caps, XXE rejection, socket read timeouts (`408`), concurrent request cap (`503` + `Retry-After`), and rightmost trusted-proxy hop rate limiting (`429`).
 
 ---
 
-## 2. Deploy to Google Cloud Run (Scale-to-Zero, Free Tier Friendly)
+## 2. Deploy to Google Cloud Run (Scale-to-Zero, Free-Tier Friendly)
 
-Because Broadsheet uses Python stdlib only (zero pip dependencies), you can deploy directly with `--no-build` in ~10 seconds (no Cloud Build or Artifact Registry needed):
+Because Broadsheet uses Python stdlib only (zero `pip` dependencies), deploy directly with `--no-build` in ~10 seconds (no Cloud Build or Artifact Registry cost):
 
 ```bash
 CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy broadsheet-mcp \
@@ -37,30 +38,56 @@ CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy broadsheet-mcp \
   --set-env-vars "BROADSHEET_TRUST_PROXY=1,BROADSHEET_TRUSTED_PROXY_HOPS=1,BROADSHEET_RATE_LIMIT_RPM=30,BROADSHEET_MAX_CONCURRENT_REQUESTS=20"
 ```
 
-Verify the live deployment (note: Google Front End reserves `/healthz` on `*.run.app`, so use `/health` or `/`):
-```bash
-curl -sS https://YOUR-CLOUD-RUN-URL/health
-```
+*(Alternatively, build and run the included [`Dockerfile`](../Dockerfile) on any container platform.)*
+
+### Environment Variable Reference
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8787` | HTTP listen port (injected automatically by Cloud Run). |
+| `BROADSHEET_TRUST_PROXY` | `0` | Set to `1` behind Cloud Run / GFE or a trusted reverse proxy. |
+| `BROADSHEET_TRUSTED_PROXY_HOPS` | `1` | Number of trusted proxy hops appended to `X-Forwarded-For` (reads `parts[-hops]` so client-spoofed leftmost IPs cannot bypass rate limits). |
+| `BROADSHEET_RATE_LIMIT_RPM` | `30` | Sliding-window requests per minute per client IP (`429` + `Retry-After`). |
+| `BROADSHEET_MAX_CONCURRENT_REQUESTS` | `20` | Max in-flight POST requests per container (`503` + `Retry-After: 2`). |
+| `BROADSHEET_REQUEST_TIMEOUT` | `15` | Socket read timeout in seconds (`408`). |
+| `BROADSHEET_VERIFY_PATH` | *(unset)* | Optional verification route (e.g., `/.well-known/openai-apps-challenge`). |
+| `BROADSHEET_VERIFY_TOKEN` | *(unset)* | Exact plain-text verification token served at `BROADSHEET_VERIFY_PATH`. |
 
 ---
 
-## 3. Custom Domain & OpenAI Domain Verification
+## 3. Custom Domain &amp; OpenAI Domain Verification
 
-OpenAI's public remote MCP directory requires a custom domain you control (or verified `.cloud.run` mapping):
-1. Map your domain to the `broadsheet-mcp` Cloud Run service in `us-east1` with Google-managed TLS.
-2. In the OpenAI Platform Plugins dashboard, copy the verification path and plain-text token, then update the Cloud Run service in the **same region (`us-east1`)**:
+OpenAI's public remote MCP directory requires a custom HTTPS domain you control (or a verified `.cloud.run` mapping):
+
+1. Map your domain to `broadsheet-mcp` in **`us-east1`** with Google-managed TLS.
+2. In the OpenAI Platform Plugins dashboard, copy the verification path and token, then update the service in the **same region (`us-east1`)**:
    ```bash
    gcloud run services update broadsheet-mcp \
      --region us-east1 \
      --update-env-vars "BROADSHEET_VERIFY_PATH=/.well-known/openai-apps-challenge,BROADSHEET_VERIFY_TOKEN=YOUR_TOKEN"
    ```
-3. Verify the token returns exact plain text with no trailing newline:
+3. Confirm the response is exact plain text with no trailing newline:
    ```bash
    curl -sS https://YOUR-DOMAIN/.well-known/openai-apps-challenge
    ```
-4. Build the complete remote-MCP OpenAI submission ZIP (both `--mcp-url` and `--demo-url` are enforced):
-   ```bash
-   python3 tools/build_openai_zip.py \
-     --mcp-url https://YOUR-DOMAIN/mcp \
-     --demo-url https://YOUR-DEMO-VIDEO-URL
-   ```
+
+---
+
+## 4. Live Smoke Test &amp; MCP Inspector
+
+Note: Google Front End reserves `/healthz` on `*.run.app`, so always probe `/health` or `/`:
+
+```bash
+# 1. Health check (confirm stateless: true and current version)
+curl -sS https://YOUR-DOMAIN/health
+
+# 2. MCP initialize & tools/list
+curl -sS -X POST https://YOUR-DOMAIN/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+
+# 3. Interactive end-to-end tool & MCP Apps UI inspection
+npx @modelcontextprotocol/inspector
+```
+
+For packaging and submitting your verified endpoint to the OpenAI Plugin Directory, continue to [`docs/MARKETPLACE_SUBMISSION.md`](MARKETPLACE_SUBMISSION.md).

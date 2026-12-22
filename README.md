@@ -3,17 +3,18 @@
   <h1>Broadsheet</h1>
   <p><strong>No BS. Just the signal.</strong></p>
   <p>
-    Turns ~45 minutes of daily newsletters and feeds into a calm, <strong>3-minute executive magazine</strong> — saving <strong>3 to 5+ hours every week</strong> (~175–275 hours a year).
+    Personal editorial intelligence that turns ~45 minutes of daily newsletters and feeds into a calm, <strong>3-minute executive magazine</strong> — saving <strong>3 to 5+ hours every week</strong> (~175–275 hours a year).
   </p>
   <p>
-    <strong>Personal editorial intelligence</strong> for <a href="https://antigravity.google">Google Antigravity</a>, <strong>Claude Code / Desktop</strong>, <strong>OpenAI Codex / Agents SDK</strong>, and <strong>MCP</strong> — turning cluttered newsletters, RSS feeds, and digests into a reusable, print-inspired magazine with zero repetition, role-tailored takeaways, and direct primary sources (not another disposable chat summary).
+    Works with <a href="https://antigravity.google">Google Antigravity</a>, <strong>Claude Code / Desktop / Claude.ai</strong>, <strong>OpenAI Codex / ChatGPT / Agents SDK</strong>, <strong>Cursor</strong>, and any standalone terminal.
   </p>
   <p>
     <a href="#get-started-in-30-seconds"><strong>Install in 30 Seconds</strong></a> &middot;
-    <a href="#reclaim-3-to-5-hours-every-week"><strong>See the Time-Savings Math</strong></a> &middot;
-    <a href="#pick-your-reading-mood"><strong>Explore the 5 Themes</strong></a> &middot;
+    <a href="#reclaim-3-to-5-hours-every-week"><strong>Time-Savings Math</strong></a> &middot;
+    <a href="#pick-your-reading-mood"><strong>5 Themes</strong></a> &middot;
     <a href="docs/PLATFORM_EXPERIENCE.md"><strong>Platform Guide</strong></a> &middot;
-    <a href="PRIVACY.md"><strong>Privacy &amp; Security</strong></a>
+    <a href="PRIVACY.md"><strong>Privacy</strong></a> &middot;
+    <a href="docs/SECURITY.md"><strong>Security</strong></a>
   </p>
 </div>
 
@@ -103,46 +104,27 @@ Different mornings call for different formats. Switch across **5 built-in themes
 
 ## Get Started in 30 Seconds
 
-### 1. Install in Your Agent
+### Track A — Local-First Agent Plugins *(Recommended for daily Gmail &amp; full privacy)*
 
-#### Google Antigravity
-```bash
-agy plugin install https://github.com/naheed/broadsheet
-```
+Everything runs locally with **zero external Python dependencies** (Python 3.10+ stdlib only):
 
-#### Claude Code / Claude CLI
-```bash
-claude plugin marketplace add naheed/broadsheet
-claude plugin install broadsheet@naheed-broadsheet
-```
-*(Or test locally without installing: `claude --plugin-dir ./broadsheet`)*
+| Platform | Install Command |
+| --- | --- |
+| **Google Antigravity** | `agy plugin install https://github.com/naheed/broadsheet` |
+| **Claude Code / CLI** | `claude plugin marketplace add naheed/broadsheet` then `claude plugin install broadsheet@naheed-broadsheet` |
+| **OpenAI Codex CLI** | `codex plugin marketplace add naheed/broadsheet` |
+| **Standalone Terminal** | `git clone https://github.com/naheed/broadsheet.git && python3 broadsheet/skills/broadsheet/scripts/cli.py build --from markdown broadsheet/examples/sample-digest.md --theme editorial --target browser -o ./broadsheet.html` |
 
-#### OpenAI Codex CLI &amp; ChatGPT Desktop
-```bash
-codex plugin marketplace add naheed/broadsheet
-```
-*(Then enable **Broadsheet** in the Plugins Directory or copy `skills/broadsheet/` into `~/.agents/skills/broadsheet/`)*
+### Track B — MCP Clients &amp; Web Chats *(ChatGPT Web, Claude Desktop, Cursor, Agents SDK)*
 
-#### MCP Server (Claude Desktop, Codex, OpenAI Agents SDK &amp; Cursor)
-Broadsheet ships a **zero-dependency Python MCP server** (`stdio` default, plus optional `--transport http` Streamable HTTP):
-```bash
-git clone https://github.com/naheed/broadsheet.git
-python3 broadsheet/skills/broadsheet/scripts/mcp_server.py
-```
-Ready-to-copy client configs live in [`docs/mcp-configs/`](docs/mcp-configs/) (`claude-desktop.json`, `codex.toml`, `cursor.json`, `openai-agents-sdk.py`). See [`docs/PLATFORM_EXPERIENCE.md`](docs/PLATFORM_EXPERIENCE.md) for a side-by-side comparison across Google, Anthropic, and OpenAI products.
+- **Hosted Remote MCP (no local install):** Connect any Streamable HTTP MCP client (including ChatGPT Web and remote Claude connectors) to **`https://broadsheet-mcp.cloud.run/mcp`** — stateless, zero data retention, with an interactive 5-theme magazine viewer built in.
+- **Local `stdio` MCP:** Run `python3 broadsheet/skills/broadsheet/scripts/mcp_server.py` locally with ready-to-copy configs in [`docs/mcp-configs/`](docs/mcp-configs/).
 
-#### Any Agent or Terminal (Standalone Browser HTML)
-```bash
-git clone https://github.com/naheed/broadsheet.git
-python3 broadsheet/skills/broadsheet/scripts/cli.py build \
-  --from markdown broadsheet/examples/sample-digest.md \
-  --theme editorial --target browser -o ./broadsheet.html
-```
-*(Add `--offline` to omit external Google Fonts links and use local system editorial fonts.)*
+Need step-by-step setup for your specific app? See the **[Cross-Platform Onboarding Guide → `docs/PLATFORM_EXPERIENCE.md`](docs/PLATFORM_EXPERIENCE.md)**.
 
-### 2. Just Tell Your Agent What You Want
+### Just Tell Your Agent What You Want
 
-No config files or CLI flags required — just talk to your agent in plain English:
+No config files or CLI flags required — talk to your agent in plain English:
 
 - **Read your inbox newsletters:**
   > *"Turn my unread newsletters from the last 24 hours in Gmail into a morning Broadsheet."*
@@ -157,36 +139,29 @@ No config files or CLI flags required — just talk to your agent in plain Engli
 
 ## Works With What You Already Use
 
-Broadsheet doesn't lock you into a single tool or service. Use any combination of:
-
 - **Gmail newsletters** *(optional, via your host's connected Gmail integration)* — scans your chosen labels and **asks before applying labels or marking threads read** unless you explicitly opt in.
-- **RSS &amp; Atom feeds** — pulls from user-specified public `http://`/`https://` feeds with SSRF, redirect, XXE, and payload-size protection.
-- **Public Gemini shared digests** — extracts structured issues from public Gemini share URLs.
-- **Pasted notes or articles** — formats raw text or Markdown completely offline.
+- **RSS &amp; Atom feeds** — pulls from public `http://`/`https://` feeds you choose.
+- **Public Gemini shared digests** — extracts structured issues from public Gemini share links.
+- **Pasted notes or Markdown** — typesets raw text or local files completely offline.
 
-## Privacy, Security &amp; Data Handling
+## Trust, Privacy &amp; Security
 
-See the canonical **[`PRIVACY.md`](PRIVACY.md)** and **[`TERMS.md`](TERMS.md)** for full local and hosted remote MCP disclosures:
+- **Local by default, zero telemetry:** The CLI, Agent Skills, and `stdio` MCP run on your machine (or your AI provider's sandbox) and send zero data to the Broadsheet maintainer.
+- **Stateless zero-retention hosted MCP:** Our public endpoint (`https://broadsheet-mcp.cloud.run/mcp`) processes requests transiently in memory and discards all content as soon as the response finishes—no databases, no cross-user state.
+- **Hardened end-to-end:** Confirmation-gated Gmail writes, offline URL unwrapping, DNS-pinned SSRF protection, XXE rejection, prompt-injection boundaries, and allowlist HTML sanitization.
 
-- **Local / host-sandbox by default, zero telemetry** — Broadsheet's CLI, Agent Skills, and `stdio` MCP run locally on your device (or inside your AI host's temporary cloud sandbox on `claude.ai` / Cowork, where local profiles may not persist and outbound RSS may be restricted). *(Your chosen AI host—Antigravity, Claude, or OpenAI—processes any content you share inside that session under its own terms.)*
-- **Stateless multi-instance HTTP mode (optional)** — When deployed via `--transport http`, every call runs statelessly across serverless instances with **zero post-request data retention**, concurrency caps (`503`), socket timeouts, and proxy-safe per-IP rate limiting.
-- **Hardened ingestion &amp; rendering** — DNS-pinned SSRF protection (blocks private/localhost/metadata IPs &amp; DNS rebinding across redirects), streaming payload caps, XXE blocking, offline-only script link unwrapping, prompt-injection data boundaries, and allowlist HTML/URL XSS sanitization.
-- **Interactive MCP Apps UI + `--offline` mode** — Exposes `ui://broadsheet/magazine` (`text/html;profile=mcp-app`, zero external CDNs) for in-chat interactive reading alongside `--target antigravity` and `--target browser [--offline]`.
+Read the full disclosures in **[`PRIVACY.md`](PRIVACY.md)**, **[`TERMS.md`](TERMS.md)**, and **[`docs/SECURITY.md`](docs/SECURITY.md)**.
 
 ---
 
-## For Developers, Designers &amp; Contributors
+## Documentation Map
 
-Want to inspect the decoupled pipeline, run the zero-dependency CLI or MCP server locally, deploy to Cloud Run, or author a new visual theme (no Python required!)?
-
-- **[Technical Architecture &amp; Contributor Guide → `CONTRIBUTING.md`](CONTRIBUTING.md)**
-- [Cross-Platform Experience Guide (Google · Anthropic · OpenAI)](docs/PLATFORM_EXPERIENCE.md)
-- [Cloud Run Remote MCP Deployment Guide](docs/DEPLOYMENT.md)
-- [Privacy Policy](PRIVACY.md) &middot; [Terms of Service](TERMS.md)
-- [Marketplace Submission Playbook](docs/MARKETPLACE_SUBMISSION.md)
-- [Theme Authoring Guide](skills/broadsheet/references/theme-authoring.md)
-- [Personalization Profile Reference](skills/broadsheet/references/personalization.md)
-- [Editorial &amp; Zero-Overlap Spec](skills/broadsheet/references/aggregation-guide.md)
+| For Readers &amp; Platform Users | For Developers &amp; Designers | Trust, Operations &amp; Publishing |
+| --- | --- | --- |
+| [Platform Onboarding Guide](docs/PLATFORM_EXPERIENCE.md) | [Architecture &amp; Contributor Guide](CONTRIBUTING.md) | [Privacy Policy](PRIVACY.md) |
+| [Personalization Profile Reference](skills/broadsheet/references/personalization.md) | [Theme Authoring Guide (No Python)](skills/broadsheet/references/theme-authoring.md) | [Terms of Service](TERMS.md) |
+| [Editorial &amp; Zero-Overlap Spec](skills/broadsheet/references/aggregation-guide.md) | [Issue Bundle JSON v1.0 Schema](skills/broadsheet/references/schema.md) | [Security &amp; Threat Model](docs/SECURITY.md) |
+| [Ready-to-Copy MCP Configs](docs/mcp-configs/) | [Self-Hosting on Cloud Run](docs/DEPLOYMENT.md) | [Marketplace Submission Playbook](docs/MARKETPLACE_SUBMISSION.md) |
 
 ## License
 

@@ -36,6 +36,7 @@ INCLUDE_PATHS = [
     "TERMS.md",
     "LICENSE",
     "docs/PLATFORM_EXPERIENCE.md",
+    "docs/SECURITY.md",
     "docs/MARKETPLACE_SUBMISSION.md",
 ]
 

@@ -39,10 +39,13 @@ If you connect a web client (such as ChatGPT Web or Claude.ai Remote Connectors)
 ## 3. Data Retention & User Control
 
 - **Local mode:** You control and can delete `~/.config/broadsheet/profile.json` and any rendered `.html` / `.json` files on your device at any time.
-- **Hosted remote MCP mode:** Session caches live strictly in volatile RAM with a 30-minute idle TTL and can be deleted immediately via `broadsheet_delete_issue(issue_id="all")` or `DELETE /mcp`.
+- **Hosted remote MCP mode (`--transport http`, default):** **Zero retention.** Submitted content exists transiently in process memory only for the duration of the HTTP request and is discarded immediately once the response completes.
+- **Optional self-hosted `--stateful-sessions` mode:** If an operator explicitly opts into single-instance stateful sessions, caches live strictly in volatile RAM scoped to a random `Mcp-Session-Id` with a 30-minute idle TTL and can be purged immediately via `broadsheet_delete_issue(issue_id="all")` or `DELETE /mcp`.
 
 ---
 
-## 4. Contact & Security Reporting
+## 4. Technical Security Model & Contact
+
+For a detailed technical breakdown of SSRF/DNS-pinning, XSS sanitization, rate limiting, and automated security tests, see [`docs/SECURITY.md`](docs/SECURITY.md).
 
 For privacy questions, data-handling inquiries, or security vulnerability disclosures, open an issue or security advisory at [github.com/naheed/broadsheet/issues](https://github.com/naheed/broadsheet/issues).

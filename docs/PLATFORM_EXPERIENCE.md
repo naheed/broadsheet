@@ -1,45 +1,88 @@
-# Broadsheet Cross-Platform Product Experience Guide
+# Broadsheet Platform Onboarding & Experience Guide
 
-Broadsheet shares **one zero-dependency Python core** across Google Antigravity, Anthropic Claude, OpenAI Codex/ChatGPT, Cursor, and standalone terminals. Here is how installation, execution, and reading work on each platform.
+Broadsheet shares **one zero-dependency Python core** across Google Antigravity, Anthropic Claude, OpenAI Codex/ChatGPT, Cursor, and standalone terminals. Use this guide to pick the best mode for your workflow and get running in under a minute.
 
 ---
 
-## Side-by-Side Comparison
+## Which Mode Should You Pick?
 
-| Ecosystem & Product | Install Method | Runtime Mode | Where You Read | Gmail Integration |
+| Mode | Best For | Privacy &amp; Features |
+| --- | --- | --- |
+| **1. Local Plugin / CLI** *(Recommended)* | Daily Gmail newsletters, personal preferences, offline reading (`Antigravity`, `Claude Code`, `Codex CLI`, `Terminal`) | Runs 100% locally. Persists `~/.config/broadsheet/profile.json`, integrates with your host's Gmail connector, works offline (`--offline`), zero external servers. |
+| **2. Local `stdio` MCP Server** | Desktop &amp; IDE MCP hosts (`Claude Desktop`, `Cursor`, `OpenAI Agents SDK`) | Runs `mcp_server.py` locally over `stdin`/`stdout` with typed tool schemas and full local profile support. |
+| **3. Hosted Remote MCP** | Web-only chat clients with zero local setup (`ChatGPT Web`, remote `Claude.ai` connectors) | Connects over HTTPS to **`https://broadsheet-mcp.cloud.run/mcp`**. 100% stateless (zero post-request retention) and renders an interactive 5-theme magazine right inside chat via MCP Apps. |
+
+---
+
+## Side-by-Side Platform Comparison
+
+| Ecosystem &amp; Product | Install / Connect | Runtime Mode | Where You Read | Gmail Integration |
 | --- | --- | --- | --- | --- |
-| **Google Antigravity** | `agy plugin install https://github.com/naheed/broadsheet` | Agent Skill + CLI (`--target antigravity`) | Native **Artifact Pane** (zero external fonts, native Light/Dark tokens) | Antigravity `gmail` plugin |
-| **Claude Code / CLI** | `claude plugin marketplace add naheed/broadsheet` → `claude plugin install broadsheet@naheed-broadsheet` | Agent Skill + CLI (`--target browser`) or stdio MCP | Local browser (`open` / `xdg-open` HTML) | Claude Gmail MCP connector |
-| **Claude Desktop** | Add `docs/mcp-configs/claude-desktop.json` to `claude_desktop_config.json` | **Local stdio MCP server** (`scripts/mcp_server.py`) | Local browser HTML or preview | Claude Desktop Gmail connector |
-| **Claude.ai / Cowork** | Install from Anthropic Directory (`claude.ai/directory/manage`) | Agent Skill (`SKILL.md`) | Downloadable standalone HTML or 3-act Markdown | Claude.ai Gmail connector |
-| **OpenAI Codex CLI / Desktop** | `codex plugin marketplace add naheed/broadsheet` (or `docs/mcp-configs/codex.toml`) | Agent Skill + CLI (`--target browser`) or stdio MCP | Local browser HTML | Codex / ChatGPT Gmail app |
-| **OpenAI Agents SDK** | Wire `MCPServerStdio` to `scripts/mcp_server.py` (`docs/mcp-configs/openai-agents-sdk.py`) | **Local stdio MCP server** (typed JSON schemas) | Programmatic HTML / Issue Bundle JSON | Host-supplied Gmail tool |
-| **ChatGPT Web *(Deploy-Ready)*** | Deploy `Dockerfile` (`docs/DEPLOYMENT.md`) behind a custom HTTPS domain, then package with `--mcp-url` | **Remote Streamable HTTP MCP** (session-isolated) + **MCP Apps UI** (`ui://broadsheet/magazine`) | Interactive 5-theme magazine inside ChatGPT's iframe | ChatGPT connected Gmail app |
-| **Cursor / Windsurf / Terminal** | `docs/mcp-configs/cursor.json` or `cli.py build` | Local stdio MCP or standalone CLI (`--target browser [--offline]`) | Local browser HTML or MCP Apps iframe | Optional (RSS & Markdown work directly) |
+| **Google Antigravity** | `agy plugin install https://github.com/naheed/broadsheet` | Local Agent Skill + CLI (`--target antigravity`) | Native **Artifact Pane** (zero external fonts, native Light/Dark tokens) | Antigravity `gmail` plugin |
+| **Claude Code / CLI** | `claude plugin marketplace add naheed/broadsheet` → `claude plugin install broadsheet@naheed-broadsheet` | Local Agent Skill + CLI (`--target browser`) + native `userConfig` | Local browser (`open` / `xdg-open` HTML) | Claude Gmail MCP connector |
+| **Claude Desktop** | Copy [`docs/mcp-configs/claude-desktop.json`](mcp-configs/claude-desktop.json) into `claude_desktop_config.json` | Local `stdio` MCP (`scripts/mcp_server.py`) | Local browser HTML or preview | Claude Desktop Gmail connector |
+| **Claude.ai / Cowork** | Install from Anthropic Directory *(or connect remote MCP)* | Host-sandbox Skill (`SKILL.md`) or remote MCP | Downloadable HTML, 3-act Markdown, or MCP Apps preview | Claude.ai Gmail connector |
+| **OpenAI Codex CLI / Desktop** | `codex plugin marketplace add naheed/broadsheet` *(or [`docs/mcp-configs/codex.toml`](mcp-configs/codex.toml))* | Local Agent Skill + CLI (`--target browser`) or `stdio` MCP | Local browser HTML | Codex / ChatGPT Gmail app |
+| **OpenAI Agents SDK** | Wire `MCPServerStdio` via [`docs/mcp-configs/openai-agents-sdk.py`](mcp-configs/openai-agents-sdk.py) | Local `stdio` MCP (typed JSON schemas) | Programmatic HTML / Issue Bundle JSON | Host-supplied Gmail tool |
+| **ChatGPT Web** | Connect **`https://broadsheet-mcp.cloud.run/mcp`** *(or install from OpenAI Directory once listed)* | **Stateless Remote HTTP MCP** + **MCP Apps UI** (`ui://broadsheet/magazine`) | Interactive 5-theme magazine inside the ChatGPT thread | ChatGPT connected Gmail app |
+| **Cursor / Windsurf / Terminal** | [`docs/mcp-configs/cursor.json`](mcp-configs/cursor.json) or `cli.py build` | Local `stdio` MCP or standalone CLI (`--target browser [--offline]`) | Local browser HTML | Optional (RSS &amp; Markdown work directly) |
 
 ---
 
-## Quick Start per Platform
+## Step-by-Step Setup by Ecosystem
 
-### Google Antigravity
-- Install: `agy plugin install https://github.com/naheed/broadsheet`
-- Prompt: *"Build my morning Broadsheet from unread Gmail newsletters"* or *"Build a Broadsheet issue from these RSS feeds in `dev-digest`."*
-- Output renders with `--target antigravity` (strictly CSP-pure, zero external font requests) directly in the Artifact Pane.
+### 1. Google Antigravity
+1. **Install:**
+   ```bash
+   agy plugin install https://github.com/naheed/broadsheet
+   ```
+2. **Optional Gmail:** Connect the **Gmail** plugin on Antigravity's Plugins page if you want inbox aggregation.
+3. **First prompt:**
+   > *"Turn my unread newsletters from the last 24 hours in Gmail into a morning Broadsheet."*
+4. **Experience:** Broadsheet renders with `--target antigravity` (strictly CSP-pure, zero external font calls, native Light/Dark semantic tokens) directly into the Artifact Pane.
+5. **Personalize anytime:** Ask your agent to set your masthead title, default theme, reader lens, Gmail query, or RSS feeds—saved locally to `~/.config/broadsheet/profile.json`.
 
-### Anthropic (Claude Code, Claude Desktop & Claude.ai)
-- **Claude Code:**
+### 2. Anthropic (Claude Code, Claude Desktop &amp; Claude.ai / Cowork)
+- **Claude Code / CLI:**
   ```bash
   claude plugin marketplace add naheed/broadsheet
   claude plugin install broadsheet@naheed-broadsheet
   ```
-- **Claude Desktop (stdio MCP):** Copy [`docs/mcp-configs/claude-desktop.json`](mcp-configs/claude-desktop.json) into your Claude Desktop config and restart.
-- **Claude.ai / Cowork:** Submit via `https://claude.ai/directory/manage` using [`docs/MARKETPLACE_SUBMISSION.md`](MARKETPLACE_SUBMISSION.md).
+  Configure your preferred theme, reader lens, and publication title via Claude's native plugin settings (`userConfig`) or ask Claude to save a local profile. Rendered issues open cleanly in your default browser (`--target browser`; pass `--offline` for zero external font links).
+- **Claude Desktop (Local `stdio` MCP):**
+  1. Clone the repo locally: `git clone https://github.com/naheed/broadsheet.git`
+  2. Copy [`docs/mcp-configs/claude-desktop.json`](mcp-configs/claude-desktop.json) into your `claude_desktop_config.json`, update the path to `scripts/mcp_server.py`, and restart Claude Desktop.
+- **Claude.ai / Cowork:**
+  - Runs Broadsheet inside Anthropic's cloud sandbox (where `~/.config/broadsheet/profile.json` is ephemeral and outbound RSS fetches may be restricted by sandbox policy; Gmail via Claude's Gmail connector and pasted digests work seamlessly).
+  - Alternatively, connect the hosted stateless remote MCP at `https://broadsheet-mcp.cloud.run/mcp` for live SSRF-hardened RSS fetching and instant rendering.
 
-### OpenAI (Codex, Agents SDK & ChatGPT Web)
+### 3. OpenAI (Codex CLI, Agents SDK &amp; ChatGPT Web)
 - **Codex CLI / Desktop:**
   ```bash
   codex plugin marketplace add naheed/broadsheet
   ```
-  Or register the local MCP server via [`docs/mcp-configs/codex.toml`](mcp-configs/codex.toml).
-- **OpenAI Agents SDK:** See [`docs/mcp-configs/openai-agents-sdk.py`](mcp-configs/openai-agents-sdk.py).
-- **ChatGPT Web Directory:** Run `python3 tools/build_openai_zip.py` to build the submission ZIP, and optionally deploy `python3 skills/broadsheet/scripts/mcp_server.py --transport http --host 0.0.0.0 --port 8080` behind HTTPS when targeting public web distribution.
+  Enable **Broadsheet** in the Plugins Directory, or register the local `stdio` MCP server using [`docs/mcp-configs/codex.toml`](mcp-configs/codex.toml).
+- **OpenAI Agents SDK:**
+  Follow [`docs/mcp-configs/openai-agents-sdk.py`](mcp-configs/openai-agents-sdk.py) to attach `scripts/mcp_server.py` over `MCPServerStdio` with typed inputs/outputs.
+- **ChatGPT Web (Remote MCP + Interactive Magazine Widget):**
+  1. Connect the live stateless Streamable HTTP endpoint: **`https://broadsheet-mcp.cloud.run/mcp`** (no authentication required; zero post-request data retention).
+  2. Ask ChatGPT to synthesize your newsletters, pasted notes, or public RSS feeds with `broadsheet_build`.
+  3. Read the **interactive 5-theme magazine widget** (`ui://broadsheet/magazine`) right inside your ChatGPT conversation—switch themes (`editorial`, `smart-brevity`, `salmon-broadsheet`, `minimal-brief`, `dev-digest`), toggle Focus Mode, or inspect primary sources with one click.
+
+### 4. Cursor, Windsurf &amp; Standalone Terminal
+- **Cursor / Windsurf:** Copy [`docs/mcp-configs/cursor.json`](mcp-configs/cursor.json) into your MCP settings.
+- **Standalone Terminal (Zero AI Required for RSS / Markdown):**
+  ```bash
+  git clone https://github.com/naheed/broadsheet.git
+  python3 broadsheet/skills/broadsheet/scripts/cli.py build \
+    --from markdown broadsheet/examples/sample-digest.md \
+    --theme editorial --target browser --offline -o ./broadsheet.html
+  ```
+
+---
+
+## Next Steps
+
+- **Customize your edition:** See [`skills/broadsheet/references/personalization.md`](../skills/broadsheet/references/personalization.md) for all profile fields (`theme`, `reader_lens`, `priority_sources`, `rss_feeds`, `gmail_query`, `digested_label`).
+- **Privacy &amp; Security details:** See [`PRIVACY.md`](../PRIVACY.md) and [`docs/SECURITY.md`](SECURITY.md).
+- **Self-hosting or marketplace publishing:** See [`docs/DEPLOYMENT.md`](DEPLOYMENT.md) and [`docs/MARKETPLACE_SUBMISSION.md`](MARKETPLACE_SUBMISSION.md).
