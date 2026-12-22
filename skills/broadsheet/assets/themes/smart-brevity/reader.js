@@ -106,42 +106,42 @@ function render() {
         : (st.key_figures || []).slice(0, 3).map(v => ({ value: v, label: "" }));
 
       return `
-        <article id="sb-${ed.issue_number}-${st.number}" class="scroll-mt-16 rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 transition-opacity ${isDone ? "opacity-65" : ""}">
-          <!-- Beat Kicker + Quick Actions -->
+        <article id="sb-${ed.issue_number}-${st.number}" class="scroll-mt-16 pb-7 border-b border-[var(--border)] transition-opacity ${isDone ? "opacity-60" : ""}">
+          <!-- Beat Kicker + Quiet Actions -->
           <div class="flex items-center justify-between gap-2 mb-2 text-xs">
-            <span class="font-bold uppercase tracking-wider sb-accent">${marker} ${st.number} · ${esc(st.rubric)}</span>
-            <div class="flex items-center gap-2.5 text-[var(--muted-foreground)]">
-              <button data-bookmark="${id}" class="cursor-pointer ${isSaved ? "sb-accent font-semibold" : ""}">${isSaved ? "★ Saved" : "☆ Save"}</button>
-              <button data-done="${id}" class="cursor-pointer">${isDone ? "✓ Done" : "Done"}</button>
+            <span class="font-semibold uppercase tracking-[0.12em] text-[11px] sb-accent">${st.number} &middot; ${esc(st.rubric)}</span>
+            <div class="flex items-center gap-3 text-[var(--muted-foreground)] text-[11px]">
+              <button data-bookmark="${id}" class="cursor-pointer hover:text-[var(--foreground)] ${isSaved ? "sb-accent font-semibold" : ""}">${isSaved ? "★ Saved" : "Save"}</button>
+              <button data-done="${id}" class="cursor-pointer hover:text-[var(--foreground)]">${isDone ? "✓ Done" : "Done"}</button>
             </div>
           </div>
 
-          <!-- Bold Punchy Headline -->
-          <h2 class="text-xl sm:text-[1.4rem] font-extrabold tracking-tight leading-snug mb-3.5">${esc(st.headline)}</h2>
+          <!-- Punchy Balanced Headline -->
+          <h2 class="text-[1.4rem] sm:text-[1.6rem] font-extrabold tracking-tight leading-[1.18] mb-4">${esc(st.headline)}</h2>
 
           <!-- Smart Brevity Structured Bullets -->
-          <ul class="space-y-3 text-[15px] leading-relaxed">
+          <ul class="space-y-3.5 text-[15.5px] leading-[1.62]">
             <li class="flex gap-2.5">
-              <span class="sb-accent font-bold shrink-0">•</span>
-              <div><strong class="font-bold text-[var(--foreground)]">The big picture:</strong> ${st.tldr_html}</div>
+              <span class="sb-accent font-bold shrink-0">&bull;</span>
+              <div><strong class="font-semibold text-[var(--foreground)]">The big picture:</strong> ${st.tldr_html}</div>
             </li>
 
             ${st.why_html ? `
             <li class="flex gap-2.5">
-              <span class="sb-accent font-bold shrink-0">•</span>
-              <div><strong class="font-bold text-[var(--foreground)]">Why it matters (${esc(lens)}):</strong> ${st.why_html}</div>
+              <span class="sb-accent font-bold shrink-0">&bull;</span>
+              <div><strong class="font-semibold text-[var(--foreground)]">Why it matters (${esc(lens)}):</strong> ${st.why_html}</div>
             </li>` : ""}
 
             ${stats.length ? `
             <li class="flex gap-2.5">
-              <span class="sb-accent font-bold shrink-0">•</span>
+              <span class="sb-accent font-bold shrink-0">&bull;</span>
               <div class="w-full">
-                <strong class="font-bold text-[var(--foreground)]">By the numbers:</strong>
-                <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <strong class="font-semibold text-[var(--foreground)]">By the numbers:</strong>
+                <div class="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2.5 border-t border-[var(--border)]">
                   ${stats.map(s => `
-                    <div class="px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">
-                      <div class="text-base font-extrabold tracking-tight">${esc(s.value)}</div>
-                      ${s.label ? `<div class="text-[11px] uppercase tracking-wider text-[var(--muted-foreground)] mt-0.5 leading-tight">${esc(s.label)}</div>` : ""}
+                    <div>
+                      <div class="font-mono-meta text-lg font-bold tracking-tight">${esc(s.value)}</div>
+                      ${s.label ? `<div class="text-[10.5px] uppercase tracking-[0.1em] text-[var(--muted-foreground)] mt-0.5 leading-snug">${esc(s.label)}</div>` : ""}
                     </div>
                   `).join("")}
                 </div>
@@ -151,10 +151,10 @@ function render() {
 
           <!-- 1-Tap Go Deeper Drawer -->
           ${st.details_html ? `
-          <div class="mt-4 pt-3.5 border-t border-[var(--border)]">
-            <button data-toggle="${id}" aria-expanded="${isOpen}" class="w-full flex items-center justify-between text-xs font-bold uppercase tracking-wider sb-accent cursor-pointer py-1">
+          <div class="mt-4 pt-2">
+            <button data-toggle="${id}" aria-expanded="${isOpen}" class="inline-flex items-center gap-2 text-xs font-semibold sb-accent cursor-pointer py-1 hover:underline">
               <span>${isOpen ? "Hide details" : `Go deeper (${st.read_minutes} min · ${(st.links || []).length} source${(st.links || []).length === 1 ? "" : "s"})`}</span>
-              <span>${isOpen ? "▲" : "▼"}</span>
+              <span class="text-[10px]">${isOpen ? "▲" : "→"}</span>
             </button>
             ${isOpen ? `
             <div class="mt-3 pt-3 border-t border-[var(--border)] sb-depth text-sm leading-relaxed">

@@ -18,7 +18,7 @@
 
 ---
 
-![Broadsheet Before and After — 10 overlapping newsletters compressed into 1 calm 3-minute issue](assets/hero-before-after.png)
+![From a cluttered newsletter inbox to a calm morning Broadsheet — rendered live in the New Yorker Editorial theme](assets/hero-before-after.png)
 
 ## Why Broadsheet?
 
@@ -52,7 +52,7 @@ In a real weekday benchmark of a typical **10-newsletter inbox** (daily briefing
 
 ### Why Zero-Overlap Beats Generic AI Summarizers
 
-![Why Broadsheet beats generic AI summaries — MECE clustering, role lens, deduplicated key figures, and direct unwrapped primary sources](assets/hero-zero-overlap.png)
+![Macro view of a Broadsheet dispatch — Newsreader typography, crimson drop cap, role-specific Why It Matters lens, de-boxed By the Numbers figures, and numbered primary sources](assets/hero-zero-overlap.png)
 
 Standard inbox summarizers still leave **20–30% wasted reading time** by summarizing each email one-by-one and repeating the same headline across every paragraph. Broadsheet compounds the savings with strict editorial discipline:
 
@@ -67,11 +67,11 @@ Standard inbox summarizers still leave **20–30% wasted reading time** by summa
 
 Different mornings call for different formats. Switch across **5 built-in themes** anytime without re-fetching your news — designed for desktop, mobile, Light Mode, Dark Mode, and warm archival newsprint:
 
-![Broadsheet 5 Reading Themes Collage — Smart Brevity mobile, Salmon Broadsheet, New Yorker Focus Mode, and Dev Digest dark mode](assets/hero-themes-collage.png)
+![Three Broadsheet reading surfaces side by side — Salmon Broadsheet for markets, Dev Digest dark mode for engineering, and Smart Brevity on mobile](assets/hero-themes-collage.png)
 
 | Theme | Best For | Signature Touches |
 | --- | --- | --- |
-| **`new-yorker`** *(default)* | Coffee &amp; deep reading | Drop caps, 8/4 Margin Rail, synced `[1]` citations, 30-sec **Exec Brief** (`B`), single-story **Focus Mode** (`F`), **Theme \| Paper** toggle |
+| **`new-yorker`** *(default)* | Coffee &amp; deep reading | `Newsreader` editorial serif, drop caps, de-boxed 8/4 Margin Rail, weightless superscript citations, **Exec Brief** (`B`), single-story **Focus Mode** (`F`), floating **`Aa`** typography &amp; Paper popover |
 | **`smart-brevity`** | The 90-second commute | Upfront word-count skim timer, 1-tap story jump pills, bold lead-in bullets, collapsed **Go deeper** drawers |
 | **`salmon-broadsheet`** | Markets &amp; macro open | Clickable front-page **Key Figures** ticker ribbon, Lead Dispatch grid, optional `#FFF1E5` **Salmon** newsprint surface |
 | **`minimal-brief`** | Between meetings | High-density Swiss grid, sticky left TOC, synchronized beat filter chips, 1-click deep dives |
@@ -155,7 +155,7 @@ Broadsheet doesn't lock you into a single tool or service. Use any combination o
 
 ## Private &amp; Calm by Design
 
-- **Zero accounts or API keys** — runs completely locally inside Antigravity.
+- **Zero accounts or API keys** — runs completely locally in your agent or terminal (zero third-party servers).
 - **Your preferences stay yours** — personal Gmail labels, feeds, and masthead settings live only in a local profile on your machine (`~/.config/broadsheet/profile.json`), never inside the plugin repository.
 - **No tracking links** — outbound links are automatically unwrapped and stripped of `utm_*` and redirect wrappers.
 - **Built-in anti-repetition** — duplicate stats, echoing pull quotes, and recap filler are filtered out automatically before the issue hits the page.

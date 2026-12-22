@@ -1,6 +1,6 @@
-/* Broadsheet — Dev Digest Theme v1.3.0
- * Linear / Stripe Docs / HN keyboard-first engineering reader.
- * Honors host light/dark semantic tokens natively without root color overrides.
+/* Broadsheet — Dev Digest Theme v1.5.0
+ * Linear-inspired disciplined monochrome engineering reader:
+ * hairline dividers, quiet focus indicator bar, tabular metrics, weightless citations.
  */
 
 .dd-sans {
@@ -8,6 +8,11 @@
 }
 .dd-mono {
   font-family: "JetBrains Mono", "SF Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
 }
 
 body {
@@ -15,52 +20,58 @@ body {
   color: var(--foreground);
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.62;
+  text-rendering: optimizeLegibility;
 }
 
 .dd-bar {
-  background-color: var(--background);
-  box-shadow: 0 1px 0 var(--border);
+  background-color: color-mix(in srgb, var(--background) 96%, transparent);
+  backdrop-filter: blur(10px);
 }
 
-/* Crisp technical indigo/emerald accents with WCAG AA contrast in both Light and Dark */
+/* Single restrained indigo accent — Linear monochrome discipline */
 .dd-accent {
   color: #4f46e5;
 }
 html:not(.light) .dd-accent {
-  color: #818cf8;
-}
-.dd-primary-pill {
-  background: color-mix(in srgb, #10b981 14%, transparent);
-  color: #047857;
-  border: 1px solid color-mix(in srgb, #10b981 35%, transparent);
-}
-html:not(.light) .dd-primary-pill {
-  background: color-mix(in srgb, #34d399 16%, transparent);
-  color: #6ee7b7;
-  border: 1px solid color-mix(in srgb, #34d399 35%, transparent);
+  color: #a5b4fc;
 }
 
-/* Active keyboard focus ring */
+/* Quiet high-contrast Primary/Paper artifact pill (monochrome + subtle indicator dot) */
+.dd-primary-pill {
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+}
+.dd-primary-pill::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  vertical-align: 1px;
+  border-radius: 999px;
+  background: #10b981;
+  flex-shrink: 0;
+}
+
+/* Quiet Linear focus indicator (crisp left bar + subtle tint, NO neon outer glow) */
 .dd-focused {
-  border-color: #4f46e5 !important;
-  box-shadow: 0 0 0 1px #4f46e5;
+  border-left: 2px solid #4f46e5 !important;
+  background: color-mix(in srgb, currentColor 2.5%, var(--card)) !important;
 }
 html:not(.light) .dd-focused {
-  border-color: #818cf8 !important;
-  box-shadow: 0 0 0 1px #818cf8;
+  border-left: 2px solid #a5b4fc !important;
+  background: color-mix(in srgb, #a5b4fc 4%, var(--card)) !important;
 }
 .dd-row-focused {
-  background: color-mix(in srgb, #4f46e5 10%, transparent);
-}
-html:not(.light) .dd-row-focused {
-  background: color-mix(in srgb, #818cf8 14%, transparent);
+  background: color-mix(in srgb, currentColor 5%, transparent);
 }
 
 .bs-link {
-  color: var(--link);
+  color: var(--foreground);
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
   text-underline-offset: 3px;
 }
 .bs-link:hover {
@@ -68,33 +79,27 @@ html:not(.light) .dd-row-focused {
 }
 
 .bs-cite {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-left: 2px;
-  padding: 0 4px;
-  min-width: 15px;
-  height: 15px;
+  display: inline;
+  margin-left: 1px;
+  padding: 0 1px;
   font-family: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
-  font-size: 10px;
+  font-size: 0.68em;
   font-weight: 600;
-  line-height: 1;
-  border-radius: 3px;
+  line-height: 0;
   vertical-align: super;
   color: #4f46e5;
-  background: color-mix(in srgb, #4f46e5 12%, transparent);
+  opacity: 0.85;
 }
 html:not(.light) .bs-cite {
-  color: #818cf8;
-  background: color-mix(in srgb, #818cf8 18%, transparent);
+  color: #a5b4fc;
 }
 
 .bs-code {
   font-family: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
   font-size: 0.85em;
-  padding: 0.1em 0.35em;
+  padding: 0.08em 0.34em;
   border-radius: 4px;
-  background: color-mix(in srgb, currentColor 9%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
 }
 
 .dd-kbd {

@@ -55,7 +55,10 @@ def resolve_theme_dir(theme_name: str = "new-yorker", theme_dir: str | None = No
     return p
 
 
-STANDALONE_BROWSER_HEAD_SNIPPET = """  <script>
+STANDALONE_BROWSER_HEAD_SNIPPET = """  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet" />
+  <script>
     (function () {
       var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
       function sync() {
@@ -70,25 +73,35 @@ STANDALONE_BROWSER_HEAD_SNIPPET = """  <script>
   <style data-broadsheet-target="browser">
     html, html.light {
       --background: #ffffff;
-      --card: #f8fafc;
-      --foreground: #0f172a;
-      --muted-foreground: #64748b;
-      --border: #e2e8f0;
-      --link: #2563eb;
-      --primary: #0f172a;
+      --card: #f8f8f7;
+      --foreground: #141413;
+      --muted-foreground: #666560;
+      --border: #e6e4de;
+      --link: #1d4ed8;
+      --primary: #141413;
       --primary-foreground: #ffffff;
       color-scheme: light;
     }
     html.dark {
-      --background: #0d1117;
-      --card: #161b22;
-      --foreground: #e6edf3;
-      --muted-foreground: #8b949e;
-      --border: #30363d;
-      --link: #58a6ff;
-      --primary: #e6edf3;
-      --primary-foreground: #0d1117;
+      --background: #0e0f12;
+      --card: #16171c;
+      --foreground: #eceef2;
+      --muted-foreground: #8c909c;
+      --border: #262830;
+      --link: #8ab4f8;
+      --primary: #eceef2;
+      --primary-foreground: #0e0f12;
       color-scheme: dark;
+    }
+    .font-masthead, .font-editorial, .ft-masthead, .ft-serif {
+      font-family: "Newsreader", "Charter", "Iowan Old Style", "Georgia", serif;
+      font-optical-sizing: auto;
+    }
+    .font-kicker, .ft-sans, .dd-sans, body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
+    }
+    .font-mono-meta, .ft-mono, .dd-mono, .bs-code {
+      font-family: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
     }
   </style>"""
 

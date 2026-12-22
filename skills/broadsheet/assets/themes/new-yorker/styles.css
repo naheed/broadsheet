@@ -1,19 +1,30 @@
-/* Broadsheet — New Yorker Editorial Theme v1.1.0
- * Edit typography, drop caps, pull quotes, margin rail, accent ink, or paper surfaces here
- * without touching any Python ingestion or parsing code.
+/* Broadsheet — New Yorker Editorial Theme v1.5.0
+ * Editorial craft: optical kerning, balanced headlines, tabular figures,
+ * weightless superscript citations, and de-boxed hairline Margin Rail.
  */
 
 .font-masthead {
-  font-family: "Didot", "Bodoni MT", "Bodoni 72", "Playfair Display", "Baskerville", "Iowan Old Style", "Georgia", "Liberation Serif", "Times New Roman", serif;
+  font-family: "Newsreader", "Didot", "Bodoni MT", "Playfair Display", "Baskerville", "Iowan Old Style", "Georgia", serif;
+  font-optical-sizing: auto;
 }
 .font-editorial {
-  font-family: "Charter", "Iowan Old Style", "Palatino Linotype", "Georgia", "Cambria", "Liberation Serif", "Times New Roman", serif;
+  font-family: "Newsreader", "Charter", "Iowan Old Style", "Palatino Linotype", "Georgia", serif;
+  font-optical-sizing: auto;
 }
 .font-kicker {
-  font-family: "Optima", "Gill Sans", "Candara", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
 }
 .font-mono-meta {
-  font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-family: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+.bs-stat-val {
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 body {
@@ -21,43 +32,56 @@ body {
   color: var(--foreground);
   font-size: 16px;
   line-height: 1.7;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "kern" 1, "liga" 1;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 /* Optional archival print paper mode */
 body[data-paper="print"] {
   background-color: #faf7f0 !important;
-  color: #1a1917 !important;
+  color: #191816 !important;
 }
 body[data-paper="print"] .paper-bar {
-  background-color: #faf7f0 !important;
-  border-color: #d6cebf !important;
-  box-shadow: 0 1px 6px rgba(26, 25, 23, 0.06);
+  background-color: rgba(250, 247, 240, 0.96) !important;
+  border-color: #ded6c7 !important;
 }
 body[data-paper="print"] .paper-surface {
-  background-color: #f3eee3 !important;
+  background-color: #f4efe4 !important;
 }
 body[data-paper="print"] .paper-card {
   background-color: #fdfbf6 !important;
-  border-color: #d8cfc0 !important;
+  border-color: #ded6c7 !important;
 }
 body[data-paper="print"] .paper-border {
-  border-color: #262421 !important;
+  border-color: #24221f !important;
 }
 body[data-paper="print"] .paper-hairline {
-  border-color: #d6cebf !important;
+  border-color: #ded6c7 !important;
 }
 body[data-paper="print"] .paper-muted {
-  color: #5c564c !important;
+  color: #615b50 !important;
 }
 
-/* Sticky bar solid background & subtle elevation to prevent scrolled text bleed */
+/* Calm translucent sticky bar */
 .paper-bar {
-  background-color: var(--background);
-  box-shadow: 0 1px 8px color-mix(in srgb, currentColor 8%, transparent);
+  background-color: color-mix(in srgb, var(--background) 96%, transparent);
+  backdrop-filter: blur(10px);
 }
 
-/* High-contrast vermilion accent (WCAG AA on both Light/Print and Dark surfaces) */
+/* Floating Aa appearance popover */
+.bs-popover {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08), 0 16px 36px rgba(0, 0, 0, 0.12);
+}
+body[data-paper="print"] .bs-popover {
+  background-color: #fdfbf6 !important;
+  border-color: #d6cebf !important;
+  color: #191816 !important;
+}
+
+/* Restrained vermilion editorial ink (WCAG AA on Light/Paper and Dark) */
 .bs-accent {
   color: #b42d24;
 }
@@ -80,12 +104,12 @@ html:not(.light) body:not([data-paper="print"]) .bs-accent-border {
 /* Refined drop cap with optical kerning */
 .bs-dropcap::first-letter {
   float: left;
-  font-family: "Didot", "Bodoni MT", "Baskerville", "Georgia", serif;
-  font-size: 3.45em;
-  line-height: 0.82;
-  padding-top: 0.07em;
-  padding-right: 0.08em;
-  padding-bottom: 0.03em;
+  font-family: "Newsreader", "Didot", "Bodoni MT", "Baskerville", "Georgia", serif;
+  font-size: 3.55em;
+  line-height: 0.8;
+  padding-top: 0.08em;
+  padding-right: 0.1em;
+  padding-bottom: 0.02em;
   font-weight: 400;
   color: #b42d24;
 }
@@ -93,11 +117,11 @@ html:not(.light) body:not([data-paper="print"]) .bs-dropcap::first-letter {
   color: #f08278;
 }
 
-/* Editorial hyperlinks & numbered superscript citation markers */
+/* Editorial hyperlinks & weightless typographic superscript citations */
 .bs-link {
   color: inherit;
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 38%, transparent);
+  text-decoration-color: color-mix(in srgb, currentColor 32%, transparent);
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
   transition: text-decoration-color 0.15s ease, color 0.15s ease;
@@ -112,85 +136,79 @@ html:not(.light) body:not([data-paper="print"]) .bs-link:hover {
 }
 
 .bs-cite {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-left: 2px;
-  padding: 0 4px;
-  min-width: 15px;
-  height: 15px;
-  font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
-  font-size: 10px;
+  display: inline;
+  margin-left: 1px;
+  padding: 0 1px;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.68em;
   font-weight: 600;
-  line-height: 1;
-  border-radius: 3px;
+  line-height: 0;
   vertical-align: super;
   cursor: pointer;
   color: #b42d24;
-  background: color-mix(in srgb, #b42d24 12%, transparent);
-  transition: background-color 0.15s ease, color 0.15s ease;
+  opacity: 0.85;
+  transition: opacity 0.15s ease;
 }
 html:not(.light) body:not([data-paper="print"]) .bs-cite {
   color: #f08278;
-  background: color-mix(in srgb, #f08278 16%, transparent);
 }
 .bs-cite.is-active,
 .bs-cite:hover {
-  color: #ffffff !important;
-  background: #b42d24 !important;
-}
-html:not(.light) body:not([data-paper="print"]) .bs-cite.is-active,
-html:not(.light) body:not([data-paper="print"]) .bs-cite:hover {
-  color: #141416 !important;
-  background: #f08278 !important;
+  opacity: 1;
+  text-decoration: underline;
 }
 
+/* De-boxed hairline reference rows */
 .ref-card {
-  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+  border-left: 2px solid transparent;
+  padding-left: 10px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
+.ref-card:hover,
 .ref-card.is-highlighted {
-  border-color: #b42d24 !important;
-  background: color-mix(in srgb, #b42d24 8%, transparent) !important;
+  border-left-color: #b42d24 !important;
+  background: color-mix(in srgb, #b42d24 5%, transparent);
 }
+html:not(.light) body:not([data-paper="print"]) .ref-card:hover,
 html:not(.light) body:not([data-paper="print"]) .ref-card.is-highlighted {
-  border-color: #f08278 !important;
-  background: color-mix(in srgb, #f08278 12%, transparent) !important;
+  border-left-color: #f08278 !important;
+  background: color-mix(in srgb, #f08278 8%, transparent);
 }
 
 .bs-code {
-  font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
-  font-size: 0.85em;
-  padding: 0.1em 0.35em;
+  font-family: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+  font-size: 0.84em;
+  padding: 0.08em 0.32em;
   border-radius: 3px;
-  background: color-mix(in srgb, currentColor 8%, transparent);
+  background: color-mix(in srgb, currentColor 7%, transparent);
 }
 
-/* Breathable single-column literary paragraphs inside the 8-col essay rail */
+/* Breathable literary paragraphs inside the 8-col essay rail */
 .bs-essay p + p {
   margin-top: 1.05rem;
 }
 
 /* Editorial Pull Quote */
 .bs-pullquote {
-  border-top: 2px solid currentColor;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-top: 1.5px solid color-mix(in srgb, currentColor 80%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
 }
 
 /* Masthead double rules */
 .masthead-rule-top {
-  border-top: 3px solid currentColor;
+  border-top: 2.5px solid currentColor;
   padding-top: 2px;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, currentColor 28%, transparent);
 }
 .masthead-rule-bottom {
-  border-top: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-top: 1px solid color-mix(in srgb, currentColor 28%, transparent);
   padding-top: 2px;
-  border-bottom: 2px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
 }
 
-.reader-scale-sm .article-prose { font-size: 0.96rem; line-height: 1.66; }
-.reader-scale-md .article-prose { font-size: 1.06rem; line-height: 1.74; }
-.reader-scale-lg .article-prose { font-size: 1.18rem; line-height: 1.80; }
+.reader-scale-sm .article-prose { font-size: 0.96rem; line-height: 1.68; }
+.reader-scale-md .article-prose { font-size: 1.06rem; line-height: 1.76; }
+.reader-scale-lg .article-prose { font-size: 1.18rem; line-height: 1.82; }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

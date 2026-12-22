@@ -21,12 +21,12 @@
           <path d="M159.3 80.0Q166.0 80.0 173.2 82.3Q180.4 84.6 181.4 84.6Q183.2 84.6 184.2 83.6Q185.2 82.5 185.8 79.9L190.0 79.9L190.0 110.0L186.1 110.0Q182.1 96.8 175.0 90.6Q167.8 84.3 159.3 84.3Q152.3 84.3 148.2 88.1Q144.1 91.8 144.1 98.2Q144.1 103.2 147.1 106.5Q150.1 109.7 158.4 113.9L178.8 124.0Q185.4 127.3 189.7 134.4Q194.0 141.5 194.0 149.3Q194.0 162.3 184.5 170.4Q175.0 178.5 159.6 178.5Q152.1 178.5 144.7 176.2Q137.3 173.8 135.9 173.8Q132.9 173.8 131.7 178.5L127.7 178.5L127.7 144.3L131.7 144.3Q139.0 173.9 160.0 173.9Q168.1 173.9 172.8 169.6Q177.5 165.3 177.5 158.1Q177.5 152.7 174.3 149.3Q171.1 145.8 162.0 141.5L152.7 137.0Q140.3 131.1 134.7 124.2Q129.0 117.3 129.0 108.2Q129.0 95.0 137.1 87.5Q145.2 80.0 159.3 80.0Z" fill="#FAF7F0"/>
           <circle cx="208.5" cy="165.4" r="11.5" fill="#D93829"/>
         </svg>
-        <select id="issueSelect" aria-label="Select issue" class="text-xs font-semibold bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 max-w-[215px] truncate cursor-pointer"></select>
+        <select id="issueSelect" aria-label="Select issue" class="text-xs font-semibold bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 max-w-[148px] sm:max-w-[215px] truncate cursor-pointer"></select>
       </div>
 
-      <div class="flex items-center gap-1.5">
-        <input id="searchInput" type="search" placeholder="Filter..." class="text-xs bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2.5 py-1 w-28 sm:w-40 focus:outline-none" />
-        <button id="savedBtn" aria-pressed="false" class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] cursor-pointer">Saved <span id="savedBadge" class="opacity-75">0</span></button>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <input id="searchInput" type="search" placeholder="Filter..." class="text-xs bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 w-20 sm:w-40 focus:outline-none" />
+        <button id="savedBtn" aria-pressed="false" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] cursor-pointer whitespace-nowrap shrink-0">Saved <span id="savedBadge" class="opacity-75">0</span></button>
       </div>
     </div>
   </header>

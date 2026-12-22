@@ -97,13 +97,13 @@ function buildStatsBox(story) {
   if (!stats.length) return "";
 
   return `
-    <div class="p-4 border-t-2 border-b border-[var(--border)] paper-hairline paper-surface" style="background: color-mix(in srgb, currentColor 3%, transparent);">
-      <div class="font-kicker uppercase tracking-[0.2em] text-[10px] bs-accent font-semibold mb-3">By the Numbers</div>
-      <div class="space-y-3">
+    <div class="pt-3.5 pb-4 border-t-2 border-current paper-border">
+      <div class="font-kicker uppercase tracking-[0.18em] text-[10px] bs-accent font-semibold mb-3.5">By the Numbers</div>
+      <div class="space-y-3.5">
         ${stats.map(st => `
-          <div class="pb-2.5 last:pb-0 border-b last:border-b-0 border-[var(--border)] paper-hairline" style="border-style: dotted;">
-            <div class="font-masthead text-2xl leading-none tracking-tight">${escapeHtml(st.value)}</div>
-            <div class="font-kicker uppercase tracking-[0.14em] text-[10px] text-[var(--muted-foreground)] paper-muted mt-1">${escapeHtml(st.label)}</div>
+          <div class="pb-3 last:pb-0 border-b last:border-b-0 border-[var(--border)] paper-hairline" style="border-style: dotted;">
+            <div class="font-masthead bs-stat-val text-[1.65rem] leading-none tracking-tight">${escapeHtml(st.value)}</div>
+            <div class="font-kicker uppercase tracking-[0.12em] text-[10px] text-[var(--muted-foreground)] paper-muted mt-1.5">${escapeHtml(st.label)}</div>
           </div>
         `).join("")}
       </div>
@@ -115,8 +115,8 @@ function roleBadgeHtml(role) {
   if (!role) return "";
   const isPrimary = /^(primary|paper)$/i.test(role);
   return isPrimary
-    ? `<span class="font-kicker uppercase tracking-[0.12em] text-[9px] font-semibold px-1.5 py-0.5 rounded bs-accent shrink-0" style="background: color-mix(in srgb, currentColor 10%, transparent);">${escapeHtml(role)}</span>`
-    : `<span class="font-kicker uppercase tracking-[0.12em] text-[9px] px-1.5 py-0.5 rounded border border-[var(--border)] paper-hairline text-[var(--muted-foreground)] paper-muted shrink-0">${escapeHtml(role)}</span>`;
+    ? `<span class="font-kicker uppercase tracking-[0.1em] text-[9px] font-semibold bs-accent shrink-0">${escapeHtml(role)}</span>`
+    : `<span class="font-kicker uppercase tracking-[0.1em] text-[9px] text-[var(--muted-foreground)] paper-muted shrink-0">${escapeHtml(role)}</span>`;
 }
 
 function buildMarginReferences(edition, story) {
@@ -125,20 +125,20 @@ function buildMarginReferences(edition, story) {
   const sid = storyId(edition, story);
   return `
     <div class="pt-4 border-t border-[var(--border)] paper-hairline">
-      <div class="font-kicker uppercase tracking-[0.2em] text-[10px] text-[var(--muted-foreground)] paper-muted font-semibold mb-2.5">
-        References (${links.length})
+      <div class="font-kicker uppercase tracking-[0.18em] text-[10px] text-[var(--muted-foreground)] paper-muted font-semibold mb-3">
+        Sources (${links.length})
       </div>
-      <ol class="space-y-2 text-xs">
+      <ol class="divide-y divide-[var(--border)] paper-hairline text-xs">
         ${links.map((lk, i) => {
           const num = lk.index || (i + 1);
           const citeKey = `${sid}:${num}`;
           return `
-            <li data-ref-card="${citeKey}" class="ref-card p-2 rounded border border-[var(--border)] paper-card">
+            <li data-ref-card="${citeKey}" class="ref-card py-2.5 first:pt-1">
               <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener noreferrer" class="block group">
-                <div class="flex items-start gap-2">
-                  <span class="font-mono-meta text-[10px] font-semibold px-1.5 py-0.5 rounded bs-accent shrink-0" style="background: color-mix(in srgb, currentColor 8%, transparent);">[${num}]</span>
+                <div class="flex items-baseline gap-2">
+                  <span class="font-mono-meta text-[10px] font-semibold bs-accent shrink-0">${num}.</span>
                   <div class="min-w-0 flex-1">
-                    <div class="font-editorial text-xs leading-snug group-hover:underline">${escapeHtml(lk.label)}</div>
+                    <div class="font-editorial text-[13px] leading-snug group-hover:underline">${escapeHtml(lk.label)}</div>
                     <div class="flex items-center justify-between gap-2 mt-1">
                       <span class="font-mono-meta text-[10px] text-[var(--muted-foreground)] paper-muted truncate">${escapeHtml(lk.domain)}</span>
                       ${roleBadgeHtml(lk.role)}
@@ -324,13 +324,13 @@ function renderFullStorySpread(edition, story, index, isLead, showIssueTag) {
 
           ${mobileStats}
 
-          <!-- Act II: Why It Matters Editorial Inset -->
+          <!-- Act II: Why It Matters Editorial Inset (open left-hairline craft) -->
           ${story.why_html ? `
-          <aside class="my-6 px-5 sm:px-6 py-4 border-l-[3px] bs-accent-border border-y border-r border-[var(--border)] paper-hairline paper-surface" style="background: color-mix(in srgb, currentColor 3.5%, transparent);">
-            <div class="font-kicker uppercase tracking-[0.2em] text-[11px] bs-accent font-semibold mb-1.5">
+          <aside class="my-7 pl-5 py-1 border-l-2 bs-accent-border">
+            <div class="font-kicker uppercase tracking-[0.18em] text-[10px] bs-accent font-semibold mb-1.5">
               Why It Matters &middot; ${escapeHtml(lensLabel)}
             </div>
-            <p class="font-editorial italic text-[1.01em] leading-[1.7] text-inherit">
+            <p class="font-editorial italic text-[1.02em] leading-[1.72] text-inherit opacity-95">
               ${story.why_html}
             </p>
           </aside>` : ""}
@@ -738,6 +738,22 @@ document.getElementById("mobileBriefBtn").addEventListener("click", () => {
   window.scrollTo({ top: 0, behavior: "smooth" });
   render();
 });
+
+const appearanceBtn = document.getElementById("appearanceToggleBtn");
+const appearancePop = document.getElementById("appearancePopover");
+if (appearanceBtn && appearancePop) {
+  appearanceBtn.addEventListener("click", e => {
+    e.stopPropagation();
+    const open = appearancePop.classList.toggle("hidden") === false;
+    appearanceBtn.setAttribute("aria-expanded", String(open));
+  });
+  document.addEventListener("click", e => {
+    if (!appearancePop.classList.contains("hidden") && !appearancePop.contains(e.target) && e.target !== appearanceBtn) {
+      appearancePop.classList.add("hidden");
+      appearanceBtn.setAttribute("aria-expanded", "false");
+    }
+  });
+}
 
 document.getElementById("mobileToolsToggle").addEventListener("click", e => {
   const drawer = document.getElementById("mobileToolsDrawer");

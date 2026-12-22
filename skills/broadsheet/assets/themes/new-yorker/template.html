@@ -15,43 +15,52 @@
     <div id="readProgress" class="h-full bs-accent-bg transition-all duration-150" style="width: 0%;"></div>
   </div>
 
-  <!-- Solid Sticky Utility Bar -->
+  <!-- Calm 3-Zone Editorial Utility Bar -->
   <header class="sticky top-[3px] z-40 border-b border-[var(--border)] paper-hairline paper-bar no-print">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-11 flex items-center justify-between gap-2 text-xs">
-      <!-- Issue Archive Switcher -->
-      <div class="flex items-center gap-1.5 min-w-0">
-        <button id="prevIssueBtn" title="Older issue" class="px-2 py-1 rounded border border-[var(--border)] paper-hairline hover:opacity-80 disabled:opacity-30 cursor-pointer" aria-label="Older issue">&#8592;</button>
-        <select id="issueSelect" aria-label="Select issue" class="font-kicker tracking-wider uppercase text-xs bg-[var(--card)] paper-card text-inherit border border-[var(--border)] paper-hairline rounded px-2.5 py-1 max-w-[175px] sm:max-w-[230px] truncate cursor-pointer focus:outline-none"></select>
-        <button id="nextIssueBtn" title="Newer issue" class="px-2 py-1 rounded border border-[var(--border)] paper-hairline hover:opacity-80 disabled:opacity-30 cursor-pointer" aria-label="Newer issue">&#8594;</button>
+    <div class="max-w-6xl mx-auto px-4 sm:px-8 h-12 flex items-center justify-between gap-3 text-xs">
+      <!-- Left: Quiet Issue Switcher -->
+      <div class="flex items-center gap-1 min-w-0">
+        <button id="prevIssueBtn" title="Older issue" class="px-1.5 py-1 rounded hover:bg-current/5 disabled:opacity-25 cursor-pointer" aria-label="Older issue">&#8592;</button>
+        <select id="issueSelect" aria-label="Select issue" class="font-kicker font-medium text-xs bg-transparent text-inherit rounded px-1.5 py-1 max-w-[180px] sm:max-w-[225px] truncate cursor-pointer focus:outline-none hover:bg-current/5"></select>
+        <button id="nextIssueBtn" title="Newer issue" class="px-1.5 py-1 rounded hover:bg-current/5 disabled:opacity-25 cursor-pointer" aria-label="Newer issue">&#8594;</button>
       </div>
 
-      <!-- Desktop Controls -->
-      <div class="hidden sm:flex items-center gap-2">
-        <div class="inline-flex rounded border border-[var(--border)] paper-hairline overflow-hidden font-kicker uppercase tracking-wider text-[11px]" role="group" aria-label="Reading mode">
-          <button data-mode="full" class="mode-btn px-2.5 py-1 cursor-pointer">Full Issue</button>
-          <button data-mode="brief" class="mode-btn px-2.5 py-1 cursor-pointer border-l border-[var(--border)] paper-hairline">Exec Brief</button>
-          <button data-mode="focus" class="mode-btn px-2.5 py-1 cursor-pointer border-l border-[var(--border)] paper-hairline" title="Single-story distraction-free view (F)">Focus</button>
-          <button data-mode="saved" class="mode-btn px-2.5 py-1 cursor-pointer border-l border-[var(--border)] paper-hairline">Saved <span id="savedCountBadge" class="ml-0.5 opacity-70">0</span></button>
-        </div>
+      <!-- Center: Borderless Segmented Mode Switch -->
+      <nav class="hidden sm:flex items-center gap-1 font-kicker text-xs" role="group" aria-label="Reading mode">
+        <button data-mode="full" class="mode-btn px-2.5 py-1 rounded-md cursor-pointer transition-colors">Full</button>
+        <button data-mode="brief" class="mode-btn px-2.5 py-1 rounded-md cursor-pointer transition-colors">Brief</button>
+        <button data-mode="focus" class="mode-btn px-2.5 py-1 rounded-md cursor-pointer transition-colors" title="Single-story distraction-free view (F)">Focus</button>
+        <button data-mode="saved" class="mode-btn px-2.5 py-1 rounded-md cursor-pointer transition-colors">Saved <span id="savedCountBadge" class="ml-0.5 text-[11px] opacity-65">0</span></button>
+      </nav>
 
-        <button id="searchToggleBtn" title="Search issues (/)" aria-expanded="false" class="px-2.5 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px] hover:opacity-80 cursor-pointer">Search</button>
+      <!-- Right: Minimalist Search + Aa Appearance Popover -->
+      <div class="hidden sm:flex items-center gap-1.5 relative">
+        <button id="searchToggleBtn" title="Search issues (/)" aria-expanded="false" class="px-2.5 py-1 rounded-md text-xs text-[var(--muted-foreground)] paper-muted hover:text-inherit hover:bg-current/5 cursor-pointer">Search</button>
+        <button id="appearanceToggleBtn" title="Typography &amp; paper" aria-expanded="false" class="px-2.5 py-1 rounded-md font-serif text-sm font-medium hover:bg-current/5 cursor-pointer">Aa</button>
 
-        <div class="inline-flex rounded border border-[var(--border)] paper-hairline overflow-hidden text-[11px]" role="group" aria-label="Text size">
-          <button id="fontDownBtn" title="Smaller type" class="px-2 py-1 hover:opacity-80 cursor-pointer font-serif">A-</button>
-          <button id="fontUpBtn" title="Larger type" class="px-2 py-1 border-l border-[var(--border)] paper-hairline hover:opacity-80 cursor-pointer font-serif">A+</button>
-        </div>
-
-        <!-- Explicit 2-state Paper Switcher -->
-        <div class="inline-flex rounded border border-[var(--border)] paper-hairline overflow-hidden font-kicker uppercase tracking-wider text-[11px]" role="group" aria-label="Surface theme">
-          <button data-paper-choice="auto" class="paper-btn px-2 py-1 cursor-pointer">Theme</button>
-          <button data-paper-choice="print" class="paper-btn px-2 py-1 border-l border-[var(--border)] paper-hairline cursor-pointer">Paper</button>
+        <!-- Floating Aa Popover -->
+        <div id="appearancePopover" class="hidden bs-popover absolute right-0 top-10 w-56 rounded-xl p-3.5 space-y-3.5 text-xs z-50">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-medium text-[var(--muted-foreground)] paper-muted">Type size</span>
+            <div class="inline-flex rounded-md border border-[var(--border)] paper-hairline overflow-hidden" role="group" aria-label="Text size">
+              <button id="fontDownBtn" title="Smaller type" class="px-2.5 py-1 hover:bg-current/5 cursor-pointer font-serif">A&minus;</button>
+              <button id="fontUpBtn" title="Larger type" class="px-2.5 py-1 border-l border-[var(--border)] paper-hairline hover:bg-current/5 cursor-pointer font-serif">A+</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-medium text-[var(--muted-foreground)] paper-muted">Surface</span>
+            <div class="inline-flex rounded-md border border-[var(--border)] paper-hairline overflow-hidden text-[11px]" role="group" aria-label="Surface theme">
+              <button data-paper-choice="auto" class="paper-btn px-2.5 py-1 cursor-pointer">Theme</button>
+              <button data-paper-choice="print" class="paper-btn px-2.5 py-1 border-l border-[var(--border)] paper-hairline cursor-pointer">Paper</button>
+            </div>
+          </div>
         </div>
       </div>
 
       <!-- Mobile Controls -->
       <div class="flex sm:hidden items-center gap-1.5">
-        <button id="mobileBriefBtn" class="px-2 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px] cursor-pointer">Brief</button>
-        <button id="mobileToolsToggle" aria-expanded="false" class="px-2 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px] cursor-pointer">Menu</button>
+        <button id="mobileBriefBtn" class="px-2.5 py-1 rounded-md text-xs hover:bg-current/5 cursor-pointer">Brief</button>
+        <button id="mobileToolsToggle" aria-expanded="false" class="px-2.5 py-1 rounded-md text-xs hover:bg-current/5 cursor-pointer">Menu</button>
       </div>
     </div>
 
