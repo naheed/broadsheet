@@ -14,8 +14,8 @@ Broadsheet shares **one zero-dependency Python core** across Google Antigravity,
 | **Claude.ai / Cowork** | Install from Anthropic Directory (`claude.ai/directory/manage`) | Agent Skill (`SKILL.md`) | Downloadable standalone HTML or 3-act Markdown | Claude.ai Gmail connector |
 | **OpenAI Codex CLI / Desktop** | `codex plugin marketplace add naheed/broadsheet` (or `docs/mcp-configs/codex.toml`) | Agent Skill + CLI (`--target browser`) or stdio MCP | Local browser HTML | Codex / ChatGPT Gmail app |
 | **OpenAI Agents SDK** | Wire `MCPServerStdio` to `scripts/mcp_server.py` (`docs/mcp-configs/openai-agents-sdk.py`) | **Local stdio MCP server** (typed JSON schemas) | Programmatic HTML / Issue Bundle JSON | Host-supplied Gmail tool |
-| **ChatGPT Web (Public Directory)** | Submit ZIP (`tools/build_openai_zip.py`) + public HTTPS MCP URL | **Streamable HTTP MCP** (`mcp_server.py --transport http`) | ChatGPT briefing + HTML issue output | ChatGPT connected Gmail app |
-| **Cursor / Windsurf / Terminal** | `docs/mcp-configs/cursor.json` or `cli.py build` | Local stdio MCP or standalone CLI (`--target browser [--offline]`) | Local browser HTML | Optional (RSS & Markdown work directly) |
+| **ChatGPT Web *(Deploy-Ready)*** | Deploy `Dockerfile` (`docs/DEPLOYMENT.md`) behind a custom HTTPS domain, then package with `--mcp-url` | **Remote Streamable HTTP MCP** (session-isolated) + **MCP Apps UI** (`ui://broadsheet/magazine`) | Interactive 5-theme magazine inside ChatGPT's iframe | ChatGPT connected Gmail app |
+| **Cursor / Windsurf / Terminal** | `docs/mcp-configs/cursor.json` or `cli.py build` | Local stdio MCP or standalone CLI (`--target browser [--offline]`) | Local browser HTML or MCP Apps iframe | Optional (RSS & Markdown work directly) |
 
 ---
 

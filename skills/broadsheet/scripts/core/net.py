@@ -1,9 +1,11 @@
-"""SSRF-safe HTTP(S) fetching with redirect re-validation and byte caps (stdlib only)."""
+"""SSRF-safe HTTP(S) fetching with DNS-rebinding IP pinning, redirect validation, and streaming byte caps (stdlib only)."""
 
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import socket
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -30,7 +32,7 @@ BLOCKED_SUFFIXES = (
 
 
 class URLSecurityError(ValueError):
-    """Raised when a URL fails SSRF, scheme, redirect, or payload-size checks."""
+    """Raised when a URL fails SSRF, scheme, DNS-rebinding, redirect, or payload-size checks."""
 
 
 def _is_forbidden_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
@@ -55,15 +57,17 @@ def _host_matches_allowlist(hostname: str, allow_hosts: Iterable[str]) -> bool:
     return False
 
 
-def validate_public_url(
+def resolve_and_validate_public_url(
     url: str,
     *,
     allow_hosts: Iterable[str] | None = None,
     require_https: bool = False,
-) -> str:
-    """Validate that `url` targets a public HTTP(S) host (no localhost, private, or metadata IPs).
+) -> tuple[str, str, str]:
+    """Validate that `url` targets a public HTTP(S) host and return `(clean_url, hostname, pinned_ip)`.
 
-    Returns the normalized URL string if safe; raises `URLSecurityError` otherwise.
+    Resolves DNS once and rejects the URL if ANY returned IP address is loopback, private,
+    link-local, multicast, reserved, or unspecified. Callers should connect directly to
+    `pinned_ip` (preserving Host header and TLS SNI for `hostname`) to prevent DNS rebinding.
     """
     raw = (url or "").strip()
     if not raw:
@@ -73,7 +77,9 @@ def validate_public_url(
     scheme = (parsed.scheme or "").lower()
     allowed_schemes = ("https",) if require_https else ("http", "https")
     if scheme not in allowed_schemes:
-        raise URLSecurityError(f"Blocked URL scheme '{scheme or '(none)'}': only {', '.join(allowed_schemes)} allowed.")
+        raise URLSecurityError(
+            f"Blocked URL scheme '{scheme or '(none)'}': only {', '.join(allowed_schemes)} allowed."
+        )
 
     if parsed.username or parsed.password:
         raise URLSecurityError("URLs containing embedded credentials are not allowed.")
@@ -88,7 +94,7 @@ def validate_public_url(
     if allow_hosts is not None and not _host_matches_allowlist(hostname, allow_hosts):
         raise URLSecurityError(f"Hostname '{hostname}' is outside the allowed host list.")
 
-    # Check literal IP first (handles decimal/hex/IPv6 forms parsed by urllib)
+    # Check literal IP first (handles IPv4/IPv6 literals parsed by urllib)
     try:
         literal_ip = ipaddress.ip_address(hostname)
     except ValueError:
@@ -97,9 +103,9 @@ def validate_public_url(
     if literal_ip is not None:
         if _is_forbidden_ip(literal_ip):
             raise URLSecurityError(f"Blocked non-public IP address '{literal_ip}'.")
-        return raw
+        return raw, hostname, str(literal_ip)
 
-    # Resolve DNS and ensure EVERY returned address is globally routable
+    # Resolve DNS once and verify EVERY returned address is globally routable
     port = parsed.port or (443 if scheme == "https" else 80)
     try:
         addr_infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
@@ -109,21 +115,95 @@ def validate_public_url(
     if not addr_infos:
         raise URLSecurityError(f"No DNS addresses returned for hostname '{hostname}'.")
 
+    pinned_ip = ""
     for info in addr_infos:
-        sockaddr = info[4]
-        ip_str = sockaddr[0]
+        ip_str = info[4][0]
         try:
             ip_obj = ipaddress.ip_address(ip_str)
         except ValueError as exc:
             raise URLSecurityError(f"Invalid resolved IP '{ip_str}' for '{hostname}'.") from exc
         if _is_forbidden_ip(ip_obj):
             raise URLSecurityError(f"Blocked non-public destination IP '{ip_obj}' for hostname '{hostname}'.")
+        if not pinned_ip:
+            pinned_ip = str(ip_obj)
 
-    return raw
+    return raw, hostname, pinned_ip
+
+
+def validate_public_url(
+    url: str,
+    *,
+    allow_hosts: Iterable[str] | None = None,
+    require_https: bool = False,
+) -> str:
+    """Validate that `url` targets a public HTTP(S) host; returns normalized URL or raises URLSecurityError."""
+    clean_url, _, _ = resolve_and_validate_public_url(
+        url,
+        allow_hosts=allow_hosts,
+        require_https=require_https,
+    )
+    return clean_url
+
+
+def _make_pinned_http_connection(pinned_ips: dict[str, str]):
+    class _PinnedHTTPConnection(http.client.HTTPConnection):
+        def connect(self) -> None:
+            host_key = (self.host or "").strip().lower().rstrip(".")
+            pinned = pinned_ips.get(host_key)
+            if not pinned:
+                raise URLSecurityError(f"Refusing unpinned HTTP connection to '{self.host}'.")
+            self.sock = socket.create_connection((pinned, self.port), self.timeout, self.source_address)
+            if self._tunnel_host:
+                self._tunnel()
+
+    return _PinnedHTTPConnection
+
+
+def _make_pinned_https_connection(pinned_ips: dict[str, str], ssl_context: ssl.SSLContext):
+    class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+        def __init__(self, host, port=None, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None, **kwargs):
+            kwargs.pop("context", None)
+            super().__init__(host, port=port, timeout=timeout, source_address=source_address, context=ssl_context, **kwargs)
+
+        def connect(self) -> None:
+            host_key = (self.host or "").strip().lower().rstrip(".")
+            pinned = pinned_ips.get(host_key)
+            if not pinned:
+                raise URLSecurityError(f"Refusing unpinned HTTPS connection to '{self.host}'.")
+            raw_sock = socket.create_connection((pinned, self.port), self.timeout, self.source_address)
+            if self._tunnel_host:
+                self.sock = raw_sock
+                self._tunnel()
+                server_hostname = self._tunnel_host
+            else:
+                server_hostname = self.host
+            # Preserve exact TLS SNI & hostname certificate verification against original hostname
+            self.sock = self._context.wrap_socket(raw_sock, server_hostname=server_hostname)
+
+    return _PinnedHTTPSConnection
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, pinned_ips: dict[str, str]) -> None:
+        super().__init__()
+        self._conn_cls = _make_pinned_http_connection(pinned_ips)
+
+    def http_open(self, req):
+        return self.do_open(self._conn_cls, req)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, pinned_ips: dict[str, str], ssl_context: ssl.SSLContext | None = None) -> None:
+        ctx = ssl_context or ssl.create_default_context()
+        super().__init__(context=ctx)
+        self._conn_cls = _make_pinned_https_connection(pinned_ips, ctx)
+
+    def https_open(self, req):
+        return self.do_open(self._conn_cls, req)
 
 
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """HTTP redirect handler that caps hop count and re-validates every redirect target."""
+    """HTTP redirect handler that caps hop count, re-validates every hop, and pins resolved IPs."""
 
     def __init__(
         self,
@@ -131,11 +211,13 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         max_redirects: int = DEFAULT_MAX_REDIRECTS,
         allow_hosts: Iterable[str] | None = None,
         require_https: bool = False,
+        pinned_ips: dict[str, str] | None = None,
     ) -> None:
         super().__init__()
         self._max_redirects = max_redirects
         self._allow_hosts = list(allow_hosts) if allow_hosts is not None else None
         self._require_https = require_https
+        self._pinned_ips = pinned_ips if pinned_ips is not None else {}
         self._redirect_count = 0
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -143,12 +225,13 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         if self._redirect_count > self._max_redirects:
             raise URLSecurityError(f"Exceeded maximum redirect limit ({self._max_redirects}).")
         resolved = urllib.parse.urljoin(req.full_url, newurl)
-        validate_public_url(
+        clean_url, hostname, pinned_ip = resolve_and_validate_public_url(
             resolved,
             allow_hosts=self._allow_hosts,
             require_https=self._require_https,
         )
-        return super().redirect_request(req, fp, code, msg, headers, resolved)
+        self._pinned_ips[hostname] = pinned_ip
+        return super().redirect_request(req, fp, code, msg, headers, clean_url)
 
 
 def safe_fetch_bytes(
@@ -161,14 +244,24 @@ def safe_fetch_bytes(
     allow_hosts: Iterable[str] | None = None,
     require_https: bool = False,
 ) -> bytes:
-    """Fetch a public HTTP(S) resource with SSRF validation, redirect caps, and response byte limits."""
-    clean_url = validate_public_url(url, allow_hosts=allow_hosts, require_https=require_https)
+    """Fetch a public HTTP(S) resource with DNS-rebinding IP pinning, redirect caps, and streaming byte limits."""
+    clean_url, hostname, pinned_ip = resolve_and_validate_public_url(
+        url,
+        allow_hosts=allow_hosts,
+        require_https=require_https,
+    )
+    pinned_ips: dict[str, str] = {hostname: pinned_ip}
     redirect_handler = _SafeRedirectHandler(
         max_redirects=max_redirects,
         allow_hosts=allow_hosts,
         require_https=require_https,
+        pinned_ips=pinned_ips,
     )
-    opener = urllib.request.build_opener(redirect_handler)
+    opener = urllib.request.build_opener(
+        _PinnedHTTPHandler(pinned_ips),
+        _PinnedHTTPSHandler(pinned_ips),
+        redirect_handler,
+    )
     req = urllib.request.Request(clean_url, headers=headers or {})
 
     with opener.open(req, timeout=timeout) as resp:

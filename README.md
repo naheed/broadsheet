@@ -166,23 +166,23 @@ Broadsheet doesn't lock you into a single tool or service. Use any combination o
 
 ## Privacy, Security &amp; Data Handling
 
-Full disclosure in **[`PRIVACY.md`](PRIVACY.md)**:
+See the canonical **[`PRIVACY.md`](PRIVACY.md)** and **[`TERMS.md`](TERMS.md)** for full local and hosted remote MCP disclosures:
 
-- **Zero developer-owned servers or telemetry** — Broadsheet's Python CLI and MCP scripts execute locally on your machine and never send data to the maintainer. *(When synthesizing newsletters with an AI assistant, your chosen AI host—Antigravity, Claude, or OpenAI—processes the content you include in that session under its own terms.)*
-- **Your preferences stay local** — display settings, feed URLs, and optional query strings live in `~/.config/broadsheet/profile.json` on your device. **Credentials, OAuth tokens, and email bodies are never persisted.**
-- **Offline link unwrapping** — tracking parameters (`utm_*`, `fbclid`, `mc_eid`) and `google.com/url` wrappers are stripped via **100% offline string parsing** (Broadsheet never contacts tracking servers).
-- **Hardened ingestion &amp; rendering** — RSS/share fetches enforce SSRF protection (blocking `localhost`, RFC1918 private IPs, and cloud metadata endpoints across redirects), byte/redirect caps, and XXE blocking; all rendered HTML passes through an allowlist XSS &amp; URL-scheme sanitizer.
-- **Optional zero-font-request mode** — `--target antigravity` makes zero external font calls; `--target browser` loads `Newsreader`, `Inter`, and `JetBrains Mono` from Google Fonts by default and supports `--offline` to disable external font links.
+- **Local by default, zero telemetry** — Broadsheet's CLI, Agent Skills, and `stdio` MCP run locally on your device. *(Your chosen AI host—Antigravity, Claude, or OpenAI—processes any content you share inside that session under its own terms.)*
+- **Multi-user session isolation (optional HTTP mode)** — When deployed via `--transport http`, each client receives an isolated `Mcp-Session-Id` cache in volatile RAM (30-min TTL, explicit `DELETE /mcp`, zero cross-user visibility) plus per-IP rate limiting.
+- **Hardened ingestion &amp; rendering** — DNS-pinned SSRF protection (blocks private/localhost/metadata IPs &amp; DNS rebinding across redirects), streaming payload caps, XXE blocking, offline-only link unwrapping, and allowlist HTML/URL XSS sanitization.
+- **Interactive MCP Apps UI + `--offline` mode** — Exposes `ui://broadsheet/magazine` (`text/html;profile=mcp-app`, zero external CDNs) for in-chat interactive reading alongside `--target antigravity` and `--target browser [--offline]`.
 
 ---
 
 ## For Developers, Designers &amp; Contributors
 
-Want to inspect the decoupled pipeline, run the zero-dependency CLI or MCP server locally, author a new visual theme (no Python required!), or prepare a marketplace submission?
+Want to inspect the decoupled pipeline, run the zero-dependency CLI or MCP server locally, deploy to Cloud Run, or author a new visual theme (no Python required!)?
 
 - **[Technical Architecture &amp; Contributor Guide → `CONTRIBUTING.md`](CONTRIBUTING.md)**
 - [Cross-Platform Experience Guide (Google · Anthropic · OpenAI)](docs/PLATFORM_EXPERIENCE.md)
-- [Privacy &amp; Data Handling Policy](PRIVACY.md)
+- [Cloud Run Remote MCP Deployment Guide](docs/DEPLOYMENT.md)
+- [Privacy Policy](PRIVACY.md) &middot; [Terms of Service](TERMS.md)
 - [Marketplace Submission Playbook](docs/MARKETPLACE_SUBMISSION.md)
 - [Theme Authoring Guide](skills/broadsheet/references/theme-authoring.md)
 - [Personalization Profile Reference](skills/broadsheet/references/personalization.md)

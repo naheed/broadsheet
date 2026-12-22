@@ -4,13 +4,10 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
-import urllib.request
 from pathlib import Path
 from typing import Any
 
-from core.net import safe_fetch_text, validate_public_url
+from core.net import safe_fetch_text
 from core.schema import (
     DEFAULT_PUBLICATION,
     DEFAULT_READER_LENS,
@@ -28,35 +25,9 @@ ALLOWED_SHARE_HOSTS = ("share.gemini.google", "gemini.google.com", "g.co")
 
 
 def fetch_share_html(url: str, timeout: int = 30) -> str:
-    """Fetch public Gemini share HTML safely with SSRF validation, HTTPS enforcement, and size caps."""
-    clean_url = validate_public_url(url, allow_hosts=ALLOWED_SHARE_HOSTS, require_https=True)
-    if shutil.which("curl"):
-        res = subprocess.run(
-            [
-                "curl",
-                "-sSL",
-                "--proto",
-                "=https",
-                "--proto-redir",
-                "=https",
-                "--max-redirs",
-                "3",
-                "--max-filesize",
-                str(MAX_SHARE_BYTES),
-                "--max-time",
-                str(timeout),
-                "-A",
-                DEFAULT_UA,
-                clean_url,
-            ],
-            capture_output=True,
-            check=False,
-        )
-        if res.returncode == 0 and res.stdout and len(res.stdout) <= MAX_SHARE_BYTES:
-            return res.stdout.decode("utf-8", errors="replace")
-
+    """Fetch public Gemini share HTML via core.net (DNS-pinned HTTPS, redirect cap, streaming byte limit)."""
     return safe_fetch_text(
-        clean_url,
+        url,
         timeout=timeout,
         max_bytes=MAX_SHARE_BYTES,
         max_redirects=3,

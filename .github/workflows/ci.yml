@@ -21,10 +21,17 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Run Broadsheet test suite
+      - name: Run full Broadsheet unit, security, session & MCP test suite
         run: python3 -m unittest discover -s tests -v
 
-      - name: Smoke-test CLI build across all 5 themes (antigravity + browser targets)
+      - name: Validate OpenAI Plugin ZIP packaging (local + remote MCP modes)
+        run: |
+          python3 tools/build_openai_zip.py /tmp/broadsheet-local.zip
+          python3 -m zipfile -t /tmp/broadsheet-local.zip
+          python3 tools/build_openai_zip.py --mcp-url https://mcp.example.com/mcp /tmp/broadsheet-remote.zip
+          python3 -m zipfile -t /tmp/broadsheet-remote.zip
+
+      - name: Smoke-test CLI build across all 5 themes (antigravity, browser & offline)
         run: |
           python3 skills/broadsheet/scripts/cli.py themes
           for theme in new-yorker minimal-brief smart-brevity salmon-broadsheet dev-digest; do
@@ -35,6 +42,9 @@ jobs:
               --from markdown examples/sample-digest.md \
               --theme "$theme" --target browser -o "/tmp/ci-${theme}-browser.html"
           done
+          python3 skills/broadsheet/scripts/cli.py build \
+            --from markdown examples/sample-digest.md \
+            --theme new-yorker --target browser --offline -o /tmp/ci-offline.html
           python3 skills/broadsheet/scripts/cli.py build \
             --from rss examples/sample-feed.xml \
             --theme new-yorker --target browser -o /tmp/ci-rss.html

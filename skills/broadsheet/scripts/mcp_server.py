@@ -1,26 +1,37 @@
 #!/usr/bin/env python3
 """Broadsheet MCP Server — zero-dependency Model Context Protocol server (stdio + Streamable HTTP).
 
-Exposes Broadsheet's decoupled editorial ingestion and 5-theme magazine rendering engine
-to Claude Desktop, Claude Code, OpenAI Codex, OpenAI Agents SDK, Cursor, and remote HTTP
-MCP clients using Python 3.10+ standard library only.
+Exposes Broadsheet's decoupled editorial ingestion, 5-theme magazine renderer, and
+MCP Apps interactive magazine UI (ui://broadsheet/magazine) to Claude Desktop,
+Claude Code, OpenAI Codex, ChatGPT, OpenAI Agents SDK, and Cursor using Python 3.10+
+standard library only.
+
+Security properties:
+  - Per-session isolated issue caches keyed by cryptographically random `Mcp-Session-Id`
+    with idle TTL expiration and explicit `DELETE /mcp` teardown (zero cross-user leakage).
+  - Stateless fallback in HTTP mode when no session ID is present (never touches shared state).
+  - Sliding-window per-IP rate limiting in HTTP mode (`BROADSHEET_RATE_LIMIT_RPM`).
+  - DNS-pinned SSRF protection, XXE rejection, and HTML/URL allowlist sanitization.
 
 Usage:
   # Local stdio transport (default — Claude Desktop, Claude Code, Codex, Agents SDK, Cursor)
   python3 skills/broadsheet/scripts/mcp_server.py
 
-  # Optional Streamable HTTP transport (for remote / ChatGPT Web MCP deployments)
-  python3 skills/broadsheet/scripts/mcp_server.py --transport http --host 127.0.0.1 --port 8787
+  # Optional Streamable HTTP transport (for Cloud Run / ChatGPT Web MCP deployments)
+  python3 skills/broadsheet/scripts/mcp_server.py --transport http --host 0.0.0.0 --port 8080
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import secrets
 import sys
 import threading
+import time
 import uuid
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -31,15 +42,17 @@ SKILL_ROOT = SCRIPTS_DIR.parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from core.net import URLSecurityError  # noqa: E402
+from core.net import URLSecurityError, validate_public_url  # noqa: E402
 from core.profile import load_profile, write_profile_template  # noqa: E402
-from core.schema import validate_bundle  # noqa: E402
+from core.sanitize import sanitize_bundle_for_render  # noqa: E402
+from core.schema import compact_bundle_for_render, validate_bundle  # noqa: E402
+from ingest.gemini_share_adapter import ALLOWED_SHARE_HOSTS  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
 from ingest.rss_adapter import ingest_rss  # noqa: E402
 from render.engine import list_themes, render_bundle  # noqa: E402
 
 SERVER_NAME = "broadsheet"
-SERVER_VERSION = "1.6.0"
+SERVER_VERSION = "1.7.0"
 SUPPORTED_PROTOCOL_VERSIONS = {
     "2025-11-25",
     "2025-06-18",
@@ -47,59 +60,213 @@ SUPPORTED_PROTOCOL_VERSIONS = {
     "2024-11-05",
 }
 DEFAULT_PROTOCOL_VERSION = "2025-06-18"
-MAX_CACHED_ISSUES = 32
+
+LOCAL_STDIO_SESSION_ID = "local-stdio"
+DEFAULT_SESSION_TTL_SECONDS = 1800  # 30 minutes
+MAX_ISSUES_PER_SESSION = 8
+MAX_ACTIVE_SESSIONS = 256
 MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB
+DEFAULT_RATE_LIMIT_RPM = 30
+MAX_RATE_LIMIT_IPS = 4096
+
+MCP_APP_URI = "ui://broadsheet/magazine"
+MCP_APP_MIME = "text/html;profile=mcp-app"
+MCP_APP_HTML_PATH = SKILL_ROOT / "assets" / "mcp_app" / "magazine.html"
+
 ALLOWED_PROFILE_KEYS = {
     "publication",
     "subtitle",
     "reader_lens",
     "theme",
     "rss_feeds",
+    "priority_sources",
     "gmail_query",
     "digested_label",
+    "gemini_share_url",
     "issue_count",
 }
 
 
-class BroadsheetMCPServer:
-    """Zero-dependency MCP JSON-RPC 2.0 dispatcher for Broadsheet."""
+class SlidingWindowRateLimiter:
+    """Zero-dependency thread-safe per-IP sliding-window rate limiter."""
 
-    def __init__(self, *, remote_mode: bool = False) -> None:
-        self.remote_mode = remote_mode
+    def __init__(self, max_requests: int = DEFAULT_RATE_LIMIT_RPM, window_seconds: int = 60) -> None:
+        self.max_requests = max(1, max_requests)
+        self.window_seconds = max(1, window_seconds)
         self._lock = threading.Lock()
-        self._issues: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._hits: OrderedDict[str, deque[float]] = OrderedDict()
+
+    def allow(self, key: str, now: float | None = None) -> tuple[bool, int]:
+        ts = time.monotonic() if now is None else now
+        cutoff = ts - self.window_seconds
+        with self._lock:
+            dq = self._hits.get(key)
+            if dq is None:
+                if len(self._hits) >= MAX_RATE_LIMIT_IPS:
+                    self._hits.popitem(last=False)
+                dq = deque()
+                self._hits[key] = dq
+            else:
+                self._hits.move_to_end(key)
+
+            while dq and dq[0] <= cutoff:
+                dq.popleft()
+
+            if len(dq) >= self.max_requests:
+                retry_after = max(1, int(self.window_seconds - (ts - dq[0])) + 1)
+                return False, retry_after
+
+            dq.append(ts)
+            return True, 0
+
+
+class BroadsheetMCPServer:
+    """Zero-dependency MCP JSON-RPC 2.0 dispatcher with strict per-session isolation."""
+
+    def __init__(
+        self,
+        *,
+        remote_mode: bool = False,
+        session_ttl_seconds: int = DEFAULT_SESSION_TTL_SECONDS,
+    ) -> None:
+        self.remote_mode = remote_mode
+        self.session_ttl_seconds = max(1, session_ttl_seconds)
+        self._lock = threading.Lock()
+        # session_id -> {"last_access": float, "issues": OrderedDict[issue_id, dict]}
+        self._sessions: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        if not remote_mode:
+            self._sessions[LOCAL_STDIO_SESSION_ID] = {
+                "last_access": time.monotonic(),
+                "issues": OrderedDict(),
+            }
 
     # ------------------------------------------------------------------
-    # Issue cache helpers
+    # Isolated per-session cache lifecycle
     # ------------------------------------------------------------------
+    def _prune_expired_sessions_locked(self, now: float) -> None:
+        if not self.remote_mode:
+            return
+        expired = [
+            sid
+            for sid, sess in self._sessions.items()
+            if (now - sess["last_access"]) > self.session_ttl_seconds
+        ]
+        for sid in expired:
+            self._sessions.pop(sid, None)
+
+    def create_session(self) -> str:
+        """Mint a new isolated session ID for Streamable HTTP clients."""
+        if not self.remote_mode:
+            return LOCAL_STDIO_SESSION_ID
+        now = time.monotonic()
+        sid = secrets.token_urlsafe(32)
+        with self._lock:
+            self._prune_expired_sessions_locked(now)
+            while len(self._sessions) >= MAX_ACTIVE_SESSIONS:
+                self._sessions.popitem(last=False)
+            self._sessions[sid] = {"last_access": now, "issues": OrderedDict()}
+        return sid
+
+    def has_session(self, session_id: str | None) -> bool:
+        if not session_id:
+            return False
+        now = time.monotonic()
+        with self._lock:
+            self._prune_expired_sessions_locked(now)
+            return session_id in self._sessions
+
+    def delete_session(self, session_id: str | None) -> bool:
+        """Immediately purge an isolated session and all of its cached issues."""
+        if not session_id:
+            return False
+        with self._lock:
+            return self._sessions.pop(session_id, None) is not None
+
+    def _effective_session_id(self, session_id: str | None) -> str | None:
+        if not self.remote_mode:
+            return session_id or LOCAL_STDIO_SESSION_ID
+        return session_id if (session_id and self.has_session(session_id)) else None
+
     def _store_issue(
         self,
         bundle: dict[str, Any],
         *,
+        session_id: str | None,
         theme: str = "new-yorker",
         html_text: str | None = None,
-    ) -> str:
+    ) -> tuple[str, bool]:
+        """Store issue ONLY in the caller's isolated session. Never falls back to shared storage."""
         issue_id = f"issue-{uuid.uuid4().hex[:8]}"
+        eff_sid = self._effective_session_id(session_id)
+        if eff_sid is None:
+            # Stateless remote call: return ephemeral ID without retaining anything in memory
+            return issue_id, False
+
+        now = time.monotonic()
         with self._lock:
-            self._issues[issue_id] = {
+            self._prune_expired_sessions_locked(now)
+            sess = self._sessions.get(eff_sid)
+            if sess is None:
+                return issue_id, False
+            sess["last_access"] = now
+            self._sessions.move_to_end(eff_sid)
+            issues: OrderedDict[str, dict[str, Any]] = sess["issues"]
+            issues[issue_id] = {
                 "issue_id": issue_id,
                 "bundle": bundle,
                 "theme": theme,
                 "html": html_text,
             }
-            while len(self._issues) > MAX_CACHED_ISSUES:
-                self._issues.popitem(last=False)
-        return issue_id
+            while len(issues) > MAX_ISSUES_PER_SESSION:
+                issues.popitem(last=False)
+        return issue_id, True
 
-    def _get_cached_issue(self, issue_id: str) -> dict[str, Any]:
+    def _get_cached_issue(self, issue_id: str, *, session_id: str | None) -> dict[str, Any]:
+        eff_sid = self._effective_session_id(session_id)
+        if eff_sid is None:
+            raise ValueError(
+                "No active MCP session. Initialize a session with 'Mcp-Session-Id' or pass 'bundle' directly."
+            )
+        now = time.monotonic()
         with self._lock:
-            if not self._issues:
+            self._prune_expired_sessions_locked(now)
+            sess = self._sessions.get(eff_sid)
+            if sess is None:
+                raise ValueError("MCP session expired or not found. Please initialize a new session.")
+            sess["last_access"] = now
+            self._sessions.move_to_end(eff_sid)
+            issues: OrderedDict[str, dict[str, Any]] = sess["issues"]
+            if not issues:
                 raise ValueError("No issues have been built in this session yet.")
             if issue_id in ("latest", ""):
-                return next(reversed(self._issues.values()))
-            if issue_id not in self._issues:
-                raise ValueError(f"Unknown issue_id '{issue_id}'. Build or ingest an issue first.")
-            return self._issues[issue_id]
+                return next(reversed(issues.values()))
+            if issue_id not in issues:
+                raise ValueError(f"Issue '{issue_id}' not found in your current session.")
+            return issues[issue_id]
+
+    def _delete_cached_issue(self, issue_id: str, *, session_id: str | None) -> list[str]:
+        eff_sid = self._effective_session_id(session_id)
+        if eff_sid is None:
+            raise ValueError("No active MCP session to delete issues from.")
+        now = time.monotonic()
+        with self._lock:
+            self._prune_expired_sessions_locked(now)
+            sess = self._sessions.get(eff_sid)
+            if sess is None:
+                return []
+            sess["last_access"] = now
+            issues: OrderedDict[str, dict[str, Any]] = sess["issues"]
+            if issue_id == "all":
+                removed = list(issues.keys())
+                issues.clear()
+                return removed
+            if issue_id in ("latest", "") and issues:
+                last_key, _ = issues.popitem(last=True)
+                return [last_key]
+            if issue_id in issues:
+                issues.pop(issue_id, None)
+                return [issue_id]
+            return []
 
     @staticmethod
     def _summarize_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
@@ -124,8 +291,18 @@ class BroadsheetMCPServer:
             ],
         }
 
+    @staticmethod
+    def _ui_meta() -> dict[str, Any]:
+        return {
+            "ui": {
+                "resourceUri": MCP_APP_URI,
+                "visibility": ["model", "app"],
+            },
+            "openai/outputTemplate": MCP_APP_URI,
+        }
+
     # ------------------------------------------------------------------
-    # Tool definitions (with inputSchema, outputSchema, annotations)
+    # Tool definitions (accurate annotations, schemas & MCP Apps UI meta)
     # ------------------------------------------------------------------
     def list_tools(self) -> list[dict[str, Any]]:
         theme_ids = [t["id"] for t in list_themes()] or [
@@ -135,11 +312,13 @@ class BroadsheetMCPServer:
             "minimal-brief",
             "dev-digest",
         ]
-        tools = [
+        ui_meta = self._ui_meta()
+
+        tools: list[dict[str, Any]] = [
             {
                 "name": "broadsheet_list_themes",
                 "description": (
-                    "List all built-in Broadsheet magazine visual themes with descriptions, "
+                    "List all 5 built-in Broadsheet magazine visual themes with descriptions, "
                     "persona fit, and signature layout features."
                 ),
                 "annotations": {
@@ -177,13 +356,13 @@ class BroadsheetMCPServer:
             {
                 "name": "broadsheet_ingest_markdown",
                 "description": (
-                    "Parse structured Broadsheet Markdown (e.g., synthesized from Gmail newsletters "
-                    "or pasted notes) into a validated Issue Bundle JSON v1.0 with zero-overlap "
-                    "anti-repetition guardrails. Caches the issue and returns an issue_id."
+                    "Parse structured Broadsheet Markdown (e.g., synthesized from newsletters or "
+                    "pasted notes) into a validated, sanitized Issue Bundle JSON v1.0 with "
+                    "zero-overlap guardrails and cache it in the caller's isolated session."
                 ),
                 "annotations": {
                     "title": "Ingest Markdown Digest",
-                    "readOnlyHint": True,
+                    "readOnlyHint": False,
                     "destructiveHint": False,
                     "idempotentHint": True,
                     "openWorldHint": False,
@@ -207,23 +386,24 @@ class BroadsheetMCPServer:
                     "type": "object",
                     "properties": {
                         "issue_id": {"type": "string"},
+                        "cached": {"type": "boolean"},
                         "resource_uri": {"type": "string"},
                         "summary": {"type": "object"},
                         "bundle": {"type": "object"},
                     },
-                    "required": ["issue_id", "resource_uri", "summary"],
+                    "required": ["issue_id", "cached", "summary"],
                 },
             },
             {
                 "name": "broadsheet_ingest_rss",
                 "description": (
                     "Fetch and parse one or more public HTTP(S) RSS 2.0 or Atom feed URLs into a "
-                    "validated Issue Bundle JSON v1.0. Enforces SSRF protection, redirect limits, "
-                    "payload size caps, and XXE filtering."
+                    "validated Issue Bundle JSON v1.0 in the caller's isolated session. Enforces "
+                    "DNS-pinned SSRF protection, redirect caps, streaming byte caps, and XXE filtering."
                 ),
                 "annotations": {
                     "title": "Ingest Public RSS/Atom Feeds",
-                    "readOnlyHint": True,
+                    "readOnlyHint": False,
                     "destructiveHint": False,
                     "idempotentHint": False,
                     "openWorldHint": True,
@@ -253,30 +433,33 @@ class BroadsheetMCPServer:
                     "type": "object",
                     "properties": {
                         "issue_id": {"type": "string"},
+                        "cached": {"type": "boolean"},
                         "resource_uri": {"type": "string"},
                         "summary": {"type": "object"},
                         "bundle": {"type": "object"},
                     },
-                    "required": ["issue_id", "resource_uri", "summary"],
+                    "required": ["issue_id", "cached", "summary"],
                 },
             },
             {
                 "name": "broadsheet_render",
                 "description": (
-                    "Render an Issue Bundle JSON (supplied directly or referenced by cached issue_id) "
-                    "into a sanitized, self-contained HTML magazine using any of Broadsheet's 5 themes."
+                    "Render an Issue Bundle JSON (supplied directly or referenced by session issue_id) "
+                    "into a sanitized interactive magazine using any of Broadsheet's 5 themes, "
+                    "updating the session cache and displaying in the interactive MCP Apps viewer."
                 ),
                 "annotations": {
-                    "title": "Render Issue to HTML Magazine",
-                    "readOnlyHint": True,
+                    "title": "Render Issue to Interactive Magazine",
+                    "readOnlyHint": False,
                     "destructiveHint": False,
                     "idempotentHint": True,
                     "openWorldHint": False,
                 },
+                "_meta": ui_meta,
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "issue_id": {"type": "string", "description": "Cached issue_id (or 'latest')."},
+                        "issue_id": {"type": "string", "description": "Session issue_id (or 'latest')."},
                         "bundle": {"type": "object", "description": "Direct Issue Bundle JSON v1.0 object."},
                         "theme": {"type": "string", "enum": theme_ids, "default": "new-yorker"},
                         "target": {"type": "string", "enum": ["browser", "antigravity"], "default": "browser"},
@@ -306,6 +489,7 @@ class BroadsheetMCPServer:
                         "html_bytes": {"type": "integer"},
                         "output_path": {"type": "string"},
                         "summary": {"type": "object"},
+                        "bundle": {"type": "object"},
                         "html": {"type": "string"},
                     },
                     "required": ["issue_id", "theme", "target", "offline", "html_bytes", "summary"],
@@ -315,15 +499,17 @@ class BroadsheetMCPServer:
                 "name": "broadsheet_build",
                 "description": (
                     "One-shot ingest and render: pass either structured `markdown` OR public `rss_urls` "
-                    "to build a zero-overlap Issue Bundle and render a self-contained HTML magazine."
+                    "to build a zero-overlap Issue Bundle, cache it in the caller's isolated session, "
+                    "and display the interactive magazine in the MCP Apps viewer."
                 ),
                 "annotations": {
                     "title": "Build Broadsheet Magazine Issue",
-                    "readOnlyHint": True,
+                    "readOnlyHint": False,
                     "destructiveHint": False,
                     "idempotentHint": False,
                     "openWorldHint": True,
                 },
+                "_meta": ui_meta,
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -358,6 +544,7 @@ class BroadsheetMCPServer:
                     "type": "object",
                     "properties": {
                         "issue_id": {"type": "string"},
+                        "cached": {"type": "boolean"},
                         "resource_uri": {"type": "string"},
                         "theme": {"type": "string"},
                         "target": {"type": "string"},
@@ -365,24 +552,26 @@ class BroadsheetMCPServer:
                         "html_bytes": {"type": "integer"},
                         "output_path": {"type": "string"},
                         "summary": {"type": "object"},
+                        "bundle": {"type": "object"},
                         "html": {"type": "string"},
                     },
-                    "required": ["issue_id", "resource_uri", "theme", "target", "offline", "html_bytes", "summary"],
+                    "required": ["issue_id", "cached", "theme", "target", "offline", "html_bytes", "summary"],
                 },
             },
             {
                 "name": "broadsheet_get_issue",
                 "description": (
-                    "Retrieve a previously built issue from the current session by `issue_id` "
-                    "(or 'latest') as a compact summary, full Issue Bundle JSON, or re-rendered HTML."
+                    "Read a previously built issue from the caller's own isolated session by `issue_id` "
+                    "(or 'latest') as a summary, Issue Bundle JSON, or HTML in any theme."
                 ),
                 "annotations": {
-                    "title": "Get Cached Broadsheet Issue",
+                    "title": "Get Session Broadsheet Issue",
                     "readOnlyHint": True,
                     "destructiveHint": False,
                     "idempotentHint": True,
                     "openWorldHint": False,
                 },
+                "_meta": ui_meta,
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -404,6 +593,39 @@ class BroadsheetMCPServer:
                         "html": {"type": "string"},
                     },
                     "required": ["issue_id", "theme", "summary"],
+                },
+            },
+            {
+                "name": "broadsheet_delete_issue",
+                "description": (
+                    "Immediately delete a cached issue (or 'all' issues) from the caller's own "
+                    "isolated session memory."
+                ),
+                "annotations": {
+                    "title": "Delete Session Issue",
+                    "readOnlyHint": False,
+                    "destructiveHint": True,
+                    "idempotentHint": True,
+                    "openWorldHint": False,
+                },
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "issue_id": {
+                            "type": "string",
+                            "default": "latest",
+                            "description": "Specific session issue_id, 'latest', or 'all'.",
+                        }
+                    },
+                    "additionalProperties": False,
+                },
+                "outputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "deleted_ids": {"type": "array", "items": {"type": "string"}},
+                        "deleted_count": {"type": "integer"},
+                    },
+                    "required": ["deleted_ids", "deleted_count"],
                 },
             },
         ]
@@ -431,7 +653,8 @@ class BroadsheetMCPServer:
                                 "type": "object",
                                 "description": (
                                     "Allowed keys for action='set': publication, subtitle, reader_lens, "
-                                    "theme, rss_feeds, gmail_query, digested_label, issue_count."
+                                    "theme, rss_feeds, priority_sources, gmail_query, digested_label, "
+                                    "gemini_share_url, issue_count."
                                 ),
                                 "additionalProperties": False,
                                 "properties": {
@@ -440,8 +663,10 @@ class BroadsheetMCPServer:
                                     "reader_lens": {"type": "string"},
                                     "theme": {"type": "string", "enum": theme_ids},
                                     "rss_feeds": {"type": "array", "items": {"type": "string"}},
+                                    "priority_sources": {"type": "array", "items": {"type": "string"}},
                                     "gmail_query": {"type": "string"},
                                     "digested_label": {"type": "string"},
+                                    "gemini_share_url": {"type": "string"},
                                     "issue_count": {"type": "integer", "minimum": 1, "maximum": 30},
                                 },
                             },
@@ -483,20 +708,33 @@ class BroadsheetMCPServer:
         target.write_text(html_text, encoding="utf-8")
         return str(target)
 
-    def call_tool(self, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
+    def call_tool(
+        self,
+        name: str,
+        arguments: dict[str, Any] | None,
+        *,
+        session_id: str | None = None,
+    ) -> dict[str, Any]:
         args = arguments if isinstance(arguments, dict) else {}
         try:
-            structured = self._dispatch_tool(name, args)
-            return {
+            structured = self._dispatch_tool(name, args, session_id=session_id)
+            # Keep text payload concise for models while full structuredContent feeds MCP Apps UI
+            text_obj = {k: v for k, v in structured.items() if k != "html"}
+            if "html" in structured and not self.remote_mode:
+                text_obj["html"] = structured["html"]
+            result: dict[str, Any] = {
                 "content": [
                     {
                         "type": "text",
-                        "text": json.dumps(structured, ensure_ascii=False),
+                        "text": json.dumps(text_obj, ensure_ascii=False),
                     }
                 ],
                 "structuredContent": structured,
                 "isError": False,
             }
+            if name in ("broadsheet_build", "broadsheet_render", "broadsheet_get_issue"):
+                result["_meta"] = self._ui_meta()
+            return result
         except (ValueError, FileNotFoundError, RuntimeError, URLSecurityError) as exc:
             err_payload = {"error": str(exc), "error_type": type(exc).__name__}
             return {
@@ -504,7 +742,13 @@ class BroadsheetMCPServer:
                 "isError": True,
             }
 
-    def _dispatch_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    def _dispatch_tool(
+        self,
+        name: str,
+        args: dict[str, Any],
+        *,
+        session_id: str | None = None,
+    ) -> dict[str, Any]:
         defaults = self._load_defaults()
 
         if name == "broadsheet_list_themes":
@@ -523,21 +767,25 @@ class BroadsheetMCPServer:
             md = args.get("markdown")
             if not isinstance(md, str) or not md.strip():
                 raise ValueError("'markdown' must be a non-empty string.")
-            bundle = ingest_markdown(
-                md,
-                issue_number=int(args.get("issue_number") or 1),
-                timestamp_iso=args.get("date"),
-                publication=args.get("publication") or defaults["publication"],
-                subtitle=args.get("subtitle") or defaults["subtitle"],
-                reader_lens=args.get("reader_lens") or defaults["reader_lens"],
-                source_kind=args.get("source_kind") or "markdown",
+            bundle = sanitize_bundle_for_render(
+                ingest_markdown(
+                    md,
+                    issue_number=int(args.get("issue_number") or 1),
+                    timestamp_iso=args.get("date"),
+                    publication=args.get("publication") or defaults["publication"],
+                    subtitle=args.get("subtitle") or defaults["subtitle"],
+                    reader_lens=args.get("reader_lens") or defaults["reader_lens"],
+                    source_kind=args.get("source_kind") or "markdown",
+                )
             )
-            issue_id = self._store_issue(bundle)
+            issue_id, cached = self._store_issue(bundle, session_id=session_id)
             out: dict[str, Any] = {
                 "issue_id": issue_id,
-                "resource_uri": f"broadsheet://issues/{issue_id}",
+                "cached": cached,
                 "summary": self._summarize_bundle(bundle),
             }
+            if cached:
+                out["resource_uri"] = f"broadsheet://issues/{issue_id}"
             if args.get("include_bundle", True):
                 out["bundle"] = bundle
             return out
@@ -546,22 +794,26 @@ class BroadsheetMCPServer:
             urls = args.get("urls")
             if not isinstance(urls, list) or not urls or not all(isinstance(u, str) for u in urls):
                 raise ValueError("'urls' must be a non-empty list of public http(s) feed URLs.")
-            bundle = ingest_rss(
-                urls,
-                max_stories=int(args.get("max_stories") or 8),
-                since_hours=int(args["since_hours"]) if args.get("since_hours") is not None else None,
-                issue_number=int(args.get("issue_number") or 1),
-                publication=args.get("publication") or defaults["publication"],
-                subtitle=args.get("subtitle") or defaults["subtitle"],
-                reader_lens=args.get("reader_lens") or defaults["reader_lens"],
-                allow_local_files=False,
+            bundle = sanitize_bundle_for_render(
+                ingest_rss(
+                    urls,
+                    max_stories=int(args.get("max_stories") or 8),
+                    since_hours=int(args["since_hours"]) if args.get("since_hours") is not None else None,
+                    issue_number=int(args.get("issue_number") or 1),
+                    publication=args.get("publication") or defaults["publication"],
+                    subtitle=args.get("subtitle") or defaults["subtitle"],
+                    reader_lens=args.get("reader_lens") or defaults["reader_lens"],
+                    allow_local_files=False,
+                )
             )
-            issue_id = self._store_issue(bundle)
+            issue_id, cached = self._store_issue(bundle, session_id=session_id)
             out = {
                 "issue_id": issue_id,
-                "resource_uri": f"broadsheet://issues/{issue_id}",
+                "cached": cached,
                 "summary": self._summarize_bundle(bundle),
             }
+            if cached:
+                out["resource_uri"] = f"broadsheet://issues/{issue_id}"
             if args.get("include_bundle", True):
                 out["bundle"] = bundle
             return out
@@ -570,16 +822,18 @@ class BroadsheetMCPServer:
             bundle = args.get("bundle")
             issue_id = args.get("issue_id")
             if bundle is None:
-                cached = self._get_cached_issue(issue_id or "latest")
-                bundle = cached["bundle"]
-                issue_id = cached["issue_id"]
+                cached_item = self._get_cached_issue(issue_id or "latest", session_id=session_id)
+                bundle = cached_item["bundle"]
+                issue_id = cached_item["issue_id"]
+                is_cached = True
             else:
                 if not isinstance(bundle, dict):
                     raise ValueError("'bundle' must be a valid Issue Bundle JSON object.")
                 errors = validate_bundle(bundle)
                 if errors:
                     raise ValueError("Invalid Issue Bundle JSON: " + "; ".join(errors))
-                issue_id = self._store_issue(bundle)
+                bundle = sanitize_bundle_for_render(bundle)
+                issue_id, is_cached = self._store_issue(bundle, session_id=session_id)
 
             theme = args.get("theme") or defaults.get("theme") or "new-yorker"
             target = args.get("target") or "browser"
@@ -593,19 +847,32 @@ class BroadsheetMCPServer:
                 subtitle_override=args.get("subtitle"),
                 lens_override=args.get("reader_lens"),
             )
-            with self._lock:
-                if issue_id in self._issues:
-                    self._issues[issue_id]["theme"] = theme
-                    self._issues[issue_id]["html"] = html_out
+            if is_cached:
+                eff_sid = self._effective_session_id(session_id)
+                if eff_sid is not None:
+                    with self._lock:
+                        sess = self._sessions.get(eff_sid)
+                        if sess and issue_id in sess["issues"]:
+                            sess["issues"][issue_id]["theme"] = theme
+                            sess["issues"][issue_id]["html"] = html_out
 
             written_path = self._maybe_write_output(args.get("output_path"), html_out)
+            compact_ui_bundle = sanitize_bundle_for_render(compact_bundle_for_render(bundle))
+            if args.get("publication"):
+                compact_ui_bundle["publication"] = args["publication"]
+            if args.get("subtitle"):
+                compact_ui_bundle["subtitle"] = args["subtitle"]
+            if args.get("reader_lens"):
+                compact_ui_bundle["reader_lens"] = args["reader_lens"]
+
             res: dict[str, Any] = {
                 "issue_id": issue_id,
                 "theme": theme,
                 "target": target,
                 "offline": offline,
                 "html_bytes": len(html_out.encode("utf-8")),
-                "summary": self._summarize_bundle(bundle),
+                "summary": self._summarize_bundle(compact_ui_bundle),
+                "bundle": compact_ui_bundle,
             }
             if written_path:
                 res["output_path"] = written_path
@@ -643,22 +910,28 @@ class BroadsheetMCPServer:
                     allow_local_files=False,
                 )
 
+            safe_bundle = sanitize_bundle_for_render(compact_bundle_for_render(bundle))
             theme = args.get("theme") or defaults.get("theme") or "new-yorker"
             target = args.get("target") or "browser"
             offline = bool(args.get("offline", False))
-            html_out = render_bundle(bundle, theme_name=theme, target=target, offline=offline)
-            issue_id = self._store_issue(bundle, theme=theme, html_text=html_out)
+            html_out = render_bundle(safe_bundle, theme_name=theme, target=target, offline=offline)
+            issue_id, cached = self._store_issue(
+                safe_bundle, session_id=session_id, theme=theme, html_text=html_out
+            )
             written_path = self._maybe_write_output(args.get("output_path"), html_out)
 
             res = {
                 "issue_id": issue_id,
-                "resource_uri": f"broadsheet://issues/{issue_id}",
+                "cached": cached,
                 "theme": theme,
                 "target": target,
                 "offline": offline,
                 "html_bytes": len(html_out.encode("utf-8")),
-                "summary": self._summarize_bundle(bundle),
+                "summary": self._summarize_bundle(safe_bundle),
+                "bundle": safe_bundle,
             }
+            if cached:
+                res["resource_uri"] = f"broadsheet://issues/{issue_id}"
             if written_path:
                 res["output_path"] = written_path
             if args.get("include_html", True):
@@ -666,26 +939,29 @@ class BroadsheetMCPServer:
             return res
 
         if name == "broadsheet_get_issue":
-            cached = self._get_cached_issue(str(args.get("issue_id") or "latest"))
+            cached_item = self._get_cached_issue(str(args.get("issue_id") or "latest"), session_id=session_id)
             fmt = args.get("format") or "summary"
-            theme = args.get("theme") or cached["theme"] or "new-yorker"
+            theme = args.get("theme") or cached_item["theme"] or "new-yorker"
             out = {
-                "issue_id": cached["issue_id"],
+                "issue_id": cached_item["issue_id"],
                 "theme": theme,
-                "summary": self._summarize_bundle(cached["bundle"]),
+                "summary": self._summarize_bundle(cached_item["bundle"]),
+                "bundle": cached_item["bundle"],
             }
-            if fmt == "json":
-                out["bundle"] = cached["bundle"]
-            elif fmt == "html":
+            if fmt == "html":
                 target = args.get("target") or "browser"
                 offline = bool(args.get("offline", False))
                 out["html"] = render_bundle(
-                    cached["bundle"],
+                    cached_item["bundle"],
                     theme_name=theme,
                     target=target,
                     offline=offline,
                 )
             return out
+
+        if name == "broadsheet_delete_issue":
+            deleted = self._delete_cached_issue(str(args.get("issue_id") or "latest"), session_id=session_id)
+            return {"deleted_ids": deleted, "deleted_count": len(deleted)}
 
         if name == "broadsheet_profile":
             if self.remote_mode:
@@ -700,6 +976,9 @@ class BroadsheetMCPServer:
                 unknown = set(updates.keys()) - ALLOWED_PROFILE_KEYS
                 if unknown:
                     raise ValueError(f"Unsupported profile key(s): {', '.join(sorted(unknown))}")
+                share_url = updates.get("gemini_share_url")
+                if isinstance(share_url, str) and share_url.strip():
+                    validate_public_url(share_url, allow_hosts=ALLOWED_SHARE_HOSTS, require_https=True)
                 current = load_profile()
                 current.update(updates)
                 target_path = Path.home() / ".config" / "broadsheet" / "profile.json"
@@ -710,10 +989,30 @@ class BroadsheetMCPServer:
         raise ValueError(f"Unknown tool '{name}'.")
 
     # ------------------------------------------------------------------
-    # Resources & Prompts
+    # Resources & Prompts (strictly session-scoped + MCP Apps ui://)
     # ------------------------------------------------------------------
-    def list_resources(self) -> list[dict[str, Any]]:
+    def _load_mcp_app_html(self) -> str:
+        if MCP_APP_HTML_PATH.exists():
+            return MCP_APP_HTML_PATH.read_text(encoding="utf-8")
+        raise FileNotFoundError(f"MCP Apps UI template missing: {MCP_APP_HTML_PATH}")
+
+    def list_resources(self, *, session_id: str | None = None) -> list[dict[str, Any]]:
         resources: list[dict[str, Any]] = [
+            {
+                "uri": MCP_APP_URI,
+                "name": "Broadsheet Interactive Magazine Viewer",
+                "description": (
+                    "MCP Apps interactive magazine widget supporting all 5 Broadsheet themes, "
+                    "Focus Mode, Executive Brief, key figures, and primary source citations."
+                ),
+                "mimeType": MCP_APP_MIME,
+                "_meta": {
+                    "ui": {
+                        "csp": {"connectDomains": [], "resourceDomains": []},
+                        "prefersBorder": True,
+                    }
+                },
+            },
             {
                 "uri": "broadsheet://themes",
                 "name": "Broadsheet Themes",
@@ -727,34 +1026,54 @@ class BroadsheetMCPServer:
                 "mimeType": "text/markdown",
             },
         ]
-        with self._lock:
-            for issue_id, item in self._issues.items():
-                pub = item["bundle"].get("publication", "BROADSHEET")
-                resources.append(
-                    {
-                        "uri": f"broadsheet://issues/{issue_id}",
-                        "name": f"{pub} ({issue_id} JSON)",
-                        "description": "Validated Issue Bundle JSON v1.0 for this session issue.",
-                        "mimeType": "application/json",
-                    }
-                )
-                resources.append(
-                    {
-                        "uri": f"broadsheet://issues/{issue_id}/html",
-                        "name": f"{pub} ({issue_id} HTML)",
-                        "description": f"Rendered magazine HTML ({item['theme']} theme).",
-                        "mimeType": "text/html",
-                    }
-                )
+        eff_sid = self._effective_session_id(session_id)
+        if eff_sid is not None:
+            now = time.monotonic()
+            with self._lock:
+                self._prune_expired_sessions_locked(now)
+                sess = self._sessions.get(eff_sid)
+                if sess is not None:
+                    for issue_id, item in sess["issues"].items():
+                        pub = item["bundle"].get("publication", "BROADSHEET")
+                        resources.append(
+                            {
+                                "uri": f"broadsheet://issues/{issue_id}",
+                                "name": f"{pub} ({issue_id} JSON)",
+                                "description": "Validated Issue Bundle JSON v1.0 for this session issue.",
+                                "mimeType": "application/json",
+                            }
+                        )
+                        resources.append(
+                            {
+                                "uri": f"broadsheet://issues/{issue_id}/html",
+                                "name": f"{pub} ({issue_id} HTML)",
+                                "description": f"Rendered magazine HTML ({item['theme']} theme).",
+                                "mimeType": "text/html",
+                            }
+                        )
         return resources
 
-    def read_resource(self, uri: str) -> list[dict[str, Any]]:
+    def read_resource(self, uri: str, *, session_id: str | None = None) -> list[dict[str, Any]]:
+        if uri == MCP_APP_URI:
+            return [
+                {
+                    "uri": MCP_APP_URI,
+                    "mimeType": MCP_APP_MIME,
+                    "text": self._load_mcp_app_html(),
+                    "_meta": {
+                        "ui": {
+                            "csp": {"connectDomains": [], "resourceDomains": []},
+                            "prefersBorder": True,
+                        }
+                    },
+                }
+            ]
         if uri == "broadsheet://themes":
             return [
                 {
                     "uri": uri,
                     "mimeType": "application/json",
-                    "text": json.dumps(self._dispatch_tool("broadsheet_list_themes", {}), indent=2),
+                    "text": json.dumps(self._dispatch_tool("broadsheet_list_themes", {}, session_id=session_id), indent=2),
                 }
             ]
         if uri == "broadsheet://schema/v1":
@@ -765,12 +1084,12 @@ class BroadsheetMCPServer:
             rest = uri[len("broadsheet://issues/") :]
             if rest.endswith("/html"):
                 issue_id = rest[: -len("/html")]
-                cached = self._get_cached_issue(issue_id)
+                cached = self._get_cached_issue(issue_id, session_id=session_id)
                 html_text = cached.get("html") or render_bundle(
                     cached["bundle"], theme_name=cached.get("theme") or "new-yorker", target="browser"
                 )
                 return [{"uri": uri, "mimeType": "text/html", "text": html_text}]
-            cached = self._get_cached_issue(rest)
+            cached = self._get_cached_issue(rest, session_id=session_id)
             return [
                 {
                     "uri": uri,
@@ -828,13 +1147,22 @@ class BroadsheetMCPServer:
     # ------------------------------------------------------------------
     # JSON-RPC 2.0 request handler
     # ------------------------------------------------------------------
-    def handle_message(self, msg: Any) -> dict[str, Any] | None:
+    def handle_message(
+        self,
+        msg: Any,
+        *,
+        session_id: str | None = None,
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        """Handle one JSON-RPC message. Returns `(response_dict_or_None, newly_created_session_id_or_None)`."""
         if not isinstance(msg, dict):
-            return {
-                "jsonrpc": "2.0",
-                "id": None,
-                "error": {"code": -32600, "message": "Invalid Request"},
-            }
+            return (
+                {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32600, "message": "Invalid Request"},
+                },
+                None,
+            )
 
         req_id = msg.get("id")
         method = msg.get("method")
@@ -842,27 +1170,38 @@ class BroadsheetMCPServer:
 
         # JSON-RPC notifications have no 'id' -> no response emitted
         if req_id is None:
-            return None
+            return None, None
 
         if not isinstance(method, str):
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "error": {"code": -32600, "message": "Missing method name"},
-            }
+            return (
+                {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32600, "message": "Missing method name"},
+                },
+                None,
+            )
 
+        new_session_id: str | None = None
         try:
             if method == "initialize":
                 client_ver = params.get("protocolVersion")
                 negotiated = (
                     client_ver if client_ver in SUPPORTED_PROTOCOL_VERSIONS else DEFAULT_PROTOCOL_VERSION
                 )
+                if self.remote_mode:
+                    new_session_id = self.create_session()
                 result: Any = {
                     "protocolVersion": negotiated,
                     "capabilities": {
                         "tools": {"listChanged": False},
                         "resources": {"listChanged": False},
                         "prompts": {"listChanged": False},
+                        "extensions": {
+                            "io.modelcontextprotocol/ui": {
+                                "mimeTypes": [MCP_APP_MIME],
+                            }
+                        },
                     },
                     "serverInfo": {
                         "name": SERVER_NAME,
@@ -877,14 +1216,14 @@ class BroadsheetMCPServer:
                 tool_name = params.get("name")
                 if not isinstance(tool_name, str):
                     raise KeyError("Missing required 'name' parameter for tools/call.")
-                result = self.call_tool(tool_name, params.get("arguments"))
+                result = self.call_tool(tool_name, params.get("arguments"), session_id=session_id)
             elif method == "resources/list":
-                result = {"resources": self.list_resources()}
+                result = {"resources": self.list_resources(session_id=session_id)}
             elif method == "resources/read":
                 uri = params.get("uri")
                 if not isinstance(uri, str):
                     raise KeyError("Missing required 'uri' parameter for resources/read.")
-                result = {"contents": self.read_resource(uri)}
+                result = {"contents": self.read_resource(uri, session_id=session_id)}
             elif method == "prompts/list":
                 result = {"prompts": self.list_prompts()}
             elif method == "prompts/get":
@@ -893,30 +1232,30 @@ class BroadsheetMCPServer:
                     raise KeyError("Missing required 'name' parameter for prompts/get.")
                 result = self.get_prompt(pname, params.get("arguments"))
             else:
-                return {
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "error": {"code": -32601, "message": f"Method not found: {method}"},
-                }
-            return {"jsonrpc": "2.0", "id": req_id, "result": result}
+                return (
+                    {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "error": {"code": -32601, "message": f"Method not found: {method}"},
+                    },
+                    None,
+                )
+            return {"jsonrpc": "2.0", "id": req_id, "result": result}, new_session_id
         except KeyError as exc:
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "error": {"code": -32602, "message": str(exc)},
-            }
+            return (
+                {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": str(exc)}},
+                None,
+            )
         except ValueError as exc:
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "error": {"code": -32602, "message": str(exc)},
-            }
+            return (
+                {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": str(exc)}},
+                None,
+            )
         except Exception as exc:
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "error": {"code": -32603, "message": f"Internal error: {exc}"},
-            }
+            return (
+                {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32603, "message": f"Internal error: {exc}"}},
+                None,
+            )
 
 
 def serve_stdio(server: BroadsheetMCPServer) -> int:
@@ -937,31 +1276,78 @@ def serve_stdio(server: BroadsheetMCPServer) -> int:
             sys.stdout.flush()
             continue
 
-        response = server.handle_message(payload)
+        response, _ = server.handle_message(payload, session_id=LOCAL_STDIO_SESSION_ID)
         if response is not None:
             sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
             sys.stdout.flush()
     return 0
 
 
-def serve_http(server: BroadsheetMCPServer, host: str, port: int) -> int:
-    """Run optional MCP Streamable HTTP transport (POST /mcp + GET /healthz)."""
+def build_http_server(
+    server: BroadsheetMCPServer,
+    host: str,
+    port: int,
+    *,
+    rate_limit_rpm: int | None = None,
+) -> ThreadingHTTPServer:
+    """Create a configured Streamable HTTP ThreadingHTTPServer (useful for serving & testing)."""
+    rpm = rate_limit_rpm if rate_limit_rpm is not None else int(
+        os.environ.get("BROADSHEET_RATE_LIMIT_RPM", str(DEFAULT_RATE_LIMIT_RPM))
+    )
+    limiter = SlidingWindowRateLimiter(max_requests=rpm, window_seconds=60)
+    trust_proxy = os.environ.get("BROADSHEET_TRUST_PROXY", "").lower() in ("1", "true", "yes")
+    verify_path = os.environ.get("BROADSHEET_VERIFY_PATH", "").strip()
+    verify_token = os.environ.get("BROADSHEET_VERIFY_TOKEN", "")
 
     class _MCPHTTPHandler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args: Any) -> None:
-            sys.stderr.write(f"[broadsheet-mcp-http] {self.address_string()} - {fmt % args}\n")
+            # Operational metadata only — never logs user payloads or headers
+            sys.stderr.write(f"[broadsheet-mcp-http] {fmt % args}\n")
 
-        def _send_json(self, status: int, obj: Any) -> None:
+        def _client_ip(self) -> str:
+            if trust_proxy:
+                xff = self.headers.get("X-Forwarded-For")
+                if xff:
+                    return xff.split(",")[0].strip()
+            return self.client_address[0] if self.client_address else "unknown"
+
+        def _check_rate_limit(self) -> bool:
+            allowed, retry_after = limiter.allow(self._client_ip())
+            if not allowed:
+                body = json.dumps({"error": "Rate limit exceeded. Please retry shortly."}).encode("utf-8")
+                self.send_response(HTTPStatus.TOO_MANY_REQUESTS)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Retry-After", str(retry_after))
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return False
+            return True
+
+        def _send_json(self, status: int, obj: Any, extra_headers: dict[str, str] | None = None) -> None:
             body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for k, v in (extra_headers or {}).items():
+                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
 
         def do_GET(self) -> None:  # noqa: N802
-            if self.path.rstrip("/") == "/healthz":
+            req_path = self.path.split("?", 1)[0]
+            if verify_path and verify_token and req_path == verify_path:
+                body = verify_token.encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if req_path.rstrip("/") == "/healthz":
                 self._send_json(
                     HTTPStatus.OK,
                     {
@@ -969,14 +1355,30 @@ def serve_http(server: BroadsheetMCPServer, host: str, port: int) -> int:
                         "server": SERVER_NAME,
                         "version": SERVER_VERSION,
                         "transport": "streamable-http",
+                        "session_isolation": True,
                     },
                 )
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found. POST JSON-RPC 2.0 to /mcp."})
 
+        def do_DELETE(self) -> None:  # noqa: N802
+            if self.path.split("?", 1)[0].rstrip("/") != "/mcp":
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "DELETE /mcp to terminate a session."})
+                return
+            sid = (self.headers.get("Mcp-Session-Id") or "").strip()
+            if not sid:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Missing Mcp-Session-Id header."})
+                return
+            server.delete_session(sid)
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+
         def do_POST(self) -> None:  # noqa: N802
-            if self.path.rstrip("/") != "/mcp":
+            if self.path.split("?", 1)[0].rstrip("/") != "/mcp":
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "POST JSON-RPC 2.0 requests to /mcp."})
+                return
+            if not self._check_rate_limit():
                 return
             try:
                 length = int(self.headers.get("Content-Length") or "0")
@@ -999,23 +1401,60 @@ def serve_http(server: BroadsheetMCPServer, host: str, port: int) -> int:
                 )
                 return
 
+            incoming_sid = (self.headers.get("Mcp-Session-Id") or "").strip() or None
+            if incoming_sid and not server.has_session(incoming_sid):
+                # Reject unknown/expired session IDs unless re-initializing
+                is_init = isinstance(payload, dict) and payload.get("method") == "initialize"
+                if not is_init:
+                    self._send_json(
+                        HTTPStatus.NOT_FOUND,
+                        {
+                            "jsonrpc": "2.0",
+                            "id": payload.get("id") if isinstance(payload, dict) else None,
+                            "error": {
+                                "code": -32001,
+                                "message": "Session expired or unknown. Send initialize to start a new session.",
+                            },
+                        },
+                    )
+                    return
+
             if isinstance(payload, list):
-                responses = [r for r in (server.handle_message(item) for item in payload) if r is not None]
+                responses = []
+                new_sid: str | None = None
+                for item in payload:
+                    r, created = server.handle_message(item, session_id=incoming_sid)
+                    if created:
+                        new_sid = created
+                        incoming_sid = created
+                    if r is not None:
+                        responses.append(r)
+                headers = {"Mcp-Session-Id": new_sid} if new_sid else None
                 if not responses:
                     self.send_response(HTTPStatus.ACCEPTED)
+                    for k, v in (headers or {}).items():
+                        self.send_header(k, v)
                     self.end_headers()
                     return
-                self._send_json(HTTPStatus.OK, responses)
+                self._send_json(HTTPStatus.OK, responses, extra_headers=headers)
                 return
 
-            resp = server.handle_message(payload)
+            resp, created_sid = server.handle_message(payload, session_id=incoming_sid)
+            headers = {"Mcp-Session-Id": created_sid} if created_sid else None
             if resp is None:
                 self.send_response(HTTPStatus.ACCEPTED)
+                for k, v in (headers or {}).items():
+                    self.send_header(k, v)
                 self.end_headers()
                 return
-            self._send_json(HTTPStatus.OK, resp)
+            self._send_json(HTTPStatus.OK, resp, extra_headers=headers)
 
-    httpd = ThreadingHTTPServer((host, port), _MCPHTTPHandler)
+    return ThreadingHTTPServer((host, port), _MCPHTTPHandler)
+
+
+def serve_http(server: BroadsheetMCPServer, host: str, port: int) -> int:
+    """Run optional MCP Streamable HTTP transport (POST/DELETE /mcp + GET /healthz)."""
+    httpd = build_http_server(server, host, port)
     sys.stderr.write(f"Broadsheet MCP Streamable HTTP server listening on http://{host}:{port}/mcp\n")
     try:
         httpd.serve_forever()
@@ -1037,8 +1476,17 @@ def main(argv: list[str] | None = None) -> int:
         default="stdio",
         help="MCP transport mode: 'stdio' (default for local clients) or 'http' (Streamable HTTP).",
     )
-    parser.add_argument("--host", default="127.0.0.1", help="Bind host for --transport http (default: 127.0.0.1).")
-    parser.add_argument("--port", type=int, default=8787, help="Bind port for --transport http (default: 8787).")
+    parser.add_argument(
+        "--host",
+        default=os.environ.get("HOST", "127.0.0.1"),
+        help="Bind host for --transport http (default: 127.0.0.1 or $HOST).",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=int(os.environ.get("PORT", "8787")),
+        help="Bind port for --transport http (default: 8787 or $PORT).",
+    )
     args = parser.parse_args(argv)
 
     server = BroadsheetMCPServer(remote_mode=(args.transport == "http"))

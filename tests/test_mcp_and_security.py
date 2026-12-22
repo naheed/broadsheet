@@ -1,17 +1,19 @@
-"""Security, sanitization, offline rendering, MCP server (stdio + HTTP), and marketplace packaging tests."""
+"""Security, DNS-rebinding, sanitization, session isolation, MCP Apps UI, HTTP transport, and OpenAI packaging tests."""
 
 from __future__ import annotations
 
 import json
+import os
+import re
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 import zipfile
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -22,12 +24,24 @@ if str(SCRIPTS_DIR) not in sys.path:
 if str(REPO_ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "tools"))
 
-from core.net import URLSecurityError, _SafeRedirectHandler, validate_public_url  # noqa: E402
+from core.net import (  # noqa: E402
+    URLSecurityError,
+    _SafeRedirectHandler,
+    resolve_and_validate_public_url,
+    safe_fetch_bytes,
+    validate_public_url,
+)
 from core.sanitize import sanitize_bundle_for_render, sanitize_html_fragment  # noqa: E402
 from core.urls import unwrap_url  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
 from ingest.rss_adapter import ingest_rss, parse_feed_xml  # noqa: E402
-from mcp_server import BroadsheetMCPServer  # noqa: E402
+from mcp_server import (  # noqa: E402
+    MCP_APP_MIME,
+    MCP_APP_URI,
+    BroadsheetMCPServer,
+    SlidingWindowRateLimiter,
+    build_http_server,
+)
 from render.engine import render_bundle  # noqa: E402
 import build_openai_zip  # noqa: E402
 
@@ -62,13 +76,70 @@ class TestSecurityAndSanitization(unittest.TestCase):
             with self.assertRaises(URLSecurityError):
                 validate_public_url("https://evil-rebind.example.com/rss")
 
+    def test_dns_rebinding_pins_validated_ip_without_second_lookup(self) -> None:
+        # Simulate DNS returning a public IP on first lookup, and 127.0.0.1 if ever queried again!
+        calls = {"count": 0}
+
+        def _rebind_getaddrinfo(host, port, *args, **kwargs):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                return [(2, 1, 6, "", ("93.184.216.34", port or 80))]
+            return [(2, 1, 6, "", ("127.0.0.1", port or 80))]
+
+        connected_targets: list[tuple[str, int]] = []
+
+        class _FakeSock:
+            def close(self):
+                pass
+
+        def _fake_create_connection(addr, timeout=None, source_address=None):
+            connected_targets.append(addr)
+            raise OSError("sentinel-stop-after-pin-check")
+
+        with mock.patch("core.net.socket.getaddrinfo", side_effect=_rebind_getaddrinfo):
+            with mock.patch("core.net.socket.create_connection", side_effect=_fake_create_connection):
+                with self.assertRaises(Exception):
+                    safe_fetch_bytes("http://rebind-test.example.com/feed.xml", timeout=5)
+
+        self.assertEqual(calls["count"], 1, "DNS must be resolved exactly once")
+        self.assertEqual(connected_targets, [("93.184.216.34", 80)])
+
+    def test_streaming_byte_cap_aborts_oversized_chunked_payload(self) -> None:
+        class _FakeResp:
+            headers: dict[str, str] = {}
+
+            def __init__(self) -> None:
+                self._reads = 0
+
+            def read(self, n: int) -> bytes:
+                self._reads += 1
+                return b"A" * 4096 if self._reads <= 5 else b""
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        class _FakeOpener:
+            def open(self, req, timeout=None):
+                return _FakeResp()
+
+        with mock.patch(
+            "core.net.resolve_and_validate_public_url",
+            return_value=("https://example.com/big", "example.com", "93.184.216.34"),
+        ):
+            with mock.patch("core.net.urllib.request.build_opener", return_value=_FakeOpener()):
+                with self.assertRaises(URLSecurityError):
+                    safe_fetch_bytes("https://example.com/big", max_bytes=8192)
+
     def test_ssrf_allows_public_ip_and_blocks_redirect_to_localhost(self) -> None:
         fake_public = [(2, 1, 6, "", ("93.184.216.34", 443))]
         with mock.patch("core.net.socket.getaddrinfo", return_value=fake_public):
-            self.assertEqual(
-                validate_public_url("https://example.com/feed.xml"),
-                "https://example.com/feed.xml",
-            )
+            clean, host, ip = resolve_and_validate_public_url("https://example.com/feed.xml")
+            self.assertEqual(clean, "https://example.com/feed.xml")
+            self.assertEqual(host, "example.com")
+            self.assertEqual(ip, "93.184.216.34")
             handler = _SafeRedirectHandler(max_redirects=2)
             req = urllib.request.Request("https://example.com/feed.xml")
             with self.assertRaises(URLSecurityError):
@@ -127,119 +198,77 @@ class TestSecurityAndSanitization(unittest.TestCase):
             {"index": 99, "label": "Evil", "url": "javascript:alert(3)", "domain": "evil"}
         )
 
-        # Default browser target includes Google Fonts, sanitized HTML
         html_online = render_bundle(bundle, theme_name="new-yorker", target="browser", offline=False)
         self.assertIn("fonts.googleapis.com", html_online)
         self.assertNotIn("<script>alert(9)</script>", html_online)
         self.assertNotIn("onerror=alert(1)", html_online)
         self.assertNotIn("javascript:alert", html_online)
 
-        # Offline browser target omits external Google Fonts completely
         html_offline = render_bundle(bundle, theme_name="new-yorker", target="browser", offline=True)
         self.assertNotIn("fonts.googleapis.com", html_offline)
         self.assertNotIn("fonts.gstatic.com", html_offline)
         self.assertIn('data-broadsheet-target="browser"', html_offline)
 
-        # Sanitizer helper also drops bad link entries
         sanitized = sanitize_bundle_for_render(bundle)
-        self.assertTrue(all(lk["url"].startswith(("http://", "https://")) for lk in sanitized["editions"][0]["stories"][0]["links"]))
-
-
-class TestMCPServer(unittest.TestCase):
-    def test_mcp_inprocess_full_workflow_and_security(self) -> None:
-        srv = BroadsheetMCPServer(remote_mode=False)
-
-        init_resp = srv.handle_message(
-            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}
+        self.assertTrue(
+            all(lk["url"].startswith(("http://", "https://")) for lk in sanitized["editions"][0]["stories"][0]["links"])
         )
-        self.assertEqual(init_resp["result"]["protocolVersion"], "2025-06-18")
-        self.assertEqual(init_resp["result"]["serverInfo"]["name"], "broadsheet")
 
-        # Notifications produce None
-        self.assertIsNone(srv.handle_message({"jsonrpc": "2.0", "method": "notifications/initialized"}))
 
-        # Tools list includes schemas and safety annotations
-        tools_resp = srv.handle_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+class TestMCPServerAndAppsUI(unittest.TestCase):
+    def test_mcp_tool_annotations_and_ui_bindings(self) -> None:
+        srv = BroadsheetMCPServer(remote_mode=False)
+        tools_resp, _ = srv.handle_message({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         tools = {t["name"]: t for t in tools_resp["result"]["tools"]}
-        for expected in (
-            "broadsheet_list_themes",
+
+        # Verify exact readOnlyHint & destructiveHint accuracy
+        self.assertTrue(tools["broadsheet_list_themes"]["annotations"]["readOnlyHint"])
+        self.assertTrue(tools["broadsheet_get_issue"]["annotations"]["readOnlyHint"])
+        for mutating in (
             "broadsheet_ingest_markdown",
             "broadsheet_ingest_rss",
             "broadsheet_render",
             "broadsheet_build",
-            "broadsheet_get_issue",
+            "broadsheet_delete_issue",
             "broadsheet_profile",
         ):
-            self.assertIn(expected, tools)
-            self.assertIn("inputSchema", tools[expected])
-            self.assertIn("outputSchema", tools[expected])
-            self.assertIn("annotations", tools[expected])
+            self.assertFalse(tools[mutating]["annotations"]["readOnlyHint"], f"{mutating} must have readOnlyHint=False")
+        self.assertTrue(tools["broadsheet_delete_issue"]["annotations"]["destructiveHint"])
+        self.assertFalse(tools["broadsheet_build"]["annotations"]["destructiveHint"])
 
-        # Build from sample markdown
-        md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
-        build_resp = srv.handle_message(
-            {
-                "jsonrpc": "2.0",
-                "id": 3,
-                "method": "tools/call",
-                "params": {
-                    "name": "broadsheet_build",
-                    "arguments": {"markdown": md, "theme": "new-yorker", "target": "browser", "offline": True},
-                },
-            }
-        )
-        self.assertFalse(build_resp["result"]["isError"])
-        sc = build_resp["result"]["structuredContent"]
-        issue_id = sc["issue_id"]
-        self.assertTrue(issue_id.startswith("issue-"))
-        self.assertNotIn("fonts.googleapis.com", sc["html"])
-        self.assertGreaterEqual(sc["summary"]["story_count"], 3)
+        # Verify profile schema includes priority_sources & gemini_share_url
+        prof_props = tools["broadsheet_profile"]["inputSchema"]["properties"]["updates"]["properties"]
+        self.assertIn("priority_sources", prof_props)
+        self.assertIn("gemini_share_url", prof_props)
 
-        # Re-render cached issue in dev-digest without re-ingesting
-        get_resp = srv.handle_message(
-            {
-                "jsonrpc": "2.0",
-                "id": 4,
-                "method": "tools/call",
-                "params": {
-                    "name": "broadsheet_get_issue",
-                    "arguments": {"issue_id": issue_id, "format": "html", "theme": "dev-digest"},
-                },
-            }
-        )
-        self.assertFalse(get_resp["result"]["isError"])
-        self.assertIn("Release Index", get_resp["result"]["structuredContent"]["html"])
+        # Verify MCP Apps UI resource binding on magazine tools
+        for ui_tool in ("broadsheet_build", "broadsheet_render", "broadsheet_get_issue"):
+            meta = tools[ui_tool]["_meta"]
+            self.assertEqual(meta["ui"]["resourceUri"], MCP_APP_URI)
+            self.assertEqual(meta["openai/outputTemplate"], MCP_APP_URI)
 
-        # SSRF negative test via MCP tool
-        ssrf_resp = srv.handle_message(
-            {
-                "jsonrpc": "2.0",
-                "id": 5,
-                "method": "tools/call",
-                "params": {
-                    "name": "broadsheet_ingest_rss",
-                    "arguments": {"urls": ["http://169.254.169.254/latest/meta-data/"]},
-                },
-            }
+        # Verify MCP Apps UI resource is self-contained (zero external URLs) and valid JS
+        ui_res_resp, _ = srv.handle_message(
+            {"jsonrpc": "2.0", "id": 2, "method": "resources/read", "params": {"uri": MCP_APP_URI}}
         )
-        self.assertTrue(ssrf_resp["result"]["isError"])
-        self.assertIn("URLSecurityError", ssrf_resp["result"]["content"][0]["text"])
+        ui_item = ui_res_resp["result"]["contents"][0]
+        self.assertEqual(ui_item["mimeType"], MCP_APP_MIME)
+        ui_html = ui_item["text"]
+        self.assertNotIn("fonts.googleapis.com", ui_html)
+        self.assertNotIn("tailwindcss.min.js", ui_html)
+        self.assertIn("ui/notifications/tool-result", ui_html)
+        self.assertIn("openai:set_globals", ui_html)
 
-        # Resources & Prompts
-        res_read = srv.handle_message(
-            {"jsonrpc": "2.0", "id": 6, "method": "resources/read", "params": {"uri": f"broadsheet://issues/{issue_id}"}}
-        )
-        self.assertIn("editions", json.loads(res_read["result"]["contents"][0]["text"]))
-
-        prompt_resp = srv.handle_message(
-            {
-                "jsonrpc": "2.0",
-                "id": 7,
-                "method": "prompts/get",
-                "params": {"name": "morning-briefing", "arguments": {"theme": "smart-brevity"}},
-            }
-        )
-        self.assertIn("confirmation", prompt_resp["result"]["messages"][0]["content"]["text"].lower())
+        # Syntax check inline JS with Node
+        scripts = re.findall(r"<script[^>]*>(.*?)</script>", ui_html, re.S)
+        self.assertTrue(scripts)
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as tf:
+            tf.write(scripts[0])
+            js_path = tf.name
+        try:
+            subprocess.run(["node", "--check", js_path], check=True, capture_output=True)
+        finally:
+            Path(js_path).unlink(missing_ok=True)
 
     def test_mcp_stdio_subprocess_roundtrip(self) -> None:
         requests = "\n".join(
@@ -261,48 +290,216 @@ class TestMCPServer(unittest.TestCase):
         self.assertEqual(len(lines), 2)
         self.assertEqual(lines[0]["id"], 1)
         self.assertEqual(lines[1]["id"], 2)
-        themes = lines[1]["result"]["structuredContent"]["themes"]
-        self.assertEqual(len(themes), 5)
+        self.assertEqual(len(lines[1]["result"]["structuredContent"]["themes"]), 5)
 
-    def test_mcp_remote_mode_blocks_local_writes_and_profile(self) -> None:
-        srv = BroadsheetMCPServer(remote_mode=True)
-        tools = {t["name"] for t in srv.list_tools()}
-        self.assertNotIn("broadsheet_profile", tools)
-        md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
-        resp = srv.handle_message(
-            {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "tools/call",
-                "params": {
-                    "name": "broadsheet_build",
-                    "arguments": {"markdown": md, "output_path": "/tmp/should_not_write.html"},
+
+class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
+    def _post_mcp(
+        self,
+        url: str,
+        payload: dict,
+        *,
+        session_id: str | None = None,
+    ) -> tuple[int, dict, dict]:
+        headers = {"Content-Type": "application/json"}
+        if session_id:
+            headers["Mcp-Session-Id"] = session_id
+        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.status, dict(resp.headers.items()), json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            body = err.read().decode("utf-8")
+            return err.code, dict(err.headers.items()), json.loads(body) if body else {}
+
+    def test_http_cross_user_session_isolation_delete_and_stateless_fallback(self) -> None:
+        srv = BroadsheetMCPServer(remote_mode=True, session_ttl_seconds=60)
+        httpd = build_http_server(srv, "127.0.0.1", 0, rate_limit_rpm=200)
+        port = httpd.server_address[1]
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{port}"
+        mcp_url = f"{base}/mcp"
+
+        try:
+            # User A initializes session A and builds a private issue
+            st_a, hdr_a, _ = self._post_mcp(
+                mcp_url,
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            )
+            self.assertEqual(st_a, 200)
+            sid_a = hdr_a.get("Mcp-Session-Id")
+            self.assertTrue(sid_a)
+
+            md_a = "# Private A\n\n## 1. User A Secret Strategy\n\n**What's the TL;DR**\nOnly User A may see this.\n"
+            st_b1, _, res_a = self._post_mcp(
+                mcp_url,
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {"name": "broadsheet_build", "arguments": {"markdown": md_a, "theme": "new-yorker"}},
                 },
-            }
-        )
-        self.assertTrue(resp["result"]["isError"])
+                session_id=sid_a,
+            )
+            self.assertEqual(st_b1, 200)
+            self.assertFalse(res_a["result"]["isError"])
+            issue_a_id = res_a["result"]["structuredContent"]["issue_id"]
+            self.assertTrue(res_a["result"]["structuredContent"]["cached"])
+
+            # User B initializes a separate session B
+            _, hdr_b, _ = self._post_mcp(
+                mcp_url,
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            )
+            sid_b = hdr_b.get("Mcp-Session-Id")
+            self.assertTrue(sid_b)
+            self.assertNotEqual(sid_a, sid_b)
+
+            # User B MUST NOT see User A's issue via latest, explicit issue_id, resources/list, or resources/read
+            _, _, b_latest = self._post_mcp(
+                mcp_url,
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "broadsheet_get_issue", "arguments": {"issue_id": "latest"}}},
+                session_id=sid_b,
+            )
+            self.assertTrue(b_latest["result"]["isError"])
+
+            _, _, b_direct = self._post_mcp(
+                mcp_url,
+                {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "broadsheet_get_issue", "arguments": {"issue_id": issue_a_id}}},
+                session_id=sid_b,
+            )
+            self.assertTrue(b_direct["result"]["isError"])
+
+            _, _, b_res_list = self._post_mcp(
+                mcp_url,
+                {"jsonrpc": "2.0", "id": 4, "method": "resources/list"},
+                session_id=sid_b,
+            )
+            b_uris = [r["uri"] for r in b_res_list["result"]["resources"]]
+            self.assertNotIn(f"broadsheet://issues/{issue_a_id}", b_uris)
+            self.assertIn(MCP_APP_URI, b_uris)
+
+            _, _, b_res_read = self._post_mcp(
+                mcp_url,
+                {"jsonrpc": "2.0", "id": 5, "method": "resources/read", "params": {"uri": f"broadsheet://issues/{issue_a_id}"}},
+                session_id=sid_b,
+            )
+            self.assertIn("error", b_res_read)
+
+            # Stateless request without Mcp-Session-Id builds cleanly without caching or leaking User A
+            _, _, stateless = self._post_mcp(
+                mcp_url,
+                {
+                    "jsonrpc": "2.0",
+                    "id": 6,
+                    "method": "tools/call",
+                    "params": {"name": "broadsheet_build", "arguments": {"markdown": md_a, "theme": "smart-brevity"}},
+                },
+            )
+            self.assertFalse(stateless["result"]["isError"])
+            self.assertFalse(stateless["result"]["structuredContent"]["cached"])
+
+            # DELETE /mcp terminates User A's session completely
+            del_req = urllib.request.Request(mcp_url, headers={"Mcp-Session-Id": sid_a}, method="DELETE")
+            with urllib.request.urlopen(del_req, timeout=5) as del_resp:
+                self.assertEqual(del_resp.status, 204)
+
+            st_after, _, _ = self._post_mcp(
+                mcp_url,
+                {"jsonrpc": "2.0", "id": 7, "method": "tools/list"},
+                session_id=sid_a,
+            )
+            self.assertEqual(st_after, 404)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_http_rate_limiter_and_domain_verification_token(self) -> None:
+        limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
+        self.assertTrue(limiter.allow("1.2.3.4", now=100.0)[0])
+        self.assertTrue(limiter.allow("1.2.3.4", now=101.0)[0])
+        ok, retry = limiter.allow("1.2.3.4", now=102.0)
+        self.assertFalse(ok)
+        self.assertGreaterEqual(retry, 1)
+
+        with mock.patch.dict(
+            os.environ,
+            {
+                "BROADSHEET_VERIFY_PATH": "/.well-known/openai-apps-challenge",
+                "BROADSHEET_VERIFY_TOKEN": "tok_verify_12345",
+            },
+        ):
+            srv = BroadsheetMCPServer(remote_mode=True)
+            httpd = build_http_server(srv, "127.0.0.1", 0, rate_limit_rpm=2)
+            port = httpd.server_address[1]
+            thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with urllib.request.urlopen(
+                    f"http://127.0.0.1:{port}/.well-known/openai-apps-challenge", timeout=5
+                ) as r:
+                    self.assertEqual(r.status, 200)
+                    self.assertEqual(r.read().decode("utf-8"), "tok_verify_12345")
+
+                # Trigger 429 on 3rd POST
+                for i in range(2):
+                    st, _, _ = self._post_mcp(
+                        f"http://127.0.0.1:{port}/mcp", {"jsonrpc": "2.0", "id": i + 1, "method": "ping"}
+                    )
+                    self.assertEqual(st, 200)
+                st3, hdr3, _ = self._post_mcp(
+                    f"http://127.0.0.1:{port}/mcp", {"jsonrpc": "2.0", "id": 3, "method": "ping"}
+                )
+                self.assertEqual(st3, 429)
+                self.assertIn("Retry-After", hdr3)
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
 
 
 class TestOpenAIAndClaudePackaging(unittest.TestCase):
-    def test_codex_manifest_strict_limits_and_zip_builder(self) -> None:
+    def test_codex_manifest_and_both_zip_modes(self) -> None:
         manifest = build_openai_zip.validate_codex_package(REPO_ROOT)
         self.assertLessEqual(len(manifest["interface"]["shortDescription"]), 30)
         self.assertTrue((REPO_ROOT / manifest["interface"]["composerIcon"]).exists())
         self.assertTrue((REPO_ROOT / "PRIVACY.md").exists())
+        self.assertTrue((REPO_ROOT / "TERMS.md").exists())
         logo_svg = (REPO_ROOT / manifest["interface"]["logo"]).read_text(encoding="utf-8")
         self.assertIn('width="256"', logo_svg)
         self.assertIn('height="256"', logo_svg)
 
         with tempfile.TemporaryDirectory() as tmp:
-            zip_path = build_openai_zip.build_zip(Path(tmp) / "broadsheet.zip", repo_root=REPO_ROOT)
-            self.assertTrue(zip_path.exists())
-            with zipfile.ZipFile(zip_path, "r") as zf:
+            # 1) Local ZIP
+            local_zip = build_openai_zip.build_zip(Path(tmp) / "local.zip", repo_root=REPO_ROOT)
+            with zipfile.ZipFile(local_zip, "r") as zf:
                 names = set(zf.namelist())
                 self.assertIn(".codex-plugin/plugin.json", names)
                 self.assertIn("assets/composer-icon.svg", names)
                 self.assertIn("PRIVACY.md", names)
-                self.assertIn("skills/broadsheet/scripts/mcp_server.py", names)
+                self.assertIn("TERMS.md", names)
+                self.assertIn("skills/broadsheet/assets/mcp_app/magazine.html", names)
+                self.assertNotIn(".mcp.json", names)
                 self.assertFalse(any("__pycache__" in n or n.endswith(".pyc") for n in names))
+
+            # 2) Complete Remote MCP OpenAI Directory ZIP
+            remote_zip = build_openai_zip.build_zip(
+                Path(tmp) / "remote.zip",
+                repo_root=REPO_ROOT,
+                mcp_url="https://mcp.broadsheet.example/mcp",
+                demo_url="https://example.com/demo.mp4",
+            )
+            with zipfile.ZipFile(remote_zip, "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn(".mcp.json", names)
+                mcp_cfg = json.loads(zf.read(".mcp.json").decode("utf-8"))
+                self.assertEqual(mcp_cfg["mcpServers"]["broadsheet"]["url"], "https://mcp.broadsheet.example/mcp")
+                pkg_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
+                self.assertEqual(pkg_manifest["mcpServers"], "./.mcp.json")
+                review = pkg_manifest["extensions"]["com.openai"]["review"]
+                self.assertEqual(len(review["test_cases"]["positive"]), 5)
+                self.assertEqual(len(review["test_cases"]["negative"]), 3)
+                self.assertEqual(review["demo_recording_url"], "https://example.com/demo.mp4")
 
 
 if __name__ == "__main__":
