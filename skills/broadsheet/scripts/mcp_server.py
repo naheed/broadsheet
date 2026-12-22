@@ -527,12 +527,13 @@ class BroadsheetMCPServer:
                         "target": {"type": "string"},
                         "offline": {"type": "boolean"},
                         "html_bytes": {"type": "integer"},
+                        "external_font_urls": {"type": "array", "items": {"type": "string"}},
                         "output_path": {"type": "string"},
                         "summary": {"type": "object"},
                         "bundle": {"type": "object"},
                         "html": {"type": "string"},
                     },
-                    "required": ["issue_id", "theme", "target", "offline", "html_bytes", "summary"],
+                    "required": ["issue_id", "theme", "target", "offline", "html_bytes", "external_font_urls", "summary"],
                 },
             },
             {
@@ -576,7 +577,11 @@ class BroadsheetMCPServer:
                             "type": "string",
                             "description": "Optional local file path to write HTML (local stdio mode only).",
                         },
-                        "include_html": {"type": "boolean", "default": True},
+                        "include_html": {
+                            "type": "boolean",
+                            "default": True,
+                            "description": "Include rendered HTML in the response (pass true explicitly to inspect raw HTML in remote mode).",
+                        },
                     },
                     "additionalProperties": False,
                 },
@@ -590,28 +595,49 @@ class BroadsheetMCPServer:
                         "target": {"type": "string"},
                         "offline": {"type": "boolean"},
                         "html_bytes": {"type": "integer"},
+                        "external_font_urls": {"type": "array", "items": {"type": "string"}},
                         "output_path": {"type": "string"},
                         "summary": {"type": "object"},
                         "bundle": {"type": "object"},
                         "html": {"type": "string"},
                     },
-                    "required": ["issue_id", "cached", "theme", "target", "offline", "html_bytes", "summary"],
+                    "required": ["issue_id", "cached", "theme", "target", "offline", "html_bytes", "external_font_urls", "summary"],
                 },
             },
         ]
 
         if self.stateless:
             # Stateless remote mode mutates zero server or disk state -> truly read-only
+            stateless_descriptions = {
+                "broadsheet_ingest_markdown": (
+                    "Statelessly parse a structured editorial Markdown digest into a validated "
+                    "Issue Bundle JSON v1.0 with zero-overlap guardrails and zero server retention."
+                ),
+                "broadsheet_ingest_rss": (
+                    "Statelessly fetch one or more public http(s) RSS 2.0 or Atom feeds with "
+                    "DNS-pinned SSRF protection and return a validated Issue Bundle JSON v1.0 "
+                    "with zero server retention."
+                ),
+                "broadsheet_render": (
+                    "Statelessly render a supplied Issue Bundle JSON into a sanitized interactive "
+                    "magazine using any of Broadsheet's 5 themes, displaying it in the MCP Apps "
+                    "viewer with zero server retention. Pass include_html=true to also inspect raw HTML."
+                ),
+                "broadsheet_build": (
+                    "Stateless one-shot ingest and render: pass either structured markdown OR public "
+                    "rss_urls to build a zero-overlap Issue Bundle and display the interactive magazine "
+                    "in the MCP Apps viewer with zero server retention. Pass include_html=true to also inspect raw HTML."
+                ),
+            }
             for t in tools:
-                if t["name"] in (
-                    "broadsheet_ingest_markdown",
-                    "broadsheet_ingest_rss",
-                    "broadsheet_render",
-                    "broadsheet_build",
-                ):
+                if t["name"] in stateless_descriptions:
+                    t["description"] = stateless_descriptions[t["name"]]
                     t["annotations"]["readOnlyHint"] = True
                 if t["name"] == "broadsheet_render":
                     t["inputSchema"]["required"] = ["bundle"]
+                    t["inputSchema"]["properties"].pop("issue_id", None)
+                if self.remote_mode and t["name"] in ("broadsheet_render", "broadsheet_build"):
+                    t["inputSchema"]["properties"].pop("output_path", None)
         else:
             tools.extend(
                 [
@@ -766,6 +792,12 @@ class BroadsheetMCPServer:
         target.write_text(html_text, encoding="utf-8")
         return str(target)
 
+    @staticmethod
+    def _extract_external_font_urls(html_text: str) -> list[str]:
+        import re as _re
+
+        return sorted(set(_re.findall(r"https?://fonts\.(?:googleapis|gstatic)\.com[^\"'\s<>)]*", html_text)))
+
     def call_tool(
         self,
         name: str,
@@ -776,9 +808,10 @@ class BroadsheetMCPServer:
         args = arguments if isinstance(arguments, dict) else {}
         try:
             structured = self._dispatch_tool(name, args, session_id=session_id)
-            # Keep text payload concise for models while full structuredContent feeds MCP Apps UI
+            # Keep text payload concise by default in remote mode, but honor explicit include_html=True
+            explicit_html = args.get("include_html") is True
             text_obj = {k: v for k, v in structured.items() if k != "html"}
-            if "html" in structured and not self.remote_mode:
+            if "html" in structured and (not self.remote_mode or explicit_html):
                 text_obj["html"] = structured["html"]
             result: dict[str, Any] = {
                 "content": [
@@ -929,6 +962,7 @@ class BroadsheetMCPServer:
                 "target": target,
                 "offline": offline,
                 "html_bytes": len(html_out.encode("utf-8")),
+                "external_font_urls": self._extract_external_font_urls(html_out),
                 "summary": self._summarize_bundle(compact_ui_bundle),
                 "bundle": compact_ui_bundle,
             }
@@ -985,6 +1019,7 @@ class BroadsheetMCPServer:
                 "target": target,
                 "offline": offline,
                 "html_bytes": len(html_out.encode("utf-8")),
+                "external_font_urls": self._extract_external_font_urls(html_out),
                 "summary": self._summarize_bundle(safe_bundle),
                 "bundle": safe_bundle,
             }

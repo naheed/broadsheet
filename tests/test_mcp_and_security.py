@@ -386,8 +386,12 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
             )
             for name, tool in tools.items():
                 self.assertTrue(tool["annotations"]["readOnlyHint"], f"{name} must be readOnlyHint=True in stateless mode")
+                self.assertNotIn("session cache", tool["description"].lower())
+                self.assertNotIn("cache it", tool["description"].lower())
+            self.assertNotIn("output_path", tools["broadsheet_render"]["inputSchema"]["properties"])
+            self.assertNotIn("issue_id", tools["broadsheet_render"]["inputSchema"]["properties"])
 
-            # 4) Build on Instance 1 -> returns bundle + MCP Apps UI metadata, zero caching
+            # 4) Build on Instance 1 -> returns bundle + MCP Apps UI metadata, zero caching, compact text by default
             md = "# Stateless Pulse\n\n## 1. Multi-Instance Safe\n\n**What's the TL;DR**\nWorks across replicas.\n"
             _, _, build_resp = self._post_mcp(
                 f"{base1}/mcp",
@@ -401,21 +405,38 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
             self.assertFalse(build_resp["result"]["isError"])
             self.assertFalse(build_resp["result"]["structuredContent"]["cached"])
             self.assertEqual(build_resp["result"]["_meta"]["ui"]["resourceUri"], MCP_APP_URI)
+            default_text_obj = json.loads(build_resp["result"]["content"][0]["text"])
+            self.assertNotIn("html", default_text_obj)
+            self.assertTrue(default_text_obj["external_font_urls"])
             bundle = build_resp["result"]["structuredContent"]["bundle"]
 
-            # 5) Re-render the returned bundle on Instance 2 (different process/memory!)
+            # 5) Re-render the returned bundle on Instance 2 with offline=True & explicit include_html=True
             _, _, render_resp = self._post_mcp(
                 f"{base2}/mcp",
                 {
                     "jsonrpc": "2.0",
                     "id": 4,
                     "method": "tools/call",
-                    "params": {"name": "broadsheet_render", "arguments": {"bundle": bundle, "theme": "dev-digest"}},
+                    "params": {
+                        "name": "broadsheet_render",
+                        "arguments": {
+                            "bundle": bundle,
+                            "theme": "dev-digest",
+                            "target": "browser",
+                            "offline": True,
+                            "include_html": True,
+                        },
+                    },
                 },
             )
             self.assertFalse(render_resp["result"]["isError"])
             self.assertEqual(render_resp["result"]["structuredContent"]["theme"], "dev-digest")
-            self.assertIn("Multi-Instance Safe", render_resp["result"]["structuredContent"]["html"])
+            self.assertEqual(render_resp["result"]["structuredContent"]["external_font_urls"], [])
+            explicit_text_obj = json.loads(render_resp["result"]["content"][0]["text"])
+            self.assertEqual(explicit_text_obj["external_font_urls"], [])
+            self.assertIn("Multi-Instance Safe", explicit_text_obj["html"])
+            self.assertNotIn("fonts.googleapis.com", explicit_text_obj["html"])
+            self.assertNotIn("fonts.gstatic.com", explicit_text_obj["html"])
 
             # 6) GET /mcp returns 405 Method Not Allowed with Allow: POST, DELETE per MCP Streamable HTTP spec
             try:
