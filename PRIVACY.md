@@ -15,9 +15,9 @@ Broadsheet is an open-source, MIT-licensed plugin, Agent Skill, and Model Contex
 ### Mode B — Optional Hosted Remote MCP Mode (`mcp_server.py --transport http`)
 If you connect a web client (such as ChatGPT Web or Claude.ai Remote Connectors) to a remotely hosted Broadsheet HTTPS MCP endpoint:
 - **In-Transit Processing:** Markdown digests, Issue Bundle JSON, and public RSS/Atom URLs you submit in tool calls are transmitted over HTTPS to that hosted MCP server solely to parse, sanitize, and render your Broadsheet issue.
-- **Strict Per-Session Memory Isolation:** Each client receives a cryptographically random `Mcp-Session-Id`. Cached issues exist **only in RAM** scoped exclusively to that session ID (`max 8 issues/session`), are **never visible or enumerable across sessions**, and are automatically evicted after **30 minutes of inactivity** (or immediately via `DELETE /mcp` or the `broadsheet_delete_issue` tool). Requests without a session ID run **100% statelessly** with zero memory retention.
-- **Zero Disk Persistence of User Content:** Remote HTTP mode disables local file writes (`output_path`) and local profile writes (`broadsheet_profile`). User newsletter content is never written to disk or a database.
-- **Operational Logging:** Standard HTTP metadata (timestamp, HTTP method/path, response status code) is emitted to container stderr for uptime and abuse monitoring. Request bodies, newsletter text, and `Mcp-Session-Id` tokens are **never** logged.
+- **Stateless Zero-Retention Execution (Default):** In default remote HTTP mode (`--transport http`), Broadsheet executes **100% statelessly** across multi-instance serverless deployments (such as Google Cloud Run). User content is processed transiently in memory during the request and **discarded immediately when the HTTP response completes**—nothing is cached across requests, shared across users, or written to disk or a database. *(If an operator explicitly enables single-instance `--stateful-sessions` mode, volatile RAM caches are strictly scoped to random `Mcp-Session-Id` tokens with a 30-minute idle TTL and immediate `DELETE /mcp` purge.)*
+- **Zero Disk Persistence of User Content:** Remote HTTP mode disables local file writes (`output_path`) and local profile writes (`broadsheet_profile`).
+- **Operational Logging:** Standard HTTP metadata (timestamp, HTTP method/path, response status code) is emitted to container stderr for uptime and abuse monitoring. Request bodies, newsletter text, and session tokens are **never** logged.
 
 ---
 

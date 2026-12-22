@@ -169,7 +169,7 @@ Broadsheet doesn't lock you into a single tool or service. Use any combination o
 See the canonical **[`PRIVACY.md`](PRIVACY.md)** and **[`TERMS.md`](TERMS.md)** for full local and hosted remote MCP disclosures:
 
 - **Local / host-sandbox by default, zero telemetry** — Broadsheet's CLI, Agent Skills, and `stdio` MCP run locally on your device (or inside your AI host's temporary cloud sandbox on `claude.ai` / Cowork, where local profiles may not persist and outbound RSS may be restricted). *(Your chosen AI host—Antigravity, Claude, or OpenAI—processes any content you share inside that session under its own terms.)*
-- **Multi-user session isolation (optional HTTP mode)** — When deployed via `--transport http`, each client receives an isolated `Mcp-Session-Id` cache in volatile RAM (30-min TTL, explicit `DELETE /mcp`, zero cross-user visibility) plus per-IP rate limiting.
+- **Stateless multi-instance HTTP mode (optional)** — When deployed via `--transport http`, every call runs statelessly across serverless instances with **zero post-request data retention**, concurrency caps (`503`), socket timeouts, and proxy-safe per-IP rate limiting.
 - **Hardened ingestion &amp; rendering** — DNS-pinned SSRF protection (blocks private/localhost/metadata IPs &amp; DNS rebinding across redirects), streaming payload caps, XXE blocking, offline-only script link unwrapping, prompt-injection data boundaries, and allowlist HTML/URL XSS sanitization.
 - **Interactive MCP Apps UI + `--offline` mode** — Exposes `ui://broadsheet/magazine` (`text/html;profile=mcp-app`, zero external CDNs) for in-chat interactive reading alongside `--target antigravity` and `--target browser [--offline]`.
 

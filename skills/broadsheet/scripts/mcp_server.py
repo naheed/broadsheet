@@ -52,7 +52,7 @@ from ingest.rss_adapter import ingest_rss  # noqa: E402
 from render.engine import list_themes, render_bundle  # noqa: E402
 
 SERVER_NAME = "broadsheet"
-SERVER_VERSION = "1.7.1"
+SERVER_VERSION = "1.7.2"
 SUPPORTED_PROTOCOL_VERSIONS = {
     "2025-11-25",
     "2025-06-18",
@@ -68,6 +68,8 @@ MAX_ACTIVE_SESSIONS = 256
 MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB
 DEFAULT_RATE_LIMIT_RPM = 30
 MAX_RATE_LIMIT_IPS = 4096
+DEFAULT_MAX_CONCURRENT_REQUESTS = 20
+DEFAULT_REQUEST_TIMEOUT_SECONDS = 15.0
 
 MCP_APP_URI = "ui://broadsheet/magazine"
 MCP_APP_MIME = "text/html;profile=mcp-app"
@@ -120,21 +122,55 @@ class SlidingWindowRateLimiter:
             return True, 0
 
 
+def extract_client_ip(
+    remote_addr: str,
+    xff_header: str | None,
+    *,
+    trust_proxy: bool = False,
+    trusted_proxy_hops: int = 1,
+) -> str:
+    """Safely extract client IP from proxy chain without trusting client-spoofed leftmost entries.
+
+    When behind a reverse proxy (e.g., Google Cloud Run / GFE), the proxy appends the true
+    peer IP to the RIGHT side of X-Forwarded-For. Reading `parts[-trusted_proxy_hops]` prevents
+    callers from spoofing arbitrary leftmost X-Forwarded-For entries to evade rate limits.
+    """
+    if not trust_proxy or not xff_header:
+        return remote_addr or "unknown"
+    parts = [p.strip() for p in xff_header.split(",") if p.strip()]
+    if not parts:
+        return remote_addr or "unknown"
+    hops = max(1, trusted_proxy_hops)
+    idx = len(parts) - hops
+    if idx < 0:
+        return parts[0]
+    return parts[idx]
+
+
 class BroadsheetMCPServer:
-    """Zero-dependency MCP JSON-RPC 2.0 dispatcher with strict per-session isolation."""
+    """Zero-dependency MCP JSON-RPC 2.0 dispatcher.
+
+    - In local stdio mode (`remote_mode=False`), maintains a single local session cache.
+    - In remote HTTP mode (`remote_mode=True`), runs **100% statelessly by default**
+      (`stateless=True`) for horizontal Cloud Run scaling with zero cross-user risk and zero
+      post-request retention. Pass `stateless=False` only for single-instance stateful sessions
+      keyed by cryptographically random `Mcp-Session-Id`.
+    """
 
     def __init__(
         self,
         *,
         remote_mode: bool = False,
+        stateless: bool | None = None,
         session_ttl_seconds: int = DEFAULT_SESSION_TTL_SECONDS,
     ) -> None:
         self.remote_mode = remote_mode
+        self.stateless = remote_mode if stateless is None else bool(stateless)
         self.session_ttl_seconds = max(1, session_ttl_seconds)
         self._lock = threading.Lock()
         # session_id -> {"last_access": float, "issues": OrderedDict[issue_id, dict]}
         self._sessions: OrderedDict[str, dict[str, Any]] = OrderedDict()
-        if not remote_mode:
+        if not remote_mode and not self.stateless:
             self._sessions[LOCAL_STDIO_SESSION_ID] = {
                 "last_access": time.monotonic(),
                 "issues": OrderedDict(),
@@ -155,7 +191,9 @@ class BroadsheetMCPServer:
             self._sessions.pop(sid, None)
 
     def create_session(self) -> str:
-        """Mint a new isolated session ID for Streamable HTTP clients."""
+        """Mint a new isolated session ID for stateful Streamable HTTP clients."""
+        if self.stateless:
+            return ""
         if not self.remote_mode:
             return LOCAL_STDIO_SESSION_ID
         now = time.monotonic()
@@ -168,7 +206,7 @@ class BroadsheetMCPServer:
         return sid
 
     def has_session(self, session_id: str | None) -> bool:
-        if not session_id:
+        if self.stateless or not session_id:
             return False
         now = time.monotonic()
         with self._lock:
@@ -177,12 +215,14 @@ class BroadsheetMCPServer:
 
     def delete_session(self, session_id: str | None) -> bool:
         """Immediately purge an isolated session and all of its cached issues."""
-        if not session_id:
+        if self.stateless or not session_id:
             return False
         with self._lock:
             return self._sessions.pop(session_id, None) is not None
 
     def _effective_session_id(self, session_id: str | None) -> str | None:
+        if self.stateless:
+            return None
         if not self.remote_mode:
             return session_id or LOCAL_STDIO_SESSION_ID
         return session_id if (session_id and self.has_session(session_id)) else None
@@ -558,77 +598,95 @@ class BroadsheetMCPServer:
                     "required": ["issue_id", "cached", "theme", "target", "offline", "html_bytes", "summary"],
                 },
             },
-            {
-                "name": "broadsheet_get_issue",
-                "description": (
-                    "Read a previously built issue from the caller's own isolated session by `issue_id` "
-                    "(or 'latest') as a summary, Issue Bundle JSON, or HTML in any theme."
-                ),
-                "annotations": {
-                    "title": "Get Session Broadsheet Issue",
-                    "readOnlyHint": True,
-                    "destructiveHint": False,
-                    "idempotentHint": True,
-                    "openWorldHint": False,
-                },
-                "_meta": ui_meta,
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "issue_id": {"type": "string", "default": "latest"},
-                        "format": {"type": "string", "enum": ["summary", "json", "html"], "default": "summary"},
-                        "theme": {"type": "string", "enum": theme_ids},
-                        "target": {"type": "string", "enum": ["browser", "antigravity"], "default": "browser"},
-                        "offline": {"type": "boolean", "default": False},
-                    },
-                    "additionalProperties": False,
-                },
-                "outputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "issue_id": {"type": "string"},
-                        "theme": {"type": "string"},
-                        "summary": {"type": "object"},
-                        "bundle": {"type": "object"},
-                        "html": {"type": "string"},
-                    },
-                    "required": ["issue_id", "theme", "summary"],
-                },
-            },
-            {
-                "name": "broadsheet_delete_issue",
-                "description": (
-                    "Immediately delete a cached issue (or 'all' issues) from the caller's own "
-                    "isolated session memory."
-                ),
-                "annotations": {
-                    "title": "Delete Session Issue",
-                    "readOnlyHint": False,
-                    "destructiveHint": True,
-                    "idempotentHint": True,
-                    "openWorldHint": False,
-                },
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "issue_id": {
-                            "type": "string",
-                            "default": "latest",
-                            "description": "Specific session issue_id, 'latest', or 'all'.",
-                        }
-                    },
-                    "additionalProperties": False,
-                },
-                "outputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "deleted_ids": {"type": "array", "items": {"type": "string"}},
-                        "deleted_count": {"type": "integer"},
-                    },
-                    "required": ["deleted_ids", "deleted_count"],
-                },
-            },
         ]
+
+        if self.stateless:
+            # Stateless remote mode mutates zero server or disk state -> truly read-only
+            for t in tools:
+                if t["name"] in (
+                    "broadsheet_ingest_markdown",
+                    "broadsheet_ingest_rss",
+                    "broadsheet_render",
+                    "broadsheet_build",
+                ):
+                    t["annotations"]["readOnlyHint"] = True
+                if t["name"] == "broadsheet_render":
+                    t["inputSchema"]["required"] = ["bundle"]
+        else:
+            tools.extend(
+                [
+                    {
+                        "name": "broadsheet_get_issue",
+                        "description": (
+                            "Read a previously built issue from the caller's own isolated session by `issue_id` "
+                            "(or 'latest') as a summary, Issue Bundle JSON, or HTML in any theme."
+                        ),
+                        "annotations": {
+                            "title": "Get Session Broadsheet Issue",
+                            "readOnlyHint": True,
+                            "destructiveHint": False,
+                            "idempotentHint": True,
+                            "openWorldHint": False,
+                        },
+                        "_meta": ui_meta,
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "issue_id": {"type": "string", "default": "latest"},
+                                "format": {"type": "string", "enum": ["summary", "json", "html"], "default": "summary"},
+                                "theme": {"type": "string", "enum": theme_ids},
+                                "target": {"type": "string", "enum": ["browser", "antigravity"], "default": "browser"},
+                                "offline": {"type": "boolean", "default": False},
+                            },
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "issue_id": {"type": "string"},
+                                "theme": {"type": "string"},
+                                "summary": {"type": "object"},
+                                "bundle": {"type": "object"},
+                                "html": {"type": "string"},
+                            },
+                            "required": ["issue_id", "theme", "summary"],
+                        },
+                    },
+                    {
+                        "name": "broadsheet_delete_issue",
+                        "description": (
+                            "Immediately delete a cached issue (or 'all' issues) from the caller's own "
+                            "isolated session memory."
+                        ),
+                        "annotations": {
+                            "title": "Delete Session Issue",
+                            "readOnlyHint": False,
+                            "destructiveHint": True,
+                            "idempotentHint": True,
+                            "openWorldHint": False,
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "issue_id": {
+                                    "type": "string",
+                                    "default": "latest",
+                                    "description": "Specific session issue_id, 'latest', or 'all'.",
+                                }
+                            },
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "deleted_ids": {"type": "array", "items": {"type": "string"}},
+                                "deleted_count": {"type": "integer"},
+                            },
+                            "required": ["deleted_ids", "deleted_count"],
+                        },
+                    },
+                ]
+            )
 
         if not self.remote_mode:
             tools.append(
@@ -1189,8 +1247,8 @@ class BroadsheetMCPServer:
                 negotiated = (
                     client_ver if client_ver in SUPPORTED_PROTOCOL_VERSIONS else DEFAULT_PROTOCOL_VERSION
                 )
-                if self.remote_mode:
-                    new_session_id = self.create_session()
+                if self.remote_mode and not self.stateless:
+                    new_session_id = self.create_session() or None
                 result: Any = {
                     "protocolVersion": negotiated,
                     "capabilities": {
@@ -1289,27 +1347,59 @@ def build_http_server(
     port: int,
     *,
     rate_limit_rpm: int | None = None,
+    max_concurrent: int | None = None,
+    request_timeout: float | None = None,
+    trust_proxy: bool | None = None,
+    trusted_proxy_hops: int | None = None,
 ) -> ThreadingHTTPServer:
-    """Create a configured Streamable HTTP ThreadingHTTPServer (useful for serving & testing)."""
+    """Create a hardened Streamable HTTP ThreadingHTTPServer (for serving & testing)."""
     rpm = rate_limit_rpm if rate_limit_rpm is not None else int(
         os.environ.get("BROADSHEET_RATE_LIMIT_RPM", str(DEFAULT_RATE_LIMIT_RPM))
     )
+    concurrency_limit = max(
+        1,
+        max_concurrent
+        if max_concurrent is not None
+        else int(os.environ.get("BROADSHEET_MAX_CONCURRENT_REQUESTS", str(DEFAULT_MAX_CONCURRENT_REQUESTS))),
+    )
+    sock_timeout = float(
+        request_timeout
+        if request_timeout is not None
+        else os.environ.get("BROADSHEET_REQUEST_TIMEOUT", str(DEFAULT_REQUEST_TIMEOUT_SECONDS))
+    )
     limiter = SlidingWindowRateLimiter(max_requests=rpm, window_seconds=60)
-    trust_proxy = os.environ.get("BROADSHEET_TRUST_PROXY", "").lower() in ("1", "true", "yes")
+    concurrency_sem = threading.BoundedSemaphore(concurrency_limit)
+    use_proxy = (
+        trust_proxy
+        if trust_proxy is not None
+        else os.environ.get("BROADSHEET_TRUST_PROXY", "").lower() in ("1", "true", "yes")
+    )
+    proxy_hops = max(
+        1,
+        trusted_proxy_hops
+        if trusted_proxy_hops is not None
+        else int(os.environ.get("BROADSHEET_TRUSTED_PROXY_HOPS", "1")),
+    )
     verify_path = os.environ.get("BROADSHEET_VERIFY_PATH", "").strip()
     verify_token = os.environ.get("BROADSHEET_VERIFY_TOKEN", "")
 
     class _MCPHTTPHandler(BaseHTTPRequestHandler):
+        def setup(self) -> None:
+            super().setup()
+            self.request.settimeout(sock_timeout)
+
         def log_message(self, fmt: str, *args: Any) -> None:
             # Operational metadata only — never logs user payloads or headers
             sys.stderr.write(f"[broadsheet-mcp-http] {fmt % args}\n")
 
         def _client_ip(self) -> str:
-            if trust_proxy:
-                xff = self.headers.get("X-Forwarded-For")
-                if xff:
-                    return xff.split(",")[0].strip()
-            return self.client_address[0] if self.client_address else "unknown"
+            remote = self.client_address[0] if self.client_address else "unknown"
+            return extract_client_ip(
+                remote,
+                self.headers.get("X-Forwarded-For"),
+                trust_proxy=use_proxy,
+                trusted_proxy_hops=proxy_hops,
+            )
 
         def _check_rate_limit(self) -> bool:
             allowed, retry_after = limiter.allow(self._client_ip())
@@ -1355,6 +1445,7 @@ def build_http_server(
                         "server": SERVER_NAME,
                         "version": SERVER_VERSION,
                         "transport": "streamable-http",
+                        "stateless": server.stateless,
                         "session_isolation": True,
                         "mcp_endpoint": "/mcp",
                     },
@@ -1365,6 +1456,11 @@ def build_http_server(
         def do_DELETE(self) -> None:  # noqa: N802
             if self.path.split("?", 1)[0].rstrip("/") != "/mcp":
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "DELETE /mcp to terminate a session."})
+                return
+            if server.stateless:
+                self.send_response(HTTPStatus.NO_CONTENT)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
                 return
             sid = (self.headers.get("Mcp-Session-Id") or "").strip()
             if not sid:
@@ -1379,84 +1475,98 @@ def build_http_server(
             if self.path.split("?", 1)[0].rstrip("/") != "/mcp":
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "POST JSON-RPC 2.0 requests to /mcp."})
                 return
-            if not self._check_rate_limit():
-                return
-            try:
-                length = int(self.headers.get("Content-Length") or "0")
-            except ValueError:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length header."})
-                return
-            if length <= 0 or length > MAX_HTTP_BODY_BYTES:
+            if not concurrency_sem.acquire(blocking=False):
                 self._send_json(
-                    HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
-                    {"error": f"Body length must be between 1 and {MAX_HTTP_BODY_BYTES} bytes."},
+                    HTTPStatus.SERVICE_UNAVAILABLE,
+                    {"error": "Server is temporarily overloaded. Please retry shortly."},
+                    extra_headers={"Retry-After": "2"},
                 )
                 return
-            raw = self.rfile.read(length)
             try:
-                payload = json.loads(raw.decode("utf-8"))
-            except Exception as exc:
-                self._send_json(
-                    HTTPStatus.BAD_REQUEST,
-                    {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}},
-                )
-                return
-
-            incoming_sid = (self.headers.get("Mcp-Session-Id") or "").strip() or None
-            if incoming_sid and not server.has_session(incoming_sid):
-                # Reject unknown/expired session IDs unless re-initializing
-                is_init = isinstance(payload, dict) and payload.get("method") == "initialize"
-                if not is_init:
+                if not self._check_rate_limit():
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length") or "0")
+                except ValueError:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length header."})
+                    return
+                if length <= 0 or length > MAX_HTTP_BODY_BYTES:
                     self._send_json(
-                        HTTPStatus.NOT_FOUND,
-                        {
-                            "jsonrpc": "2.0",
-                            "id": payload.get("id") if isinstance(payload, dict) else None,
-                            "error": {
-                                "code": -32001,
-                                "message": "Session expired or unknown. Send initialize to start a new session.",
-                            },
-                        },
+                        HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                        {"error": f"Body length must be between 1 and {MAX_HTTP_BODY_BYTES} bytes."},
+                    )
+                    return
+                try:
+                    raw = self.rfile.read(length)
+                except TimeoutError:
+                    self._send_json(HTTPStatus.REQUEST_TIMEOUT, {"error": "Request body read timed out."})
+                    return
+                try:
+                    payload = json.loads(raw.decode("utf-8"))
+                except Exception as exc:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}},
                     )
                     return
 
-            if isinstance(payload, list):
-                responses = []
-                new_sid: str | None = None
-                for item in payload:
-                    r, created = server.handle_message(item, session_id=incoming_sid)
-                    if created:
-                        new_sid = created
-                        incoming_sid = created
-                    if r is not None:
-                        responses.append(r)
-                headers = {"Mcp-Session-Id": new_sid} if new_sid else None
-                if not responses:
+                incoming_sid = None if server.stateless else ((self.headers.get("Mcp-Session-Id") or "").strip() or None)
+                if incoming_sid and not server.has_session(incoming_sid):
+                    is_init = isinstance(payload, dict) and payload.get("method") == "initialize"
+                    if not is_init:
+                        self._send_json(
+                            HTTPStatus.NOT_FOUND,
+                            {
+                                "jsonrpc": "2.0",
+                                "id": payload.get("id") if isinstance(payload, dict) else None,
+                                "error": {
+                                    "code": -32001,
+                                    "message": "Session expired or unknown. Send initialize to start a new session.",
+                                },
+                            },
+                        )
+                        return
+
+                if isinstance(payload, list):
+                    responses = []
+                    new_sid: str | None = None
+                    for item in payload:
+                        r, created = server.handle_message(item, session_id=incoming_sid)
+                        if created:
+                            new_sid = created
+                            incoming_sid = created
+                        if r is not None:
+                            responses.append(r)
+                    headers = {"Mcp-Session-Id": new_sid} if new_sid else None
+                    if not responses:
+                        self.send_response(HTTPStatus.ACCEPTED)
+                        for k, v in (headers or {}).items():
+                            self.send_header(k, v)
+                        self.end_headers()
+                        return
+                    self._send_json(HTTPStatus.OK, responses, extra_headers=headers)
+                    return
+
+                resp, created_sid = server.handle_message(payload, session_id=incoming_sid)
+                headers = {"Mcp-Session-Id": created_sid} if created_sid else None
+                if resp is None:
                     self.send_response(HTTPStatus.ACCEPTED)
                     for k, v in (headers or {}).items():
                         self.send_header(k, v)
                     self.end_headers()
                     return
-                self._send_json(HTTPStatus.OK, responses, extra_headers=headers)
-                return
-
-            resp, created_sid = server.handle_message(payload, session_id=incoming_sid)
-            headers = {"Mcp-Session-Id": created_sid} if created_sid else None
-            if resp is None:
-                self.send_response(HTTPStatus.ACCEPTED)
-                for k, v in (headers or {}).items():
-                    self.send_header(k, v)
-                self.end_headers()
-                return
-            self._send_json(HTTPStatus.OK, resp, extra_headers=headers)
+                self._send_json(HTTPStatus.OK, resp, extra_headers=headers)
+            finally:
+                concurrency_sem.release()
 
     return ThreadingHTTPServer((host, port), _MCPHTTPHandler)
 
 
 def serve_http(server: BroadsheetMCPServer, host: str, port: int) -> int:
-    """Run optional MCP Streamable HTTP transport (POST/DELETE /mcp + GET /healthz)."""
+    """Run optional MCP Streamable HTTP transport (POST/DELETE /mcp + GET /health)."""
     httpd = build_http_server(server, host, port)
-    sys.stderr.write(f"Broadsheet MCP Streamable HTTP server listening on http://{host}:{port}/mcp\n")
+    mode_lbl = "stateless" if server.stateless else "stateful-sessions"
+    sys.stderr.write(f"Broadsheet MCP Streamable HTTP server ({mode_lbl}) listening on http://{host}:{port}/mcp\n")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
@@ -1475,7 +1585,12 @@ def main(argv: list[str] | None = None) -> int:
         "--transport",
         choices=["stdio", "http"],
         default="stdio",
-        help="MCP transport mode: 'stdio' (default for local clients) or 'http' (Streamable HTTP).",
+        help="MCP transport mode: 'stdio' (default for local clients) or 'http' (Streamable HTTP, stateless by default).",
+    )
+    parser.add_argument(
+        "--stateful-sessions",
+        action="store_true",
+        help="Enable per-session Mcp-Session-Id in-memory caching for single-instance HTTP deployments.",
     )
     parser.add_argument(
         "--host",
@@ -1490,8 +1605,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    server = BroadsheetMCPServer(remote_mode=(args.transport == "http"))
-    if args.transport == "http":
+    is_http = args.transport == "http"
+    server = BroadsheetMCPServer(
+        remote_mode=is_http,
+        stateless=(is_http and not args.stateful_sessions),
+    )
+    if is_http:
         return serve_http(server, args.host, args.port)
     return serve_stdio(server)
 

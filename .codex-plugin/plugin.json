@@ -1,6 +1,6 @@
 {
   "name": "broadsheet",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "Personal editorial intelligence: turn 45+ minutes of daily newsletters and RSS feeds into a calm, 3-minute zero-duplication magazine with 5 themes and clean primary sources.",
   "skills": "./skills/",
   "interface": {

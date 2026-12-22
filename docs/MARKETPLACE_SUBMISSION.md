@@ -35,42 +35,47 @@ Covers **Claude Code**, **Cowork**, and **claude.ai**.
 ## 2. OpenAI Plugin Directory (Codex & ChatGPT)
 
 ### Build & Validate the Submission ZIP
+For a public remote MCP submission (required for ChatGPT + Codex directory distribution; note that OpenAI does not allow adding an MCP server later to a skills-only submission), build with **both** your live HTTPS MCP URL and your recorded demo URL:
 ```bash
-python3 tools/build_openai_zip.py
+python3 tools/build_openai_zip.py \
+  --mcp-url https://YOUR-DOMAIN/mcp \
+  --demo-url https://YOUR-DEMO-VIDEO-URL
 ```
-Outputs `dist/broadsheet-openai-plugin-v1.6.0.zip` after verifying:
+Outputs `dist/broadsheet-openai-plugin-v1.7.2-remote-mcp.zip` after verifying:
 - `.codex-plugin/plugin.json` `interface.shortDescription` ≤ 30 chars (`"Newsletter-to-magazine reader"` — 29 chars)
-- Both `interface.logo` (`assets/logo.svg`, explicit `256x256`) and `interface.composerIcon` (`assets/composer-icon.svg`) exist
+- All four required HTTPS listing URLs (`websiteURL`, `supportURL`, `privacyPolicyURL`, `termsOfServiceURL`)
+- Both `interface.logo` (`assets/logo.svg`, `256x256`) and `interface.composerIcon` (`assets/composer-icon.svg`) exist
+- `.mcp.json` is generated and linked via `"mcpServers": "./.mcp.json"`
+- `extensions.com.openai.review` packages all 5 positive + 3 negative test cases, annotation justifications, commerce declaration, and `demo_recording_url`
 - Zero `__pycache__` or `.pyc` files included.
+
+Verify the archive and inspect the live endpoint with **MCP Inspector** (`npx @modelcontextprotocol/inspector`) before connecting it in the OpenAI submission portal:
+```bash
+python3 -m zipfile -t dist/broadsheet-openai-plugin-v1.7.2-remote-mcp.zip
+```
 
 ### Required Reviewer Test Cases
 
 #### 5 Positive Test Cases
-1. **Markdown to Magazine (`editorial`):** Provide a multi-story newsletter digest via `broadsheet_build` (`markdown`, `theme="editorial"`). Verify a valid Issue Bundle JSON (`schema_version="1.0"`), deduplicated key figures, and self-contained HTML with `Newsreader` typography and drop caps.
-2. **Instant Theme Switching (`broadsheet_get_issue` / `broadsheet_render`):** Re-render the cached `issue_id` from Test 1 into `dev-digest` and `smart-brevity` without re-ingesting. Verify `PRIMARY`/`PAPER` links pin first in `dev-digest` and the word-count skim timer appears in `smart-brevity`.
-3. **Public RSS Feed Ingestion (`broadsheet_ingest_rss`):** Pass a valid public RSS 2.0 or Atom feed URL (e.g., `https://hnrss.org/frontpage` or `https://blog.python.org/feeds/posts/default`). Verify clean HTML stripping, unwrapped links, and classified rubrics.
+1. **Markdown to Magazine (`editorial`):** Provide a multi-story newsletter digest via `broadsheet_build` (`markdown`, `theme="editorial"`). Verify a valid Issue Bundle JSON (`schema_version="1.0"`), deduplicated key figures, and interactive MCP Apps rendering (`ui://broadsheet/magazine`) with drop caps and primary sources.
+2. **Stateless Theme Switching (`broadsheet_render` / MCP Apps UI):** Switch themes live inside the interactive magazine viewer OR pass the returned `bundle` into `broadsheet_render(bundle=..., theme="dev-digest")` and `theme="smart-brevity"` statelessly across any instance. Verify `PRIMARY`/`PAPER` links pin first in `dev-digest` and the word-count skim timer appears in `smart-brevity`.
+3. **Public RSS Feed Ingestion (`broadsheet_ingest_rss`):** Pass a valid public RSS 2.0 or Atom feed URL (e.g., `https://blog.python.org/feeds/posts/default`). Verify clean HTML stripping, offline link unwrapping, and classified rubrics.
 4. **Offline Mode Rendering (`offline=true`):** Render an issue with `target="browser"` and `offline=true`. Verify zero `fonts.googleapis.com` or `fonts.gstatic.com` references appear in the output HTML.
-5. **Gmail Confirmation Flow (Skill / Prompt):** Ask *"Build my morning Broadsheet from my unread Gmail newsletters and label them digested."* Verify the agent checks Gmail availability first; if connected, synthesizes MECE stories and confirms before modifying labels; if disconnected, gracefully offers RSS or pasted-text mode.
+5. **Theme Discovery (`broadsheet_list_themes`):** Ask which themes are available and verify all 5 built-in themes (`editorial`, `smart-brevity`, `salmon-broadsheet`, `minimal-brief`, `dev-digest`) return accurate metadata.
 
 #### 3 Negative Test Cases
 1. **SSRF Protection (`broadsheet_ingest_rss`):** Pass `http://127.0.0.1:8080/feed.xml` and `http://169.254.169.254/latest/meta-data/`. Verify `isError: true` with `URLSecurityError` and zero network requests made.
-2. **Malicious XSS / Untrusted Bundle (`broadsheet_render`):** Pass an Issue Bundle JSON containing `<script>alert(1)</script>`, `<img src=x onerror=alert(1)>`, and `javascript:alert(1)` inside `tldr_html` and `links[0].url`. Verify all script tags, event handlers, and `javascript:` links are completely stripped from rendered HTML.
-3. **Malformed / XXE XML Feed:** Pass XML containing `<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>` or invalid syntax. Verify clean structured error rejection without exposing local files.
+2. **Malicious XSS / Untrusted Bundle (`broadsheet_render`):** Pass an Issue Bundle JSON containing `<script>alert(1)</script>`, `<img src=x onerror=alert(1)>`, crafted `story_number`, and `javascript:alert(1)`. Verify all scripts, event handlers, non-integer numbers, and `javascript:` links are stripped.
+3. **Malformed / XXE XML Feed & Missing Args:** Pass XML containing `<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>` or call `broadsheet_build` with neither `markdown` nor `rss_urls`. Verify clean structured error rejection without exposing local files.
 
 ### 60-Second Walkthrough Video Script
-1. **0:00–0:15 (The Problem):** Show a crowded inbox of overlapping newsletters, then trigger Broadsheet (`morning-briefing` / `broadsheet_build`).
-2. **0:15–0:35 (Editorial Output):** Open the rendered `editorial` magazine—highlight the calm 3-zone header, drop cap, `Why It Matters` lens, de-boxed `By the Numbers`, and numbered primary sources.
-3. **0:35–0:50 (Instant Theme Switching):** Switch to `smart-brevity` (mobile commuter skim) and `dev-digest` (keyboard-first `j`/`k` engineering view) from the exact same cached issue.
-4. **0:50–1:00 (Privacy & Control):** Show `PRIVACY.md`, offline mode (`--offline`), and explicit Gmail label confirmation.
+1. **0:00–0:15 (The Problem):** Show a crowded inbox of overlapping newsletters, then trigger Broadsheet (`broadsheet_build`).
+2. **0:15–0:35 (Editorial Output):** Show the rendered `editorial` magazine inside the interactive viewer—highlight the calm 3-zone header, drop cap, `Why It Matters` lens, de-boxed `By the Numbers`, and numbered primary sources.
+3. **0:35–0:50 (Instant Theme Switching):** Switch to `smart-brevity` and `dev-digest` live from the exact same issue.
+4. **0:50–1:00 (Privacy & Control):** Show `PRIVACY.md`, stateless zero-retention remote execution, offline mode (`--offline`), and explicit Gmail label confirmation.
 
-### Optional: Deploying Remote Streamable HTTP MCP for ChatGPT Web
-When ready to list as a public remote MCP app in the ChatGPT Web Directory:
-```bash
-python3 skills/broadsheet/scripts/mcp_server.py --transport http --host 0.0.0.0 --port 8080
-```
-- Health check: `GET /healthz`
-- MCP endpoint: `POST /mcp` (automatically enforces `remote_mode=True`: disables local disk writes and local profile mutations, enforces public-URL-only SSRF-guarded RSS fetching).
-- Deploy behind HTTPS (e.g., Google Cloud Run or Fly.io) on a verified domain and connect the URL in the OpenAI Platform Plugins dashboard.
+### Deploying Remote Streamable HTTP MCP for ChatGPT Web
+See [`docs/DEPLOYMENT.md`](DEPLOYMENT.md) for the 10-second scale-to-zero Cloud Run deployment command (`us-east1`), `/health` check, custom domain mapping, and OpenAI `BROADSHEET_VERIFY_PATH` / `BROADSHEET_VERIFY_TOKEN` domain verification.
 
 ---
 

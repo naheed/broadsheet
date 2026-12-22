@@ -41,6 +41,7 @@ from mcp_server import (  # noqa: E402
     BroadsheetMCPServer,
     SlidingWindowRateLimiter,
     build_http_server,
+    extract_client_ip,
 )
 from render.engine import render_bundle  # noqa: E402
 import build_openai_zip  # noqa: E402
@@ -316,23 +317,118 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
     def _post_mcp(
         self,
         url: str,
-        payload: dict,
+        payload: dict | bytes,
         *,
         session_id: str | None = None,
+        extra_headers: dict[str, str] | None = None,
     ) -> tuple[int, dict, dict]:
         headers = {"Content-Type": "application/json"}
         if session_id:
             headers["Mcp-Session-Id"] = session_id
-        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        if extra_headers:
+            headers.update(extra_headers)
+        data = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=5) as resp:
-                return resp.status, dict(resp.headers.items()), json.loads(resp.read().decode("utf-8"))
+                raw = resp.read().decode("utf-8")
+                return resp.status, dict(resp.headers.items()), json.loads(raw) if raw else {}
         except urllib.error.HTTPError as err:
             body = err.read().decode("utf-8")
             return err.code, dict(err.headers.items()), json.loads(body) if body else {}
 
+    def test_http_stateless_multi_instance_workflow(self) -> None:
+        """Default HTTP mode is 100% stateless: works seamlessly across multiple Cloud Run instances."""
+        srv1 = BroadsheetMCPServer(remote_mode=True)
+        srv2 = BroadsheetMCPServer(remote_mode=True)
+        self.assertTrue(srv1.stateless)
+        self.assertTrue(srv2.stateless)
+
+        httpd1 = build_http_server(srv1, "127.0.0.1", 0, rate_limit_rpm=200)
+        httpd2 = build_http_server(srv2, "127.0.0.1", 0, rate_limit_rpm=200)
+        t1 = threading.Thread(target=httpd1.serve_forever, daemon=True)
+        t2 = threading.Thread(target=httpd2.serve_forever, daemon=True)
+        t1.start()
+        t2.start()
+        base1 = f"http://127.0.0.1:{httpd1.server_address[1]}"
+        base2 = f"http://127.0.0.1:{httpd2.server_address[1]}"
+
+        try:
+            # 1) /health advertises stateless mode
+            with urllib.request.urlopen(f"{base1}/health", timeout=5) as hr:
+                health = json.loads(hr.read().decode("utf-8"))
+                self.assertEqual(health["status"], "ok")
+                self.assertTrue(health["stateless"])
+
+            # 2) initialize omits Mcp-Session-Id in stateless mode
+            st_init, hdr_init, _ = self._post_mcp(
+                f"{base1}/mcp",
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            )
+            self.assertEqual(st_init, 200)
+            self.assertIsNone(hdr_init.get("Mcp-Session-Id"))
+
+            # 3) tools/list exposes exactly the 5 stateless tools, all readOnlyHint=True
+            _, _, tools_resp = self._post_mcp(
+                f"{base1}/mcp",
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            )
+            tools = {t["name"]: t for t in tools_resp["result"]["tools"]}
+            self.assertEqual(
+                set(tools.keys()),
+                {
+                    "broadsheet_list_themes",
+                    "broadsheet_ingest_markdown",
+                    "broadsheet_ingest_rss",
+                    "broadsheet_render",
+                    "broadsheet_build",
+                },
+            )
+            for name, tool in tools.items():
+                self.assertTrue(tool["annotations"]["readOnlyHint"], f"{name} must be readOnlyHint=True in stateless mode")
+
+            # 4) Build on Instance 1 -> returns bundle + MCP Apps UI metadata, zero caching
+            md = "# Stateless Pulse\n\n## 1. Multi-Instance Safe\n\n**What's the TL;DR**\nWorks across replicas.\n"
+            _, _, build_resp = self._post_mcp(
+                f"{base1}/mcp",
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {"name": "broadsheet_build", "arguments": {"markdown": md, "theme": "editorial"}},
+                },
+            )
+            self.assertFalse(build_resp["result"]["isError"])
+            self.assertFalse(build_resp["result"]["structuredContent"]["cached"])
+            self.assertEqual(build_resp["result"]["_meta"]["ui"]["resourceUri"], MCP_APP_URI)
+            bundle = build_resp["result"]["structuredContent"]["bundle"]
+
+            # 5) Re-render the returned bundle on Instance 2 (different process/memory!)
+            _, _, render_resp = self._post_mcp(
+                f"{base2}/mcp",
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {"name": "broadsheet_render", "arguments": {"bundle": bundle, "theme": "dev-digest"}},
+                },
+            )
+            self.assertFalse(render_resp["result"]["isError"])
+            self.assertEqual(render_resp["result"]["structuredContent"]["theme"], "dev-digest")
+            self.assertIn("Multi-Instance Safe", render_resp["result"]["structuredContent"]["html"])
+
+            # 6) DELETE /mcp is a harmless 204 no-op in stateless mode
+            del_req = urllib.request.Request(f"{base1}/mcp", method="DELETE")
+            with urllib.request.urlopen(del_req, timeout=5) as dr:
+                self.assertEqual(dr.status, 204)
+        finally:
+            httpd1.shutdown()
+            httpd1.server_close()
+            httpd2.shutdown()
+            httpd2.server_close()
+
     def test_http_cross_user_session_isolation_delete_and_stateless_fallback(self) -> None:
-        srv = BroadsheetMCPServer(remote_mode=True, session_ttl_seconds=60)
+        srv = BroadsheetMCPServer(remote_mode=True, stateless=False, session_ttl_seconds=60)
         httpd = build_http_server(srv, "127.0.0.1", 0, rate_limit_rpm=200)
         port = httpd.server_address[1]
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -434,6 +530,163 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
 
+    def test_http_stateful_session_ttl_expiry(self) -> None:
+        """Expired sessions cannot access previously cached issues."""
+        import time as _time
+
+        srv = BroadsheetMCPServer(remote_mode=True, stateless=False, session_ttl_seconds=1)
+        httpd = build_http_server(srv, "127.0.0.1", 0, rate_limit_rpm=200)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        mcp_url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+        try:
+            st, hdr, _ = self._post_mcp(
+                mcp_url,
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            )
+            self.assertEqual(st, 200)
+            sid = hdr["Mcp-Session-Id"]
+
+            md = "# Ephemeral\n\n## 1. Expires Soon\n\n**What's the TL;DR**\nShort TTL.\n"
+            st_b, _, res_b = self._post_mcp(
+                mcp_url,
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "broadsheet_build", "arguments": {"markdown": md}}},
+                session_id=sid,
+            )
+            self.assertEqual(st_b, 200)
+            self.assertTrue(res_b["result"]["structuredContent"]["cached"])
+
+            # Advance clock past TTL
+            future_time = _time.monotonic() + 10.0
+            with mock.patch("mcp_server.time.monotonic", return_value=future_time):
+                st_exp, _, exp_body = self._post_mcp(
+                    mcp_url,
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 3,
+                        "method": "tools/call",
+                        "params": {"name": "broadsheet_get_issue", "arguments": {"issue_id": "latest"}},
+                    },
+                    session_id=sid,
+                )
+            self.assertEqual(st_exp, 404)
+            self.assertEqual(exp_body["error"]["code"], -32001)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_http_trusted_proxy_spoofed_xff_cannot_evade_rate_limit(self) -> None:
+        """Spoofing leftmost X-Forwarded-For values must NOT bypass per-IP rate limits."""
+        # Direct unit checks for extract_client_ip
+        self.assertEqual(
+            extract_client_ip("10.0.0.5", "1.1.1.1, 203.0.113.9", trust_proxy=False),
+            "10.0.0.5",
+        )
+        self.assertEqual(
+            extract_client_ip("10.0.0.5", "1.1.1.1, 203.0.113.9", trust_proxy=True, trusted_proxy_hops=1),
+            "203.0.113.9",
+        )
+        self.assertEqual(
+            extract_client_ip("10.0.0.5", "9.9.9.9, 198.51.100.7, 10.0.0.1", trust_proxy=True, trusted_proxy_hops=2),
+            "198.51.100.7",
+        )
+
+        # Live HTTP server behind 1 trusted reverse proxy (Cloud Run / GFE)
+        srv = BroadsheetMCPServer(remote_mode=True)
+        httpd = build_http_server(
+            srv,
+            "127.0.0.1",
+            0,
+            rate_limit_rpm=2,
+            trust_proxy=True,
+            trusted_proxy_hops=1,
+        )
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        mcp_url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+        try:
+            # Same real caller 203.0.113.9 rotates spoofed leftmost XFF IPs -> still hits 429 on 3rd request!
+            spoofed_headers = [
+                {"X-Forwarded-For": "1.1.1.1, 203.0.113.9"},
+                {"X-Forwarded-For": "2.2.2.2, 203.0.113.9"},
+                {"X-Forwarded-For": "3.3.3.3, 4.4.4.4, 203.0.113.9"},
+            ]
+            st1, _, _ = self._post_mcp(mcp_url, {"jsonrpc": "2.0", "id": 1, "method": "ping"}, extra_headers=spoofed_headers[0])
+            st2, _, _ = self._post_mcp(mcp_url, {"jsonrpc": "2.0", "id": 2, "method": "ping"}, extra_headers=spoofed_headers[1])
+            st3, hdr3, _ = self._post_mcp(mcp_url, {"jsonrpc": "2.0", "id": 3, "method": "ping"}, extra_headers=spoofed_headers[2])
+            self.assertEqual(st1, 200)
+            self.assertEqual(st2, 200)
+            self.assertEqual(st3, 429)
+            self.assertIn("Retry-After", hdr3)
+
+            # Independent real client 198.51.100.42 is unaffected
+            st_other, _, _ = self._post_mcp(
+                mcp_url,
+                {"jsonrpc": "2.0", "id": 4, "method": "ping"},
+                extra_headers={"X-Forwarded-For": "3.3.3.3, 198.51.100.42"},
+            )
+            self.assertEqual(st_other, 200)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_http_concurrency_overload_and_malformed_requests(self) -> None:
+        """Exceeding concurrent request cap returns 503 + Retry-After; bad JSON & empty bodies fail cleanly."""
+        srv = BroadsheetMCPServer(remote_mode=True)
+        httpd = build_http_server(srv, "127.0.0.1", 0, rate_limit_rpm=200, max_concurrent=1)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{httpd.server_address[1]}"
+        mcp_url = f"{base}/mcp"
+        try:
+            # 1) Concurrency overload -> 503 Service Unavailable + Retry-After
+            entered = threading.Event()
+            release = threading.Event()
+            orig_handle = srv.handle_message
+
+            def slow_handle(payload, *, session_id=None):
+                entered.set()
+                release.wait(timeout=5)
+                return orig_handle(payload, session_id=session_id)
+
+            results: dict[str, tuple[int, dict, dict]] = {}
+            with mock.patch.object(srv, "handle_message", side_effect=slow_handle):
+                t_first = threading.Thread(
+                    target=lambda: results.__setitem__(
+                        "first", self._post_mcp(mcp_url, {"jsonrpc": "2.0", "id": 1, "method": "ping"})
+                    ),
+                    daemon=True,
+                )
+                t_first.start()
+                self.assertTrue(entered.wait(timeout=3), "First request did not enter handler")
+
+                st_over, hdr_over, body_over = self._post_mcp(
+                    mcp_url, {"jsonrpc": "2.0", "id": 2, "method": "ping"}
+                )
+                release.set()
+                t_first.join(timeout=3)
+
+            self.assertEqual(st_over, 503)
+            self.assertEqual(hdr_over.get("Retry-After"), "2")
+            self.assertIn("overloaded", body_over["error"].lower())
+            self.assertEqual(results["first"][0], 200)
+
+            # 2) Malformed JSON -> 400 + JSON-RPC -32700
+            st_bad, _, bad_body = self._post_mcp(mcp_url, b"{not valid json")
+            self.assertEqual(st_bad, 400)
+            self.assertEqual(bad_body["error"]["code"], -32700)
+
+            # 3) Empty body -> 413
+            st_empty, _, _ = self._post_mcp(mcp_url, b"")
+            self.assertEqual(st_empty, 413)
+
+            # 4) Wrong route -> 404
+            st_404, _, _ = self._post_mcp(f"{base}/wrong", {"jsonrpc": "2.0", "id": 3, "method": "ping"})
+            self.assertEqual(st_404, 404)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
     def test_http_rate_limiter_and_domain_verification_token(self) -> None:
         limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
         self.assertTrue(limiter.allow("1.2.3.4", now=100.0)[0])
@@ -501,7 +754,24 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 self.assertNotIn(".mcp.json", names)
                 self.assertFalse(any("__pycache__" in n or n.endswith(".pyc") for n in names))
 
-            # 2) Complete Remote MCP OpenAI Directory ZIP
+            # 2) Remote MCP ZIP MUST reject missing --demo-url by default
+            with self.assertRaises(RuntimeError):
+                build_openai_zip.build_zip(
+                    Path(tmp) / "missing_demo.zip",
+                    repo_root=REPO_ROOT,
+                    mcp_url="https://mcp.broadsheet.example/mcp",
+                )
+
+            # Dry-run escape hatch still works when explicitly opted in
+            dry_zip = build_openai_zip.build_zip(
+                Path(tmp) / "dry.zip",
+                repo_root=REPO_ROOT,
+                mcp_url="https://mcp.broadsheet.example/mcp",
+                allow_missing_demo=True,
+            )
+            self.assertTrue(dry_zip.exists())
+
+            # 3) Complete Remote MCP OpenAI Directory ZIP
             remote_zip = build_openai_zip.build_zip(
                 Path(tmp) / "remote.zip",
                 repo_root=REPO_ROOT,

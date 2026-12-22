@@ -28,7 +28,7 @@ jobs:
         run: |
           python3 tools/build_openai_zip.py /tmp/broadsheet-local.zip
           python3 -m zipfile -t /tmp/broadsheet-local.zip
-          python3 tools/build_openai_zip.py --mcp-url https://mcp.example.com/mcp /tmp/broadsheet-remote.zip
+          python3 tools/build_openai_zip.py --mcp-url https://mcp.example.com/mcp --demo-url https://example.com/demo.mp4 /tmp/broadsheet-remote.zip
           python3 -m zipfile -t /tmp/broadsheet-remote.zip
 
       - name: Smoke-test CLI build across all 5 themes (antigravity, browser & offline)
