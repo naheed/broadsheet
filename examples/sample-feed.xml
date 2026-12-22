@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example Systems &amp; Policy Journal</title>
+    <link>https://example.org</link>
+    <description>Synthetic RSS 2.0 feed for testing Broadsheet RSS ingestion.</description>
+    <item>
+      <title>Zero-Trust Provenance Standards Gain Momentum Across Cloud Vendors</title>
+      <link>https://example.org/security/zero-trust-provenance?utm_source=rss&amp;utm_medium=feed</link>
+      <pubDate>Tue, 22 Dec 2026 08:00:00 GMT</pubDate>
+      <description><![CDATA[<p>A coalition of cloud and browser vendors published draft cryptographic provenance guidelines aimed at verifying software supply-chain artifacts with under 2% build overhead.</p>]]></description>
+    </item>
+    <item>
+      <title>Inside the Quiet Renaissance of Local-First Developer Tools</title>
+      <link>https://example.org/engineering/local-first-devtools</link>
+      <pubDate>Mon, 21 Dec 2026 14:30:00 GMT</pubDate>
+      <description><![CDATA[<p>Lightweight SQLite sync engines and compact local runtimes are letting engineering teams ship sub-16ms collaborative editors that work seamlessly offline.</p>]]></description>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js (for JS syntax check)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Broadsheet test suite
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Smoke-test CLI build across all themes
+        run: |
+          python3 skills/broadsheet/scripts/cli.py themes
+          python3 skills/broadsheet/scripts/cli.py build \
+            --from markdown examples/sample-digest.md \
+            --theme new-yorker -o /tmp/ci-ny.html
+          python3 skills/broadsheet/scripts/cli.py build \
+            --from markdown examples/sample-digest.md \
+            --theme minimal-brief -o /tmp/ci-brief.html
+          python3 skills/broadsheet/scripts/cli.py build \
+            --from rss examples/sample-feed.xml \
+            --theme new-yorker -o /tmp/ci-rss.html

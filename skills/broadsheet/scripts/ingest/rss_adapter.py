@@ -1,0 +1,240 @@
+"""Fetch and parse RSS 2.0 / Atom XML feeds into Issue Bundle JSON (stdlib only)."""
+
+from __future__ import annotations
+
+import datetime as dt
+import email.utils
+import html
+import re
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import Any
+
+from core.metrics import estimate_read_minutes, extract_key_figures
+from core.rubrics import classify_rubric
+from core.schema import (
+    DEFAULT_PUBLICATION,
+    DEFAULT_READER_LENS,
+    DEFAULT_SUBTITLE,
+    build_bundle,
+)
+from core.urls import publisher_from_url, unwrap_url
+
+DEFAULT_UA = "BroadsheetReader/1.0 (+https://github.com/naheed/broadsheet)"
+
+
+def _strip_html(raw: str) -> str:
+    if not raw:
+        return ""
+    text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", raw)
+    text = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</li>", "\n\n", text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = html.unescape(text)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
+def _parse_date(raw: str | None) -> dt.datetime | None:
+    if not raw:
+        return None
+    s = raw.strip()
+    try:
+        parsed = email.utils.parsedate_to_datetime(s)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt.timezone.utc)
+        return parsed.astimezone(dt.timezone.utc)
+    except Exception:
+        pass
+    try:
+        parsed = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt.timezone.utc)
+        return parsed.astimezone(dt.timezone.utc)
+    except Exception:
+        return None
+
+
+def _local_tag(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1].lower() if "}" in tag else tag.lower()
+
+
+def _child_text(elem: ET.Element, *names: str) -> str:
+    wanted = {n.lower() for n in names}
+    for ch in elem:
+        if _local_tag(ch.tag) in wanted and ch.text:
+            return ch.text.strip()
+    return ""
+
+
+def parse_feed_xml(xml_text: str, source_hint: str = "") -> list[dict[str, Any]]:
+    """Parse an RSS 2.0 or Atom XML string into normalized feed item dicts."""
+    root = ET.fromstring(xml_text)
+    root_name = _local_tag(root.tag)
+    items: list[dict[str, Any]] = []
+
+    if root_name == "feed":
+        # Atom
+        feed_title = _child_text(root, "title") or source_hint or "Atom Feed"
+        for entry in root:
+            if _local_tag(entry.tag) != "entry":
+                continue
+            title = _strip_html(_child_text(entry, "title"))
+            link = ""
+            for ch in entry:
+                if _local_tag(ch.tag) == "link":
+                    href = ch.attrib.get("href", "")
+                    rel = ch.attrib.get("rel", "alternate")
+                    if href and (rel == "alternate" or not link):
+                        link = href
+            summary = _strip_html(_child_text(entry, "summary"))
+            content = _strip_html(_child_text(entry, "content"))
+            published = _parse_date(_child_text(entry, "published", "updated"))
+            if title:
+                items.append(
+                    {
+                        "title": title,
+                        "url": unwrap_url(link) if link else "",
+                        "feed": feed_title,
+                        "summary": summary or (content[:420] if content else ""),
+                        "body": content or summary,
+                        "published": published,
+                    }
+                )
+    else:
+        # RSS 2.0 / RDF
+        channel = next((ch for ch in root if _local_tag(ch.tag) == "channel"), root)
+        feed_title = _child_text(channel, "title") or source_hint or "RSS Feed"
+        for item in channel:
+            if _local_tag(item.tag) != "item":
+                continue
+            title = _strip_html(_child_text(item, "title"))
+            link = _child_text(item, "link")
+            desc = _strip_html(_child_text(item, "description"))
+            encoded = _strip_html(_child_text(item, "encoded", "content"))
+            published = _parse_date(_child_text(item, "pubdate", "date", "updated"))
+            if title:
+                items.append(
+                    {
+                        "title": title,
+                        "url": unwrap_url(link) if link else "",
+                        "feed": feed_title,
+                        "summary": desc[:420] if desc else (encoded[:420] if encoded else ""),
+                        "body": encoded or desc,
+                        "published": published,
+                    }
+                )
+
+    return items
+
+
+def _fetch_xml(source: str, timeout: int = 20) -> str:
+    if source.startswith(("http://", "https://")):
+        req = urllib.request.Request(source, headers={"User-Agent": DEFAULT_UA})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read().decode("utf-8", errors="replace")
+    return Path(source).read_text(encoding="utf-8", errors="replace")
+
+
+def ingest_rss(
+    sources: list[str],
+    *,
+    max_stories: int = 8,
+    since_hours: int | None = None,
+    issue_number: int = 1,
+    publication: str = DEFAULT_PUBLICATION,
+    subtitle: str = DEFAULT_SUBTITLE,
+    reader_lens: str = DEFAULT_READER_LENS,
+) -> dict[str, Any]:
+    """Ingest one or more RSS/Atom feed URLs or local XML files into an Issue Bundle."""
+    all_items: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
+    now = dt.datetime.now(dt.timezone.utc)
+    cutoff = now - dt.timedelta(hours=since_hours) if since_hours else None
+
+    for src in sources:
+        xml_text = _fetch_xml(src)
+        for it in parse_feed_xml(xml_text, source_hint=src):
+            key = it["url"] or it["title"].lower()
+            if key in seen_urls:
+                continue
+            if cutoff and it["published"] and it["published"] < cutoff:
+                continue
+            seen_urls.add(key)
+            all_items.append(it)
+
+    all_items.sort(
+        key=lambda x: x["published"] or dt.datetime.min.replace(tzinfo=dt.timezone.utc),
+        reverse=True,
+    )
+    selected = all_items[:max_stories]
+    if not selected:
+        raise RuntimeError("No RSS/Atom items matched the provided feeds and time window.")
+
+    stories: list[dict[str, Any]] = []
+    issue_sources: list[dict[str, str]] = []
+
+    for idx, it in enumerate(selected, start=1):
+        title = it["title"]
+        summary = it["summary"] or title
+        body = it["body"] or summary
+        url = it["url"]
+        domain = publisher_from_url(url) if url else it["feed"]
+        rubric, motif = classify_rubric(title, f"{summary} {body}")
+        figs = extract_key_figures(f"{title} {summary} {body}")
+
+        paras = [p.strip() for p in re.split(r"\n\s*\n", body) if p.strip()]
+        details_html = "\n".join(f"<p>{html.escape(p)}</p>" for p in paras[:6])
+        if url:
+            details_html += (
+                f'\n<p>Read the original dispatch at '
+                f'<a href="{html.escape(url, quote=True)}" target="_blank" '
+                f'rel="noopener noreferrer" class="bs-link">{html.escape(it["feed"])}</a>.</p>'
+            )
+
+        links = [{"label": title, "url": url, "domain": domain}] if url else []
+        if url:
+            issue_sources.append(
+                {"label": title, "url": url, "domain": domain, "story_number": str(idx)}
+            )
+
+        stories.append(
+            {
+                "number": idx,
+                "headline": title,
+                "rubric": rubric,
+                "motif": motif,
+                "tldr_html": html.escape(summary),
+                "why_html": "",
+                "details_html": details_html,
+                "links": links,
+                "key_figures": figs,
+                "read_minutes": estimate_read_minutes(f"{summary} {body}"),
+            }
+        )
+
+    day = now.day
+    edition = {
+        "issue_number": issue_number,
+        "date_iso": now.strftime("%Y-%m-%d"),
+        "date_display": f"{now.strftime('%A, %B')} {day}, {now.year}".upper(),
+        "date_short": f"{now.strftime('%b')} {day}, {now.year}",
+        "timestamp": now.isoformat(),
+        "intro_html": f"Compiled from {len(sources)} subscribed feed{'s' if len(sources) != 1 else ''}.",
+        "stories": stories,
+        "story_count": len(stories),
+        "total_read_minutes": max(1, sum(s["read_minutes"] for s in stories)),
+        "sources": issue_sources,
+        "source_count": len(issue_sources),
+        "housekeeping_html": "",
+    }
+
+    return build_bundle(
+        [edition],
+        publication=publication,
+        subtitle=subtitle,
+        reader_lens=reader_lens,
+        source_kind="rss",
+        source_title=", ".join(sources[:3]),
+    )

@@ -1,0 +1,43 @@
+/* Broadsheet — Minimal Brief (Swiss Grid) Stylesheet */
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: "Inter", "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.font-mono-meta {
+  font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+.bs-link {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent);
+  text-underline-offset: 2px;
+}
+.bs-link:hover {
+  text-decoration-color: var(--link);
+}
+
+.bs-code {
+  font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  font-size: 0.86em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.brief-prose p + p {
+  margin-top: 0.85rem;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+html { scroll-behavior: smooth; }
+
+@media print {
+  .no-print { display: none !important; }
+}

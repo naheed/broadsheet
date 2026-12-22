@@ -1,0 +1,29 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "broadsheet",
+  "displayName": "Broadsheet",
+  "version": "1.0.0",
+  "description": "Turn cluttered inbox newsletters, RSS feeds, and digests into a calm, print-inspired interactive magazine with TL;DRs, takeaways, and clean sources.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Turn my unread newsletters from the last 24 hours in Gmail into a morning Broadsheet magazine",
+    "Aggregate these RSS feeds into a Broadsheet magazine issue with the minimal-brief theme",
+    "Personalize my Broadsheet profile with my Gmail newsletter label, reader role, and favorite theme"
+  ],
+  "author": {
+    "name": "Naheed",
+    "url": "https://github.com/naheed"
+  },
+  "homepage": "https://github.com/naheed/broadsheet#readme",
+  "repository": "https://github.com/naheed/broadsheet",
+  "license": "MIT",
+  "keywords": [
+    "news",
+    "newsletter",
+    "rss",
+    "magazine",
+    "reader",
+    "digest",
+    "gmail"
+  ]
+}

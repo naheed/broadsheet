@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.DS_Store
+dist/
+build/
+out/
+*.local.json
+.broadsheet.json
+profile.local.json

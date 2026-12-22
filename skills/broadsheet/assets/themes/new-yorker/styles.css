@@ -1,0 +1,141 @@
+/* Broadsheet — New Yorker Editorial Theme Stylesheet
+ * Edit typography, columns, drop caps, accent ink, or paper surfaces here
+ * without touching any Python ingestion or parsing code.
+ */
+
+.font-masthead {
+  font-family: "Didot", "Bodoni MT", "Bodoni 72", "Playfair Display", "Baskerville", "Iowan Old Style", "Georgia", "Liberation Serif", "Times New Roman", serif;
+}
+.font-editorial {
+  font-family: "Charter", "Iowan Old Style", "Palatino Linotype", "Georgia", "Cambria", "Liberation Serif", "Times New Roman", serif;
+}
+.font-kicker {
+  font-family: "Optima", "Gill Sans", "Candara", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
+}
+.font-mono-meta {
+  font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-size: 16px;
+  line-height: 1.72;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Optional authentic archival print paper mode */
+body[data-paper="print"] {
+  background-color: #faf7f0 !important;
+  color: #1a1917 !important;
+}
+body[data-paper="print"] .paper-surface {
+  background-color: #f3eee3 !important;
+}
+body[data-paper="print"] .paper-card {
+  background-color: #fdfbf6 !important;
+  border-color: #d8cfc0 !important;
+}
+body[data-paper="print"] .paper-border {
+  border-color: #2b2926 !important;
+}
+body[data-paper="print"] .paper-hairline {
+  border-color: #d6cebf !important;
+}
+body[data-paper="print"] .paper-muted {
+  color: #5c564c !important;
+}
+
+.bs-accent {
+  color: #b8332a;
+}
+html:not(.light) body:not([data-paper="print"]) .bs-accent {
+  color: #e26d63;
+}
+.bs-accent-bg {
+  background-color: #b8332a;
+}
+html:not(.light) body:not([data-paper="print"]) .bs-accent-bg {
+  background-color: #e26d63;
+}
+
+/* Classic editorial drop cap */
+.bs-dropcap::first-letter {
+  float: left;
+  font-family: "Didot", "Bodoni MT", "Baskerville", "Georgia", serif;
+  font-size: 3.65em;
+  line-height: 0.82;
+  padding-top: 0.08em;
+  padding-right: 0.12em;
+  padding-bottom: 0.04em;
+  font-weight: 400;
+  color: #b8332a;
+}
+html:not(.light) body:not([data-paper="print"]) .bs-dropcap::first-letter {
+  color: #e26d63;
+}
+
+.bs-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 38%, transparent);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  transition: text-decoration-color 0.15s ease, color 0.15s ease;
+}
+.bs-link:hover {
+  color: #b8332a;
+  text-decoration-color: #b8332a;
+}
+html:not(.light) body:not([data-paper="print"]) .bs-link:hover {
+  color: #e26d63;
+  text-decoration-color: #e26d63;
+}
+
+.bs-code {
+  font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  font-size: 0.85em;
+  padding: 0.1em 0.35em;
+  border-radius: 3px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+/* Two-column literary magazine spread on wide viewports */
+@media (min-width: 960px) {
+  .bs-columns {
+    column-count: 2;
+    column-gap: 2.75rem;
+    column-rule: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  }
+  .bs-columns p {
+    break-inside: avoid-column;
+  }
+}
+.bs-columns p + p {
+  margin-top: 1rem;
+  text-indent: 1.5em;
+}
+
+.masthead-rule-top {
+  border-top: 3px solid currentColor;
+  padding-top: 3px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+}
+.masthead-rule-bottom {
+  border-top: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  padding-top: 3px;
+  border-bottom: 2px solid currentColor;
+}
+
+.reader-scale-sm .article-prose { font-size: 0.96rem; line-height: 1.68; }
+.reader-scale-md .article-prose { font-size: 1.08rem; line-height: 1.76; }
+.reader-scale-lg .article-prose { font-size: 1.2rem; line-height: 1.82; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+html { scroll-behavior: smooth; }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #ffffff !important; color: #111111 !important; }
+}

@@ -1,0 +1,196 @@
+"""End-to-end test suite for Broadsheet (content layer, visual themes, manifest, and PII guard)."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS_DIR = REPO_ROOT / "skills" / "broadsheet" / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+from core.metrics import extract_key_figures  # noqa: E402
+from core.profile import load_profile, write_profile_template  # noqa: E402
+from core.rubrics import classify_rubric  # noqa: E402
+from core.schema import validate_bundle  # noqa: E402
+from core.urls import publisher_from_url, unwrap_url  # noqa: E402
+from ingest.gemini_share_adapter import ingest_gemini_share  # noqa: E402
+from ingest.markdown_adapter import ingest_markdown  # noqa: E402
+from ingest.rss_adapter import ingest_rss  # noqa: E402
+from render.engine import list_themes, render_bundle  # noqa: E402
+
+
+class TestCoreUtilities(unittest.TestCase):
+    def test_url_unwrap_and_utm_strip(self) -> None:
+        raw = (
+            "https://www.google.com/url?sa=E&source=gmail&q="
+            "https://www.example.com/post?id=42%26utm_source%3Dnewsletter%26fbclid%3Dabc"
+        )
+        cleaned = unwrap_url(raw)
+        self.assertEqual(cleaned, "https://www.example.com/post?id=42")
+        self.assertEqual(publisher_from_url(cleaned), "example.com")
+
+    def test_rubrics_multi_domain(self) -> None:
+        self.assertEqual(classify_rubric("Central Banks Signal Rate Normalization & $320B Capex")[0], "MARKETS & FINANCE")
+        self.assertEqual(classify_rubric("Congress Passes Bipartisan Export Control Legislation")[0], "POLICY & WORLD")
+        self.assertEqual(classify_rubric("Zero-Day Vulnerability and Cyber Breach Oversight")[0], "SECURITY & TRUST")
+        self.assertEqual(classify_rubric("Solid-State Grid Energy Storage Clinical & Physics Trial")[0], "SCIENCE & HEALTH")
+
+    def test_key_figures_dedup(self) -> None:
+        figs = extract_key_figures("Pricing stays at $4/$20 per million with 1M-token context, 372 tok/s, and 10x gains.")
+        self.assertIn("$4/$20 per million", figs)
+        self.assertIn("1M-token", figs)
+        self.assertNotIn("$4", figs)
+
+    def test_profile_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "profile.json"
+            write_profile_template(
+                p,
+                overrides={
+                    "publication": "THE CUSTOM DISPATCH",
+                    "theme": "minimal-brief",
+                    "reader_lens": "Staff Engineer Lens",
+                },
+            )
+            loaded = load_profile(str(p))
+            self.assertEqual(loaded["publication"], "THE CUSTOM DISPATCH")
+            self.assertEqual(loaded["theme"], "minimal-brief")
+            self.assertEqual(loaded["reader_lens"], "Staff Engineer Lens")
+
+
+class TestIngestionAndRendering(unittest.TestCase):
+    def _assert_valid_html_and_js(self, html_text: str) -> None:
+        self.assertIn("<!DOCTYPE html>", html_text)
+        self.assertIn("</html>", html_text)
+        self.assertIn("https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js", html_text)
+        self.assertNotIn("google.com/url?", html_text)
+        self.assertNotIn("utm_source=", html_text)
+        self.assertNotIn(":root", html_text)
+
+        m = re.search(r"<script>\s*(.*?)\s*</script>", html_text, re.S)
+        self.assertIsNotNone(m, "Expected inline <script> block in rendered HTML")
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as tmp:
+            tmp.write(m.group(1))
+            tmp_path = tmp.name
+        try:
+            res = subprocess.run(["node", "--check", tmp_path], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, f"JS syntax error: {res.stderr}")
+        finally:
+            os.unlink(tmp_path)
+
+    def test_markdown_ingest_and_all_themes(self) -> None:
+        md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
+        bundle = ingest_markdown(md, issue_number=7, timestamp_iso="2026-12-22")
+        self.assertEqual(validate_bundle(bundle), [])
+        self.assertEqual(bundle["editions"][0]["story_count"], 3)
+        self.assertTrue(bundle["editions"][0]["housekeeping_html"])
+
+        themes = list_themes()
+        theme_ids = {t["id"] for t in themes}
+        self.assertIn("new-yorker", theme_ids)
+        self.assertIn("minimal-brief", theme_ids)
+
+        for tid in theme_ids:
+            rendered = render_bundle(bundle, theme_name=tid)
+            self._assert_valid_html_and_js(rendered)
+            self.assertIn("Open-Weight Inference Models", rendered)
+
+    def test_rss_ingest_and_render(self) -> None:
+        feed_path = str(REPO_ROOT / "examples" / "sample-feed.xml")
+        bundle = ingest_rss([feed_path], max_stories=5)
+        self.assertEqual(validate_bundle(bundle), [])
+        self.assertEqual(bundle["editions"][0]["story_count"], 2)
+        rendered = render_bundle(bundle, theme_name="new-yorker")
+        self._assert_valid_html_and_js(rendered)
+        self.assertIn("Zero-Trust Provenance Standards", rendered)
+
+    def test_gemini_share_adapter_mock(self) -> None:
+        sample_md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
+        inner = [
+            {
+                "data": {
+                    "viewer": {
+                        "rpcs": {
+                            "getSharedConversation": {
+                                "sharedConversation": {
+                                    "landingPageMetadata": {"title": "Synthetic Shared Digest"},
+                                    "content": {
+                                        "conversation": {
+                                            "turns": [
+                                                {
+                                                    "timestamp": "2026-12-22T15:00:00Z",
+                                                    "response": {
+                                                        "modelResponses": [
+                                                            {"textResponse": {"text": sample_md}}
+                                                        ]
+                                                    },
+                                                }
+                                            ]
+                                        }
+                                    },
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        ]
+        wrapper = {"events": [{"id": "sharedConversation:0", "kind": "chunk", "chunk": json.dumps(inner)}]}
+        fake_html = f"<html><body><script>{json.dumps(wrapper)}</script></body></html>"
+        with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False) as tmp:
+            tmp.write(fake_html)
+            tmp_path = tmp.name
+        try:
+            bundle = ingest_gemini_share(tmp_path, count=3)
+            self.assertEqual(validate_bundle(bundle), [])
+            self.assertEqual(len(bundle["editions"]), 1)
+            self.assertEqual(bundle["source_kind"], "gemini-share")
+        finally:
+            os.unlink(tmp_path)
+
+
+class TestMarketplaceComplianceAndPrivacy(unittest.TestCase):
+    def test_plugin_manifest_and_permissions(self) -> None:
+        manifest = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))
+        self.assertRegex(manifest["name"], r"^[a-z0-9]+(-[a-z0-9]+)*$")
+        self.assertTrue(manifest["displayName"])
+        self.assertNotIn("plugin", manifest["displayName"].lower())
+        self.assertRegex(manifest["version"], r"^\d+\.\d+\.\d+$")
+        self.assertTrue(1 <= len(manifest["suggestedPrompts"]) <= 3)
+        self.assertTrue((REPO_ROOT / manifest["logo"]).is_file())
+
+        skill_md = (REPO_ROOT / "skills" / "broadsheet" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("name: broadsheet", skill_md)
+
+        cli_mode = (SCRIPTS_DIR / "cli.py").stat().st_mode
+        self.assertTrue(bool(cli_mode & stat.S_IXUSR), "scripts/cli.py must be executable (0755)")
+
+    def test_zero_personal_data_leakage(self) -> None:
+        patterns = [
+            (r"[\w.+-]+@gmail\.com", "personal Gmail address"),
+            (r"https?://share\.gemini\.google/[A-Za-z0-9_-]{8,}", "concrete Gemini share ID"),
+            (r"skid=[0-9a-f-]{16,}", "Gemini share session key"),
+        ]
+        for path in REPO_ROOT.rglob("*"):
+            if not path.is_file():
+                continue
+            if any(part in (".git", "__pycache__") for part in path.parts):
+                continue
+            if path.suffix in (".pyc", ".pyo"):
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for pat, label in patterns:
+                m = re.search(pat, text)
+                self.assertIsNone(m, f"Potential {label} ({m.group(0) if m else ''}) found in {path}")
+
+
+if __name__ == "__main__":
+    unittest.main()
