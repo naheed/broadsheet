@@ -1,12 +1,16 @@
 <div align="center">
-  <img src="assets/logo.svg" alt="Broadsheet Logo" width="84" height="84" />
+  <img src="assets/logo.svg" alt="Broadsheet (BS.) Logo" width="88" height="88" />
   <h1>Broadsheet</h1>
-  <p><strong>Turn newsletter overload into one calm, 3-minute morning magazine.</strong></p>
+  <p><strong>No BS. Just the signal.</strong></p>
   <p>
-    An open-source <a href="https://antigravity.google">Google Antigravity</a> plugin that turns cluttered inbox newsletters, RSS feeds, and daily digests into a print-inspired interactive reader — with zero repetition, key numbers pulled out, and direct primary sources.
+    Turns ~45 minutes of daily newsletters and feeds into a calm, <strong>3-minute executive magazine</strong> — saving <strong>3 to 5+ hours every week</strong> (~175–275 hours a year).
+  </p>
+  <p>
+    An open-source <a href="https://antigravity.google">Google Antigravity</a> plugin that compresses cluttered inbox newsletters, RSS feeds, and daily digests into a print-inspired interactive reader with zero repetition, role-tailored takeaways, and direct primary sources.
   </p>
   <p>
     <a href="#get-started-in-30-seconds"><strong>Install in 30 Seconds</strong></a> &middot;
+    <a href="#reclaim-3-to-5-hours-every-week"><strong>See the Time-Savings Math</strong></a> &middot;
     <a href="#pick-your-reading-mood"><strong>Explore the 5 Themes</strong></a> &middot;
     <a href="CONTRIBUTING.md"><strong>Technical Docs &amp; Contributing</strong></a>
   </p>
@@ -20,18 +24,47 @@
 
 You subscribed to great newsletters, blogs, and briefings because you want to stay sharp.
 
-Instead, every morning looks the same: **20+ unread emails** covering the exact same three headlines, padded with sponsor blurbs, buried under tracking redirects, and written for everyone except you. You either spend 45 minutes skimming tabs or declare inbox bankruptcy and miss what actually mattered.
+Instead, every morning looks the same: **10–25 unread emails** covering the exact same headlines, padded with sponsor blurbs, buried under tracking redirects, and written for everyone except you. You either burn an hour skimming tabs or declare inbox bankruptcy and miss what actually mattered.
 
 **Broadsheet gives you back your morning reading ritual.**
 
-It reads across your newsletters, RSS feeds, or daily digests, merges overlapping coverage into crisp stories, strips out fluff and repetition, highlights what matters *for your specific role*, and typesets everything into a quiet, ad-free magazine you can scan in 90 seconds or savor over coffee.
+It reads across your newsletters, RSS feeds, or daily digests, merges overlapping coverage into crisp dispatches, strips out fluff and repetition, highlights what matters *for your specific role*, and typesets everything into a quiet, ad-free magazine you can scan in 3 minutes or savor over coffee.
+
+---
+
+## Reclaim 3 to 5 Hours Every Week
+
+In a real weekday benchmark of a typical **10-newsletter inbox** (daily briefings, deep-dive analyses, podcast summaries, housekeeping notes, and satire) compressed into **6 MECE dispatches (~1,400 words, 25+ cited sources)**:
+
+| Reading Mode | Raw Inbox *(Est.)* | Broadsheet *(Measured @ 230 wpm)* | Saved / Day | Saved / Week | Saved / Year *(260 weekdays)* |
+| --- | --- | --- | --- | --- | --- |
+| **Executive scan** *(Headlines + TL;DR + Why It Matters)* | ~43 min | **~2.7 min** *(~610 words)* | **~40 min (94%)** | **3.4 hrs** | **175 hrs** |
+| **Full edition** *(All sections + More Details + Sources)* | ~70 min | **~6.1 min** *(~1,400 words)* | **~64 min (91%)** | **5.3 hrs** | **277 hrs** |
+
+<details>
+<summary>How we modeled the raw inbox baseline (transparent methodology)</summary>
+
+- **Executive scan baseline (~43 min):** ~3.5 minutes skimming each of 10 newsletters plus ~8 minutes of inbox triage and mental deduplication across overlapping headlines.
+- **Full-depth baseline (~70 min):** ~18 min across three daily briefings, ~14 min across two mid-length analyses, ~20 min across two longform/podcast recaps, ~6 min opening and dismissing housekeeping/satire/promos, and ~12 min chasing primary outbound links through email redirects.
+- **Broadsheet read time:** measured directly from rendered prose word counts at 230 words/min.
+
+</details>
+
+### Why Zero-Overlap Beats Generic AI Summarizers
+
+Standard inbox summarizers still leave **20–30% wasted reading time** by summarizing each email one-by-one and repeating the same headline across every paragraph. Broadsheet compounds the savings with strict editorial discipline:
+
+- **Cluster overlapping coverage once (MECE):** Five newsletters covering the same launch, policy vote, or earnings release merge into **one** unified dispatch with all primary sources attached—so you never read the same story twice.
+- **Zero echo across sections:** Each block has one exclusive job—`TL;DR` gives facts, `Why It Matters` gives your role-specific lens, `By the Numbers` deduplicates metrics by numeric root, and `More Details` never opens by recapping the TL;DR.
+- **Filter non-news noise automatically:** Promos, satire, subscription updates, and year-end notes collapse into a single-line *Housekeeping* footnote instead of cluttering your front page.
+- **Delta-only ongoing stories:** Developing multi-day stories lead with what *changed today* instead of re-explaining background you already read earlier in the week.
 
 ### Before &amp; After
 
 | Your Inbox Today | Your Morning Broadsheet |
 | --- | --- |
-| 15–30 scattered newsletters repeating the same news | **3–6 clustered stories** with zero repetition across sections |
-| Walls of chatty prose and buried key facts | **By-the-Numbers stat cards**, bold TL;DRs, and crisp pull quotes |
+| 10–25 scattered newsletters repeating the same news | **3–6 clustered MECE stories** with zero repetition across sections |
+| Walls of chatty prose and buried key facts | **By-the-Numbers stat cards**, bold TL;DRs, and non-echoing pull quotes |
 | Generic summaries written for nobody in particular | **Role-tailored takeaways** (*Product Leader*, *Engineer*, *Investor*, *Founder*) |
 | Broken redirect links (`utm_source=...`) and vague citations | **Direct, clean primary sources** tagged `PRIMARY`, `PAPER`, `REPORTING`, or `ANALYSIS` |
 | One stressful inbox view for every mood | **5 distinct reading themes** — from 90-second commuter briefs to Focus Mode |

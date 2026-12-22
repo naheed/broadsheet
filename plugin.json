@@ -3,7 +3,7 @@
   "name": "broadsheet",
   "displayName": "Broadsheet",
   "version": "1.3.0",
-  "description": "Turn cluttered inbox newsletters, RSS feeds, and digests into a calm, print-inspired interactive magazine with TL;DRs, takeaways, and clean sources.",
+  "description": "No BS, just the signal: turn 45+ minutes of daily newsletters and RSS feeds into a calm, 3-minute zero-duplication magazine with 5 themes and clean primary sources.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Turn my unread newsletters from the last 24 hours in Gmail into a morning Broadsheet magazine",
