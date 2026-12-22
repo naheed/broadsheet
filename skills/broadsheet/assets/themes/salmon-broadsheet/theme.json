@@ -1,6 +1,6 @@
 {
   "id": "salmon-broadsheet",
   "displayName": "Salmon Broadsheet (Markets & Macro)",
-  "version": "1.7.2",
+  "version": "1.7.3",
   "description": "Classic salmon-paper macro and markets broadsheet with a front-page KPI ticker ribbon, multi-column front-page hierarchy, and optional warm newsprint surface."
 }

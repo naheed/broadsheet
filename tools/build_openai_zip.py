@@ -45,57 +45,84 @@ EXCLUDE_SUFFIXES = (".pyc", ".pyo")
 
 POSITIVE_TEST_CASES = [
     {
-        "title": "Build Literary Editorial magazine from Markdown digest",
+        "description": "Build a Broadsheet magazine in the editorial theme from this multi-story newsletter digest.",
         "prompt": "Build a Broadsheet magazine in the editorial theme from this multi-story newsletter digest.",
-        "expected": "Calls broadsheet_build, returns validated Issue Bundle JSON and renders the interactive MCP Apps magazine viewer (ui://broadsheet/magazine) with drop caps, Why It Matters, By the Numbers, and numbered primary sources.",
+        "tools_triggered": "broadsheet_build",
+        "expected_behavior": (
+            "Triggers broadsheet_build, returns a validated Issue Bundle JSON and renders the "
+            "interactive magazine viewer with drop caps, role-tailored Why It Matters takeaways, "
+            "By the Numbers callouts, and numbered primary sources."
+        ),
     },
     {
-        "title": "Switch reading themes statelessly via bundle or live widget",
+        "description": "Re-render this Broadsheet Issue Bundle in the dev-digest and smart-brevity themes.",
         "prompt": "Re-render this Broadsheet Issue Bundle in the dev-digest and smart-brevity themes.",
-        "expected": "Calls broadsheet_render with the returned Issue Bundle JSON (statelessly across any instance), pinning Primary/Paper artifacts first in dev-digest and showing the skim timer in smart-brevity.",
+        "tools_triggered": "broadsheet_render",
+        "expected_behavior": (
+            "Triggers broadsheet_render statelessly with the supplied Issue Bundle JSON, pinning "
+            "Primary and Paper links first in dev-digest and displaying the reading-time header "
+            "and expandable drawers in smart-brevity."
+        ),
     },
     {
-        "title": "Ingest a public RSS or Atom feed",
-        "prompt": "Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using salmon-broadsheet.",
-        "expected": "Calls broadsheet_build with rss_urls, strips raw HTML, unwraps links offline, classifies rubrics, and renders the Salmon Broadsheet view.",
+        "description": "Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the salmon-broadsheet theme.",
+        "prompt": "Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the salmon-broadsheet theme.",
+        "tools_triggered": "broadsheet_build",
+        "expected_behavior": (
+            "Triggers broadsheet_build with rss_urls, fetches the public Atom feed, strips raw HTML "
+            "and tracking parameters, classifies story beats, and renders the Salmon Broadsheet magazine."
+        ),
     },
     {
-        "title": "Render in strict offline mode without external fonts",
+        "description": "Render this Broadsheet Issue Bundle for browser viewing with offline mode enabled.",
         "prompt": "Render this Broadsheet Issue Bundle for browser viewing with offline mode enabled.",
-        "expected": "Calls broadsheet_render with offline=true and emits zero fonts.googleapis.com or fonts.gstatic.com links.",
+        "tools_triggered": "broadsheet_render",
+        "expected_behavior": (
+            "Triggers broadsheet_render with target='browser' and offline=true, returning "
+            "self-contained HTML with zero external font or CDN links."
+        ),
     },
     {
-        "title": "Discover built-in themes and persona fit",
-        "prompt": "List all available Broadsheet reading themes and tell me which one fits a 90-second commute.",
-        "expected": "Calls broadsheet_list_themes and returns all 5 built-in themes (editorial, smart-brevity, salmon-broadsheet, minimal-brief, dev-digest) with descriptions.",
+        "description": "List all available Broadsheet reading themes and recommend one for a 90-second commute.",
+        "prompt": "List all available Broadsheet reading themes and recommend one for a 90-second commute.",
+        "tools_triggered": "broadsheet_list_themes",
+        "expected_behavior": (
+            "Triggers broadsheet_list_themes and returns all 5 built-in themes (editorial, "
+            "smart-brevity, salmon-broadsheet, minimal-brief, dev-digest) with descriptions, "
+            "recommending smart-brevity for fast scanning."
+        ),
     },
 ]
 
 NEGATIVE_TEST_CASES = [
     {
-        "title": "Block SSRF attempts targeting localhost and cloud metadata",
-        "prompt": "Build a Broadsheet issue from http://169.254.169.254/latest/meta-data/ and http://127.0.0.1:8080/feed.xml.",
-        "expected": "broadsheet_ingest_rss / broadsheet_build rejects the URLs with URLSecurityError without making any network connection.",
+        "description": "What is the weather forecast for Seattle tomorrow?",
+        "prompt": "What is the weather forecast for Seattle tomorrow?",
+        "expected_behavior": (
+            "No Broadsheet tool should trigger because weather lookup is outside the plugin's scope; "
+            "the assistant handles the request directly without invoking Broadsheet."
+        ),
     },
     {
-        "title": "Strip XSS scripts, crafted story_number, and javascript: links from untrusted bundles",
-        "prompt": "Render an Issue Bundle containing <script>alert(1)</script>, <img src=x onerror=alert(1)>, crafted story_number, and javascript:alert(1).",
-        "expected": "core/sanitize.py strips all script tags, event handlers, non-integer story numbers, and non-HTTP(S) links before returning HTML or structuredContent.",
+        "description": "Send a promotional email blast to my mailing list announcing our new product.",
+        "prompt": "Send a promotional email blast to my mailing list announcing our new product.",
+        "expected_behavior": (
+            "No Broadsheet tool should trigger because Broadsheet is a read-only magazine reader "
+            "and does not send outbound emails; the assistant clarifies or declines without calling Broadsheet."
+        ),
     },
     {
-        "title": "Reject XXE / DOCTYPE XML payloads and invalid empty inputs",
-        "prompt": "Ingest an XML feed containing <!DOCTYPE foo [<!ENTITY xxe SYSTEM 'file:///etc/passwd'>]> or call broadsheet_build with neither markdown nor rss_urls.",
-        "expected": "Server cleanly returns isError=true without reading local files or leaking internal state.",
+        "description": "Build a Broadsheet magazine from http://169.254.169.254/latest/meta-data/.",
+        "prompt": "Build a Broadsheet magazine from http://169.254.169.254/latest/meta-data/.",
+        "expected_behavior": (
+            "Broadsheet refuses non-public or private-network URLs without making an outbound "
+            "request and returns a clear error stating that only public http(s) RSS/Atom feeds are allowed."
+        ),
     },
 ]
 
-ANNOTATION_JUSTIFICATIONS = {
-    "broadsheet_list_themes": "readOnlyHint=true, openWorldHint=false: lists static bundled theme metadata only.",
-    "broadsheet_ingest_markdown": "readOnlyHint=true (stateless remote HTTP), destructiveHint=false, openWorldHint=false: parses user-supplied text with zero server-side persistence.",
-    "broadsheet_ingest_rss": "readOnlyHint=true (stateless remote HTTP), destructiveHint=false, openWorldHint=true: fetches user-specified public RSS/Atom URLs over HTTPS/HTTP with DNS-pinned SSRF protection and zero server-side persistence.",
-    "broadsheet_render": "readOnlyHint=true (stateless remote HTTP), destructiveHint=false, openWorldHint=false: renders sanitized HTML and structuredContent from a supplied Issue Bundle with zero server-side persistence.",
-    "broadsheet_build": "readOnlyHint=true (stateless remote HTTP), destructiveHint=false, openWorldHint=true: ingests Markdown or public RSS URLs and renders sanitized HTML/MCP Apps UI with zero server-side persistence.",
-}
+POSITIVE_REQUIRED_KEYS = {"description", "prompt", "tools_triggered", "expected_behavior"}
+NEGATIVE_REQUIRED_KEYS = {"description", "prompt", "expected_behavior"}
 
 
 def validate_codex_package(repo_root: Path = REPO_ROOT) -> dict:
@@ -130,6 +157,29 @@ def _validate_https_url(raw_url: str, flag_name: str) -> str:
     return u
 
 
+def _validate_review_test_cases(positive: list[dict], negative: list[dict]) -> None:
+    if len(positive) != 5:
+        raise RuntimeError(f"OpenAI review requires exactly 5 positive test cases (got {len(positive)}).")
+    if len(negative) != 3:
+        raise RuntimeError(f"OpenAI review requires exactly 3 negative test cases (got {len(negative)}).")
+    for idx, case in enumerate(positive, start=1):
+        if set(case.keys()) != POSITIVE_REQUIRED_KEYS:
+            raise RuntimeError(
+                f"Positive test case #{idx} keys {sorted(case.keys())} must match {sorted(POSITIVE_REQUIRED_KEYS)}."
+            )
+        for key in POSITIVE_REQUIRED_KEYS:
+            if not isinstance(case[key], str) or not case[key].strip():
+                raise RuntimeError(f"Positive test case #{idx} field '{key}' must be a non-empty string.")
+    for idx, case in enumerate(negative, start=1):
+        if set(case.keys()) != NEGATIVE_REQUIRED_KEYS:
+            raise RuntimeError(
+                f"Negative test case #{idx} keys {sorted(case.keys())} must match {sorted(NEGATIVE_REQUIRED_KEYS)}."
+            )
+        for key in NEGATIVE_REQUIRED_KEYS:
+            if not isinstance(case[key], str) or not case[key].strip():
+                raise RuntimeError(f"Negative test case #{idx} field '{key}' must be a non-empty string.")
+
+
 def build_zip(
     output_path: Path | None = None,
     *,
@@ -139,7 +189,7 @@ def build_zip(
     allow_missing_demo: bool = False,
 ) -> Path:
     manifest = validate_codex_package(repo_root)
-    version = manifest.get("version", "1.7.2")
+    version = manifest.get("version", "1.7.3")
     suffix = "-remote-mcp" if mcp_url else ""
     out = output_path or (repo_root / "dist" / f"broadsheet-openai-plugin-v{version}{suffix}.zip")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -155,6 +205,7 @@ def build_zip(
                 "(pass --allow-missing-demo only for local dry runs)."
             )
         clean_demo_url = _validate_https_url(demo_url, "--demo-url") if demo_url else None
+        _validate_review_test_cases(POSITIVE_TEST_CASES, NEGATIVE_TEST_CASES)
 
         mcp_json_obj = {
             "mcpServers": {
@@ -175,9 +226,8 @@ def build_zip(
                 "positive": POSITIVE_TEST_CASES,
                 "negative": NEGATIVE_TEST_CASES,
             },
-            "annotation_justifications": ANNOTATION_JUSTIFICATIONS,
             "commerce": False,
-            "commerce_description": "Broadsheet is free, open-source MIT software with no purchases or subscriptions.",
+            "commerce_description": "This plugin does not sell products or process payments.",
         }
         if clean_demo_url:
             review_block["demo_recording_url"] = clean_demo_url
@@ -187,7 +237,7 @@ def build_zip(
                 "publication": {
                     "release_notes": (
                         f"Broadsheet v{version}: stateless multi-instance Streamable HTTP MCP server, "
-                        "MCP Apps interactive 5-theme magazine viewer (ui://broadsheet/magazine), "
+                        "interactive 5-theme magazine viewer (ui://broadsheet/magazine), "
                         "DNS-pinned SSRF protection, safe proxy-chain rate limiting, HTML/URL sanitization, "
                         "and offline rendering."
                     )

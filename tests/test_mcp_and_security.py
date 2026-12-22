@@ -788,9 +788,45 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 pkg_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
                 self.assertEqual(pkg_manifest["mcpServers"], "./.mcp.json")
                 review = pkg_manifest["extensions"]["com.openai"]["review"]
-                self.assertEqual(len(review["test_cases"]["positive"]), 5)
-                self.assertEqual(len(review["test_cases"]["negative"]), 3)
+                self.assertNotIn("annotation_justifications", review)
                 self.assertEqual(review["demo_recording_url"], "https://example.com/demo.mp4")
+                self.assertEqual(review["commerce"], False)
+                self.assertNotIn("free", review["commerce_description"].lower())
+
+                # Exact OpenAI review.test_cases schema checks
+                remote_srv = BroadsheetMCPServer(remote_mode=True)
+                exposed_tool_names = {t["name"] for t in remote_srv.list_tools()}
+                for tool in remote_srv.list_tools():
+                    ann = tool["annotations"]
+                    for hint in ("readOnlyHint", "destructiveHint", "openWorldHint"):
+                        self.assertIsInstance(ann.get(hint), bool, f"{tool['name']} missing boolean {hint}")
+                    self.assertIn("outputSchema", tool, f"{tool['name']} missing outputSchema")
+
+                positives = review["test_cases"]["positive"]
+                negatives = review["test_cases"]["negative"]
+                self.assertEqual(len(positives), 5)
+                self.assertEqual(len(negatives), 3)
+                for case in positives:
+                    self.assertEqual(
+                        set(case.keys()),
+                        {"description", "prompt", "tools_triggered", "expected_behavior"},
+                    )
+                    self.assertEqual(case["description"], case["prompt"])
+                    self.assertIsInstance(case["tools_triggered"], str)
+                    self.assertIn(case["tools_triggered"], exposed_tool_names)
+                    self.assertTrue(case["expected_behavior"].strip())
+                for case in negatives:
+                    self.assertEqual(
+                        set(case.keys()),
+                        {"description", "prompt", "expected_behavior"},
+                    )
+                    self.assertEqual(case["description"], case["prompt"])
+                    self.assertTrue(case["expected_behavior"].strip())
+
+                # Codex listing interface must not name rival assistants
+                iface_blob = json.dumps(pkg_manifest["interface"])
+                for forbidden in ("Gemini", "Claude", "Antigravity", "Perplexity"):
+                    self.assertNotIn(forbidden, iface_blob)
 
 
 if __name__ == "__main__":
