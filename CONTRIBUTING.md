@@ -12,7 +12,7 @@ Content ingestion and visual presentation communicate strictly through a version
 
 ```text
 Content Adapters (scripts/ingest/)    ──▶  Issue Bundle JSON v1.0  ──▶  Theme Engine (scripts/render/)
- • markdown_adapter.py (Gmail/notes)        (core/schema.py)             • new-yorker (editorial + Focus Mode)
+ • markdown_adapter.py (Gmail/notes)        (core/schema.py)             • editorial (editorial + Focus Mode)
  • rss_adapter.py (RSS 2.0 / Atom)          (core/metrics.py)            • minimal-brief (Swiss grid)
  • gemini_share_adapter.py (SSR)             - numeric-root stat dedupe  • smart-brevity (90-sec commuter)
  • <your_new_adapter.py>                     - pull-quote echo filter    • salmon-broadsheet (FT markets)
@@ -59,7 +59,7 @@ python3 skills/broadsheet/scripts/cli.py validate /tmp/sample-issue.json
 
 # 3. Render the exact same JSON for standalone browsers (automatic OS Light/Dark mode)
 python3 skills/broadsheet/scripts/cli.py render /tmp/sample-issue.json \
-  --theme new-yorker --target browser -o /tmp/broadsheet-ny.html
+  --theme editorial --target browser -o /tmp/broadsheet-ny.html
 
 python3 skills/broadsheet/scripts/cli.py render /tmp/sample-issue.json \
   --theme dev-digest --target browser -o /tmp/broadsheet-dev.html

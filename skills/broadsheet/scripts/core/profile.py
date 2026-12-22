@@ -18,7 +18,7 @@ DEFAULT_PROFILE: dict[str, Any] = {
     "publication": DEFAULT_PUBLICATION,
     "subtitle": DEFAULT_SUBTITLE,
     "reader_lens": DEFAULT_READER_LENS,
-    "theme": "new-yorker",
+    "theme": "editorial",
     "gmail_query": 'newer_than:1d (newsletter OR Substack OR digest) -category:promotions',
     "digested_label": "",
     "priority_sources": [],

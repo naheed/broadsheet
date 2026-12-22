@@ -39,7 +39,7 @@ def list_themes(themes_root: Path = THEMES_ROOT) -> list[dict[str, Any]]:
     return found
 
 
-def resolve_theme_dir(theme_name: str = "new-yorker", theme_dir: str | None = None) -> Path:
+def resolve_theme_dir(theme_name: str = "editorial", theme_dir: str | None = None) -> Path:
     """Resolve a theme directory from an explicit path or built-in theme name."""
     if theme_dir:
         p = Path(theme_dir).expanduser().resolve()
@@ -113,7 +113,7 @@ STANDALONE_BROWSER_HEAD_SNIPPET = f"{STANDALONE_BROWSER_FONTS_SNIPPET}\n{STANDAL
 def render_bundle(
     bundle: dict[str, Any],
     *,
-    theme_name: str = "new-yorker",
+    theme_name: str = "editorial",
     theme_dir: str | None = None,
     target: str = "antigravity",
     offline: bool = False,

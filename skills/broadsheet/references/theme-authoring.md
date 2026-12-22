@@ -36,7 +36,7 @@ skills/broadsheet/assets/themes/<theme-name>/
    ```
 2. Copy an existing theme to start your own:
    ```bash
-   cp -r skills/broadsheet/assets/themes/new-yorker /tmp/my-ft-theme
+   cp -r skills/broadsheet/assets/themes/editorial /tmp/my-ft-theme
    ```
 3. Edit `styles.css`, `template.html`, `spots.json`, or `reader.js`, then re-render instantaneously:
    ```bash

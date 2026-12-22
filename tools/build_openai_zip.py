@@ -42,8 +42,8 @@ EXCLUDE_SUFFIXES = (".pyc", ".pyo")
 
 POSITIVE_TEST_CASES = [
     {
-        "title": "Build New Yorker editorial magazine from Markdown digest",
-        "prompt": "Build a Broadsheet magazine in the new-yorker theme from this multi-story newsletter digest.",
+        "title": "Build Literary Editorial magazine from Markdown digest",
+        "prompt": "Build a Broadsheet magazine in the editorial theme from this multi-story newsletter digest.",
         "expected": "Calls broadsheet_build, returns validated Issue Bundle JSON and renders the interactive MCP Apps magazine viewer with drop caps, Why It Matters, By the Numbers, and numbered primary sources.",
     },
     {

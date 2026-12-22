@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="new-yorker" data-mode="light">
+<html lang="en" data-theme="editorial" data-mode="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -14,7 +14,7 @@
     }
 
     /* Semantic surface variables per theme (zero external network calls) */
-    html[data-theme="new-yorker"] {
+    html[data-theme="editorial"] {
       --bg: #faf7f0; --surface: #f4f0e6; --fg: #141413; --muted: #5c5b55;
       --border: #e4dfd2; --accent: #b91c1c; --link: #141413;
       --font-display: "Charter", "Iowan Old Style", "Georgia", "Times New Roman", serif;
@@ -22,7 +22,7 @@
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
       --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
     }
-    html[data-theme="new-yorker"][data-mode="dark"] {
+    html[data-theme="editorial"][data-mode="dark"] {
       --bg: #121210; --surface: #1b1b18; --fg: #eceae2; --muted: #9c9a90;
       --border: #2c2b26; --accent: #f87171; --link: #eceae2;
     }
@@ -292,8 +292,8 @@
     .bs-prose p { margin: 0 0 12px; }
     .bs-prose p:last-child { margin-bottom: 0; }
 
-    /* Drop cap strictly for New Yorker editorial theme */
-    html[data-theme="new-yorker"] .bs-tldr::first-letter {
+    /* Drop cap strictly for Literary Editorial theme */
+    html[data-theme="editorial"] .bs-tldr::first-letter {
       float: left;
       font-family: var(--font-display);
       font-size: 3.1em;
@@ -527,7 +527,7 @@
 
       <div class="bs-controls">
         <select id="themeSelect" class="bs-select" aria-label="Reading theme">
-          <option value="new-yorker">New Yorker</option>
+          <option value="editorial">Editorial</option>
           <option value="smart-brevity">Smart Brevity</option>
           <option value="salmon-broadsheet">Salmon</option>
           <option value="minimal-brief">Minimal Brief</option>
@@ -554,7 +554,7 @@
   <script>
     (function () {
       const VALID_THEMES = new Set([
-        "new-yorker",
+        "editorial",
         "smart-brevity",
         "salmon-broadsheet",
         "minimal-brief",
@@ -563,7 +563,7 @@
 
       const state = {
         bundle: null,
-        theme: "new-yorker",
+        theme: "editorial",
         mode: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
         view: "full", // full | brief | focus | saved
         focusIdx: 0,
@@ -601,7 +601,7 @@
         const key = String(st.number);
         const isSaved = state.saved.has(key);
         const isBrief = state.view === "brief" || state.theme === "smart-brevity";
-        const isOpen = state.expanded.has(key) || (state.view === "full" && state.theme === "new-yorker");
+        const isOpen = state.expanded.has(key) || (state.view === "full" && state.theme === "editorial");
         const stats = Array.isArray(st.stats) ? st.stats : [];
         const links = Array.isArray(st.links) ? st.links.filter(l => safeHref(l.url)) : [];
 
@@ -890,7 +890,7 @@
           method: "ui/initialize",
           params: {
             protocolVersion: "2026-01-26",
-            appInfo: { name: "Broadsheet", version: "1.7.0" },
+            appInfo: { name: "Broadsheet", version: "1.7.1" },
             appCapabilities: {}
           }
         }, "*");

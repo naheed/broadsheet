@@ -190,7 +190,7 @@ class TestIngestionAndRendering(unittest.TestCase):
         themes = list_themes()
         theme_ids = {t["id"] for t in themes}
         expected_themes = {
-            "new-yorker",
+            "editorial",
             "minimal-brief",
             "smart-brevity",
             "salmon-broadsheet",
@@ -206,7 +206,7 @@ class TestIngestionAndRendering(unittest.TestCase):
             rendered_browser = render_bundle(bundle, theme_name=tid, target="browser")
             self._assert_valid_html_and_js(rendered_browser, target="browser")
 
-            if tid == "new-yorker":
+            if tid == "editorial":
                 self.assertIn('data-mode="focus"', rendered_agy)
                 self.assertIn("renderFocusStory", rendered_agy)
             elif tid == "salmon-broadsheet":
@@ -224,7 +224,7 @@ class TestIngestionAndRendering(unittest.TestCase):
         bundle = ingest_rss([feed_path], max_stories=5)
         self.assertEqual(validate_bundle(bundle), [])
         self.assertEqual(bundle["editions"][0]["story_count"], 2)
-        rendered = render_bundle(bundle, theme_name="new-yorker")
+        rendered = render_bundle(bundle, theme_name="editorial")
         self._assert_valid_html_and_js(rendered)
         self.assertIn("Zero-Trust Provenance Standards", rendered)
 

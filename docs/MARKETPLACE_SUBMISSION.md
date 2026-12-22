@@ -46,7 +46,7 @@ Outputs `dist/broadsheet-openai-plugin-v1.6.0.zip` after verifying:
 ### Required Reviewer Test Cases
 
 #### 5 Positive Test Cases
-1. **Markdown to Magazine (`new-yorker`):** Provide a multi-story newsletter digest via `broadsheet_build` (`markdown`, `theme="new-yorker"`). Verify a valid Issue Bundle JSON (`schema_version="1.0"`), deduplicated key figures, and self-contained HTML with `Newsreader` typography and drop caps.
+1. **Markdown to Magazine (`editorial`):** Provide a multi-story newsletter digest via `broadsheet_build` (`markdown`, `theme="editorial"`). Verify a valid Issue Bundle JSON (`schema_version="1.0"`), deduplicated key figures, and self-contained HTML with `Newsreader` typography and drop caps.
 2. **Instant Theme Switching (`broadsheet_get_issue` / `broadsheet_render`):** Re-render the cached `issue_id` from Test 1 into `dev-digest` and `smart-brevity` without re-ingesting. Verify `PRIMARY`/`PAPER` links pin first in `dev-digest` and the word-count skim timer appears in `smart-brevity`.
 3. **Public RSS Feed Ingestion (`broadsheet_ingest_rss`):** Pass a valid public RSS 2.0 or Atom feed URL (e.g., `https://hnrss.org/frontpage` or `https://blog.python.org/feeds/posts/default`). Verify clean HTML stripping, unwrapped links, and classified rubrics.
 4. **Offline Mode Rendering (`offline=true`):** Render an issue with `target="browser"` and `offline=true`. Verify zero `fonts.googleapis.com` or `fonts.gstatic.com` references appear in the output HTML.
@@ -59,7 +59,7 @@ Outputs `dist/broadsheet-openai-plugin-v1.6.0.zip` after verifying:
 
 ### 60-Second Walkthrough Video Script
 1. **0:00–0:15 (The Problem):** Show a crowded inbox of overlapping newsletters, then trigger Broadsheet (`morning-briefing` / `broadsheet_build`).
-2. **0:15–0:35 (Editorial Output):** Open the rendered `new-yorker` magazine—highlight the calm 3-zone header, drop cap, `Why It Matters` lens, de-boxed `By the Numbers`, and numbered primary sources.
+2. **0:15–0:35 (Editorial Output):** Open the rendered `editorial` magazine—highlight the calm 3-zone header, drop cap, `Why It Matters` lens, de-boxed `By the Numbers`, and numbered primary sources.
 3. **0:35–0:50 (Instant Theme Switching):** Switch to `smart-brevity` (mobile commuter skim) and `dev-digest` (keyboard-first `j`/`k` engineering view) from the exact same cached issue.
 4. **0:50–1:00 (Privacy & Control):** Show `PRIVACY.md`, offline mode (`--offline`), and explicit Gmail label confirmation.
 

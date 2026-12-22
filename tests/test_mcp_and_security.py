@@ -207,7 +207,7 @@ class TestSecurityAndSanitization(unittest.TestCase):
             }
         )
 
-        html_online = render_bundle(bundle, theme_name="new-yorker", target="browser", offline=False)
+        html_online = render_bundle(bundle, theme_name="editorial", target="browser", offline=False)
         self.assertIn("fonts.googleapis.com", html_online)
         self.assertNotIn("<script>alert(9)</script>", html_online)
         self.assertNotIn("onerror=alert(1)", html_online)
@@ -217,7 +217,7 @@ class TestSecurityAndSanitization(unittest.TestCase):
         self.assertNotIn("<svg onload=alert(5)>", html_mb)
         self.assertNotIn("onerror=alert(4)", html_mb)
 
-        html_offline = render_bundle(bundle, theme_name="new-yorker", target="browser", offline=True)
+        html_offline = render_bundle(bundle, theme_name="editorial", target="browser", offline=True)
         self.assertNotIn("fonts.googleapis.com", html_offline)
         self.assertNotIn("fonts.gstatic.com", html_offline)
         self.assertIn('data-broadsheet-target="browser"', html_offline)
@@ -357,7 +357,7 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
                     "jsonrpc": "2.0",
                     "id": 2,
                     "method": "tools/call",
-                    "params": {"name": "broadsheet_build", "arguments": {"markdown": md_a, "theme": "new-yorker"}},
+                    "params": {"name": "broadsheet_build", "arguments": {"markdown": md_a, "theme": "editorial"}},
                 },
                 session_id=sid_a,
             )

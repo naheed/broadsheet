@@ -1,4 +1,4 @@
-/* Broadsheet — New Yorker Editorial Theme v1.1.0 Controller
+/* Broadsheet — Literary Editorial Theme v1.1.0 Controller
  * Features: Asymmetric 8-col Reading Column + 4-col Margin Rail (By-the-Numbers + Synced [N] Citations),
  * Editorial Pull Quotes, True 30-Second Exec Brief Mode, explicit Theme|Paper toggle, Archive Search.
  */
@@ -514,7 +514,7 @@ function render() {
   document.getElementById("pubWordmark").textContent = pub;
   document.getElementById("pubWordmarkCompact").textContent = pub;
   document.getElementById("pubSubtitle").textContent = MAGAZINE_DATA.subtitle || "";
-  document.getElementById("colophonBrand").textContent = `${pub} · NEW YORKER EDITORIAL`;
+  document.getElementById("colophonBrand").textContent = `${pub} · LITERARY EDITORIAL`;
   document.getElementById("issueVolMeta").textContent = `VOL. I · NO. ${edition.issue_number}`;
   document.getElementById("issueDateMeta").textContent = edition.date_display;
   document.getElementById("issueReadMeta").textContent = `${edition.story_count} DISPATCHES · ${edition.total_read_minutes} MIN READ`;

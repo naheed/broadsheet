@@ -52,7 +52,7 @@ from ingest.rss_adapter import ingest_rss  # noqa: E402
 from render.engine import list_themes, render_bundle  # noqa: E402
 
 SERVER_NAME = "broadsheet"
-SERVER_VERSION = "1.7.0"
+SERVER_VERSION = "1.7.1"
 SUPPORTED_PROTOCOL_VERSIONS = {
     "2025-11-25",
     "2025-06-18",
@@ -192,7 +192,7 @@ class BroadsheetMCPServer:
         bundle: dict[str, Any],
         *,
         session_id: str | None,
-        theme: str = "new-yorker",
+        theme: str = "editorial",
         html_text: str | None = None,
     ) -> tuple[str, bool]:
         """Store issue ONLY in the caller's isolated session. Never falls back to shared storage."""
@@ -306,7 +306,7 @@ class BroadsheetMCPServer:
     # ------------------------------------------------------------------
     def list_tools(self) -> list[dict[str, Any]]:
         theme_ids = [t["id"] for t in list_themes()] or [
-            "new-yorker",
+            "editorial",
             "smart-brevity",
             "salmon-broadsheet",
             "minimal-brief",
@@ -461,7 +461,7 @@ class BroadsheetMCPServer:
                     "properties": {
                         "issue_id": {"type": "string", "description": "Session issue_id (or 'latest')."},
                         "bundle": {"type": "object", "description": "Direct Issue Bundle JSON v1.0 object."},
-                        "theme": {"type": "string", "enum": theme_ids, "default": "new-yorker"},
+                        "theme": {"type": "string", "enum": theme_ids, "default": "editorial"},
                         "target": {"type": "string", "enum": ["browser", "antigravity"], "default": "browser"},
                         "offline": {
                             "type": "boolean",
@@ -521,7 +521,7 @@ class BroadsheetMCPServer:
                             "maxItems": 20,
                             "description": "Public RSS/Atom feed URLs (used if markdown is not provided).",
                         },
-                        "theme": {"type": "string", "enum": theme_ids, "default": "new-yorker"},
+                        "theme": {"type": "string", "enum": theme_ids, "default": "editorial"},
                         "target": {"type": "string", "enum": ["browser", "antigravity"], "default": "browser"},
                         "offline": {"type": "boolean", "default": False},
                         "max_stories": {"type": "integer", "minimum": 1, "maximum": 25, "default": 8},
@@ -694,7 +694,7 @@ class BroadsheetMCPServer:
                 "publication": "BROADSHEET",
                 "subtitle": "A Curated Daily Chronicle",
                 "reader_lens": "Strategic Lens",
-                "theme": "new-yorker",
+                "theme": "editorial",
             }
         return load_profile()
 
@@ -835,7 +835,7 @@ class BroadsheetMCPServer:
                 bundle = sanitize_bundle_for_render(bundle)
                 issue_id, is_cached = self._store_issue(bundle, session_id=session_id)
 
-            theme = args.get("theme") or defaults.get("theme") or "new-yorker"
+            theme = args.get("theme") or defaults.get("theme") or "editorial"
             target = args.get("target") or "browser"
             offline = bool(args.get("offline", False))
             html_out = render_bundle(
@@ -911,7 +911,7 @@ class BroadsheetMCPServer:
                 )
 
             safe_bundle = sanitize_bundle_for_render(compact_bundle_for_render(bundle))
-            theme = args.get("theme") or defaults.get("theme") or "new-yorker"
+            theme = args.get("theme") or defaults.get("theme") or "editorial"
             target = args.get("target") or "browser"
             offline = bool(args.get("offline", False))
             html_out = render_bundle(safe_bundle, theme_name=theme, target=target, offline=offline)
@@ -941,7 +941,7 @@ class BroadsheetMCPServer:
         if name == "broadsheet_get_issue":
             cached_item = self._get_cached_issue(str(args.get("issue_id") or "latest"), session_id=session_id)
             fmt = args.get("format") or "summary"
-            theme = args.get("theme") or cached_item["theme"] or "new-yorker"
+            theme = args.get("theme") or cached_item["theme"] or "editorial"
             out = {
                 "issue_id": cached_item["issue_id"],
                 "theme": theme,
@@ -1086,7 +1086,7 @@ class BroadsheetMCPServer:
                 issue_id = rest[: -len("/html")]
                 cached = self._get_cached_issue(issue_id, session_id=session_id)
                 html_text = cached.get("html") or render_bundle(
-                    cached["bundle"], theme_name=cached.get("theme") or "new-yorker", target="browser"
+                    cached["bundle"], theme_name=cached.get("theme") or "editorial", target="browser"
                 )
                 return [{"uri": uri, "mimeType": "text/html", "text": html_text}]
             cached = self._get_cached_issue(rest, session_id=session_id)
@@ -1110,7 +1110,7 @@ class BroadsheetMCPServer:
                 "arguments": [
                     {
                         "name": "theme",
-                        "description": "Preferred visual theme (new-yorker, smart-brevity, salmon-broadsheet, minimal-brief, dev-digest).",
+                        "description": "Preferred visual theme (editorial, smart-brevity, salmon-broadsheet, minimal-brief, dev-digest).",
                         "required": False,
                     },
                     {
@@ -1126,7 +1126,7 @@ class BroadsheetMCPServer:
         if name != "morning-briefing":
             raise ValueError(f"Unknown prompt '{name}'.")
         args = arguments if isinstance(arguments, dict) else {}
-        theme = args.get("theme") or "new-yorker"
+        theme = args.get("theme") or "editorial"
         lens = args.get("reader_lens") or "Strategic Lens"
         instructions = (
             f"Build today's Broadsheet morning briefing using the '{theme}' theme and '{lens}' perspective.\n\n"

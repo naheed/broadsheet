@@ -1,7 +1,7 @@
 {
   "name": "broadsheet",
   "displayName": "Broadsheet",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "No BS, just the signal: turn 45+ minutes of daily newsletters and RSS feeds into a calm, 3-minute zero-duplication magazine with 5 themes and clean primary sources.",
   "author": {
     "name": "Naheed",
@@ -26,8 +26,8 @@
     "default_theme": {
       "type": "string",
       "title": "Default Theme",
-      "description": "Visual theme: new-yorker, minimal-brief, smart-brevity, salmon-broadsheet, or dev-digest",
-      "default": "new-yorker"
+      "description": "Visual theme: editorial, minimal-brief, smart-brevity, salmon-broadsheet, or dev-digest",
+      "default": "editorial"
     },
     "reader_lens": {
       "type": "string",

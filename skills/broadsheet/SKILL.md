@@ -71,27 +71,27 @@ Requires an active Gmail integration in the user's host environment. If none is 
 Fetch one or more public `http://` or `https://` RSS 2.0 / Atom URLs (DNS-pinned SSRF protection with redirect, XXE, and payload caps) from the prompt or `rss_feeds` in `profile.json`:
 ```bash
 python3 <skill_dir>/scripts/cli.py build --from rss <feed-url-1> [feed-url-2 ...] \
-  --since-hours 48 --theme new-yorker --target <antigravity|browser> -o broadsheet.html
+  --since-hours 48 --theme editorial --target <antigravity|browser> -o broadsheet.html
 ```
 
 ### Mode 3 — Gemini Shared Digest URL
 Extract directly from public Gemini shared conversations without loading heavy browser pages:
 ```bash
 python3 <skill_dir>/scripts/cli.py build --from gemini-share <share-url> \
-  --count 5 --theme new-yorker --target <antigravity|browser> -o broadsheet.html
+  --count 5 --theme editorial --target <antigravity|browser> -o broadsheet.html
 ```
 
 ### Mode 4 — Pasted Markdown or Notes
 Save the user's pasted digest to `digest.md`, then run:
 ```bash
 python3 <skill_dir>/scripts/cli.py build --from markdown digest.md \
-  --theme new-yorker --target <antigravity|browser> -o broadsheet.html
+  --theme editorial --target <antigravity|browser> -o broadsheet.html
 ```
 
 ## Switching or Customizing Visual Themes
 
 List built-in themes with `python3 <skill_dir>/scripts/cli.py themes`:
-- `new-yorker` *(default)* — Literary editorial magazine spread with serif masthead, drop caps, asymmetric 8/4 Margin Rail, tabular By-the-Numbers column, pull quotes, weightless superscript citations, Executive Brief (`B`), single-story **Focus Mode** (`F`), and floating `Aa` appearance/Paper popover.
+- `editorial` *(default)* — Literary editorial magazine spread with serif masthead, drop caps, asymmetric 8/4 Margin Rail, tabular By-the-Numbers column, pull quotes, weightless superscript citations, Executive Brief (`B`), single-story **Focus Mode** (`F`), and floating `Aa` appearance/Paper popover.
 - `minimal-brief` — Crisp Swiss-grid executive brief with sticky left TOC, synchronized beat filter chips, KPI pills, and expandable deep dives.
 - `smart-brevity` — 90-second commuter brief with live word-count skim timer, 1-tap story jump pills, bold lead-in bullets, and collapsible Go Deeper drawers.
 - `salmon-broadsheet` — Classic salmon-paper macro & markets newspaper with a front-page Key Figures ticker ribbon, Lead Dispatch grid, and warm `#FFF1E5` newsprint toggle.

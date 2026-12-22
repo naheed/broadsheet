@@ -119,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ren.add_argument("input", help="Path to Issue Bundle JSON (or '-' for stdin).")
     p_ren.add_argument("-o", "--output", required=True, help="Output HTML file path.")
     p_ren.add_argument("--profile", help="Optional personalization profile JSON.")
-    p_ren.add_argument("--theme", help="Theme name under assets/themes/ (default from profile or new-yorker).")
+    p_ren.add_argument("--theme", help="Theme name under assets/themes/ (default from profile or editorial).")
     p_ren.add_argument("--theme-dir", help="Custom theme directory path (overrides --theme).")
     p_ren.add_argument(
         "--target",
@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     p_bld = sub.add_parser("build", help="One-shot ingest + render into standalone HTML.")
     _add_ingest_args(p_bld)
     p_bld.add_argument("-o", "--output", required=True, help="Output HTML file path.")
-    p_bld.add_argument("--theme", help="Theme name under assets/themes/ (default from profile or new-yorker).")
+    p_bld.add_argument("--theme", help="Theme name under assets/themes/ (default from profile or editorial).")
     p_bld.add_argument("--theme-dir", help="Custom theme directory path (overrides --theme).")
     p_bld.add_argument(
         "--target",
@@ -173,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     p_prof.add_argument("--publication", help="Custom masthead title (e.g., 'THE MORNING DISPATCH').")
     p_prof.add_argument("--subtitle", help="Custom masthead subtitle.")
     p_prof.add_argument("--lens", help="Custom reader lens (e.g., 'Product Leader Lens').")
-    p_prof.add_argument("--theme", help="Default visual theme ('new-yorker' or 'minimal-brief').")
+    p_prof.add_argument("--theme", help="Default visual theme ('editorial' or 'minimal-brief').")
     p_prof.add_argument("--gmail-query", help="Custom Gmail search query (e.g., 'label:Newsletters newer_than:2d').")
     p_prof.add_argument("--digested-label", help="Optional Gmail label applied after digesting threads.")
     p_prof.add_argument("--gemini-share-url", help="Optional personal Gemini shared digest URL.")
@@ -233,7 +233,7 @@ def main(argv: list[str] | None = None) -> int:
             for err in errors:
                 print(f"ERROR: {err}", file=sys.stderr)
             return 1
-        theme = args.theme or profile.get("theme") or "new-yorker"
+        theme = args.theme or profile.get("theme") or "editorial"
         html_out = render_bundle(
             bundle,
             theme_name=theme,
@@ -256,7 +256,7 @@ def main(argv: list[str] | None = None) -> int:
             jp = Path(args.save_json)
             jp.parent.mkdir(parents=True, exist_ok=True)
             jp.write_text(json.dumps(bundle, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        theme = args.theme or profile.get("theme") or "new-yorker"
+        theme = args.theme or profile.get("theme") or "editorial"
         html_out = render_bundle(
             bundle,
             theme_name=theme,

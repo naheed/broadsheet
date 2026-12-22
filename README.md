@@ -19,7 +19,7 @@
 
 ---
 
-![From a cluttered newsletter inbox to a calm morning Broadsheet — rendered live in the New Yorker Editorial theme](assets/hero-before-after.png)
+![From a cluttered newsletter inbox to a calm morning Broadsheet — rendered live in the Literary Editorial theme](assets/hero-before-after.png)
 
 ## Why Broadsheet?
 
@@ -73,7 +73,7 @@ Different mornings call for different formats. Switch across **5 built-in themes
 
 | Theme | Best For | Signature Touches |
 | --- | --- | --- |
-| **`new-yorker`** *(default)* | Coffee &amp; deep reading | `Newsreader` editorial serif, drop caps, de-boxed 8/4 Margin Rail, weightless superscript citations, **Exec Brief** (`B`), single-story **Focus Mode** (`F`), floating **`Aa`** typography &amp; Paper popover |
+| **`editorial`** *(default)* | Coffee &amp; deep reading | `Newsreader` editorial serif, drop caps, de-boxed 8/4 Margin Rail, weightless superscript citations, **Exec Brief** (`B`), single-story **Focus Mode** (`F`), floating **`Aa`** typography &amp; Paper popover |
 | **`smart-brevity`** | The 90-second commute | Upfront word-count skim timer, 1-tap story jump pills, bold lead-in bullets, collapsed **Go deeper** drawers |
 | **`salmon-broadsheet`** | Markets &amp; macro open | Clickable front-page **Key Figures** ticker ribbon, Lead Dispatch grid, optional `#FFF1E5` **Salmon** newsprint surface |
 | **`minimal-brief`** | Between meetings | High-density Swiss grid, sticky left TOC, synchronized beat filter chips, 1-click deep dives |
@@ -82,8 +82,8 @@ Different mornings call for different formats. Switch across **5 built-in themes
 <details>
 <summary>View full-resolution screenshots of all 5 themes</summary>
 
-#### New Yorker Editorial (`new-yorker`)
-![Broadsheet New Yorker Editorial Theme](assets/preview-new-yorker.png)
+#### Literary Editorial (`editorial`)
+![Broadsheet Literary Editorial Theme](assets/preview-editorial.png)
 
 #### Smart Brevity (`smart-brevity`)
 ![Broadsheet Smart Brevity Theme](assets/preview-smart-brevity.png)
@@ -136,7 +136,7 @@ Ready-to-copy client configs live in [`docs/mcp-configs/`](docs/mcp-configs/) (`
 git clone https://github.com/naheed/broadsheet.git
 python3 broadsheet/skills/broadsheet/scripts/cli.py build \
   --from markdown broadsheet/examples/sample-digest.md \
-  --theme new-yorker --target browser -o ./broadsheet.html
+  --theme editorial --target browser -o ./broadsheet.html
 ```
 *(Add `--offline` to omit external Google Fonts links and use local system editorial fonts.)*
 
@@ -147,7 +147,7 @@ No config files or CLI flags required — just talk to your agent in plain Engli
 - **Read your inbox newsletters:**
   > *"Turn my unread newsletters from the last 24 hours in Gmail into a morning Broadsheet."*
 - **Make it yours (one-time personalization):**
-  > *"Personalize Broadsheet: name it 'The Morning Dispatch', use the `new-yorker` theme, set my reader lens to 'Product Leader Lens', scan Gmail `label:Newsletters`, and ask before labeling digested threads."*
+  > *"Personalize Broadsheet: name it 'The Morning Dispatch', use the `editorial` theme, set my reader lens to 'Product Leader Lens', scan Gmail `label:Newsletters`, and ask before labeling digested threads."*
 - **Read RSS feeds instead of email:**
   > *"Build a Broadsheet issue from these RSS feeds using the `dev-digest` theme."*
 - **Change your reading mood anytime:**

@@ -18,7 +18,7 @@ CLI flags (`--title`, `--theme`, `--lens`, etc.) always override profile values 
 You never need to hand-edit JSON. Just tell your Antigravity agent what you want:
 
 - **Product leader AI digest (Gmail)**:
-  > *"Personalize Broadsheet: title it 'The AI Pulse', use the `new-yorker` theme, set my reader lens to 'Product Leader Lens', scan Gmail `label:Read-AI -label:_Digested newer_than:2d`, and label processed threads `_Digested`."*
+  > *"Personalize Broadsheet: title it 'The AI Pulse', use the `editorial` theme, set my reader lens to 'Product Leader Lens', scan Gmail `label:Read-AI -label:_Digested newer_than:2d`, and label processed threads `_Digested`."*
 - **Engineering RSS morning brief**:
   > *"Set up my Broadsheet profile for engineering blogs using the `minimal-brief` theme, reader lens 'Staff Engineer Lens', and add these RSS feeds: ..."*
 - **Finance & markets briefing**:
@@ -35,7 +35,7 @@ The agent runs `cli.py init-profile` (or edits `~/.config/broadsheet/profile.jso
   "publication": "THE MORNING EDITION",
   "subtitle": "A Daily Chronicle of Technology, Markets & Craft",
   "reader_lens": "Product Leader Lens",
-  "theme": "new-yorker",
+  "theme": "editorial",
   "gmail_query": "label:Newsletters -label:_Broadsheet/Read newer_than:2d",
   "digested_label": "_Broadsheet/Read",
   "priority_sources": [
@@ -56,7 +56,7 @@ The agent runs `cli.py init-profile` (or edits `~/.config/broadsheet/profile.jso
 | `publication` | Masthead wordmark title (e.g., `"THE MORNING EDITION"`). |
 | `subtitle` | Italic editorial tagline shown beneath the masthead. |
 | `reader_lens` | Tailors the **Why It Matters** analysis voice and badge label (e.g., `"Engineering Lead Lens"`, `"Founder Lens"`, `"Investor Lens"`). |
-| `theme` | Default layout theme (`"new-yorker"`, `"minimal-brief"`, or a custom theme ID). |
+| `theme` | Default layout theme (`"editorial"`, `"minimal-brief"`, or a custom theme ID). |
 | `gmail_query` | Gmail search query used in Mode 1. |
 | `digested_label` | Optional Gmail label applied to threads after synthesis so they are never duplicated. Leave empty `""` to skip labeling. |
 | `priority_sources` | Newsletter names or senders the agent should prioritize when clustering. |
@@ -70,7 +70,7 @@ The agent runs `cli.py init-profile` (or edits `~/.config/broadsheet/profile.jso
 python3 scripts/cli.py init-profile \
   --publication "THE MORNING EDITION" \
   --lens "Product Leader Lens" \
-  --theme new-yorker \
+  --theme editorial \
   --gmail-query "label:Newsletters -label:_Broadsheet/Read newer_than:2d" \
   --digested-label "_Broadsheet/Read"
 ```
