@@ -1,151 +1,123 @@
-# Broadsheet
-
-> Turn cluttered inbox newsletters, RSS feeds, and digests into a calm, print-inspired interactive magazine — with **TL;DRs**, role-tailored **Why It Matters** pull-boxes, and clean, unwrapped primary sources.
-
-**Broadsheet** is an open-source [Google Antigravity](https://antigravity.google) plugin engineered with a clean boundary between **Content Ingestion / Aggregation** and **Visual Layouts / Themes**. Zero external Python dependencies, zero API keys required, and zero personal data hardcoded in the plugin.
+<div align="center">
+  <img src="assets/logo.svg" alt="Broadsheet Logo" width="84" height="84" />
+  <h1>Broadsheet</h1>
+  <p><strong>Turn newsletter overload into one calm, 3-minute morning magazine.</strong></p>
+  <p>
+    An open-source <a href="https://antigravity.google">Google Antigravity</a> plugin that turns cluttered inbox newsletters, RSS feeds, and daily digests into a print-inspired interactive reader — with zero repetition, key numbers pulled out, and direct primary sources.
+  </p>
+  <p>
+    <a href="#get-started-in-30-seconds"><strong>Install in 30 Seconds</strong></a> &middot;
+    <a href="#pick-your-reading-mood"><strong>Explore the 5 Themes</strong></a> &middot;
+    <a href="CONTRIBUTING.md"><strong>Technical Docs &amp; Contributing</strong></a>
+  </p>
+</div>
 
 ---
 
-## Install in Antigravity
+![Broadsheet New Yorker Editorial Theme](assets/preview-new-yorker.png)
 
-### Antigravity CLI (syncs automatically with Antigravity App & IDE)
+## Why Broadsheet?
+
+You subscribed to great newsletters, blogs, and briefings because you want to stay sharp.
+
+Instead, every morning looks the same: **20+ unread emails** covering the exact same three headlines, padded with sponsor blurbs, buried under tracking redirects, and written for everyone except you. You either spend 45 minutes skimming tabs or declare inbox bankruptcy and miss what actually mattered.
+
+**Broadsheet gives you back your morning reading ritual.**
+
+It reads across your newsletters, RSS feeds, or daily digests, merges overlapping coverage into crisp stories, strips out fluff and repetition, highlights what matters *for your specific role*, and typesets everything into a quiet, ad-free magazine you can scan in 90 seconds or savor over coffee.
+
+### Before &amp; After
+
+| Your Inbox Today | Your Morning Broadsheet |
+| --- | --- |
+| 15–30 scattered newsletters repeating the same news | **3–6 clustered stories** with zero repetition across sections |
+| Walls of chatty prose and buried key facts | **By-the-Numbers stat cards**, bold TL;DRs, and crisp pull quotes |
+| Generic summaries written for nobody in particular | **Role-tailored takeaways** (*Product Leader*, *Engineer*, *Investor*, *Founder*) |
+| Broken redirect links (`utm_source=...`) and vague citations | **Direct, clean primary sources** tagged `PRIMARY`, `PAPER`, `REPORTING`, or `ANALYSIS` |
+| One stressful inbox view for every mood | **5 distinct reading themes** — from 90-second commuter briefs to Focus Mode |
+
+---
+
+## Pick Your Reading Mood
+
+Different mornings call for different formats. Switch themes anytime without re-fetching your news.
+
+### 1. New Yorker Editorial (`new-yorker`) — *Coffee &amp; Deep Reading*
+Classic magazine typography with drop caps, an asymmetric reading column + sticky **Margin Rail** (By-the-Numbers cards &amp; hover-synced `[1]`/`[2]` citations), 30-second **Exec Brief** (`B`), distraction-free single-story **Focus Mode** (`F`), and an archival warm **Paper** toggle.
+
+### 2. Smart Brevity (`smart-brevity`) — *The 90-Second Commute*
+Built for speed. Shows an upfront word-count timer (`282 words · 1 min skim`), 1-tap jump pills, bold lead-in bullets (**The big picture:**, **Why it matters:**, **By the numbers:**), and collapsed **Go deeper** drawers so nothing slows your scan.
+
+![Broadsheet Smart Brevity Theme](assets/preview-smart-brevity.png)
+
+### 3. Salmon Broadsheet (`salmon-broadsheet`) — *Markets &amp; Macro Open*
+Inspired by classic financial broadsheets: a clickable **Key Figures** ticker ribbon across the front page, Lead Dispatch + secondary column grid, Strategic Impact sidebar, and an optional warm `#FFF1E5` **Salmon** newsprint surface.
+
+![Broadsheet Salmon Broadsheet Theme](assets/preview-salmon-broadsheet.png)
+
+### 4. Minimal Brief (`minimal-brief`) — *Between Meetings*
+High-density Swiss-grid briefing with a synchronized left table of contents, live beat filter chips, inline stat pills, and 1-click expandable deep dives.
+
+![Broadsheet Minimal Brief Theme](assets/preview-minimal-brief.png)
+
+### 5. Dev Digest (`dev-digest`) — *Engineering &amp; Primary Papers*
+Keyboard-first technical changelog (`j`/`k` move, `Enter` toggle details, `s` save, `/` filter) with a numbered **Release Index** table and **`PRIMARY` / `PAPER` links pinned first** before the prose.
+
+![Broadsheet Dev Digest Theme](assets/preview-dev-digest.png)
+
+---
+
+## Get Started in 30 Seconds
+
+### 1. Install in Antigravity
 
 ```bash
 agy plugin install https://github.com/naheed/broadsheet
 ```
 
-Once installed, **Broadsheet** appears under **Plugins → Installed** with its icon, documentation, and clickable starter prompts. Invoke `/broadsheet` in any chat or describe what you want in natural language.
+Broadsheet appears under **Plugins → Installed** and syncs across the Antigravity App and IDE.
 
-### Local / Workspace Install
+### 2. Just Tell Your Agent What You Want
 
-```bash
-git clone https://github.com/naheed/broadsheet.git
-agy plugin validate --strict ./broadsheet
-agy plugin install ./broadsheet
-```
+No config files or CLI flags required — just talk to your agent in plain English:
 
----
-
-## Personalize Broadsheet with Your Agent
-
-Broadsheet ships completely generic so anyone can install it safely. Every user personalizes their own beats, Gmail labels, reader lens, RSS feeds, and visual theme in a **local profile file** (`~/.config/broadsheet/profile.json` or workspace `.broadsheet.json`) — never committed to Git.
-
-Just ask your agent:
-
-- **Product Leader (Gmail newsletters)**:
-  > *"Personalize Broadsheet: name it 'The Morning Pulse', use the `new-yorker` theme, set my reader lens to 'Product Leader Lens', scan Gmail `label:Newsletters -label:_Broadsheet/Read newer_than:2d`, and label processed threads `_Broadsheet/Read`."*
-- **Software Engineer (RSS feeds)**:
-  > *"Set up my Broadsheet profile with the `minimal-brief` theme, reader lens 'Staff Engineer Lens', and subscribe to these RSS feeds: ..."*
-- **Investor / Analyst (Markets digest)**:
-  > *"Configure Broadsheet as 'The Markets Dispatch' with an 'Investor Lens' scanning my Finance newsletters in Gmail."*
-
-Or run the CLI helper directly:
-
-```bash
-python3 skills/broadsheet/scripts/cli.py init-profile \
-  --publication "THE MORNING EDITION" \
-  --lens "Product Leader Lens" \
-  --theme new-yorker \
-  --gmail-query "label:Newsletters -label:_Broadsheet/Read newer_than:2d" \
-  --digested-label "_Broadsheet/Read"
-```
-
-See [skills/broadsheet/references/personalization.md](skills/broadsheet/references/personalization.md) for all profile keys and optional personal rule overlays.
+- **Read your inbox newsletters:**
+  > *"Turn my unread newsletters from the last 24 hours in Gmail into a morning Broadsheet."*
+- **Make it yours (one-time personalization):**
+  > *"Personalize Broadsheet: name it 'The Morning Dispatch', use the `new-yorker` theme, set my reader lens to 'Product Leader Lens', scan Gmail `label:Newsletters`, and mark read threads `_Broadsheet/Read`."*
+- **Read RSS feeds instead of email:**
+  > *"Build a Broadsheet issue from these RSS feeds using the `dev-digest` theme."*
+- **Change your reading mood anytime:**
+  > *"Re-render today's Broadsheet in `smart-brevity`."*
 
 ---
 
-## Architecture: Clean Building Blocks
+## Works With What You Already Use
 
-Content ingestion and visual presentation communicate strictly through a versioned **Issue Bundle JSON v1.0** contract:
+Broadsheet doesn't lock you into a single tool or service. Use any combination of:
 
-```text
-Content Adapters (scripts/ingest/)  ──▶  Issue Bundle JSON v1.0  ──▶  Theme Engine (scripts/render/)
- • Gmail synthesis + Markdown             (schema.py + metrics.py)     • new-yorker (literary + Focus Mode)
- • RSS 2.0 / Atom XML feeds               • zero-overlap guardrails    • minimal-brief (Swiss grid)
- • Public Gemini share URLs               • numeric-root stat dedupe   • smart-brevity (90-sec commuter)
- • Pasted notes / digests                                              • salmon-broadsheet (FT markets)
-                                                                       • dev-digest (keyboard-first eng)
-                                                                       • --theme-dir /your/custom-theme
-```
+- **Gmail newsletters** — scan your own labels and automatically mark processed threads as read/digested.
+- **RSS &amp; Atom feeds** — pull straight from blogs, engineering changelogs, and journals on the open web.
+- **Public Gemini shared digests** — turn existing scheduled Gemini digests into a clean multi-issue archive.
+- **Pasted notes or articles** — drop in raw text or Markdown and get a polished magazine issue offline.
 
-| Layer | Location | Edit When You Want To… |
-| --- | --- | --- |
-| **Core Utilities** | `skills/broadsheet/scripts/core/` | Adjust URL unwrapping/UTM stripping, beat rubrics, anti-repetition guardrails (`dedupe_stats`, `filter_redundant_pull_quote`, `trim_tldr_echo`), schema validation, or profile loading. |
-| **Content Ingestion** | `skills/broadsheet/scripts/ingest/` | Add or modify content fetchers (`markdown_adapter.py`, `rss_adapter.py`, `gemini_share_adapter.py`, or new sources). |
-| **Render Engine** | `skills/broadsheet/scripts/render/engine.py` | Control how theme assets are bundled into a single self-contained HTML file. |
-| **Visual Themes** | `skills/broadsheet/assets/themes/<theme>/` | Tweak typography, drop caps, colors, columns, SVG spot art, or reader controls (`styles.css`, `template.html`, `reader.js`, `spots.json`) — **without touching Python**. |
+## Private &amp; Calm by Design
+
+- **Zero accounts or API keys** — runs completely locally inside Antigravity.
+- **Your preferences stay yours** — personal Gmail labels, feeds, and masthead settings live only in a local profile on your machine (`~/.config/broadsheet/profile.json`), never inside the plugin repository.
+- **No tracking links** — outbound links are automatically unwrapped and stripped of `utm_*` and redirect wrappers.
+- **Built-in anti-repetition** — duplicate stats, echoing pull quotes, and recap filler are filtered out automatically before the issue hits the page.
 
 ---
 
-## Built-In Themes (5 Personas)
+## For Developers, Designers &amp; Contributors
 
-### 1. `new-yorker` *(default — Literary Editorial + Focus Mode)*
-Literary magazine spread with a compact above-the-fold serif masthead, asymmetric **8-column essay + 4-column Margin Rail** (featuring **By the Numbers** stat cards and hover-synced **`[1]`/`[2]` numbered references**), editorial **Pull Quotes**, auto-chunked deep-reading paragraphs, bespoke pen-and-ink SVG spot art, 30-second **Exec Brief** (`B`), distraction-free single-story **Focus Mode** (`F`, `←`/`→` pagination), archive search (`/`), `A-`/`A+` sizing, and an explicit **Theme | Paper** archival print toggle.
+Want to inspect the decoupled pipeline, run the zero-dependency CLI locally, author a new visual theme (no Python required!), or add a new content source?
 
-![Broadsheet New Yorker Editorial Theme](assets/preview-new-yorker.png)
-
-### 2. `minimal-brief` *(Swiss-Grid Executive)*
-High-density Swiss-grid executive brief with a synchronized sticky left table of contents, live beat filter chips, structured stat pills, expandable deep dives with pull quotes, and domain-tagged citation cards.
-
-![Broadsheet Minimal Brief Theme](assets/preview-minimal-brief.png)
-
-### 3. `smart-brevity` *(90-Second Commuter)*
-Axios-inspired ultra-scannable commuter brief with a live word-count skim timer (`282 words · 1 min skim`), 1-tap story jump pills, bold lead-in bullets (**The big picture:**, **Why it matters:**, **By the numbers:**), and 1-tap **Go deeper** drawers with source role badges.
-
-![Broadsheet Smart Brevity Theme](assets/preview-smart-brevity.png)
-
-### 4. `salmon-broadsheet` *(Markets & Macro Broadsheet)*
-Financial Times-inspired newspaper front page featuring a **Key Figures KPI ticker ribbon** (click any metric pill to jump straight to that dispatch), classic Lead Dispatch + secondary column grid, Strategic Impact callout, and an explicit **Theme | Salmon** warm `#FFF1E5` newsprint paper toggle.
-
-![Broadsheet Salmon Broadsheet Theme](assets/preview-salmon-broadsheet.png)
-
-### 5. `dev-digest` *(Keyboard-First Technical)*
-Linear / Stripe Docs / HN engineering reader with a numbered **Release Index** table (`#01 [PAPER]`, `#03 [PRIMARY]`), **`PRIMARY` & `PAPER` artifacts pinned first** above story prose, beat filters, and full keyboard navigation (`j`/`k` move, `Enter` toggle details, `s` save, `/` filter).
-
-![Broadsheet Dev Digest Theme](assets/preview-dev-digest.png)
-
-List available themes anytime:
-
-```bash
-python3 skills/broadsheet/scripts/cli.py themes
-```
-
----
-
-## Try the Demo Locally (30 Seconds)
-
-```bash
-# 1. Ingest the included synthetic sample digest into Issue Bundle JSON
-python3 skills/broadsheet/scripts/cli.py ingest \
-  --from markdown examples/sample-digest.md \
-  --date 2026-12-22 -o /tmp/sample-issue.json
-
-# 2. Render with the New Yorker editorial theme
-python3 skills/broadsheet/scripts/cli.py render /tmp/sample-issue.json \
-  --theme new-yorker -o /tmp/broadsheet-ny.html
-
-# 3. Render the exact same JSON with the Minimal Brief theme
-python3 skills/broadsheet/scripts/cli.py render /tmp/sample-issue.json \
-  --theme minimal-brief -o /tmp/broadsheet-brief.html
-```
-
-Or run a one-shot build from an RSS/Atom feed:
-
-```bash
-python3 skills/broadsheet/scripts/cli.py build \
-  --from rss examples/sample-feed.xml \
-  --theme new-yorker -o /tmp/broadsheet-rss.html
-```
-
----
-
-## Testing & Contributing
-
-```bash
-python3 -m unittest discover -s tests -v
-```
-
-Contributions are welcome — especially new **visual themes** (`assets/themes/<your-theme>/`) and new **ingestion adapters** (`scripts/ingest/`). See [CONTRIBUTING.md](CONTRIBUTING.md) and [theme-authoring.md](skills/broadsheet/references/theme-authoring.md).
+- **[Technical Architecture &amp; Contributor Guide → `CONTRIBUTING.md`](CONTRIBUTING.md)**
+- [Theme Authoring Guide](skills/broadsheet/references/theme-authoring.md)
+- [Personalization Profile Reference](skills/broadsheet/references/personalization.md)
+- [Editorial &amp; Zero-Overlap Spec](skills/broadsheet/references/aggregation-guide.md)
 
 ## License
 
