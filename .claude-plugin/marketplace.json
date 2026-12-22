@@ -10,7 +10,7 @@
       "name": "broadsheet",
       "source": "./",
       "description": "No BS. Just the signal. Personal editorial intelligence that turns ~45 minutes of daily newsletters and RSS feeds into a calm, 3-minute zero-duplication magazine with 5 themes and clean primary sources.",
-      "version": "1.7.3",
+      "version": "1.7.4",
       "author": {
         "name": "Naheed",
         "url": "https://github.com/naheed"

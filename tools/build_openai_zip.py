@@ -130,6 +130,9 @@ def validate_codex_package(repo_root: Path = REPO_ROOT) -> dict:
     if not manifest_path.exists():
         raise RuntimeError(f"Missing {manifest_path}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    author = manifest.get("author")
+    if not isinstance(author, dict) or not str(author.get("name", "")).strip():
+        raise RuntimeError("Missing required top-level author.name in .codex-plugin/plugin.json")
     iface = manifest.get("interface") or {}
     short_desc = iface.get("shortDescription", "")
     if not short_desc or len(short_desc) > 30:
@@ -189,7 +192,7 @@ def build_zip(
     allow_missing_demo: bool = False,
 ) -> Path:
     manifest = validate_codex_package(repo_root)
-    version = manifest.get("version", "1.7.3")
+    version = manifest.get("version", "1.7.4")
     suffix = "-remote-mcp" if mcp_url else ""
     out = output_path or (repo_root / "dist" / f"broadsheet-openai-plugin-v{version}{suffix}.zip")
     out.parent.mkdir(parents=True, exist_ok=True)

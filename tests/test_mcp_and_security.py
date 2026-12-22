@@ -741,6 +741,7 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
 class TestOpenAIAndClaudePackaging(unittest.TestCase):
     def test_codex_manifest_and_both_zip_modes(self) -> None:
         manifest = build_openai_zip.validate_codex_package(REPO_ROOT)
+        self.assertTrue(manifest["author"]["name"].strip())
         self.assertLessEqual(len(manifest["interface"]["shortDescription"]), 30)
         self.assertTrue((REPO_ROOT / manifest["interface"]["composerIcon"]).exists())
         self.assertTrue((REPO_ROOT / "PRIVACY.md").exists())

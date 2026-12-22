@@ -80,7 +80,7 @@ python3 tools/build_openai_zip.py \
   --mcp-url https://broadsheet-mcp.cloud.run/mcp \
   --demo-url https://YOUR-DEMO-VIDEO-URL
 
-python3 -m zipfile -t dist/broadsheet-openai-plugin-v1.7.3-remote-mcp.zip
+python3 -m zipfile -t dist/broadsheet-openai-plugin-v1.7.4-remote-mcp.zip
 ```
 Automated checks enforced by [`build_openai_zip.py`](../tools/build_openai_zip.py):
 - `interface.shortDescription` ≤ 30 chars (`"Newsletter-to-magazine reader"` — 29 chars)
@@ -92,7 +92,7 @@ Automated checks enforced by [`build_openai_zip.py`](../tools/build_openai_zip.p
 - Zero `__pycache__` or `.pyc` files.
 
 ### Step 4 — Domain Verification &amp; Portal Submission
-1. Open the OpenAI Platform Plugins dashboard (verified individual/business identity), upload `dist/broadsheet-openai-plugin-v1.7.3-remote-mcp.zip`, and wait for package validation.
+1. Open the OpenAI Platform Plugins dashboard (verified individual/business identity), upload `dist/broadsheet-openai-plugin-v1.7.4-remote-mcp.zip`, and wait for package validation.
 2. Copy the domain-verification token for `/.well-known/openai-apps-challenge` and deploy it on Cloud Run (`us-east1`) per [`docs/DEPLOYMENT.md`](DEPLOYMENT.md#3-custom-domain--openai-domain-verification).
 3. Run **Scan Tools** in the portal, verify the 5 positive + 3 negative reviewer test cases below imported cleanly, complete policy attestations, and **Submit for review**.
 
