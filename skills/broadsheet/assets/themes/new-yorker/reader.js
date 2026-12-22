@@ -110,6 +110,14 @@ function buildStatsBox(story) {
   `;
 }
 
+function roleBadgeHtml(role) {
+  if (!role) return "";
+  const isPrimary = /^(primary|paper)$/i.test(role);
+  return isPrimary
+    ? `<span class="font-kicker uppercase tracking-[0.12em] text-[9px] font-semibold px-1.5 py-0.5 rounded bs-accent shrink-0" style="background: color-mix(in srgb, currentColor 10%, transparent);">${escapeHtml(role)}</span>`
+    : `<span class="font-kicker uppercase tracking-[0.12em] text-[9px] px-1.5 py-0.5 rounded border border-[var(--border)] paper-hairline text-[var(--muted-foreground)] paper-muted shrink-0">${escapeHtml(role)}</span>`;
+}
+
 function buildMarginReferences(edition, story) {
   const links = story.links || [];
   if (!links.length) return "";
@@ -128,9 +136,12 @@ function buildMarginReferences(edition, story) {
               <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener noreferrer" class="block group">
                 <div class="flex items-start gap-2">
                   <span class="font-mono-meta text-[10px] font-semibold px-1.5 py-0.5 rounded bs-accent shrink-0" style="background: color-mix(in srgb, currentColor 8%, transparent);">[${num}]</span>
-                  <div class="min-w-0">
+                  <div class="min-w-0 flex-1">
                     <div class="font-editorial text-xs leading-snug group-hover:underline">${escapeHtml(lk.label)}</div>
-                    <div class="font-mono-meta text-[10px] text-[var(--muted-foreground)] paper-muted truncate mt-0.5">${escapeHtml(lk.domain)}</div>
+                    <div class="flex items-center justify-between gap-2 mt-1">
+                      <span class="font-mono-meta text-[10px] text-[var(--muted-foreground)] paper-muted truncate">${escapeHtml(lk.domain)}</span>
+                      ${roleBadgeHtml(lk.role)}
+                    </div>
                   </div>
                 </div>
               </a>
@@ -242,7 +253,7 @@ function renderFullStorySpread(edition, story, index, isLead, showIssueTag) {
           ${story.links.map((lk, i) => `
             <li class="flex items-baseline justify-between gap-3 py-1 border-b border-[var(--border)] paper-hairline" style="border-style: dotted;">
               <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener noreferrer" class="bs-link truncate font-editorial"><span class="font-mono-meta text-[10px] bs-accent mr-1">[${lk.index || (i + 1)}]</span>${escapeHtml(lk.label)}</a>
-              <span class="font-mono-meta text-[10px] text-[var(--muted-foreground)] paper-muted shrink-0">${escapeHtml(lk.domain)}</span>
+              <span class="flex items-center gap-1.5 shrink-0">${roleBadgeHtml(lk.role)}<span class="font-mono-meta text-[10px] text-[var(--muted-foreground)] paper-muted">${escapeHtml(lk.domain)}</span></span>
             </li>`).join("")}
         </ol>
       </details>`
@@ -448,9 +459,10 @@ function render() {
     <a href="${escapeHtml(src.url)}" target="_blank" rel="noopener noreferrer" class="block p-3 border border-[var(--border)] paper-card hover:opacity-90 transition-opacity">
       <div class="flex items-center justify-between gap-2 mb-1 font-kicker uppercase tracking-wider text-[10px] text-[var(--muted-foreground)] paper-muted">
         <span>Dispatch ${escapeHtml(src.story_number || "")}${src.index ? ` · [${src.index}]` : ""}</span>
-        <span class="font-mono-meta truncate max-w-[140px]">${escapeHtml(src.domain)}</span>
+        ${roleBadgeHtml(src.role)}
       </div>
       <div class="font-editorial text-sm leading-snug line-clamp-2">${escapeHtml(src.label)}</div>
+      <div class="font-mono-meta text-[10px] text-[var(--muted-foreground)] paper-muted truncate mt-1">${escapeHtml(src.domain)}</div>
     </a>
   `).join("");
 

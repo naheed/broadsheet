@@ -23,12 +23,21 @@ Use this reference when synthesizing raw emails, feeds, or web links into a stru
 - Merge overlapping coverage of the same event from multiple newsletters into **3–6 cohesive dispatches**.
 - Order dispatches by strategic significance so **Story 1** serves as the magazine's Lead Cover Dispatch.
 
-## 4. Three-Act Markdown Contract
+## 4. Structured Editorial Markdown Contract (`v1.2`)
 
-Emit the synthesized edition in this exact Markdown structure so `ingest/markdown_adapter.py` parses every field cleanly:
+Emit the synthesized edition in this exact Markdown structure so `ingest/markdown_adapter.py` populates every magazine callout, stat card, and source role badge with zero regex guesswork:
 
 ```markdown
+> **Editor's Note:** One-sentence synthesis of the morning's overarching theme.
+
 ## 1. Crisp, Specific Editorial Headline
+
+**Beat**: TECHNOLOGY & AI
+
+**By the Numbers**
+- `$4 / $20` — Opus API pricing per 1M tokens
+- `1M tokens` — Context window on both models
+- `2x` — Temporary paid usage boost
 
 **What's the TL;DR**
 2–3 sentence executive summary capturing what happened and the headline numbers.
@@ -36,11 +45,22 @@ Emit the synthesized edition in this exact Markdown structure so `ingest/markdow
 **Why It Matters**
 2–3 sentence strategic takeaway tailored to the user's `reader_lens` (e.g., product architecture, engineering tradeoffs, capital allocation, or policy impact).
 
-**More Details**
-Deep-dive narrative combining newsletter synthesis with crawled primary facts, concrete figures, and inline Markdown source links like [Publisher](https://example.com/article).
+**Pull Quote**
+One sharp verbatim quote from a primary source or one standalone thesis sentence (12–25 words, no links).
 
-*Housekeeping note:* Optional brief editorial note or deduplication summary.
+**More Details**
+2–3 short paragraphs (2–3 sentences each) combining newsletter synthesis with crawled primary facts, concrete figures, and direct canonical Markdown source links like [Publisher](https://example.com/article).
+
+**Sources**
+1. [Official Announcement](https://example.com/announcement) — Primary
+2. [Benchmark Paper](https://example.com/paper) — Paper
+3. [Industry Coverage](https://example.com/article) — Reporting
+
+**Housekeeping**
+Optional brief editorial note or deduplication summary.
 ```
+
+Allowed `**Sources**` role tags: `Primary`, `Paper`, `Reporting`, `Analysis`. Allowed `**Beat**` labels: `TECHNOLOGY & AI`, `AGENTS & WORKFLOWS`, `SECURITY & TRUST`, `POLICY & WORLD`, `MARKETS & FINANCE`, `SCIENCE & HEALTH`, `ENGINEERING & CRAFT`, `MEDIA & CULTURE`.
 
 ## 5. Deduplication
 

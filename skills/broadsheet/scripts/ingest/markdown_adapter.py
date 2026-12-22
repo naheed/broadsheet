@@ -1,4 +1,13 @@
-"""Parse structured 3-act Markdown newsletter digests into Issue Bundle JSON."""
+"""Parse structured Broadsheet editorial Markdown digests into Issue Bundle JSON v1.0.
+
+Supports explicit structured editorial blocks emitted by scheduled aggregator workers:
+- `> **Editor's Note:** ...`
+- `**Beat**: <RUBRIC>`
+- `**By the Numbers**` bullet list (`- \`$4 / $20\` — Opus 5.6 per 1M tokens`)
+- `**What's the TL;DR**` / `**Why It Matters**` / `**Pull Quote**` / `**More Details**`
+- `**Sources**` numbered/bulleted list (`1. [Title](https://...) — Primary | Paper | Reporting | Analysis`)
+- `**Housekeeping**` section
+"""
 
 from __future__ import annotations
 
@@ -13,7 +22,7 @@ from core.metrics import (
     estimate_read_minutes,
     unescape_md,
 )
-from core.rubrics import classify_rubric
+from core.rubrics import classify_rubric, motif_for_rubric
 from core.schema import (
     DEFAULT_PUBLICATION,
     DEFAULT_READER_LENS,
@@ -22,11 +31,115 @@ from core.schema import (
 )
 from core.urls import publisher_from_url, unwrap_url
 
+KNOWN_ROLES = {
+    "primary": "Primary",
+    "official": "Primary",
+    "announcement": "Primary",
+    "paper": "Paper",
+    "research": "Paper",
+    "study": "Paper",
+    "report": "Paper",
+    "reporting": "Reporting",
+    "news": "Reporting",
+    "analysis": "Analysis",
+    "commentary": "Analysis",
+    "newsletter": "Analysis",
+}
 
-def extract_links(md_text: str) -> list[dict[str, Any]]:
-    """Extract deduplicated markdown links with 1-based citation indices and clean URLs."""
+
+def normalize_source_role(raw_role: str) -> str:
+    """Normalize an explicit source role tag (Primary, Paper, Reporting, Analysis)."""
+    cleaned = re.sub(r"[*_`\[\]]", "", raw_role).strip()
+    if not cleaned:
+        return ""
+    first = re.split(r"[|/,]", cleaned)[0].strip()
+    return KNOWN_ROLES.get(first.lower(), first.title()[:18])
+
+
+def parse_by_the_numbers(block: str) -> list[dict[str, str]]:
+    """Parse explicit `**By the Numbers**` bullets into [{value, label}] stat cards."""
+    stats: list[dict[str, str]] = []
+    for raw_line in block.splitlines():
+        line = unescape_md(raw_line).strip()
+        if not line:
+            continue
+        line = re.sub(r"^[-*•]\s+", "", line)
+        # Match `` `value` — label ``, `**value** — label`, or `value — label` / `value: label`
+        m = re.match(
+            r"^(?:`([^`]+)`|\*\*([^*]+)\*\*|([^—–:|]+?))\s*(?:[—–:]|\s+-\s+|\s*\|\s*)\s*(.+)$",
+            line,
+        )
+        if not m:
+            continue
+        value = (m.group(1) or m.group(2) or m.group(3) or "").strip()
+        label = re.sub(r"[*_`]", "", m.group(4)).strip().rstrip(".")
+        if value and label:
+            stats.append({"value": value, "label": label.upper()})
+    return stats[:4]
+
+
+def parse_sources_block(block: str) -> list[dict[str, Any]]:
+    """Parse explicit `**Sources**` list with optional role tags (`— Primary | Paper | Reporting | Analysis`)."""
+    sources: list[dict[str, Any]] = []
     seen: set[str] = set()
+    link_re = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
+
+    for raw_line in block.splitlines():
+        line = unescape_md(raw_line).strip()
+        if not line:
+            continue
+        m = link_re.search(line)
+        if not m:
+            continue
+        label = re.sub(r"[*`]", "", m.group(1)).strip()
+        url = unwrap_url(m.group(2))
+        if not url or url in seen or "invalid URL" in label:
+            continue
+        seen.add(url)
+
+        # Look for explicit leading number `1. ` or `[1]`
+        num_m = re.match(r"^(?:[-*•]\s+)?(?:\[(\d+)\]|(\d+)[.)])\s+", line)
+        explicit_idx = int(num_m.group(1) or num_m.group(2)) if num_m else len(sources) + 1
+
+        # Extract trailing role after `—`, `–`, `·`, `|`, or ` - `
+        tail = line[m.end() :].strip()
+        role = ""
+        role_m = re.match(r"^(?:[—–·|:]|\s*-\s+)\s*(.+)$", tail)
+        if role_m:
+            role = normalize_source_role(role_m.group(1))
+
+        sources.append(
+            {
+                "index": explicit_idx,
+                "label": label or publisher_from_url(url),
+                "url": url,
+                "domain": publisher_from_url(url),
+                "role": role,
+            }
+        )
+
+    # Ensure sequential 1..N indices if duplicates/gaps occurred
+    if sources and len({s["index"] for s in sources}) != len(sources):
+        for i, s in enumerate(sources, start=1):
+            s["index"] = i
+    return sources
+
+
+def extract_links(
+    md_text: str,
+    *,
+    explicit_sources: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Merge explicit `**Sources**` (preserving exact indices & roles) with any extra inline links."""
     links: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    for src in explicit_sources or []:
+        if src["url"] not in seen:
+            seen.add(src["url"])
+            links.append(dict(src))
+
+    next_idx = max((lk["index"] for lk in links), default=0) + 1
     for match in re.finditer(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", md_text):
         label = re.sub(r"[*`]", "", unescape_md(match.group(1))).strip()
         url = unwrap_url(match.group(2))
@@ -34,12 +147,15 @@ def extract_links(md_text: str) -> list[dict[str, Any]]:
             seen.add(url)
             links.append(
                 {
-                    "index": len(links) + 1,
+                    "index": next_idx,
                     "label": label or publisher_from_url(url),
                     "url": url,
                     "domain": publisher_from_url(url),
+                    "role": "",
                 }
             )
+            next_idx += 1
+
     return links
 
 
@@ -95,10 +211,24 @@ def md_inline_to_html(
     return text
 
 
+def _clean_intro(intro_raw: str) -> str:
+    """Clean leading `> **Editor's Note:**` prefix so the masthead doesn't duplicate the label."""
+    lines = []
+    for ln in intro_raw.splitlines():
+        s = ln.strip()
+        if not s or s.startswith("#"):
+            continue
+        s = re.sub(r"^>\s*", "", s)
+        s = re.sub(r"(?i)^\*{0,2}Editor'?s?\s+Note:?\*{0,2}:?\s*", "", s)
+        if s:
+            lines.append(s)
+    return " ".join(lines).strip()
+
+
 def _clean_housekeeping(text: str) -> str:
-    """Strip redundant leading 'Housekeeping note:' prefix so footer headings don't duplicate it."""
+    """Strip redundant leading 'Housekeeping:' / 'Housekeeping note:' prefix."""
     cleaned = text.strip()
-    cleaned = re.sub(r"(?i)^\*?Housekeeping\s+note:\*?\s*", "", cleaned).strip()
+    cleaned = re.sub(r"(?i)^\*{0,2}Housekeeping(?:\s+note)?:?\*{0,2}:?\s*", "", cleaned).strip()
     return cleaned
 
 
@@ -125,7 +255,7 @@ def parse_markdown_edition(
     timestamp_iso: str | None = None,
     edition_title: str | None = None,
 ) -> dict[str, Any]:
-    """Parse a single digest Markdown document into an Edition dict."""
+    """Parse a single structured digest Markdown document into an Edition dict."""
     raw = markdown_text.strip()
     date_iso, date_display, date_short, iso_ts = _format_date(timestamp_iso)
 
@@ -137,9 +267,7 @@ def parse_markdown_edition(
     housekeeping_parts: list[str] = []
 
     if matches:
-        intro_raw = raw[: matches[0].start()].strip()
-        intro_lines = [ln for ln in intro_raw.splitlines() if not ln.startswith("#")]
-        intro = "\n".join(intro_lines).strip()
+        intro = _clean_intro(raw[: matches[0].start()])
 
         for idx, m in enumerate(matches):
             start = m.end()
@@ -150,7 +278,7 @@ def parse_markdown_edition(
 
             if idx == len(matches) - 1:
                 hk_re = re.compile(
-                    r"(?ms)\n+(?:\*Housekeeping note:\*|Housekeeping note:|"
+                    r"(?ms)\n+(?:\*\*Housekeeping:?\*\*|\*Housekeeping note:\*|Housekeeping note:|"
                     r"All \d+ processed threads|Both processed threads|Processed threads).+$"
                 )
                 hk_m = hk_re.search(block)
@@ -159,14 +287,18 @@ def parse_markdown_edition(
                     block = block[: hk_m.start()].strip()
 
             section_re = re.compile(
-                r"(?i)\*\*\s*(What'?s the TL;?DR|TL;?DR|The Brief|Why It Matters|"
-                r"Pull Quote|More Details|In Depth)\s*:?\s*\*\*\s*:?\s*"
+                r"(?im)^\s*\*\*\s*(Beat|By the Numbers|What'?s the TL;?DR|TL;?DR|The Brief|"
+                r"Why It Matters|Pull Quote|More Details|In Depth|Sources)\s*:?\s*\*\*\s*:?\s*"
             )
             sec_matches = list(section_re.finditer(block))
+
+            explicit_beat = ""
+            numbers_block = ""
             tldr = ""
             why = ""
-            details = ""
             explicit_quote = ""
+            details = ""
+            sources_block = ""
 
             if sec_matches:
                 for s_i, sm in enumerate(sec_matches):
@@ -174,28 +306,42 @@ def parse_markdown_edition(
                     s_start = sm.end()
                     s_end = sec_matches[s_i + 1].start() if s_i + 1 < len(sec_matches) else len(block)
                     val = block[s_start:s_end].strip()
-                    if "tl" in label or "brief" in label:
+                    if label == "beat":
+                        explicit_beat = re.sub(r"[*_`]", "", val.splitlines()[0]).strip().upper()
+                    elif "numbers" in label:
+                        numbers_block = val
+                    elif "tl" in label or "brief" in label:
                         tldr = val
                     elif "why" in label:
                         why = val
                     elif "quote" in label:
-                        explicit_quote = val.strip('"“”* ')
+                        explicit_quote = re.sub(r"^>\s*", "", val).strip('"“”* \n')
                     elif "detail" in label or "depth" in label:
                         details = val
+                    elif label == "sources":
+                        sources_block = val
             else:
                 paras = [p.strip() for p in re.split(r"\n\s*\n", block) if p.strip()]
                 tldr = paras[0] if len(paras) > 0 else ""
                 why = paras[1] if len(paras) > 1 else ""
                 details = "\n\n".join(paras[2:]) if len(paras) > 2 else ""
 
-            rubric, motif = classify_rubric(headline, f"{tldr} {details}")
-            story_links = extract_links(f"{tldr}\n{why}\n{details}")
+            if explicit_beat:
+                rubric = explicit_beat
+                motif = motif_for_rubric(explicit_beat)
+            else:
+                rubric, motif = classify_rubric(headline, f"{tldr} {details}")
+
+            explicit_sources = parse_sources_block(sources_block) if sources_block else []
+            story_links = extract_links(f"{tldr}\n{why}\n{details}", explicit_sources=explicit_sources)
             cite_map = {lk["url"]: lk["index"] for lk in story_links}
             story_key = f"{issue_number}:{story_num}"
 
             enrichment = build_story_enrichment(tldr, why, details, headline)
-            if explicit_quote:
-                enrichment["pull_quote"] = explicit_quote
+            explicit_stats = parse_by_the_numbers(numbers_block) if numbers_block else []
+            stats = explicit_stats if explicit_stats else enrichment["stats"]
+            key_figures = [s["value"] for s in stats] if explicit_stats else enrichment["key_figures"]
+            pull_quote = explicit_quote if explicit_quote else enrichment["pull_quote"]
 
             detail_paras = chunk_paragraphs(details, max_words=75) if details else []
             details_html = "\n".join(
@@ -218,9 +364,9 @@ def parse_markdown_edition(
                     "why_html": md_inline_to_html(why, cite_map=cite_map, story_key=story_key) if why else "",
                     "details_html": details_html,
                     "links": story_links,
-                    "key_figures": enrichment["key_figures"],
-                    "stats": enrichment["stats"],
-                    "pull_quote": enrichment["pull_quote"],
+                    "key_figures": key_figures,
+                    "stats": stats,
+                    "pull_quote": pull_quote,
                     "read_minutes": estimate_read_minutes(full_text),
                 }
             )
@@ -296,7 +442,7 @@ def ingest_markdown(
     reader_lens: str = DEFAULT_READER_LENS,
     source_kind: str = "markdown",
 ) -> dict[str, Any]:
-    """Ingest a Markdown digest into a complete Issue Bundle v1.0 dict."""
+    """Ingest a structured Markdown digest into a complete Issue Bundle v1.0 dict."""
     edition = parse_markdown_edition(
         markdown_text,
         issue_number=issue_number,

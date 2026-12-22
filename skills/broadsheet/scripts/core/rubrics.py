@@ -166,6 +166,34 @@ RUBRIC_RULES: list[tuple[str, str, list[str]]] = [
 ]
 
 
+RUBRIC_MOTIFS: dict[str, str] = {
+    "SECURITY & TRUST": "shield",
+    "SAFETY & ALIGNMENT": "shield",
+    "POLICY & WORLD": "capitol",
+    "POLICY & GEOPOLITICS": "capitol",
+    "MARKETS & FINANCE": "ledger",
+    "MARKETS & STRATEGY": "ledger",
+    "SCIENCE & HEALTH": "compass",
+    "SCIENCE & DISCOVERY": "compass",
+    "ENGINEERING & CRAFT": "orbit",
+    "AGENTS & WORKFLOWS": "orbit",
+    "OPEN WEIGHTS & SILICON": "orbit",
+    "MEDIA & CULTURE": "quill",
+    "TECHNOLOGY & AI": "monocle",
+    "FRONTIER MODELS": "monocle",
+    "THE DISPATCH": "monocle",
+}
+
+
+def motif_for_rubric(rubric: str) -> str:
+    """Resolve the matching SVG spot-illustration motif for an explicit rubric label."""
+    key = rubric.strip().upper()
+    if key in RUBRIC_MOTIFS:
+        return RUBRIC_MOTIFS[key]
+    _, motif = classify_rubric(key, "")
+    return motif
+
+
 def classify_rubric(title: str, body: str = "") -> tuple[str, str]:
     """Return (RUBRIC_LABEL, motif_key) using weighted headline + body keyword matching."""
     title_l = title.lower()

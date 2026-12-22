@@ -180,7 +180,10 @@ function render() {
                 ${st.links.map((l, i) => `
                   <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] hover:opacity-85">
                     <span class="truncate"><span class="font-mono-meta text-[10px] text-[var(--link)] mr-1">[${l.index || (i + 1)}]</span><span class="bs-link">${esc(l.label)}</span></span>
-                    <span class="font-mono-meta text-[10px] text-[var(--muted-foreground)] shrink-0">${esc(l.domain)}</span>
+                    <span class="flex items-center gap-1.5 shrink-0">
+                      ${l.role ? `<span class="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded font-semibold ${/^(primary|paper)$/i.test(l.role) ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "border border-[var(--border)] text-[var(--muted-foreground)]"}">${esc(l.role)}</span>` : ""}
+                      <span class="font-mono-meta text-[10px] text-[var(--muted-foreground)]">${esc(l.domain)}</span>
+                    </span>
                   </a>
                 `).join("")}
               </div>` : ""}
@@ -211,7 +214,10 @@ function render() {
         <span class="font-mono-meta text-[10px] text-[var(--muted-foreground)] mr-1.5">${String(s.story_number || "").padStart(2, "0")}${s.index ? `[${s.index}]` : ""}</span>
         ${esc(s.label)}
       </span>
-      <span class="font-mono-meta text-[11px] text-[var(--muted-foreground)] shrink-0">${esc(s.domain)}</span>
+      <span class="flex items-center gap-1.5 shrink-0">
+        ${s.role ? `<span class="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded font-semibold ${/^(primary|paper)$/i.test(s.role) ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "border border-[var(--border)] text-[var(--muted-foreground)]"}">${esc(s.role)}</span>` : ""}
+        <span class="font-mono-meta text-[11px] text-[var(--muted-foreground)]">${esc(s.domain)}</span>
+      </span>
     </a>
   `).join("");
 

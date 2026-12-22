@@ -122,14 +122,23 @@ class TestIngestionAndRendering(unittest.TestCase):
         self.assertEqual(validate_bundle(bundle), [])
         ed = bundle["editions"][0]
         self.assertEqual(ed["story_count"], 3)
+        self.assertTrue(ed["intro_html"])
+        self.assertNotIn("Editor's Note", ed["intro_html"])
         self.assertTrue(ed["housekeeping_html"])
         self.assertNotIn("Housekeeping note:", ed["housekeeping_html"])
 
         st0 = ed["stories"][0]
-        self.assertTrue(st0["stats"])
-        self.assertTrue(st0["pull_quote"])
+        self.assertEqual(st0["rubric"], "ENGINEERING & CRAFT")
+        self.assertEqual(st0["stats"][0], {"value": "$0.15 / $0.45", "label": "HYBRID MOE PER 1M TOKENS"})
+        self.assertEqual(
+            st0["pull_quote"],
+            "Evaluation discipline—not raw parameter count—has become the deciding factor in production reliability.",
+        )
         self.assertIn("data-cite-ref", st0["details_html"])
         self.assertEqual(st0["links"][0]["index"], 1)
+        self.assertEqual(st0["links"][0]["role"], "Paper")
+        self.assertEqual(st0["links"][1]["role"], "Analysis")
+        self.assertEqual(ed["stories"][2]["links"][0]["role"], "Primary")
 
         themes = list_themes()
         theme_ids = {t["id"] for t in themes}
