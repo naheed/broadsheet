@@ -6,7 +6,7 @@
     Turns ~45 minutes of daily newsletters and feeds into a calm, <strong>3-minute executive magazine</strong> — saving <strong>3 to 5+ hours every week</strong> (~175–275 hours a year).
   </p>
   <p>
-    An open-source <a href="https://antigravity.google">Google Antigravity</a> plugin that compresses cluttered inbox newsletters, RSS feeds, and daily digests into a print-inspired interactive reader with zero repetition, role-tailored takeaways, and direct primary sources.
+    An open-source plugin &amp; Agent Skill for <a href="https://antigravity.google">Google Antigravity</a>, <strong>Claude Code</strong>, and <strong>OpenAI Codex</strong> that compresses cluttered inbox newsletters, RSS feeds, and daily digests into a print-inspired interactive reader with zero repetition, role-tailored takeaways, and direct primary sources.
   </p>
   <p>
     <a href="#get-started-in-30-seconds"><strong>Install in 30 Seconds</strong></a> &middot;
@@ -102,13 +102,33 @@ Keyboard-first technical changelog (`j`/`k` move, `Enter` toggle details, `s` sa
 
 ## Get Started in 30 Seconds
 
-### 1. Install in Antigravity
+### 1. Install in Your Agent
 
+#### Google Antigravity
 ```bash
 agy plugin install https://github.com/naheed/broadsheet
 ```
 
-Broadsheet appears under **Plugins → Installed** and syncs across the Antigravity App and IDE.
+#### Claude Code / Claude CLI
+```bash
+claude plugin marketplace add naheed/broadsheet
+claude plugin install broadsheet@naheed-broadsheet
+```
+*(Or test locally without installing: `claude --plugin-dir ./broadsheet`)*
+
+#### OpenAI Codex CLI &amp; ChatGPT Desktop
+```bash
+codex plugin marketplace add naheed/broadsheet
+```
+*(Then enable **Broadsheet** in the Plugins Directory or copy `skills/broadsheet/` into `~/.agents/skills/broadsheet/`)*
+
+#### Any Agent or Terminal (Standalone Browser HTML)
+```bash
+git clone https://github.com/naheed/broadsheet.git
+python3 broadsheet/skills/broadsheet/scripts/cli.py build \
+  --from markdown broadsheet/examples/sample-digest.md \
+  --theme new-yorker --target browser -o ./broadsheet.html
+```
 
 ### 2. Just Tell Your Agent What You Want
 

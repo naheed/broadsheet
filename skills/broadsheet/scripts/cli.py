@@ -121,6 +121,12 @@ def main(argv: list[str] | None = None) -> int:
     p_ren.add_argument("--profile", help="Optional personalization profile JSON.")
     p_ren.add_argument("--theme", help="Theme name under assets/themes/ (default from profile or new-yorker).")
     p_ren.add_argument("--theme-dir", help="Custom theme directory path (overrides --theme).")
+    p_ren.add_argument(
+        "--target",
+        choices=["antigravity", "browser"],
+        default="antigravity",
+        help="CSS token mode: 'antigravity' (host-injected tokens) or 'browser' (standalone OS light/dark tokens).",
+    )
     p_ren.add_argument("--title", help="Override publication masthead title at render time.")
     p_ren.add_argument("--subtitle", help="Override publication subtitle at render time.")
     p_ren.add_argument("--lens", help="Override reader lens label at render time.")
@@ -131,6 +137,12 @@ def main(argv: list[str] | None = None) -> int:
     p_bld.add_argument("-o", "--output", required=True, help="Output HTML file path.")
     p_bld.add_argument("--theme", help="Theme name under assets/themes/ (default from profile or new-yorker).")
     p_bld.add_argument("--theme-dir", help="Custom theme directory path (overrides --theme).")
+    p_bld.add_argument(
+        "--target",
+        choices=["antigravity", "browser"],
+        default="antigravity",
+        help="CSS token mode: 'antigravity' (host-injected tokens) or 'browser' (standalone OS light/dark tokens).",
+    )
     p_bld.add_argument("--save-json", help="Optionally save intermediate Issue Bundle JSON.")
 
     # themes
@@ -216,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
             bundle,
             theme_name=theme,
             theme_dir=args.theme_dir,
+            target=args.target,
             publication_override=args.title,
             subtitle_override=args.subtitle,
             lens_override=args.lens,
@@ -223,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(html_out, encoding="utf-8")
-        print(f"Rendered {len(bundle['editions'])} edition(s) with theme '{theme}' -> {out_path}", file=sys.stderr)
+        print(f"Rendered {len(bundle['editions'])} edition(s) with theme '{theme}' ({args.target}) -> {out_path}", file=sys.stderr)
         return 0
 
     if args.command == "build":
@@ -233,11 +246,11 @@ def main(argv: list[str] | None = None) -> int:
             jp.parent.mkdir(parents=True, exist_ok=True)
             jp.write_text(json.dumps(bundle, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         theme = args.theme or profile.get("theme") or "new-yorker"
-        html_out = render_bundle(bundle, theme_name=theme, theme_dir=args.theme_dir)
+        html_out = render_bundle(bundle, theme_name=theme, theme_dir=args.theme_dir, target=args.target)
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(html_out, encoding="utf-8")
-        print(f"Built {len(bundle['editions'])} edition(s) with theme '{theme}' -> {out_path}", file=sys.stderr)
+        print(f"Built {len(bundle['editions'])} edition(s) with theme '{theme}' ({args.target}) -> {out_path}", file=sys.stderr)
         return 0
 
     return 1

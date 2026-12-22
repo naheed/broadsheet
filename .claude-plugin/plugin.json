@@ -1,0 +1,45 @@
+{
+  "name": "broadsheet",
+  "displayName": "Broadsheet",
+  "version": "1.4.0",
+  "description": "No BS, just the signal: turn 45+ minutes of daily newsletters and RSS feeds into a calm, 3-minute zero-duplication magazine with 5 themes and clean primary sources.",
+  "author": {
+    "name": "Naheed",
+    "url": "https://github.com/naheed"
+  },
+  "homepage": "https://github.com/naheed/broadsheet#readme",
+  "repository": "https://github.com/naheed/broadsheet",
+  "license": "MIT",
+  "keywords": [
+    "news",
+    "newsletter",
+    "rss",
+    "magazine",
+    "reader",
+    "digest",
+    "gmail"
+  ],
+  "icon": "./assets/logo.svg",
+  "documentationUrl": "https://github.com/naheed/broadsheet#readme",
+  "supportUrl": "https://github.com/naheed/broadsheet/issues",
+  "userConfig": {
+    "default_theme": {
+      "type": "string",
+      "title": "Default Theme",
+      "description": "Visual theme: new-yorker, minimal-brief, smart-brevity, salmon-broadsheet, or dev-digest",
+      "default": "new-yorker"
+    },
+    "reader_lens": {
+      "type": "string",
+      "title": "Reader Lens",
+      "description": "Role perspective for 'Why It Matters' takeaways (e.g., Product Leader Lens, Staff Engineer Lens, Investor Lens)",
+      "default": "Strategic Lens"
+    },
+    "publication": {
+      "type": "string",
+      "title": "Publication Masthead",
+      "description": "Custom magazine title printed on the front page",
+      "default": "BROADSHEET"
+    }
+  }
+}

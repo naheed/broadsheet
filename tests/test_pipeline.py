@@ -137,24 +137,31 @@ class TestCoreUtilities(unittest.TestCase):
 
 
 class TestIngestionAndRendering(unittest.TestCase):
-    def _assert_valid_html_and_js(self, html_text: str) -> None:
+    def _assert_valid_html_and_js(self, html_text: str, *, target: str = "antigravity") -> None:
         self.assertIn("<!DOCTYPE html>", html_text)
         self.assertIn("</html>", html_text)
         self.assertIn("https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js", html_text)
         self.assertNotIn("google.com/url?", html_text)
         self.assertNotIn("utm_source=", html_text)
         self.assertNotIn(":root", html_text)
+        if target == "antigravity":
+            self.assertNotIn('data-broadsheet-target="browser"', html_text)
+        else:
+            self.assertIn('data-broadsheet-target="browser"', html_text)
+            self.assertIn("prefers-color-scheme: dark", html_text)
+            self.assertIn("html.dark", html_text)
 
-        m = re.search(r"<script>\s*(.*?)\s*</script>", html_text, re.S)
-        self.assertIsNotNone(m, "Expected inline <script> block in rendered HTML")
-        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as tmp:
-            tmp.write(m.group(1))
-            tmp_path = tmp.name
-        try:
-            res = subprocess.run(["node", "--check", tmp_path], capture_output=True, text=True)
-            self.assertEqual(res.returncode, 0, f"JS syntax error: {res.stderr}")
-        finally:
-            os.unlink(tmp_path)
+        scripts = re.findall(r"<script>\s*(.*?)\s*</script>", html_text, re.S)
+        self.assertTrue(scripts, "Expected inline <script> block in rendered HTML")
+        for idx, js_body in enumerate(scripts):
+            with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as tmp:
+                tmp.write(js_body)
+                tmp_path = tmp.name
+            try:
+                res = subprocess.run(["node", "--check", tmp_path], capture_output=True, text=True)
+                self.assertEqual(res.returncode, 0, f"JS syntax error in script #{idx}: {res.stderr}")
+            finally:
+                os.unlink(tmp_path)
 
     def test_markdown_ingest_and_all_themes(self) -> None:
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
@@ -192,21 +199,25 @@ class TestIngestionAndRendering(unittest.TestCase):
         self.assertTrue(expected_themes.issubset(theme_ids), f"Missing themes: {expected_themes - theme_ids}")
 
         for tid in sorted(theme_ids):
-            rendered = render_bundle(bundle, theme_name=tid)
-            self._assert_valid_html_and_js(rendered)
-            self.assertIn("Open-Weight Inference Models", rendered)
+            rendered_agy = render_bundle(bundle, theme_name=tid, target="antigravity")
+            self._assert_valid_html_and_js(rendered_agy, target="antigravity")
+            self.assertIn("Open-Weight Inference Models", rendered_agy)
+
+            rendered_browser = render_bundle(bundle, theme_name=tid, target="browser")
+            self._assert_valid_html_and_js(rendered_browser, target="browser")
+
             if tid == "new-yorker":
-                self.assertIn('data-mode="focus"', rendered)
-                self.assertIn("renderFocusStory", rendered)
+                self.assertIn('data-mode="focus"', rendered_agy)
+                self.assertIn("renderFocusStory", rendered_agy)
             elif tid == "salmon-broadsheet":
-                self.assertIn("kpiTickerSection", rendered)
-                self.assertIn('data-paper-choice="salmon"', rendered)
+                self.assertIn("kpiTickerSection", rendered_agy)
+                self.assertIn('data-paper-choice="salmon"', rendered_agy)
             elif tid == "dev-digest":
-                self.assertIn("indexTableWrap", rendered)
-                self.assertIn("Primary Artifacts (Pinned First)", rendered)
+                self.assertIn("indexTableWrap", rendered_agy)
+                self.assertIn("Primary Artifacts (Pinned First)", rendered_agy)
             elif tid == "smart-brevity":
-                self.assertIn("wordTimerBadge", rendered)
-                self.assertIn("The big picture:", rendered)
+                self.assertIn("wordTimerBadge", rendered_agy)
+                self.assertIn("The big picture:", rendered_agy)
 
     def test_rss_ingest_and_render(self) -> None:
         feed_path = str(REPO_ROOT / "examples" / "sample-feed.xml")
@@ -277,6 +288,31 @@ class TestMarketplaceComplianceAndPrivacy(unittest.TestCase):
 
         cli_mode = (SCRIPTS_DIR / "cli.py").stat().st_mode
         self.assertTrue(bool(cli_mode & stat.S_IXUSR), "scripts/cli.py must be executable (0755)")
+
+    def test_cross_agent_manifests_and_marketplaces(self) -> None:
+        root_manifest = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))
+        version = root_manifest["version"]
+
+        # Claude Code manifest & marketplace
+        claude_plugin = json.loads((REPO_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        claude_market = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+        self.assertEqual(claude_plugin["name"], "broadsheet")
+        self.assertEqual(claude_plugin["version"], version)
+        self.assertTrue((REPO_ROOT / claude_plugin["icon"]).is_file())
+        self.assertFalse((REPO_ROOT / "CLAUDE.md").exists(), "CLAUDE.md at plugin root triggers claude plugin validate warning")
+        self.assertEqual(claude_market["plugins"][0]["name"], "broadsheet")
+        self.assertEqual(claude_market["plugins"][0]["version"], version)
+        self.assertEqual(claude_market["plugins"][0]["source"], "./")
+
+        # OpenAI Codex manifest overlay & marketplace
+        codex_plugin = json.loads((REPO_ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        codex_market = json.loads((REPO_ROOT / ".agents" / "plugins" / "marketplace.json").read_text(encoding="utf-8"))
+        self.assertEqual(codex_plugin["name"], "broadsheet")
+        self.assertEqual(codex_plugin["version"], version)
+        self.assertTrue((REPO_ROOT / codex_plugin["skills"]).is_dir())
+        self.assertTrue((REPO_ROOT / codex_plugin["interface"]["logo"]).is_file())
+        self.assertEqual(codex_market["plugins"][0]["name"], "broadsheet")
+        self.assertEqual(codex_market["plugins"][0]["source"]["path"], "./")
 
     def test_zero_personal_data_leakage(self) -> None:
         patterns = [

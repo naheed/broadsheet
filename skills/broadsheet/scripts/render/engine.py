@@ -55,16 +55,65 @@ def resolve_theme_dir(theme_name: str = "new-yorker", theme_dir: str | None = No
     return p
 
 
+STANDALONE_BROWSER_HEAD_SNIPPET = """  <script>
+    (function () {
+      var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+      function sync() {
+        var dark = mq ? mq.matches : false;
+        document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.classList.toggle("light", !dark);
+      }
+      sync();
+      if (mq && mq.addEventListener) mq.addEventListener("change", sync);
+    })();
+  </script>
+  <style data-broadsheet-target="browser">
+    html, html.light {
+      --background: #ffffff;
+      --card: #f8fafc;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --border: #e2e8f0;
+      --link: #2563eb;
+      --primary: #0f172a;
+      --primary-foreground: #ffffff;
+      color-scheme: light;
+    }
+    html.dark {
+      --background: #0d1117;
+      --card: #161b22;
+      --foreground: #e6edf3;
+      --muted-foreground: #8b949e;
+      --border: #30363d;
+      --link: #58a6ff;
+      --primary: #e6edf3;
+      --primary-foreground: #0d1117;
+      color-scheme: dark;
+    }
+  </style>"""
+
+
 def render_bundle(
     bundle: dict[str, Any],
     *,
     theme_name: str = "new-yorker",
     theme_dir: str | None = None,
+    target: str = "antigravity",
     publication_override: str | None = None,
     subtitle_override: str | None = None,
     lens_override: str | None = None,
 ) -> str:
-    """Render a v1.0 Issue Bundle dict into a single self-contained HTML string."""
+    """Render a v1.0 Issue Bundle dict into a single self-contained HTML string.
+
+    Args:
+        target: ``"antigravity"`` (default — honors host-injected semantic CSS tokens with
+            no fallback overrides) or ``"browser"`` (injects standalone OS Light/Dark
+            semantic CSS tokens for direct viewing in Chrome, Safari, or Firefox, e.g.
+            from Claude Code, OpenAI Codex, or local CLI usage).
+    """
+    if target not in ("antigravity", "browser"):
+        raise ValueError(f"Unsupported render target '{target}'. Expected 'antigravity' or 'browser'.")
+
     tdir = resolve_theme_dir(theme_name=theme_name, theme_dir=theme_dir)
 
     template = (tdir / "template.html").read_text(encoding="utf-8")
@@ -95,4 +144,6 @@ def render_bundle(
     out = out.replace("{{MAGAZINE_DATA_JSON}}", safe_data_json)
     out = out.replace("{{SPOT_SVGS_JSON}}", safe_spots_json)
     out = out.replace("{{READER_JS}}", reader_js)
+    if target == "browser":
+        out = out.replace("</head>", f"{STANDALONE_BROWSER_HEAD_SNIPPET}\n</head>", 1)
     return out

@@ -12,73 +12,74 @@ license: MIT
 
 # Broadsheet — Modular Inbox-to-Magazine Reader
 
-Convert cluttered newsletters, feeds, and digests into a self-contained, print-inspired interactive HTML magazine using a clean two-layer pipeline:
+Convert cluttered newsletters, feeds, and digests into a self-contained, print-inspired interactive HTML magazine using a zero-dependency two-layer pipeline:
 
-1. **Content Layer** (`scripts/core/` + `scripts/ingest/`) → produces a versioned **Issue Bundle JSON v1.0** (`references/schema.md`).
-2. **Visual & Layout Layer** (`scripts/render/engine.py` + `assets/themes/<theme>/`) → renders that JSON into a standalone HTML magazine.
+1. **Content Layer** (`scripts/core/` + `scripts/ingest/`) → produces a versioned **Issue Bundle JSON v1.0** (`references/schema.md`) with automated zero-overlap anti-repetition guardrails.
+2. **Visual & Layout Layer** (`scripts/render/engine.py` + `assets/themes/<theme>/`) → renders that JSON into a standalone HTML magazine for either Antigravity's artifact pane (`--target antigravity`) or any web browser (`--target browser`).
+
+> **Locating the CLI:** Run `python3 <skill_dir>/scripts/cli.py ...` where `<skill_dir>` is the folder containing this `SKILL.md`.
 
 ## Step 0: Check or Create the User's Personalization Profile
 
-Before fetching or rendering, check whether the user already has a local profile (`~/.config/broadsheet/profile.json` or `.broadsheet.json`).
+Before fetching or rendering, check whether the user already has a local profile (`~/.config/broadsheet/profile.json` or workspace `.broadsheet.json`) or host plugin configuration (e.g., Claude Code `/config`).
 
-- **If the user asks to personalize Broadsheet** (e.g., set their Gmail label, preferred role/lens, masthead title, RSS feeds, or theme), run `scripts/cli.py init-profile` with their choices. See [references/personalization.md](./references/personalization.md) for all supported profile keys and example agent workflows.
+- **If the user asks to personalize Broadsheet** (e.g., set their Gmail label, preferred role/lens, masthead title, RSS feeds, or theme), run `scripts/cli.py init-profile` with their choices. See [references/personalization.md](./references/personalization.md) for all supported profile keys.
 - `scripts/cli.py` automatically loads `~/.config/broadsheet/profile.json` (or `--profile <path>`) so personal Gmail labels, subscriptions, and share URLs stay private on the user's machine and out of any repository.
 
 ## Source Independence & Graceful Fallback Order
 
-Broadsheet is **self-sufficient** and does not require any external aggregator service. When the user asks for their digest without naming a specific input source, resolve in this order so each service works independently yet composes smoothly when available:
+Broadsheet is **self-sufficient** across Antigravity, Claude Code / Claude CLI, OpenAI Codex, and standalone terminals. When the user asks for their digest without naming a specific input source, resolve in this order:
 
-1. **Direct Gmail (Self-Sufficient Primary)** — If the `gmail` plugin is connected, scan Gmail directly using `gmail_query` from `profile.json` (or default newsletter query), enrich links, cluster, apply `digested_label`, and render. *Zero reliance on Gemini.*
-2. **Gemini Share Feed (Opportunistic Upstream / Archive)** — If `gmail` is not connected (or the user asks to pull from their existing Gemini scheduled archive) and `gemini_share_url` is provided or set in `profile.json`, extract directly via `gemini-share`. *Zero reliance on Gmail plugin.*
-3. **RSS / Atom Feeds (Open Web)** — If `rss_feeds` are provided or configured in `profile.json`, fetch directly via `rss`. *Zero reliance on Gmail or Gemini.*
-4. **Pasted Markdown / Notes (Offline)** — Format any pasted text directly via `markdown`.
+1. **Direct Email / Gmail (Self-Sufficient Primary)** — If a Gmail tool or MCP connector is connected in your host environment (Antigravity `gmail` plugin, Claude Gmail MCP connector, or ChatGPT/Codex Gmail app), scan Gmail directly using `gmail_query` from `profile.json` (or default newsletter query), enrich primary links, cluster MECE stories, apply `digested_label`, and render.
+2. **RSS / Atom Feeds (Open Web)** — If `rss_feeds` are provided or configured in `profile.json`, fetch directly via `--from rss`. *Zero reliance on email connectors.*
+3. **Gemini Share Feed (Opportunistic Upstream / Archive)** — If `gemini_share_url` is provided or set in `profile.json`, extract directly via `--from gemini-share`.
+4. **Pasted Markdown / Notes / Local Files (Offline)** — Format any pasted text or local Markdown file directly via `--from markdown`.
 
 ## Input Modes
 
-Pick the mode matching the user's request (see [references/aggregation-guide.md](./references/aggregation-guide.md) for full synthesis rules):
+Pick the mode matching the user's request (see [references/aggregation-guide.md](./references/aggregation-guide.md) for zero-overlap editorial rules):
 
-### Mode 1 — Gmail Newsletter Aggregation
-Requires Antigravity's `gmail` plugin. If `gmail` is not connected, prompt the user to connect it before running Gmail commands.
+### Mode 1 — Gmail / Newsletter Aggregation
+Requires an active Gmail integration in the user's host environment. If none is connected, tell the user how to connect Gmail in their host (Antigravity Plugins, Claude MCP, or Codex/ChatGPT Connectors) — or offer to run immediately on RSS feeds or pasted digests instead.
 
-1. Read `gmail_query`, `digested_label`, `priority_sources`, and `reader_lens` from the user's profile (or ask/use defaults).
+1. Read `gmail_query`, `digested_label`, `priority_sources`, and `reader_lens` from `profile.json` (or ask/use defaults).
 2. Search Gmail using `gmail_query` (default: `newer_than:1d (newsletter OR Substack OR digest) -category:promotions`).
-3. Retrieve full message text, prioritizing `priority_sources` and skipping promos/notifications.
-4. Extract 3–5 primary outbound article/paper/announcement links and fetch/browse them for concrete facts, benchmarks, or numbers.
-5. Cluster overlapping stories into 3–6 themes and write the 3-act Markdown digest to `<artifact_dir>/scratch/digest.md` (`## 1. Headline`, `**What's the TL;DR**`, `**Why It Matters**`, `**More Details**`, plus optional `*Housekeeping note:*`).
+3. Retrieve full message text, prioritizing `priority_sources` and skipping promos, event invites, and routine notifications.
+4. Open the top 3–5 primary outbound article, paper, or announcement links to verify concrete benchmarks, pricing, and technical facts.
+5. Cluster overlapping stories into 3–6 MECE themes and write the zero-overlap Markdown digest to a scratch file (`digest.md`) following [references/aggregation-guide.md](./references/aggregation-guide.md) (`## 1. Headline`, `**Beat:**`, `**What's the TL;DR**`, `**Why It Matters**`, `**By the Numbers**`, `**Pull Quote**`, `**More Details**`, `**Sources**`, and optional `*Housekeeping note:*`).
 6. If `digested_label` is configured, apply that label to processed threads to prevent duplicates on future runs.
-7. Run the decoupled pipeline:
+7. Run the decoupled pipeline (choosing `--target` per the Delivery section below):
    ```bash
-   python3 scripts/cli.py ingest --from markdown <artifact_dir>/scratch/digest.md \
-     --source-kind gmail -o <artifact_dir>/scratch/issue.json
-   python3 scripts/cli.py render <artifact_dir>/scratch/issue.json \
-     --theme new-yorker -o <artifact_dir>/scratch/broadsheet.html
+   python3 <skill_dir>/scripts/cli.py ingest --from markdown digest.md \
+     --source-kind gmail -o issue.json
+   python3 <skill_dir>/scripts/cli.py render issue.json \
+     --theme new-yorker --target <antigravity|browser> -o broadsheet.html
    ```
 
 ### Mode 2 — RSS / Atom Feeds
 Fetch one or more RSS 2.0 / Atom URLs (from the prompt or `rss_feeds` in `profile.json`):
 ```bash
-python3 scripts/cli.py build --from rss <feed-url-1> [feed-url-2 ...] \
-  --since-hours 48 --theme new-yorker -o <artifact_dir>/scratch/broadsheet.html
+python3 <skill_dir>/scripts/cli.py build --from rss <feed-url-1> [feed-url-2 ...] \
+  --since-hours 48 --theme new-yorker --target <antigravity|browser> -o broadsheet.html
 ```
-(Optionally ingest to JSON first, synthesize **Why It Matters** takeaways across clustered stories, and render.)
 
 ### Mode 3 — Gemini Shared Digest URL
-Bypass slow/freezing browser loads on large Gemini shared conversations by extracting directly:
+Extract directly from public Gemini shared conversations without loading heavy browser pages:
 ```bash
-python3 scripts/cli.py build --from gemini-share <share-url> \
-  --count 5 --theme new-yorker -o <artifact_dir>/scratch/broadsheet.html
+python3 <skill_dir>/scripts/cli.py build --from gemini-share <share-url> \
+  --count 5 --theme new-yorker --target <antigravity|browser> -o broadsheet.html
 ```
 
 ### Mode 4 — Pasted Markdown or Notes
-Save the user's pasted digest to `<artifact_dir>/scratch/digest.md`, then run:
+Save the user's pasted digest to `digest.md`, then run:
 ```bash
-python3 scripts/cli.py build --from markdown <artifact_dir>/scratch/digest.md \
-  --theme new-yorker -o <artifact_dir>/scratch/broadsheet.html
+python3 <skill_dir>/scripts/cli.py build --from markdown digest.md \
+  --theme new-yorker --target <antigravity|browser> -o broadsheet.html
 ```
 
 ## Switching or Customizing Visual Themes
 
-List built-in themes with `python3 scripts/cli.py themes`:
+List built-in themes with `python3 <skill_dir>/scripts/cli.py themes`:
 - `new-yorker` *(default)* — Literary magazine spread with serif masthead, drop caps, asymmetric 8/4 Margin Rail, By-the-Numbers cards, pull quotes, synced `[N]` citations, Executive Brief (`B`), single-story **Focus Mode** (`F`), and Print Paper toggle.
 - `minimal-brief` — Crisp Swiss-grid executive brief with sticky left TOC, synchronized beat filter chips, KPI pills, and expandable deep dives.
 - `smart-brevity` — Axios-inspired 90-second commuter brief with live word-count skim timer, 1-tap story jump pills, bold lead-in bullets, and 1-tap Go Deeper drawers.
@@ -88,8 +89,17 @@ List built-in themes with `python3 scripts/cli.py themes`:
 
 Because ingestion and rendering are separated by `issue.json`, re-styling an existing issue only requires re-running `cli.py render`.
 
-## Delivering the Magazine Artifact
+## Host-Aware Delivery
 
-1. Save the rendered HTML into `<artifact_dir>/broadsheet.html` using the native file-creation tool (`write_to_file`) with `ArtifactMetadata` (`UserFacing: true`, `RequestFeedback: false`).
-2. Deliver as a **standalone artifact** (do not embed inline via `<agent-embed>`, as full magazine issues exceed the inline height budget).
-3. In chat, link to the artifact and summarize the top headlines in 2–4 concise bullets.
+Choose the delivery path matching the agent runtime you are running in:
+
+- **Google Antigravity**:
+  1. Render with `--target antigravity` (default — zero `:root` overrides so Antigravity's semantic Light/Dark tokens apply natively).
+  2. Save the HTML to `<artifact_dir>/broadsheet.html` using `write_to_file` with `ArtifactMetadata` (`UserFacing: true`, `RequestFeedback: false`). Always deliver as a **standalone artifact** (do not embed inline via `<agent-embed>`).
+  3. In chat, link to the artifact and summarize the top headlines in 2–4 concise bullets.
+- **Claude Code / Claude CLI / OpenAI Codex CLI / Local Terminal Agents**:
+  1. Render with `--target browser` (injects automatic OS `prefers-color-scheme` Light/Dark semantic tokens so Chrome, Safari, and Firefox render cleanly).
+  2. Write the HTML to `./broadsheet-<YYYY-MM-DD>.html` (or the user's preferred path), report the file path, and offer to open it in the default browser (`open` on macOS, `xdg-open` on Linux, `start` on Windows).
+  3. Print a concise 2–4 bullet executive summary of the top stories directly in the terminal.
+- **Web Chat / Sandboxed Environments (Claude.ai / ChatGPT Web)**:
+  1. Render with `--target browser` and provide the HTML file for download/preview, or present the crisp 3-act Markdown digest directly if file output is unavailable.

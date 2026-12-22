@@ -24,12 +24,14 @@ Content Adapters (scripts/ingest/)    ──▶  Issue Bundle JSON v1.0  ──�
 
 | Path | Ownership | Edit When You Want To… |
 | --- | --- | --- |
-| `plugin.json` | Antigravity Manifest | Update plugin metadata, version, keywords, or starter prompts (Antigravity v1 schema). |
-| `skills/broadsheet/SKILL.md` | Agent Skill Spec | Adjust agent orchestration, source fallback priority, or artifact delivery steps. |
-| `skills/broadsheet/scripts/cli.py` | CLI Entrypoint (`0755`) | Add or update subcommands (`ingest`, `render`, `build`, `themes`, `validate`, `init-profile`). |
+| `plugin.json` | Antigravity Manifest | Update Antigravity v1 plugin metadata, version, keywords, or starter prompts (must stay strict-valid for `agy plugin validate --strict .`). |
+| `.claude-plugin/` | Claude Code Manifest &amp; Catalog | Update `plugin.json` (including native `userConfig`) and `marketplace.json` for `claude plugin marketplace add naheed/broadsheet`. |
+| `.codex-plugin/` &amp; `.agents/plugins/` | OpenAI Codex Overlay &amp; Catalog | Update `.codex-plugin/plugin.json` and `.agents/plugins/marketplace.json` for `codex plugin marketplace add naheed/broadsheet`. |
+| `skills/broadsheet/SKILL.md` | Cross-Agent Skill (`agentskills.io`) | Adjust host-aware orchestration, source fallback priority, or delivery steps across Antigravity, Claude Code, and Codex. |
+| `skills/broadsheet/scripts/cli.py` | CLI Entrypoint (`0755`) | Add or update subcommands (`ingest`, `render`, `build`, `themes`, `validate`, `init-profile`) and `--target antigravity\|browser`. |
 | `skills/broadsheet/scripts/core/` | Core Utilities | Modify URL unwrapping/UTM stripping (`urls.py`), beat classifiers (`rubrics.py`), anti-repetition guardrails (`metrics.py`), JSON validation (`schema.py`), or profile loader (`profile.py`). |
 | `skills/broadsheet/scripts/ingest/` | Content Layer | Add or improve input adapters (`markdown_adapter.py`, `rss_adapter.py`, `gemini_share_adapter.py`). |
-| `skills/broadsheet/scripts/render/engine.py` | Render Engine | Control theme discovery and single-file HTML bundling (`{{PAGE_TITLE}}`, `{{STYLES}}`, `{{MAGAZINE_DATA_JSON}}`, `{{SPOT_SVGS_JSON}}`, `{{READER_JS}}`). |
+| `skills/broadsheet/scripts/render/engine.py` | Render Engine | Control theme discovery, single-file HTML bundling, and `--target browser` standalone OS Light/Dark CSS tokens. |
 | `skills/broadsheet/assets/themes/<id>/` | Visual Layer | Design or customize layouts, typography, colors, SVG art, and interactivity — **without touching Python**. |
 | `skills/broadsheet/references/` | Specs &amp; Guides | Update schema docs, editorial zero-overlap rules, personalization keys, or theme authoring specs. |
 | `examples/` | Synthetic Fixtures | Test end-to-end builds without personal data (`sample-digest.md`, `sample-feed.xml`). |
@@ -55,21 +57,21 @@ python3 skills/broadsheet/scripts/cli.py ingest \
 # 2. Validate the bundle against Issue Bundle JSON v1.0
 python3 skills/broadsheet/scripts/cli.py validate /tmp/sample-issue.json
 
-# 3. Render the exact same JSON across multiple themes
+# 3. Render the exact same JSON for standalone browsers (automatic OS Light/Dark mode)
 python3 skills/broadsheet/scripts/cli.py render /tmp/sample-issue.json \
-  --theme new-yorker -o /tmp/broadsheet-ny.html
+  --theme new-yorker --target browser -o /tmp/broadsheet-ny.html
 
 python3 skills/broadsheet/scripts/cli.py render /tmp/sample-issue.json \
-  --theme dev-digest -o /tmp/broadsheet-dev.html
+  --theme dev-digest --target browser -o /tmp/broadsheet-dev.html
 ```
 
 ### One-Shot `build` &amp; Profile Initialization
 
 ```bash
-# One-shot RSS build
+# One-shot RSS build for local browser viewing
 python3 skills/broadsheet/scripts/cli.py build \
   --from rss examples/sample-feed.xml \
-  --theme salmon-broadsheet -o /tmp/broadsheet-rss.html
+  --theme salmon-broadsheet --target browser -o /tmp/broadsheet-rss.html
 
 # Create a local personalization profile (~/.config/broadsheet/profile.json)
 python3 skills/broadsheet/scripts/cli.py init-profile \
@@ -80,11 +82,19 @@ python3 skills/broadsheet/scripts/cli.py init-profile \
   --digested-label "_Broadsheet/Read"
 ```
 
-### Installing Your Local Checkout in Antigravity
+### Installing &amp; Validating Locally Across Agents
 
 ```bash
+# Google Antigravity
 agy plugin validate --strict .
 agy plugin install .
+
+# Claude Code / Claude CLI
+claude plugin validate --strict .
+claude --plugin-dir .
+
+# OpenAI Codex CLI
+codex plugin marketplace add .
 ```
 
 ---
