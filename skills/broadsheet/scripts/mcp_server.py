@@ -1451,6 +1451,13 @@ def build_http_server(
                     },
                 )
                 return
+            if req_path.rstrip("/") == "/mcp":
+                self._send_json(
+                    HTTPStatus.METHOD_NOT_ALLOWED,
+                    {"error": "Method not allowed. POST JSON-RPC 2.0 requests to /mcp."},
+                    extra_headers={"Allow": "POST, DELETE"},
+                )
+                return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found. POST JSON-RPC 2.0 to /mcp."})
 
         def do_DELETE(self) -> None:  # noqa: N802

@@ -417,7 +417,15 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
             self.assertEqual(render_resp["result"]["structuredContent"]["theme"], "dev-digest")
             self.assertIn("Multi-Instance Safe", render_resp["result"]["structuredContent"]["html"])
 
-            # 6) DELETE /mcp is a harmless 204 no-op in stateless mode
+            # 6) GET /mcp returns 405 Method Not Allowed with Allow: POST, DELETE per MCP Streamable HTTP spec
+            try:
+                urllib.request.urlopen(f"{base1}/mcp", timeout=5)
+                self.fail("Expected HTTP 405 on GET /mcp")
+            except urllib.error.HTTPError as err:
+                self.assertEqual(err.code, 405)
+                self.assertEqual(err.headers.get("Allow"), "POST, DELETE")
+
+            # 7) DELETE /mcp is a harmless 204 no-op in stateless mode
             del_req = urllib.request.Request(f"{base1}/mcp", method="DELETE")
             with urllib.request.urlopen(del_req, timeout=5) as dr:
                 self.assertEqual(dr.status, 204)
