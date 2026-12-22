@@ -23,6 +23,15 @@ Before fetching or rendering, check whether the user already has a local profile
 - **If the user asks to personalize Broadsheet** (e.g., set their Gmail label, preferred role/lens, masthead title, RSS feeds, or theme), run `scripts/cli.py init-profile` with their choices. See [references/personalization.md](./references/personalization.md) for all supported profile keys and example agent workflows.
 - `scripts/cli.py` automatically loads `~/.config/broadsheet/profile.json` (or `--profile <path>`) so personal Gmail labels, subscriptions, and share URLs stay private on the user's machine and out of any repository.
 
+## Source Independence & Graceful Fallback Order
+
+Broadsheet is **self-sufficient** and does not require any external aggregator service. When the user asks for their digest without naming a specific input source, resolve in this order so each service works independently yet composes smoothly when available:
+
+1. **Direct Gmail (Self-Sufficient Primary)** — If the `gmail` plugin is connected, scan Gmail directly using `gmail_query` from `profile.json` (or default newsletter query), enrich links, cluster, apply `digested_label`, and render. *Zero reliance on Gemini.*
+2. **Gemini Share Feed (Opportunistic Upstream / Archive)** — If `gmail` is not connected (or the user asks to pull from their existing Gemini scheduled archive) and `gemini_share_url` is provided or set in `profile.json`, extract directly via `gemini-share`. *Zero reliance on Gmail plugin.*
+3. **RSS / Atom Feeds (Open Web)** — If `rss_feeds` are provided or configured in `profile.json`, fetch directly via `rss`. *Zero reliance on Gmail or Gemini.*
+4. **Pasted Markdown / Notes (Offline)** — Format any pasted text directly via `markdown`.
+
 ## Input Modes
 
 Pick the mode matching the user's request (see [references/aggregation-guide.md](./references/aggregation-guide.md) for full synthesis rules):
