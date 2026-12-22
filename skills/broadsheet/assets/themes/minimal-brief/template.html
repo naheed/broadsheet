@@ -10,32 +10,45 @@
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
-  <!-- Top Executive Bar -->
-  <header class="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--background)]/95 backdrop-blur-sm no-print">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <span class="w-2.5 h-2.5 rounded-sm bg-[var(--primary)] shrink-0"></span>
+  <!-- Solid Sticky Executive Bar -->
+  <header class="sticky top-0 z-40 border-b border-[var(--border)] brief-bar no-print">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <!-- Broadsheet emblem (replaces placeholder square) -->
+        <svg width="24" height="24" viewBox="0 0 256 256" class="shrink-0" aria-hidden="true">
+          <rect x="20" y="20" width="216" height="216" rx="34" fill="none" stroke="currentColor" stroke-width="14"/>
+          <rect x="52" y="54" width="152" height="18" rx="4" fill="currentColor"/>
+          <rect x="52" y="82" width="152" height="8" rx="4" fill="#b42d24"/>
+          <rect x="52" y="106" width="52" height="52" rx="6" fill="#b42d24"/>
+          <rect x="120" y="108" width="84" height="10" rx="5" fill="currentColor"/>
+          <rect x="120" y="130" width="72" height="10" rx="5" fill="currentColor" opacity="0.7"/>
+          <rect x="120" y="150" width="84" height="10" rx="5" fill="currentColor" opacity="0.7"/>
+          <rect x="52" y="176" width="152" height="10" rx="5" fill="currentColor" opacity="0.8"/>
+        </svg>
         <div class="min-w-0">
-          <h1 id="pubWordmark" class="text-sm sm:text-base font-bold tracking-tight uppercase truncate">BROADSHEET</h1>
-          <div id="issueDateline" class="text-xs text-[var(--muted-foreground)] font-mono-meta truncate"></div>
+          <h1 id="pubWordmark" class="text-sm sm:text-base font-bold tracking-tight uppercase truncate leading-tight">BROADSHEET</h1>
+          <div id="issueDateline" class="text-[11px] text-[var(--muted-foreground)] font-mono-meta truncate"></div>
         </div>
       </div>
 
       <div class="flex items-center gap-2 flex-wrap">
         <select id="issueSelect" aria-label="Select issue" class="text-xs bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2.5 py-1.5 cursor-pointer"></select>
         <input id="searchInput" type="search" placeholder="Filter brief..." class="text-xs bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2.5 py-1.5 w-36 sm:w-48 focus:outline-none" />
-        <button id="toggleAllDetails" class="text-xs px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] hover:opacity-80 cursor-pointer">Expand All</button>
-        <button id="savedOnlyBtn" class="text-xs px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] hover:opacity-80 cursor-pointer">Saved (<span id="savedBadge">0</span>)</button>
+        <button id="toggleAllDetails" aria-pressed="false" class="text-xs px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] hover:opacity-80 cursor-pointer">Expand All</button>
+        <button id="savedOnlyBtn" aria-pressed="false" class="text-xs px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] hover:opacity-80 cursor-pointer">Saved (<span id="savedBadge">0</span>)</button>
       </div>
     </div>
   </header>
 
   <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-    <!-- Sticky Left Sidebar Index (Desktop) -->
+    <!-- Synchronized Sticky Left Sidebar Index (Desktop) -->
     <aside class="hidden lg:block lg:col-span-3">
       <div class="sticky top-20 space-y-5">
         <div>
-          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)] mb-2">In This Brief</div>
+          <div class="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)] mb-2">
+            <span>In This Brief</span>
+            <span id="tocCount" class="font-mono-meta text-[11px] font-normal"></span>
+          </div>
           <nav id="sidebarToc" class="space-y-1.5 text-xs"></nav>
         </div>
         <div class="pt-4 border-t border-[var(--border)]">
@@ -53,7 +66,7 @@
       <!-- Mobile Rubric Strip -->
       <div id="mobileRubricFilters" class="flex lg:hidden items-center gap-1.5 overflow-x-auto whitespace-nowrap no-scrollbar pb-1"></div>
 
-      <div id="issueIntroWrap" class="hidden p-4 rounded-lg border border-[var(--border)] bg-[var(--card)] text-sm text-[var(--muted-foreground)]"></div>
+      <div id="issueIntroWrap" class="hidden px-4 py-3 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--muted-foreground)]"></div>
 
       <div id="storiesContainer" class="space-y-4"></div>
 

@@ -77,8 +77,15 @@ Content Adapters (scripts/ingest/)  ──▶  Issue Bundle JSON v1.0  ──▶
 
 ## Built-In Themes
 
-1. **`new-yorker` *(default)*** — Literary magazine spread featuring a tall serif masthead, double hairline rules, vermilion section rubrics, bespoke pen-and-ink SVG spot illustrations, serif drop caps, two-column desktop layouts, **Exec Brief / Full Issue / Saved** modes, archive search (`/`), `j`/`k` navigation, `A-`/`A+` sizing, and an optional archival **Print Paper** toggle.
-2. **`minimal-brief`** — High-density Swiss-grid executive brief with a sticky left table of contents, beat filter chips, inline KPI pills, and 1-click expandable deep dives.
+### 1. `new-yorker` *(default)*
+Literary magazine spread with a compact above-the-fold serif masthead, asymmetric **8-column essay + 4-column Margin Rail** (featuring **By the Numbers** stat cards and hover-synced **`[1]`/`[2]` numbered references**), editorial **Pull Quotes**, auto-chunked deep-reading paragraphs, bespoke pen-and-ink SVG spot art, a 30-second **Exec Brief** mode, archive search (`/`), `j`/`k` navigation, `A-`/`A+` sizing, and an explicit **Theme | Paper** archival print toggle.
+
+![Broadsheet New Yorker Editorial Theme](assets/preview-new-yorker.png)
+
+### 2. `minimal-brief`
+High-density Swiss-grid executive brief with a synchronized sticky left table of contents, live beat filter chips, structured stat pills, expandable deep dives with pull quotes, and domain-tagged citation cards.
+
+![Broadsheet Minimal Brief Theme](assets/preview-minimal-brief.png)
 
 List available themes anytime:
 

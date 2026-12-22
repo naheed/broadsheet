@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-from core.metrics import estimate_read_minutes, extract_key_figures
+from core.metrics import build_story_enrichment, chunk_paragraphs, estimate_read_minutes
 from core.rubrics import classify_rubric
 from core.schema import (
     DEFAULT_PUBLICATION,
@@ -182,21 +182,23 @@ def ingest_rss(
         url = it["url"]
         domain = publisher_from_url(url) if url else it["feed"]
         rubric, motif = classify_rubric(title, f"{summary} {body}")
-        figs = extract_key_figures(f"{title} {summary} {body}")
+        enrichment = build_story_enrichment(summary, "", body, title)
+        story_key = f"{issue_number}:{idx}"
 
-        paras = [p.strip() for p in re.split(r"\n\s*\n", body) if p.strip()]
+        paras = chunk_paragraphs(body, max_words=75)
         details_html = "\n".join(f"<p>{html.escape(p)}</p>" for p in paras[:6])
         if url:
             details_html += (
                 f'\n<p>Read the original dispatch at '
                 f'<a href="{html.escape(url, quote=True)}" target="_blank" '
-                f'rel="noopener noreferrer" class="bs-link">{html.escape(it["feed"])}</a>.</p>'
+                f'rel="noopener noreferrer" class="bs-link">{html.escape(it["feed"])}</a>'
+                f'<sup class="bs-cite" data-cite-ref="{story_key}:1" title="Source [1]">1</sup>.</p>'
             )
 
-        links = [{"label": title, "url": url, "domain": domain}] if url else []
+        links = [{"index": 1, "label": title, "url": url, "domain": domain}] if url else []
         if url:
             issue_sources.append(
-                {"label": title, "url": url, "domain": domain, "story_number": str(idx)}
+                {"index": 1, "label": title, "url": url, "domain": domain, "story_number": str(idx)}
             )
 
         stories.append(
@@ -209,7 +211,9 @@ def ingest_rss(
                 "why_html": "",
                 "details_html": details_html,
                 "links": links,
-                "key_figures": figs,
+                "key_figures": enrichment["key_figures"],
+                "stats": enrichment["stats"],
+                "pull_quote": enrichment["pull_quote"],
                 "read_minutes": estimate_read_minutes(f"{summary} {body}"),
             }
         )

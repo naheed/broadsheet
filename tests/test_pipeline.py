@@ -16,7 +16,12 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = REPO_ROOT / "skills" / "broadsheet" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-from core.metrics import extract_key_figures  # noqa: E402
+from core.metrics import (  # noqa: E402
+    chunk_paragraphs,
+    extract_key_figures,
+    extract_pull_quote,
+    extract_structured_stats,
+)
 from core.profile import load_profile, write_profile_template  # noqa: E402
 from core.rubrics import classify_rubric  # noqa: E402
 from core.schema import validate_bundle  # noqa: E402
@@ -43,11 +48,36 @@ class TestCoreUtilities(unittest.TestCase):
         self.assertEqual(classify_rubric("Zero-Day Vulnerability and Cyber Breach Oversight")[0], "SECURITY & TRUST")
         self.assertEqual(classify_rubric("Solid-State Grid Energy Storage Clinical & Physics Trial")[0], "SCIENCE & HEALTH")
 
-    def test_key_figures_dedup(self) -> None:
-        figs = extract_key_figures("Pricing stays at $4/$20 per million with 1M-token context, 372 tok/s, and 10x gains.")
+    def test_key_figures_and_structured_stats(self) -> None:
+        text = "Pricing stays at $4/$20 per million with 1M-token context, 372 tok/s output speed, and 68% inference savings."
+        figs = extract_key_figures(text)
         self.assertIn("$4/$20 per million", figs)
         self.assertIn("1M-token", figs)
         self.assertNotIn("$4", figs)
+
+        stats = extract_structured_stats(text, limit=3)
+        self.assertGreaterEqual(len(stats), 2)
+        self.assertTrue(all("value" in s and "label" in s and s["label"] for s in stats))
+
+    def test_pull_quote_and_paragraph_chunking(self) -> None:
+        pq = extract_pull_quote(
+            "Short summary.",
+            "Architecture discipline matters: routing layers unlock gross margin without locking teams into one vendor.",
+            "Details with more context.",
+        )
+        self.assertIn("routing layers", pq)
+
+        dense = " ".join(
+            [
+                "First sentence introduces the architectural shift across distributed inference clusters today.",
+                "Second sentence explains how sparse mixture-of-experts models achieve sub-200ms latency on single GPUs.",
+                "Third sentence details quantized FP8 serving benchmarks across three independent enterprise evaluations.",
+                "Fourth sentence highlights compliance benefits for regulated healthcare and financial organizations.",
+                "Fifth sentence concludes that evaluation discipline now outweighs raw parameter count in production.",
+            ]
+        )
+        chunks = chunk_paragraphs(dense, max_words=35)
+        self.assertGreaterEqual(len(chunks), 2)
 
     def test_profile_roundtrip(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -90,8 +120,16 @@ class TestIngestionAndRendering(unittest.TestCase):
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
         bundle = ingest_markdown(md, issue_number=7, timestamp_iso="2026-12-22")
         self.assertEqual(validate_bundle(bundle), [])
-        self.assertEqual(bundle["editions"][0]["story_count"], 3)
-        self.assertTrue(bundle["editions"][0]["housekeeping_html"])
+        ed = bundle["editions"][0]
+        self.assertEqual(ed["story_count"], 3)
+        self.assertTrue(ed["housekeeping_html"])
+        self.assertNotIn("Housekeeping note:", ed["housekeeping_html"])
+
+        st0 = ed["stories"][0]
+        self.assertTrue(st0["stats"])
+        self.assertTrue(st0["pull_quote"])
+        self.assertIn("data-cite-ref", st0["details_html"])
+        self.assertEqual(st0["links"][0]["index"], 1)
 
         themes = list_themes()
         theme_ids = {t["id"] for t in themes}

@@ -7,7 +7,12 @@ import html
 import re
 from typing import Any
 
-from core.metrics import estimate_read_minutes, extract_key_figures, unescape_md
+from core.metrics import (
+    build_story_enrichment,
+    chunk_paragraphs,
+    estimate_read_minutes,
+    unescape_md,
+)
 from core.rubrics import classify_rubric
 from core.schema import (
     DEFAULT_PUBLICATION,
@@ -18,10 +23,10 @@ from core.schema import (
 from core.urls import publisher_from_url, unwrap_url
 
 
-def extract_links(md_text: str) -> list[dict[str, str]]:
-    """Extract deduplicated markdown links with unwrapped, tracker-free URLs."""
+def extract_links(md_text: str) -> list[dict[str, Any]]:
+    """Extract deduplicated markdown links with 1-based citation indices and clean URLs."""
     seen: set[str] = set()
-    links: list[dict[str, str]] = []
+    links: list[dict[str, Any]] = []
     for match in re.finditer(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", md_text):
         label = re.sub(r"[*`]", "", unescape_md(match.group(1))).strip()
         url = unwrap_url(match.group(2))
@@ -29,6 +34,7 @@ def extract_links(md_text: str) -> list[dict[str, str]]:
             seen.add(url)
             links.append(
                 {
+                    "index": len(links) + 1,
                     "label": label or publisher_from_url(url),
                     "url": url,
                     "domain": publisher_from_url(url),
@@ -37,8 +43,13 @@ def extract_links(md_text: str) -> list[dict[str, str]]:
     return links
 
 
-def md_inline_to_html(text: str) -> str:
-    """Safely convert inline Markdown (links, inline code, bold, italic) to HTML."""
+def md_inline_to_html(
+    text: str,
+    *,
+    cite_map: dict[str, int] | None = None,
+    story_key: str = "",
+) -> str:
+    """Safely convert inline Markdown (links + optional [N] citation badges, code, bold, italic)."""
     text = unescape_md(text.strip())
     tokens: list[str] = []
 
@@ -47,11 +58,20 @@ def md_inline_to_html(text: str) -> str:
         label_html = html.escape(raw_label)
         label_html = re.sub(r"`([^`]+)`", r'<code class="bs-code">\1</code>', label_html)
         label_html = re.sub(r"\*([^*]+)\*", r"<em>\1</em>", label_html)
-        url = html.escape(unwrap_url(match.group(2)), quote=True)
+        clean_url = unwrap_url(match.group(2))
+        url_attr = html.escape(clean_url, quote=True)
+        cite_num = cite_map.get(clean_url) if cite_map else None
+        cite_badge = ""
+        if cite_num is not None:
+            cite_key = html.escape(f"{story_key}:{cite_num}" if story_key else str(cite_num), quote=True)
+            cite_badge = (
+                f'<sup class="bs-cite" data-cite-ref="{cite_key}" '
+                f'title="Source [{cite_num}]">{cite_num}</sup>'
+            )
         idx = len(tokens)
         tokens.append(
-            f'<a href="{url}" target="_blank" rel="noopener noreferrer" '
-            f'class="bs-link">{label_html}</a>'
+            f'<a href="{url_attr}" target="_blank" rel="noopener noreferrer" '
+            f'class="bs-link">{label_html}</a>{cite_badge}'
         )
         return f"\x00TOK{idx}\x00"
 
@@ -73,6 +93,13 @@ def md_inline_to_html(text: str) -> str:
         text = text.replace(f"\x00TOK{idx}\x00", tok)
 
     return text
+
+
+def _clean_housekeeping(text: str) -> str:
+    """Strip redundant leading 'Housekeeping note:' prefix so footer headings don't duplicate it."""
+    cleaned = text.strip()
+    cleaned = re.sub(r"(?i)^\*?Housekeeping\s+note:\*?\s*", "", cleaned).strip()
+    return cleaned
 
 
 def _format_date(timestamp_iso: str | None) -> tuple[str, str, str, str]:
@@ -128,17 +155,18 @@ def parse_markdown_edition(
                 )
                 hk_m = hk_re.search(block)
                 if hk_m:
-                    housekeeping_parts.append(hk_m.group(0).strip())
+                    housekeeping_parts.append(_clean_housekeeping(hk_m.group(0)))
                     block = block[: hk_m.start()].strip()
 
             section_re = re.compile(
                 r"(?i)\*\*\s*(What'?s the TL;?DR|TL;?DR|The Brief|Why It Matters|"
-                r"More Details|In Depth)\s*:?\s*\*\*\s*:?\s*"
+                r"Pull Quote|More Details|In Depth)\s*:?\s*\*\*\s*:?\s*"
             )
             sec_matches = list(section_re.finditer(block))
             tldr = ""
             why = ""
             details = ""
+            explicit_quote = ""
 
             if sec_matches:
                 for s_i, sm in enumerate(sec_matches):
@@ -150,6 +178,8 @@ def parse_markdown_edition(
                         tldr = val
                     elif "why" in label:
                         why = val
+                    elif "quote" in label:
+                        explicit_quote = val.strip('"“”* ')
                     elif "detail" in label or "depth" in label:
                         details = val
             else:
@@ -160,7 +190,19 @@ def parse_markdown_edition(
 
             rubric, motif = classify_rubric(headline, f"{tldr} {details}")
             story_links = extract_links(f"{tldr}\n{why}\n{details}")
-            key_figures = extract_key_figures(f"{headline} {tldr} {details}")
+            cite_map = {lk["url"]: lk["index"] for lk in story_links}
+            story_key = f"{issue_number}:{story_num}"
+
+            enrichment = build_story_enrichment(tldr, why, details, headline)
+            if explicit_quote:
+                enrichment["pull_quote"] = explicit_quote
+
+            detail_paras = chunk_paragraphs(details, max_words=75) if details else []
+            details_html = "\n".join(
+                f"<p>{md_inline_to_html(p, cite_map=cite_map, story_key=story_key)}</p>"
+                for p in detail_paras
+            )
+
             full_text = f"{tldr} {why} {details}"
 
             stories.append(
@@ -172,20 +214,22 @@ def parse_markdown_edition(
                     "tldr_md": tldr,
                     "why_md": why,
                     "details_md": details,
-                    "tldr_html": md_inline_to_html(tldr),
-                    "why_html": md_inline_to_html(why) if why else "",
-                    "details_html": "\n".join(
-                        f"<p>{md_inline_to_html(p)}</p>"
-                        for p in re.split(r"\n\s*\n", details)
-                        if p.strip()
-                    ),
+                    "tldr_html": md_inline_to_html(tldr, cite_map=cite_map, story_key=story_key),
+                    "why_html": md_inline_to_html(why, cite_map=cite_map, story_key=story_key) if why else "",
+                    "details_html": details_html,
                     "links": story_links,
-                    "key_figures": key_figures,
+                    "key_figures": enrichment["key_figures"],
+                    "stats": enrichment["stats"],
+                    "pull_quote": enrichment["pull_quote"],
                     "read_minutes": estimate_read_minutes(full_text),
                 }
             )
     else:
         rubric, motif = classify_rubric(edition_title or "Morning Dispatch", raw)
+        story_links = extract_links(raw)
+        cite_map = {lk["url"]: lk["index"] for lk in story_links}
+        story_key = f"{issue_number}:1"
+        enrichment = build_story_enrichment(raw[:420], "", raw, edition_title or "Morning Dispatch")
         stories.append(
             {
                 "number": 1,
@@ -195,20 +239,21 @@ def parse_markdown_edition(
                 "tldr_md": raw[:420],
                 "why_md": "",
                 "details_md": raw,
-                "tldr_html": md_inline_to_html(raw[:420]),
+                "tldr_html": md_inline_to_html(raw[:420], cite_map=cite_map, story_key=story_key),
                 "why_html": "",
                 "details_html": "\n".join(
-                    f"<p>{md_inline_to_html(p)}</p>"
-                    for p in re.split(r"\n\s*\n", raw)
-                    if p.strip()
+                    f"<p>{md_inline_to_html(p, cite_map=cite_map, story_key=story_key)}</p>"
+                    for p in chunk_paragraphs(raw, max_words=75)
                 ),
-                "links": extract_links(raw),
-                "key_figures": extract_key_figures(raw),
+                "links": story_links,
+                "key_figures": enrichment["key_figures"],
+                "stats": enrichment["stats"],
+                "pull_quote": enrichment["pull_quote"],
                 "read_minutes": estimate_read_minutes(raw),
             }
         )
 
-    all_links: list[dict[str, str]] = []
+    all_links: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
     for st in stories:
         for lk in st["links"]:

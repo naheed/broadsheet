@@ -55,7 +55,9 @@ The **Issue Bundle JSON** is the strict contract between Broadsheet's **Content 
 | `why_html` | string | No | Safe inline HTML for **Why It Matters** pull-box. |
 | `details_html` | string | No | Paragraph HTML (`<p>...</p>`) for **In Depth (More Details)**. |
 | `key_figures` | string[] | No | Up to 4 quantitative callout chips (prices, percentages, vote counts). |
-| `links` | SourceLink[] | No | Unwrapped primary outbound links cited in the story. |
+| `stats` | `{value, label}[]` | No | Up to 3 structured "By the Numbers" stat callouts (large numeral + short uppercase context caption). |
+| `pull_quote` | string | No | Crisp editorial pull quote displayed between hairlines inside the dispatch (auto-extracted if omitted). |
+| `links` | SourceLink[] | No | Unwrapped primary outbound links cited in the story (each includes 1-based `index` matching inline `[N]` citations). |
 | `read_minutes` | integer | No | Estimated reading time in minutes. |
 
 ## Validating Any JSON File

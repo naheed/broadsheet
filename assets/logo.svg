@@ -1,16 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Broadsheet logo">
-  <!-- 1:1 square icon with ~10% transparent padding, high contrast on both light and dark themes -->
-  <rect x="24" y="24" width="208" height="208" rx="40" fill="#FAF7F0" stroke="#242220" stroke-width="6"/>
-  <!-- Iconic broadsheet masthead double rules -->
-  <line x1="54" y1="62" x2="202" y2="62" stroke="#1A1917" stroke-width="5" stroke-linecap="round"/>
-  <line x1="54" y1="72" x2="202" y2="72" stroke="#1A1917" stroke-width="1.8" stroke-linecap="round" opacity="0.55"/>
-  <!-- Editorial monocle & vermilion focal mark -->
-  <circle cx="112" cy="128" r="34" fill="none" stroke="#1A1917" stroke-width="6"/>
-  <circle cx="112" cy="128" r="24" fill="none" stroke="#1A1917" stroke-width="2" stroke-dasharray="4 5" opacity="0.65"/>
-  <circle cx="112" cy="128" r="8" fill="#B8332A"/>
-  <path d="M146 128 C166 128, 174 146, 194 142" fill="none" stroke="#1A1917" stroke-width="5" stroke-linecap="round"/>
-  <circle cx="196" cy="142" r="5" fill="#B8332A"/>
-  <!-- Bottom double rules -->
-  <line x1="54" y1="184" x2="202" y2="184" stroke="#1A1917" stroke-width="1.8" stroke-linecap="round" opacity="0.55"/>
-  <line x1="54" y1="194" x2="202" y2="194" stroke="#1A1917" stroke-width="5" stroke-linecap="round"/>
+  <!-- 1:1 icon (~10% transparent padding) engineered with bold optical strokes for crisp 24px–128px legibility -->
+  <rect x="24" y="24" width="208" height="208" rx="38" fill="#FAF7F0" stroke="#1A1917" stroke-width="10"/>
+  <!-- Broadsheet folded right page edge accent -->
+  <path d="M188 54 V202" stroke="#1A1917" stroke-width="6" stroke-linecap="round" opacity="0.22"/>
+  <!-- Iconic Broadsheet double masthead rule -->
+  <rect x="52" y="54" width="152" height="18" rx="4" fill="#1A1917"/>
+  <rect x="52" y="80" width="152" height="7" rx="3.5" fill="#B8332A"/>
+  <!-- Left editorial lead block (vermilion drop-cap square + column lines) -->
+  <rect x="52" y="102" width="54" height="54" rx="8" fill="#B8332A"/>
+  <path d="M68 114 H84 C91 114 95 117.5 95 122.5 C95 126.5 92.5 129 88.5 130 C93.5 131 96.5 134.5 96.5 139.5 C96.5 145.5 91.5 149 83.5 149 H68 Z M76 121 V127 H82.5 C85.5 127 87 125.5 87 124 C87 122 85.5 121 82.5 121 Z M76 133.5 V142 H83.5 C87 142 88.5 140.5 88.5 137.8 C88.5 135 86.8 133.5 83.5 133.5 Z" fill="#FAF7F0"/>
+  <!-- Right multi-column editorial text rules -->
+  <rect x="120" y="104" width="84" height="10" rx="5" fill="#1A1917"/>
+  <rect x="120" y="124" width="76" height="10" rx="5" fill="#1A1917" opacity="0.72"/>
+  <rect x="120" y="144" width="84" height="10" rx="5" fill="#1A1917" opacity="0.72"/>
+  <!-- Bottom full-width broadsheet rules -->
+  <rect x="52" y="170" width="152" height="10" rx="5" fill="#1A1917" opacity="0.82"/>
+  <rect x="52" y="190" width="108" height="10" rx="5" fill="#1A1917" opacity="0.48"/>
 </svg>

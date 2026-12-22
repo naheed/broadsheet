@@ -1,5 +1,5 @@
-/* Broadsheet — New Yorker Editorial Theme Stylesheet
- * Edit typography, columns, drop caps, accent ink, or paper surfaces here
+/* Broadsheet — New Yorker Editorial Theme v1.1.0
+ * Edit typography, drop caps, pull quotes, margin rail, accent ink, or paper surfaces here
  * without touching any Python ingestion or parsing code.
  */
 
@@ -20,14 +20,19 @@ body {
   background-color: var(--background);
   color: var(--foreground);
   font-size: 16px;
-  line-height: 1.72;
+  line-height: 1.7;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* Optional authentic archival print paper mode */
+/* Optional archival print paper mode */
 body[data-paper="print"] {
   background-color: #faf7f0 !important;
   color: #1a1917 !important;
+}
+body[data-paper="print"] .paper-bar {
+  background-color: #faf7f0 !important;
+  border-color: #d6cebf !important;
+  box-shadow: 0 1px 6px rgba(26, 25, 23, 0.06);
 }
 body[data-paper="print"] .paper-surface {
   background-color: #f3eee3 !important;
@@ -37,7 +42,7 @@ body[data-paper="print"] .paper-card {
   border-color: #d8cfc0 !important;
 }
 body[data-paper="print"] .paper-border {
-  border-color: #2b2926 !important;
+  border-color: #262421 !important;
 }
 body[data-paper="print"] .paper-hairline {
   border-color: #d6cebf !important;
@@ -46,35 +51,49 @@ body[data-paper="print"] .paper-muted {
   color: #5c564c !important;
 }
 
-.bs-accent {
-  color: #b8332a;
-}
-html:not(.light) body:not([data-paper="print"]) .bs-accent {
-  color: #e26d63;
-}
-.bs-accent-bg {
-  background-color: #b8332a;
-}
-html:not(.light) body:not([data-paper="print"]) .bs-accent-bg {
-  background-color: #e26d63;
+/* Sticky bar solid background & subtle elevation to prevent scrolled text bleed */
+.paper-bar {
+  background-color: var(--background);
+  box-shadow: 0 1px 8px color-mix(in srgb, currentColor 8%, transparent);
 }
 
-/* Classic editorial drop cap */
+/* High-contrast vermilion accent (WCAG AA on both Light/Print and Dark surfaces) */
+.bs-accent {
+  color: #b42d24;
+}
+html:not(.light) body:not([data-paper="print"]) .bs-accent {
+  color: #f08278;
+}
+.bs-accent-bg {
+  background-color: #b42d24;
+}
+html:not(.light) body:not([data-paper="print"]) .bs-accent-bg {
+  background-color: #f08278;
+}
+.bs-accent-border {
+  border-color: #b42d24;
+}
+html:not(.light) body:not([data-paper="print"]) .bs-accent-border {
+  border-color: #f08278;
+}
+
+/* Refined drop cap with optical kerning */
 .bs-dropcap::first-letter {
   float: left;
   font-family: "Didot", "Bodoni MT", "Baskerville", "Georgia", serif;
-  font-size: 3.65em;
+  font-size: 3.45em;
   line-height: 0.82;
-  padding-top: 0.08em;
-  padding-right: 0.12em;
-  padding-bottom: 0.04em;
+  padding-top: 0.07em;
+  padding-right: 0.08em;
+  padding-bottom: 0.03em;
   font-weight: 400;
-  color: #b8332a;
+  color: #b42d24;
 }
 html:not(.light) body:not([data-paper="print"]) .bs-dropcap::first-letter {
-  color: #e26d63;
+  color: #f08278;
 }
 
+/* Editorial hyperlinks & numbered superscript citation markers */
 .bs-link {
   color: inherit;
   text-decoration: underline;
@@ -84,12 +103,58 @@ html:not(.light) body:not([data-paper="print"]) .bs-dropcap::first-letter {
   transition: text-decoration-color 0.15s ease, color 0.15s ease;
 }
 .bs-link:hover {
-  color: #b8332a;
-  text-decoration-color: #b8332a;
+  color: #b42d24;
+  text-decoration-color: #b42d24;
 }
 html:not(.light) body:not([data-paper="print"]) .bs-link:hover {
-  color: #e26d63;
-  text-decoration-color: #e26d63;
+  color: #f08278;
+  text-decoration-color: #f08278;
+}
+
+.bs-cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 2px;
+  padding: 0 4px;
+  min-width: 15px;
+  height: 15px;
+  font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  border-radius: 3px;
+  vertical-align: super;
+  cursor: pointer;
+  color: #b42d24;
+  background: color-mix(in srgb, #b42d24 12%, transparent);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+html:not(.light) body:not([data-paper="print"]) .bs-cite {
+  color: #f08278;
+  background: color-mix(in srgb, #f08278 16%, transparent);
+}
+.bs-cite.is-active,
+.bs-cite:hover {
+  color: #ffffff !important;
+  background: #b42d24 !important;
+}
+html:not(.light) body:not([data-paper="print"]) .bs-cite.is-active,
+html:not(.light) body:not([data-paper="print"]) .bs-cite:hover {
+  color: #141416 !important;
+  background: #f08278 !important;
+}
+
+.ref-card {
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+.ref-card.is-highlighted {
+  border-color: #b42d24 !important;
+  background: color-mix(in srgb, #b42d24 8%, transparent) !important;
+}
+html:not(.light) body:not([data-paper="print"]) .ref-card.is-highlighted {
+  border-color: #f08278 !important;
+  background: color-mix(in srgb, #f08278 12%, transparent) !important;
 }
 
 .bs-code {
@@ -100,36 +165,32 @@ html:not(.light) body:not([data-paper="print"]) .bs-link:hover {
   background: color-mix(in srgb, currentColor 8%, transparent);
 }
 
-/* Two-column literary magazine spread on wide viewports */
-@media (min-width: 960px) {
-  .bs-columns {
-    column-count: 2;
-    column-gap: 2.75rem;
-    column-rule: 1px solid color-mix(in srgb, currentColor 14%, transparent);
-  }
-  .bs-columns p {
-    break-inside: avoid-column;
-  }
-}
-.bs-columns p + p {
-  margin-top: 1rem;
-  text-indent: 1.5em;
+/* Breathable single-column literary paragraphs inside the 8-col essay rail */
+.bs-essay p + p {
+  margin-top: 1.05rem;
 }
 
+/* Editorial Pull Quote */
+.bs-pullquote {
+  border-top: 2px solid currentColor;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+}
+
+/* Masthead double rules */
 .masthead-rule-top {
   border-top: 3px solid currentColor;
-  padding-top: 3px;
+  padding-top: 2px;
   border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent);
 }
 .masthead-rule-bottom {
   border-top: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-  padding-top: 3px;
+  padding-top: 2px;
   border-bottom: 2px solid currentColor;
 }
 
-.reader-scale-sm .article-prose { font-size: 0.96rem; line-height: 1.68; }
-.reader-scale-md .article-prose { font-size: 1.08rem; line-height: 1.76; }
-.reader-scale-lg .article-prose { font-size: 1.2rem; line-height: 1.82; }
+.reader-scale-sm .article-prose { font-size: 0.96rem; line-height: 1.66; }
+.reader-scale-md .article-prose { font-size: 1.06rem; line-height: 1.74; }
+.reader-scale-lg .article-prose { font-size: 1.18rem; line-height: 1.80; }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

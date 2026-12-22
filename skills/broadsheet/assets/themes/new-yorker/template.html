@@ -10,51 +10,66 @@
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 reader-scale-md">
+  <!-- Reading Progress Hairline -->
   <div class="fixed top-0 left-0 right-0 h-[3px] z-50 no-print" style="background: color-mix(in srgb, currentColor 8%, transparent);">
     <div id="readProgress" class="h-full bs-accent-bg transition-all duration-150" style="width: 0%;"></div>
   </div>
 
-  <header class="sticky top-[3px] z-40 border-b border-[var(--border)] paper-hairline no-print backdrop-blur-md" style="background: color-mix(in srgb, var(--background) 92%, transparent);">
-    <div id="stickyBg" class="max-w-5xl mx-auto px-4 sm:px-6 h-12 flex items-center justify-between gap-2 text-xs">
+  <!-- Solid Sticky Utility Bar -->
+  <header class="sticky top-[3px] z-40 border-b border-[var(--border)] paper-hairline paper-bar no-print">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-11 flex items-center justify-between gap-2 text-xs">
+      <!-- Issue Archive Switcher -->
       <div class="flex items-center gap-1.5 min-w-0">
         <button id="prevIssueBtn" title="Older issue" class="px-2 py-1 rounded border border-[var(--border)] paper-hairline hover:opacity-80 disabled:opacity-30 cursor-pointer" aria-label="Older issue">&#8592;</button>
-        <select id="issueSelect" aria-label="Select issue" class="font-kicker tracking-wider uppercase text-xs bg-[var(--card)] paper-card text-inherit border border-[var(--border)] paper-hairline rounded px-2.5 py-1 max-w-[180px] sm:max-w-[240px] truncate cursor-pointer focus:outline-none"></select>
+        <select id="issueSelect" aria-label="Select issue" class="font-kicker tracking-wider uppercase text-xs bg-[var(--card)] paper-card text-inherit border border-[var(--border)] paper-hairline rounded px-2.5 py-1 max-w-[175px] sm:max-w-[230px] truncate cursor-pointer focus:outline-none"></select>
         <button id="nextIssueBtn" title="Newer issue" class="px-2 py-1 rounded border border-[var(--border)] paper-hairline hover:opacity-80 disabled:opacity-30 cursor-pointer" aria-label="Newer issue">&#8594;</button>
       </div>
 
+      <!-- Desktop Controls -->
       <div class="hidden sm:flex items-center gap-2">
-        <div class="inline-flex rounded border border-[var(--border)] paper-hairline overflow-hidden font-kicker uppercase tracking-wider text-[11px]">
+        <div class="inline-flex rounded border border-[var(--border)] paper-hairline overflow-hidden font-kicker uppercase tracking-wider text-[11px]" role="group" aria-label="Reading mode">
           <button data-mode="full" class="mode-btn px-2.5 py-1 cursor-pointer">Full Issue</button>
           <button data-mode="brief" class="mode-btn px-2.5 py-1 cursor-pointer border-l border-[var(--border)] paper-hairline">Exec Brief</button>
           <button data-mode="saved" class="mode-btn px-2.5 py-1 cursor-pointer border-l border-[var(--border)] paper-hairline">Saved <span id="savedCountBadge" class="ml-0.5 opacity-70">0</span></button>
         </div>
-        <button id="searchToggleBtn" title="Search issues (/)" class="px-2.5 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px] hover:opacity-80 cursor-pointer">Search</button>
-        <div class="inline-flex rounded border border-[var(--border)] paper-hairline overflow-hidden text-[11px]">
+
+        <button id="searchToggleBtn" title="Search issues (/)" aria-expanded="false" class="px-2.5 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px] hover:opacity-80 cursor-pointer">Search</button>
+
+        <div class="inline-flex rounded border border-[var(--border)] paper-hairline overflow-hidden text-[11px]" role="group" aria-label="Text size">
           <button id="fontDownBtn" title="Smaller type" class="px-2 py-1 hover:opacity-80 cursor-pointer font-serif">A-</button>
           <button id="fontUpBtn" title="Larger type" class="px-2 py-1 border-l border-[var(--border)] paper-hairline hover:opacity-80 cursor-pointer font-serif">A+</button>
         </div>
-        <button id="paperToggleBtn" title="Toggle archival print paper" class="px-2.5 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px] hover:opacity-80 cursor-pointer">Print Paper</button>
+
+        <!-- Explicit 2-state Paper Switcher -->
+        <div class="inline-flex rounded border border-[var(--border)] paper-hairline overflow-hidden font-kicker uppercase tracking-wider text-[11px]" role="group" aria-label="Surface theme">
+          <button data-paper-choice="auto" class="paper-btn px-2 py-1 cursor-pointer">Theme</button>
+          <button data-paper-choice="print" class="paper-btn px-2 py-1 border-l border-[var(--border)] paper-hairline cursor-pointer">Paper</button>
+        </div>
       </div>
 
+      <!-- Mobile Controls -->
       <div class="flex sm:hidden items-center gap-1.5">
         <button id="mobileBriefBtn" class="px-2 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px] cursor-pointer">Brief</button>
-        <button id="mobileToolsToggle" class="px-2 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px] cursor-pointer">Menu</button>
+        <button id="mobileToolsToggle" aria-expanded="false" class="px-2 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px] cursor-pointer">Menu</button>
       </div>
     </div>
 
+    <!-- Collapsible Mobile Drawer -->
     <div id="mobileToolsDrawer" class="hidden sm:hidden border-t border-[var(--border)] paper-hairline px-4 py-2.5 space-y-2 text-xs">
       <div class="flex flex-wrap items-center gap-2">
         <button data-mode="full" class="mode-btn px-2.5 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px]">Full</button>
         <button data-mode="brief" class="mode-btn px-2.5 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px]">Brief</button>
         <button data-mode="saved" class="mode-btn px-2.5 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px]">Saved</button>
-        <button id="mobilePaperBtn" class="px-2.5 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px]">Print Paper</button>
+        <button data-paper-choice="auto" class="paper-btn px-2 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px]">Theme</button>
+        <button data-paper-choice="print" class="paper-btn px-2 py-1 rounded border border-[var(--border)] paper-hairline font-kicker uppercase tracking-wider text-[11px]">Paper</button>
         <button id="mobileFontBtn" class="px-2.5 py-1 rounded border border-[var(--border)] paper-hairline font-serif text-[11px]">Aa Size</button>
       </div>
       <input id="mobileSearchInput" type="search" placeholder="Filter stories across issues..." class="w-full px-3 py-1.5 rounded border border-[var(--border)] paper-hairline bg-[var(--card)] paper-card text-xs focus:outline-none" />
     </div>
 
+    <!-- Collapsible Desktop Search Strip -->
     <div id="searchBar" class="hidden border-t border-[var(--border)] paper-hairline">
-      <div class="max-w-5xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-3">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-3">
         <span class="font-kicker uppercase tracking-widest text-[11px] text-[var(--muted-foreground)] paper-muted">Archive Search</span>
         <input id="searchInput" type="search" placeholder="Search headlines, topics, numbers, or companies across loaded issues..." class="flex-1 bg-transparent text-sm focus:outline-none placeholder:opacity-50" />
         <span id="searchStatus" class="font-mono-meta text-[11px] text-[var(--muted-foreground)] paper-muted"></span>
@@ -63,63 +78,84 @@
     </div>
   </header>
 
-  <main class="max-w-5xl mx-auto px-4 sm:px-8 pt-6 sm:pt-10 pb-20">
-    <section class="text-center mb-8 sm:mb-12">
-      <div class="masthead-rule-top paper-border mb-3"></div>
-      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-kicker uppercase tracking-[0.18em] text-[var(--muted-foreground)] paper-muted px-1 py-1">
+  <!-- Main Magazine Container -->
+  <main class="max-w-6xl mx-auto px-4 sm:px-8 pt-4 sm:pt-6 pb-20">
+    <!-- Compact Editorial Masthead (Lead Story starts cleanly above the fold) -->
+    <section id="mastheadFull" class="text-center mb-6 sm:mb-8">
+      <div class="masthead-rule-top paper-border mb-2"></div>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-kicker uppercase tracking-[0.18em] text-[var(--muted-foreground)] paper-muted px-1 py-0.5">
         <span id="issueVolMeta">VOL. I &middot; NO. 1</span>
         <span id="issueDateMeta" class="font-semibold text-inherit">TODAY</span>
         <span id="issueReadMeta">DAILY EDITION</span>
       </div>
 
-      <div class="flex justify-center mt-4 mb-1.5 opacity-85">
-        <svg width="48" height="32" viewBox="0 0 64 42" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <circle cx="24" cy="21" r="12" stroke="currentColor" stroke-width="1.4" />
-          <circle cx="24" cy="21" r="8.5" stroke="currentColor" stroke-width="0.6" stroke-dasharray="2 2" />
-          <path d="M36 21 C44 21, 46 28, 55 26" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-          <circle cx="56" cy="26" r="2" fill="#b8332a" />
-          <path d="M12 21 L6 19 M24 9 L24 5" stroke="currentColor" stroke-width="1" stroke-linecap="round" />
+      <div class="flex items-center justify-center gap-3 mt-2 mb-1">
+        <!-- Crisp Broadsheet folded-page emblem -->
+        <svg width="26" height="26" viewBox="0 0 256 256" class="shrink-0 hidden sm:block" aria-hidden="true">
+          <rect x="20" y="20" width="216" height="216" rx="34" fill="none" stroke="currentColor" stroke-width="14"/>
+          <rect x="52" y="54" width="152" height="18" rx="4" fill="currentColor"/>
+          <rect x="52" y="82" width="152" height="8" rx="4" class="bs-accent-bg" fill="#b42d24"/>
+          <rect x="52" y="106" width="52" height="52" rx="6" class="bs-accent-bg" fill="#b42d24"/>
+          <rect x="120" y="108" width="84" height="10" rx="5" fill="currentColor"/>
+          <rect x="120" y="130" width="72" height="10" rx="5" fill="currentColor" opacity="0.7"/>
+          <rect x="120" y="150" width="84" height="10" rx="5" fill="currentColor" opacity="0.7"/>
+          <rect x="52" y="176" width="152" height="10" rx="5" fill="currentColor" opacity="0.8"/>
         </svg>
+        <h1 id="pubWordmark" class="font-masthead font-normal tracking-[0.14em] uppercase leading-none text-3xl sm:text-5xl">BROADSHEET</h1>
       </div>
 
-      <h1 id="pubWordmark" class="font-masthead font-normal tracking-[0.14em] uppercase leading-none text-4xl sm:text-6xl md:text-[4.25rem] mt-1 mb-2">BROADSHEET</h1>
-      <p id="pubSubtitle" class="font-editorial italic text-sm sm:text-base text-[var(--muted-foreground)] paper-muted mb-5"></p>
+      <p id="pubSubtitle" class="font-editorial italic text-xs sm:text-sm text-[var(--muted-foreground)] paper-muted mb-3"></p>
       <div class="masthead-rule-bottom paper-border"></div>
-      <nav id="sectionNav" aria-label="In this issue" class="flex items-center justify-start sm:justify-center gap-x-5 gap-y-2 overflow-x-auto whitespace-nowrap no-scrollbar py-3 border-b border-[var(--border)] paper-hairline text-[11px] font-kicker uppercase tracking-[0.14em]"></nav>
+
+      <!-- Front-Page Section Strip -->
+      <nav id="sectionNav" aria-label="In this issue" class="flex items-center justify-start sm:justify-center gap-x-5 gap-y-1.5 overflow-x-auto whitespace-nowrap no-scrollbar py-2 border-b border-[var(--border)] paper-hairline text-[11px] font-kicker uppercase tracking-[0.14em]"></nav>
+
+      <!-- Compact Inline Editor's Note Strip (does not push Lead Story off screen) -->
+      <div id="issueIntroWrap" class="hidden py-2 px-3 border-b border-[var(--border)] paper-hairline text-xs font-editorial italic text-[var(--muted-foreground)] paper-muted">
+        <span class="not-italic font-kicker uppercase tracking-[0.18em] text-[10px] bs-accent font-semibold mr-2">Editor&rsquo;s Note</span>
+        <span id="issueIntroText"></span>
+      </div>
     </section>
 
-    <div id="searchBanner" class="hidden mb-8 p-4 rounded border border-[var(--border)] paper-card text-sm flex items-center justify-between gap-4">
+    <!-- Ultra-Compact Masthead used in 30-Second Exec Brief Mode -->
+    <section id="mastheadCompact" class="hidden mb-5 pb-3 border-b-2 border-current paper-border flex flex-wrap items-baseline justify-between gap-2">
+      <div class="flex items-baseline gap-3">
+        <h1 id="pubWordmarkCompact" class="font-masthead text-2xl tracking-[0.12em] uppercase leading-none">BROADSHEET</h1>
+        <span class="font-kicker uppercase tracking-[0.18em] text-[11px] bs-accent font-semibold">Executive Brief</span>
+      </div>
+      <div id="compactDateline" class="font-kicker uppercase tracking-[0.16em] text-[11px] text-[var(--muted-foreground)] paper-muted"></div>
+    </section>
+
+    <!-- Search Results Banner -->
+    <div id="searchBanner" class="hidden mb-6 p-3.5 rounded border border-[var(--border)] paper-card text-sm flex items-center justify-between gap-4">
       <span id="searchBannerText" class="font-editorial italic"></span>
       <button id="exitSearchBtn" class="font-kicker uppercase tracking-wider text-xs underline cursor-pointer">Return to issue</button>
     </div>
 
-    <div id="issueIntroWrap" class="hidden max-w-2xl mx-auto text-center mb-10 pb-8 border-b border-[var(--border)] paper-hairline">
-      <div class="font-kicker uppercase tracking-[0.2em] text-[11px] bs-accent mb-2">Editor&rsquo;s Note</div>
-      <p id="issueIntroText" class="font-editorial italic text-base sm:text-lg text-[var(--muted-foreground)] paper-muted leading-relaxed"></p>
-    </div>
+    <!-- Dispatches Container -->
+    <div id="storiesContainer" class="space-y-12 sm:space-y-14"></div>
 
-    <div id="storiesContainer" class="space-y-14 sm:space-y-16"></div>
-
-    <footer id="colophonSection" class="mt-16 pt-10 border-t-2 border-current paper-border">
-      <div id="housekeepingBox" class="hidden mb-10 p-5 sm:p-6 border border-[var(--border)] paper-card">
-        <div class="font-kicker uppercase tracking-[0.2em] text-[11px] bs-accent mb-2">Notes &amp; Housekeeping</div>
-        <div id="housekeepingContent" class="font-editorial italic text-sm sm:text-base leading-relaxed text-[var(--muted-foreground)] paper-muted"></div>
+    <!-- Colophon: Housekeeping & Complete Source Index -->
+    <footer id="colophonSection" class="mt-14 pt-8 border-t-2 border-current paper-border">
+      <div id="housekeepingBox" class="hidden mb-8 p-4 sm:p-5 border border-[var(--border)] paper-card">
+        <div class="font-kicker uppercase tracking-[0.2em] text-[11px] bs-accent font-semibold mb-1.5">Notes &amp; Housekeeping</div>
+        <div id="housekeepingContent" class="font-editorial italic text-sm leading-relaxed text-[var(--muted-foreground)] paper-muted"></div>
       </div>
 
       <div id="sourceIndexWrap">
-        <div class="flex flex-wrap items-baseline justify-between gap-2 mb-5">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4">
           <div>
-            <div class="font-kicker uppercase tracking-[0.2em] text-[11px] bs-accent">Primary Sources</div>
-            <h2 class="font-masthead text-2xl sm:text-3xl font-normal mt-0.5">Index of Dispatches &amp; References</h2>
+            <div class="font-kicker uppercase tracking-[0.2em] text-[11px] bs-accent font-semibold">Primary Sources</div>
+            <h2 class="font-masthead text-2xl font-normal mt-0.5">Index of Dispatches &amp; References</h2>
           </div>
           <span id="sourceIndexCount" class="font-mono-meta text-xs text-[var(--muted-foreground)] paper-muted"></span>
         </div>
         <div id="sourceIndexGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs"></div>
       </div>
 
-      <div class="mt-12 pt-6 border-t border-[var(--border)] paper-hairline flex flex-wrap items-center justify-between gap-3 text-[11px] font-kicker uppercase tracking-[0.16em] text-[var(--muted-foreground)] paper-muted">
-        <span id="colophonBrand">BROADSHEET &middot; NEW YORKER THEME</span>
-        <span>KEYS: J / K NEXT STORY &middot; B BRIEF MODE &middot; / SEARCH</span>
+      <div class="mt-10 pt-5 border-t border-[var(--border)] paper-hairline flex flex-wrap items-center justify-between gap-3 text-[11px] font-kicker uppercase tracking-[0.16em] text-[var(--muted-foreground)] paper-muted">
+        <span id="colophonBrand">BROADSHEET &middot; NEW YORKER EDITORIAL</span>
+        <span>KEYS: J / K NEXT STORY &middot; B EXEC BRIEF &middot; / SEARCH</span>
       </div>
     </footer>
   </main>

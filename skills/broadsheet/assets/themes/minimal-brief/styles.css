@@ -1,4 +1,4 @@
-/* Broadsheet — Minimal Brief (Swiss Grid) Stylesheet */
+/* Broadsheet — Minimal Brief (Swiss Grid) v1.1.0 Stylesheet */
 
 body {
   background-color: var(--background);
@@ -12,6 +12,11 @@ body {
   font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
 }
 
+.brief-bar {
+  background-color: var(--background);
+  box-shadow: 0 1px 8px color-mix(in srgb, currentColor 8%, transparent);
+}
+
 .bs-link {
   color: var(--link);
   text-decoration: underline;
@@ -20,6 +25,24 @@ body {
 }
 .bs-link:hover {
   text-decoration-color: var(--link);
+}
+
+.bs-cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 2px;
+  padding: 0 4px;
+  min-width: 15px;
+  height: 15px;
+  font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  border-radius: 3px;
+  vertical-align: super;
+  color: var(--link);
+  background: color-mix(in srgb, var(--link) 14%, transparent);
 }
 
 .bs-code {
@@ -31,7 +54,7 @@ body {
 }
 
 .brief-prose p + p {
-  margin-top: 0.85rem;
+  margin-top: 0.9rem;
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
