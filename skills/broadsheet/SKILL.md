@@ -42,13 +42,18 @@ Pick the mode matching the user's request (see [references/aggregation-guide.md]
 ### Mode 1 — Gmail / Newsletter Aggregation
 Requires an active Gmail integration in the user's host environment. If none is connected, tell the user how to connect Gmail in their host (Antigravity Plugins, Claude MCP, or Codex/ChatGPT Connectors) — or offer to run immediately on RSS feeds or pasted digests instead.
 
+**Gmail Safety & Confirmation Contract:**
+- Detect whether a Gmail tool/connector is available before attempting any inbox queries.
+- **Never write email bodies, sender lists, OAuth tokens, or credentials** into `~/.config/broadsheet/profile.json`.
+- **Always ask for explicit user confirmation before modifying Gmail labels or marking messages as read**, unless the user explicitly asked to label or mark threads read in the current prompt.
+
 1. Read `gmail_query`, `digested_label`, `priority_sources`, and `reader_lens` from `profile.json` (or ask/use defaults).
 2. Search Gmail using `gmail_query` (default: `newer_than:1d (newsletter OR Substack OR digest) -category:promotions`).
 3. Retrieve full message text, prioritizing `priority_sources` and skipping promos, event invites, and routine notifications.
 4. Open the top 3–5 primary outbound article, paper, or announcement links to verify concrete benchmarks, pricing, and technical facts.
 5. Cluster overlapping stories into 3–6 MECE themes and write the zero-overlap Markdown digest to a scratch file (`digest.md`) following [references/aggregation-guide.md](./references/aggregation-guide.md) (`## 1. Headline`, `**Beat:**`, `**What's the TL;DR**`, `**Why It Matters**`, `**By the Numbers**`, `**Pull Quote**`, `**More Details**`, `**Sources**`, and optional `*Housekeeping note:*`).
-6. If `digested_label` is configured, apply that label to processed threads to prevent duplicates on future runs.
-7. Run the decoupled pipeline (choosing `--target` per the Delivery section below):
+6. If `digested_label` is configured (or the user wants threads marked processed), **confirm with the user before applying the label or changing read state** unless they explicitly requested it in this turn.
+7. Run the decoupled pipeline (choosing `--target` per the Delivery section below; add `--offline` with `--target browser` to omit external Google Fonts):
    ```bash
    python3 <skill_dir>/scripts/cli.py ingest --from markdown digest.md \
      --source-kind gmail -o issue.json
@@ -57,7 +62,7 @@ Requires an active Gmail integration in the user's host environment. If none is 
    ```
 
 ### Mode 2 — RSS / Atom Feeds
-Fetch one or more RSS 2.0 / Atom URLs (from the prompt or `rss_feeds` in `profile.json`):
+Fetch one or more public `http://` or `https://` RSS 2.0 / Atom URLs (SSRF-validated with redirect and payload caps) from the prompt or `rss_feeds` in `profile.json`:
 ```bash
 python3 <skill_dir>/scripts/cli.py build --from rss <feed-url-1> [feed-url-2 ...] \
   --since-hours 48 --theme new-yorker --target <antigravity|browser> -o broadsheet.html

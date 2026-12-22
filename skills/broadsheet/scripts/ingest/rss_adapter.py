@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from core.metrics import build_story_enrichment, chunk_paragraphs, estimate_read_minutes
+from core.net import DEFAULT_MAX_BYTES, DEFAULT_MAX_REDIRECTS, safe_fetch_text
 from core.rubrics import classify_rubric
 from core.schema import (
     DEFAULT_PUBLICATION,
@@ -21,7 +22,10 @@ from core.schema import (
 )
 from core.urls import publisher_from_url, unwrap_url
 
-DEFAULT_UA = "BroadsheetReader/1.0 (+https://github.com/naheed/broadsheet)"
+DEFAULT_UA = "BroadsheetReader/1.6 (+https://github.com/naheed/broadsheet)"
+MAX_FEED_BYTES = DEFAULT_MAX_BYTES  # 5 MiB
+MAX_FEED_ITEMS = 200
+_UNSAFE_XML_DECL_RE = re.compile(r"(?i)<!\s*(DOCTYPE|ENTITY)\b")
 
 
 def _strip_html(raw: str) -> str:
@@ -70,6 +74,13 @@ def _child_text(elem: ET.Element, *names: str) -> str:
 
 def parse_feed_xml(xml_text: str, source_hint: str = "") -> list[dict[str, Any]]:
     """Parse an RSS 2.0 or Atom XML string into normalized feed item dicts."""
+    if not xml_text or not xml_text.strip():
+        raise ValueError("Feed XML is empty.")
+    if len(xml_text.encode("utf-8", errors="ignore")) > MAX_FEED_BYTES:
+        raise ValueError(f"Feed XML exceeds maximum size ({MAX_FEED_BYTES} bytes).")
+    if _UNSAFE_XML_DECL_RE.search(xml_text):
+        raise ValueError("Unsafe XML declaration (DOCTYPE/ENTITY) rejected for security.")
+
     root = ET.fromstring(xml_text)
     root_name = _local_tag(root.tag)
     items: list[dict[str, Any]] = []
@@ -78,6 +89,8 @@ def parse_feed_xml(xml_text: str, source_hint: str = "") -> list[dict[str, Any]]
         # Atom
         feed_title = _child_text(root, "title") or source_hint or "Atom Feed"
         for entry in root:
+            if len(items) >= MAX_FEED_ITEMS:
+                break
             if _local_tag(entry.tag) != "entry":
                 continue
             title = _strip_html(_child_text(entry, "title"))
@@ -107,6 +120,8 @@ def parse_feed_xml(xml_text: str, source_hint: str = "") -> list[dict[str, Any]]
         channel = next((ch for ch in root if _local_tag(ch.tag) == "channel"), root)
         feed_title = _child_text(channel, "title") or source_hint or "RSS Feed"
         for item in channel:
+            if len(items) >= MAX_FEED_ITEMS:
+                break
             if _local_tag(item.tag) != "item":
                 continue
             title = _strip_html(_child_text(item, "title"))
@@ -129,11 +144,17 @@ def parse_feed_xml(xml_text: str, source_hint: str = "") -> list[dict[str, Any]]
     return items
 
 
-def _fetch_xml(source: str, timeout: int = 20) -> str:
-    if source.startswith(("http://", "https://")):
-        req = urllib.request.Request(source, headers={"User-Agent": DEFAULT_UA})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read().decode("utf-8", errors="replace")
+def _fetch_xml(source: str, timeout: int = 20, *, allow_local_files: bool = True) -> str:
+    if source.startswith(("http://", "https://")) or "://" in source:
+        return safe_fetch_text(
+            source,
+            timeout=timeout,
+            max_bytes=MAX_FEED_BYTES,
+            max_redirects=DEFAULT_MAX_REDIRECTS,
+            headers={"User-Agent": DEFAULT_UA},
+        )
+    if not allow_local_files:
+        raise ValueError("Only public http:// and https:// feed URLs are allowed in this mode.")
     return Path(source).read_text(encoding="utf-8", errors="replace")
 
 
@@ -146,6 +167,7 @@ def ingest_rss(
     publication: str = DEFAULT_PUBLICATION,
     subtitle: str = DEFAULT_SUBTITLE,
     reader_lens: str = DEFAULT_READER_LENS,
+    allow_local_files: bool = True,
 ) -> dict[str, Any]:
     """Ingest one or more RSS/Atom feed URLs or local XML files into an Issue Bundle."""
     all_items: list[dict[str, Any]] = []
@@ -154,7 +176,7 @@ def ingest_rss(
     cutoff = now - dt.timedelta(hours=since_hours) if since_hours else None
 
     for src in sources:
-        xml_text = _fetch_xml(src)
+        xml_text = _fetch_xml(src, allow_local_files=allow_local_files)
         for it in parse_feed_xml(xml_text, source_hint=src):
             key = it["url"] or it["title"].lower()
             if key in seen_urls:

@@ -17,6 +17,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from core.sanitize import sanitize_bundle_for_render
 from core.schema import compact_bundle_for_render
 
 SKILL_ROOT = Path(__file__).resolve().parents[2]
@@ -55,10 +56,11 @@ def resolve_theme_dir(theme_name: str = "new-yorker", theme_dir: str | None = No
     return p
 
 
-STANDALONE_BROWSER_HEAD_SNIPPET = """  <link rel="preconnect" href="https://fonts.googleapis.com" />
+STANDALONE_BROWSER_FONTS_SNIPPET = """  <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet" />
-  <script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet" />"""
+
+STANDALONE_BROWSER_TOKENS_SNIPPET = """  <script>
     (function () {
       var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
       function sync() {
@@ -105,6 +107,8 @@ STANDALONE_BROWSER_HEAD_SNIPPET = """  <link rel="preconnect" href="https://font
     }
   </style>"""
 
+STANDALONE_BROWSER_HEAD_SNIPPET = f"{STANDALONE_BROWSER_FONTS_SNIPPET}\n{STANDALONE_BROWSER_TOKENS_SNIPPET}"
+
 
 def render_bundle(
     bundle: dict[str, Any],
@@ -112,6 +116,7 @@ def render_bundle(
     theme_name: str = "new-yorker",
     theme_dir: str | None = None,
     target: str = "antigravity",
+    offline: bool = False,
     publication_override: str | None = None,
     subtitle_override: str | None = None,
     lens_override: str | None = None,
@@ -123,6 +128,9 @@ def render_bundle(
             no fallback overrides) or ``"browser"`` (injects standalone OS Light/Dark
             semantic CSS tokens for direct viewing in Chrome, Safari, or Firefox, e.g.
             from Claude Code, OpenAI Codex, or local CLI usage).
+        offline: When True with ``target="browser"``, omits external Google Fonts links so
+            rendered pages use pure local system editorial font stacks with zero external
+            font requests.
     """
     if target not in ("antigravity", "browser"):
         raise ValueError(f"Unsupported render target '{target}'. Expected 'antigravity' or 'browser'.")
@@ -135,7 +143,7 @@ def render_bundle(
     spots_path = tdir / "spots.json"
     spots = json.loads(spots_path.read_text(encoding="utf-8")) if spots_path.exists() else {}
 
-    payload = compact_bundle_for_render(bundle)
+    payload = sanitize_bundle_for_render(compact_bundle_for_render(bundle))
     if publication_override:
         payload["publication"] = publication_override
     if subtitle_override:
@@ -158,5 +166,6 @@ def render_bundle(
     out = out.replace("{{SPOT_SVGS_JSON}}", safe_spots_json)
     out = out.replace("{{READER_JS}}", reader_js)
     if target == "browser":
-        out = out.replace("</head>", f"{STANDALONE_BROWSER_HEAD_SNIPPET}\n</head>", 1)
+        snippet = STANDALONE_BROWSER_TOKENS_SNIPPET if offline else STANDALONE_BROWSER_HEAD_SNIPPET
+        out = out.replace("</head>", f"{snippet}\n</head>", 1)
     return out

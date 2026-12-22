@@ -1,12 +1,12 @@
 {
   "name": "broadsheet",
-  "version": "1.5.0",
-  "description": "No BS, just the signal: turn 45+ minutes of daily newsletters and RSS feeds into a calm, 3-minute zero-duplication magazine with 5 themes and clean primary sources.",
+  "version": "1.6.0",
+  "description": "Personal editorial intelligence: turn 45+ minutes of daily newsletters and RSS feeds into a calm, 3-minute zero-duplication magazine with 5 themes and clean primary sources.",
   "skills": "./skills/",
   "interface": {
     "displayName": "Broadsheet",
-    "shortDescription": "Turn daily newsletters and RSS feeds into a calm, 3-minute zero-duplication magazine.",
-    "longDescription": "Broadsheet aggregates newsletters, RSS/Atom feeds, public Gemini shared digests, and pasted notes into a print-inspired interactive HTML magazine with zero-overlap editorial guardrails, role-tailored Why It Matters takeaways, 5 reading themes (New Yorker Editorial + Focus Mode, Smart Brevity, Salmon Broadsheet, Minimal Brief, Dev Digest), and direct primary sources.",
+    "shortDescription": "Newsletter-to-magazine reader",
+    "longDescription": "Broadsheet is an open-source personal editorial intelligence plugin that aggregates newsletters, RSS/Atom feeds, public Gemini shared digests, and pasted notes into a reusable, print-inspired interactive HTML magazine with zero-overlap editorial guardrails, role-tailored Why It Matters takeaways, 5 reading themes (New Yorker Editorial + Focus Mode, Smart Brevity, Salmon Broadsheet, Minimal Brief, Dev Digest), and direct primary sources.",
     "developerName": "Naheed",
     "category": "Productivity",
     "capabilities": [
@@ -14,12 +14,14 @@
       "Write"
     ],
     "websiteURL": "https://github.com/naheed/broadsheet",
+    "privacyPolicyURL": "https://github.com/naheed/broadsheet/blob/main/PRIVACY.md",
     "defaultPrompt": [
       "Turn my unread newsletters from the last 24 hours into a morning Broadsheet magazine",
       "Aggregate these RSS feeds into a Broadsheet magazine issue using the dev-digest theme",
       "Personalize my Broadsheet profile with my preferred reader lens and theme"
     ],
     "brandColor": "#161618",
-    "logo": "./assets/logo.svg"
+    "logo": "./assets/logo.svg",
+    "composerIcon": "./assets/composer-icon.svg"
   }
 }

@@ -1,0 +1,4 @@
+# Add to ~/.codex/config.toml to connect Broadsheet via local stdio MCP
+[mcp_servers.broadsheet]
+command = "python3"
+args = ["/ABSOLUTE/PATH/TO/broadsheet/skills/broadsheet/scripts/mcp_server.py"]

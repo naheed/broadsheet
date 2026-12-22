@@ -1,0 +1,196 @@
+"""Defense-in-depth HTML fragment and URL sanitizer for Issue Bundle rendering (stdlib only)."""
+
+from __future__ import annotations
+
+import copy
+import html
+from html.parser import HTMLParser
+from typing import Any
+from urllib.parse import urlparse
+
+ALLOWED_TAGS = {
+    "p",
+    "strong",
+    "b",
+    "em",
+    "i",
+    "code",
+    "a",
+    "sup",
+    "br",
+    "ul",
+    "ol",
+    "li",
+    "span",
+}
+
+VOID_TAGS = {"br"}
+
+DROP_CONTENT_TAGS = {
+    "script",
+    "style",
+    "iframe",
+    "object",
+    "embed",
+    "svg",
+    "math",
+    "noscript",
+    "template",
+}
+
+ALLOWED_ATTRS: dict[str, set[str]] = {
+    "a": {"href", "target", "rel", "class", "title"},
+    "sup": {"class", "title", "data-cite-ref"},
+    "code": {"class"},
+    "span": {"class", "title"},
+    "p": {"class"},
+}
+
+
+def is_safe_http_url(url: str) -> bool:
+    """Return True only for absolute http:// or https:// URLs with a valid host."""
+    if not isinstance(url, str):
+        return False
+    u = url.strip()
+    if not u:
+        return False
+    try:
+        parsed = urlparse(u)
+    except Exception:
+        return False
+    return parsed.scheme.lower() in ("http", "https") and bool(parsed.netloc)
+
+
+class _AllowlistHTMLSanitizer(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._out: list[str] = []
+        self._open_stack: list[str] = []
+        self._drop_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        if t in DROP_CONTENT_TAGS:
+            self._drop_depth += 1
+            return
+        if self._drop_depth > 0 or t not in ALLOWED_TAGS:
+            return
+
+        allowed = ALLOWED_ATTRS.get(t, set())
+        cleaned_attrs: list[tuple[str, str]] = []
+        has_safe_href = False
+
+        for k, v in attrs:
+            key = (k or "").lower()
+            if key not in allowed or v is None:
+                continue
+            val = v.strip()
+            if key == "href":
+                if not is_safe_http_url(val):
+                    continue
+                has_safe_href = True
+            elif key == "target":
+                val = "_blank"
+            elif key == "rel":
+                val = "noopener noreferrer"
+            cleaned_attrs.append((key, val))
+
+        if t == "a" and has_safe_href:
+            attr_keys = {k for k, _ in cleaned_attrs}
+            if "target" not in attr_keys:
+                cleaned_attrs.append(("target", "_blank"))
+            if "rel" not in attr_keys:
+                cleaned_attrs.append(("rel", "noopener noreferrer"))
+
+        attr_str = "".join(
+            f' {k}="{html.escape(v, quote=True)}"' for k, v in cleaned_attrs
+        )
+        if t in VOID_TAGS:
+            self._out.append(f"<{t}{attr_str} />")
+        else:
+            self._out.append(f"<{t}{attr_str}>")
+            self._open_stack.append(t)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        if t in VOID_TAGS and self._drop_depth == 0:
+            self._out.append(f"<{t} />")
+        elif t in ALLOWED_TAGS and t not in DROP_CONTENT_TAGS and self._drop_depth == 0:
+            self.handle_starttag(t, attrs)
+            self.handle_endtag(t)
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in DROP_CONTENT_TAGS:
+            if self._drop_depth > 0:
+                self._drop_depth -= 1
+            return
+        if self._drop_depth > 0 or t not in ALLOWED_TAGS or t in VOID_TAGS:
+            return
+        if t in self._open_stack:
+            while self._open_stack:
+                popped = self._open_stack.pop()
+                self._out.append(f"</{popped}>")
+                if popped == t:
+                    break
+
+    def handle_data(self, data: str) -> None:
+        if self._drop_depth == 0 and data:
+            self._out.append(html.escape(data, quote=False))
+
+    def get_html(self) -> str:
+        while self._open_stack:
+            self._out.append(f"</{self._open_stack.pop()}>")
+        return "".join(self._out)
+
+
+def sanitize_html_fragment(raw_html: str) -> str:
+    """Strip unsafe tags, event handlers, and non-HTTP(S) links from an HTML fragment."""
+    if not isinstance(raw_html, str) or not raw_html:
+        return ""
+    parser = _AllowlistHTMLSanitizer()
+    parser.feed(raw_html)
+    parser.close()
+    return parser.get_html()
+
+
+def _sanitize_link_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    cleaned: list[dict[str, Any]] = []
+    for entry in entries or []:
+        if not isinstance(entry, dict):
+            continue
+        url = entry.get("url", "")
+        if not is_safe_http_url(url):
+            continue
+        item = dict(entry)
+        item["url"] = url.strip()
+        cleaned.append(item)
+    return cleaned
+
+
+def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of `bundle` with all HTML fragments and source URLs sanitized."""
+    safe = copy.deepcopy(bundle)
+    if isinstance(safe.get("source"), dict):
+        src_url = safe["source"].get("url", "")
+        if src_url and not is_safe_http_url(src_url):
+            safe["source"]["url"] = ""
+
+    for ed in safe.get("editions") or []:
+        if not isinstance(ed, dict):
+            continue
+        for html_field in ("intro_html", "housekeeping_html"):
+            if html_field in ed and isinstance(ed[html_field], str):
+                ed[html_field] = sanitize_html_fragment(ed[html_field])
+        if isinstance(ed.get("sources"), list):
+            ed["sources"] = _sanitize_link_entries(ed["sources"])
+            ed["source_count"] = len(ed["sources"])
+        for st in ed.get("stories") or []:
+            if not isinstance(st, dict):
+                continue
+            for html_field in ("tldr_html", "why_html", "details_html"):
+                if html_field in st and isinstance(st[html_field], str):
+                    st[html_field] = sanitize_html_fragment(st[html_field])
+            if isinstance(st.get("links"), list):
+                st["links"] = _sanitize_link_entries(st["links"])
+    return safe

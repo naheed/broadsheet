@@ -25,19 +25,27 @@ TRACKING_PARAMS = {
 
 
 def unwrap_url(url: str) -> str:
-    """Unwrap Gmail redirect links and strip common analytics/tracking query parameters."""
-    u = url.strip()
+    """Unwrap Gmail/Google redirect links and strip tracking query params purely offline.
+
+    This performs string/query parsing only — it never contacts remote tracking or redirect
+    servers over the network. Rejects non-HTTP(S) schemes (e.g., javascript:, data:, file:).
+    """
+    u = (url or "").strip()
+    if not u:
+        return ""
     if "google.com/url?" in u:
         try:
             parsed = urlparse(u)
             qs = parse_qs(parsed.query)
             if qs.get("q"):
-                u = unquote(qs["q"][0])
+                u = unquote(qs["q"][0]).strip()
         except Exception:
             pass
 
     try:
         parsed = urlparse(u)
+        if parsed.scheme and parsed.scheme.lower() not in ("http", "https"):
+            return ""
         if parsed.query:
             kept = [
                 (k, v)

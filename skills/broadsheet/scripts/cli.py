@@ -127,6 +127,11 @@ def main(argv: list[str] | None = None) -> int:
         default="antigravity",
         help="CSS token mode: 'antigravity' (host-injected tokens) or 'browser' (standalone OS light/dark tokens).",
     )
+    p_ren.add_argument(
+        "--offline",
+        action="store_true",
+        help="Omit external Google Fonts links in --target browser mode (uses local system font stacks).",
+    )
     p_ren.add_argument("--title", help="Override publication masthead title at render time.")
     p_ren.add_argument("--subtitle", help="Override publication subtitle at render time.")
     p_ren.add_argument("--lens", help="Override reader lens label at render time.")
@@ -142,6 +147,11 @@ def main(argv: list[str] | None = None) -> int:
         choices=["antigravity", "browser"],
         default="antigravity",
         help="CSS token mode: 'antigravity' (host-injected tokens) or 'browser' (standalone OS light/dark tokens).",
+    )
+    p_bld.add_argument(
+        "--offline",
+        action="store_true",
+        help="Omit external Google Fonts links in --target browser mode (uses local system font stacks).",
     )
     p_bld.add_argument("--save-json", help="Optionally save intermediate Issue Bundle JSON.")
 
@@ -229,6 +239,7 @@ def main(argv: list[str] | None = None) -> int:
             theme_name=theme,
             theme_dir=args.theme_dir,
             target=args.target,
+            offline=args.offline,
             publication_override=args.title,
             subtitle_override=args.subtitle,
             lens_override=args.lens,
@@ -246,7 +257,13 @@ def main(argv: list[str] | None = None) -> int:
             jp.parent.mkdir(parents=True, exist_ok=True)
             jp.write_text(json.dumps(bundle, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         theme = args.theme or profile.get("theme") or "new-yorker"
-        html_out = render_bundle(bundle, theme_name=theme, theme_dir=args.theme_dir, target=args.target)
+        html_out = render_bundle(
+            bundle,
+            theme_name=theme,
+            theme_dir=args.theme_dir,
+            target=args.target,
+            offline=args.offline,
+        )
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(html_out, encoding="utf-8")
