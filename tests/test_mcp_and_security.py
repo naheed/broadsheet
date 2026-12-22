@@ -837,6 +837,52 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 for forbidden in ("Gemini", "Claude", "Antigravity", "Perplexity"):
                     self.assertNotIn(forbidden, iface_blob)
 
+    def test_anthropic_directory_subfolder_lint_compliance(self) -> None:
+        """Verify claude-directory-plugin/ meets Anthropic's strict community directory rules."""
+        plugin_dir = REPO_ROOT / "claude-directory-plugin"
+        self.assertTrue(plugin_dir.is_dir())
+        root_version = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
+
+        manifest = json.loads((plugin_dir / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["name"], "broadsheet")
+        self.assertEqual(manifest["version"], root_version)
+        self.assertEqual(manifest["mcpServers"], "./.mcp.json")
+        self.assertEqual(manifest["icon"], "./assets/logo.png")
+
+        mcp_cfg = json.loads((plugin_dir / ".mcp.json").read_text(encoding="utf-8"))
+        srv_cfg = mcp_cfg["mcpServers"]["broadsheet"]
+        self.assertEqual(srv_cfg["type"], "http")
+        self.assertEqual(srv_cfg["url"], "https://broadsheet-mcp.cloud.run/mcp")
+
+        allowed_suffixes = {".md", ".json", ".png"}
+        non_image_bytes = 0
+        for p in sorted(plugin_dir.rglob("*")):
+            if not p.is_file():
+                continue
+            if p.name != "LICENSE":
+                self.assertIn(p.suffix.lower(), allowed_suffixes, f"Disallowed file type in Anthropic bundle: {p}")
+            raw = p.read_bytes()
+            if p.suffix.lower() == ".png":
+                self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
+                self.assertNotIn(b"PK\x03\x04", raw)
+                continue
+            non_image_bytes += len(raw)
+            self.assertNotIn(b"\x00", raw, f"NUL byte found in {p}")
+            text = raw.decode("utf-8")
+            self.assertFalse(text.startswith("#!"), f"Shebang found in {p}")
+            lower = text.lower()
+            for banned in ("curl ", "wget ", "python3 ", "npx ", "| sh", "| bash", "pass --", "token", "secret", "bearer", "credential", "password"):
+                self.assertNotIn(banned, lower, f"Risky directory lint pattern {banned!r} found in {p}")
+
+        self.assertLess(non_image_bytes, 500 * 1024, "Non-image files must stay under 500 KiB total")
+
+        # Validate SKILL.md frontmatter limits and README word count
+        skill_text = (plugin_dir / "skills" / "broadsheet" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("name: broadsheet", skill_text)
+        readme_text = (plugin_dir / "README.md").read_text(encoding="utf-8")
+        prose = re.sub(r"```.*?```", "", readme_text, flags=re.S)
+        self.assertGreaterEqual(len(prose.split()), 40)
+
 
 if __name__ == "__main__":
     unittest.main()

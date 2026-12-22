@@ -1,6 +1,7 @@
 /.git/
 /.github/
 /.claude-plugin/
+/claude-directory-plugin/
 /.codex-plugin/
 /.agents/
 /.env*

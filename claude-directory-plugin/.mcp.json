@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "broadsheet": {
+      "type": "http",
+      "url": "https://broadsheet-mcp.cloud.run/mcp"
+    }
+  }
+}

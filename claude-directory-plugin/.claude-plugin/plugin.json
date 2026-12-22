@@ -1,0 +1,48 @@
+{
+  "name": "broadsheet",
+  "displayName": "Broadsheet",
+  "version": "1.7.4",
+  "description": "No BS. Just the signal. Personal editorial intelligence that turns ~45 minutes of daily newsletters and RSS feeds into a calm, 3-minute zero-duplication magazine with 5 themes and clean primary sources.",
+  "author": {
+    "name": "Naheed",
+    "url": "https://github.com/naheed"
+  },
+  "homepage": "https://github.com/naheed/broadsheet/tree/main/claude-directory-plugin",
+  "repository": "https://github.com/naheed/broadsheet",
+  "license": "MIT",
+  "keywords": [
+    "news",
+    "newsletter",
+    "rss",
+    "magazine",
+    "reader",
+    "digest",
+    "gmail"
+  ],
+  "icon": "./assets/logo.png",
+  "documentationUrl": "https://github.com/naheed/broadsheet/blob/main/claude-directory-plugin/README.md",
+  "supportUrl": "https://github.com/naheed/broadsheet/issues",
+  "privacyPolicyUrl": "https://github.com/naheed/broadsheet/blob/main/claude-directory-plugin/PRIVACY.md",
+  "termsOfServiceUrl": "https://github.com/naheed/broadsheet/blob/main/TERMS.md",
+  "mcpServers": "./.mcp.json",
+  "userConfig": {
+    "default_theme": {
+      "type": "string",
+      "title": "Default Theme",
+      "description": "Visual theme: editorial, minimal-brief, smart-brevity, salmon-broadsheet, or dev-digest",
+      "default": "editorial"
+    },
+    "reader_lens": {
+      "type": "string",
+      "title": "Reader Lens",
+      "description": "Role perspective for 'Why It Matters' takeaways (e.g., Product Leader Lens, Staff Engineer Lens, Investor Lens)",
+      "default": "Strategic Lens"
+    },
+    "publication": {
+      "type": "string",
+      "title": "Publication Masthead",
+      "description": "Custom magazine title printed on the front page",
+      "default": "BROADSHEET"
+    }
+  }
+}

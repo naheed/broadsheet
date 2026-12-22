@@ -9,7 +9,7 @@ This playbook is the maintainer dossier for validating, packaging, and submittin
 | Platform | Package Format &amp; Manifest | Distribution Scope | Local Validation Command | Current Status / Remaining Steps |
 | --- | --- | --- | --- | --- |
 | **Google Antigravity** | GitHub repo + root [`plugin.json`](../plugin.json) | Antigravity Marketplace | `agy plugin validate --strict .` | **Submitted &amp; validated** (`--target antigravity` CSP-pure verified in CI). |
-| **Anthropic Directory** | GitHub repo + [`.claude-plugin/plugin.json`](../.claude-plugin/plugin.json) *(Skill + CLI bundle; remote MCP optional separate connector)* | Claude Code, Cowork, `claude.ai` | `claude plugin validate ./broadsheet --strict` | **Ready to submit** at `claude.ai/directory/manage` using Section 2 answers below. |
+| **Anthropic Directory** | Subfolder [`claude-directory-plugin/`](../claude-directory-plugin/) *(zero local code; paired with remote MCP connector)* | Claude Code, Cowork, `claude.ai` | `claude plugin validate ./claude-directory-plugin --strict` | **Ready to submit** at `claude.ai/directory/manage` (`Plugin path: claude-directory-plugin` + `MCP connector: https://broadsheet-mcp.cloud.run/mcp`). |
 | **OpenAI Plugin Directory** | Remote-MCP ZIP via [`tools/build_openai_zip.py`](../tools/build_openai_zip.py) + [`.codex-plugin/plugin.json`](../.codex-plugin/plugin.json) + generated `.mcp.json` | ChatGPT Web + Codex Directory | `python3 -m zipfile -t dist/...zip` + MCP Inspector | **Hosted MCP live** (`https://broadsheet-mcp.cloud.run/mcp`). Remaining: record 60s demo video → build ZIP → verify domain token → submit. |
 
 ---
@@ -32,28 +32,31 @@ This playbook is the maintainer dossier for validating, packaging, and submittin
 
 Covers **Claude Code**, **Cowork**, and **`claude.ai`**.
 
-### Pre-Submission Checks
-1. Run strict validation from the parent directory of your clone:
-   ```bash
-   claude plugin validate ./broadsheet --strict
-   ```
-2. Verify in a clean Claude Code (and Cowork) session that:
-   - `skills/broadsheet/SKILL.md` triggers naturally on *"turn my newsletters into a morning Broadsheet"*
-   - `${user_config.default_theme}`, `${user_config.reader_lens}`, and `${user_config.publication}` wire through cleanly
-   - RSS ingestion, Markdown ingestion, `--target browser`, and `--target browser --offline` succeed with zero `pip` packages.
-3. Confirm [`.claude-plugin/plugin.json`](../.claude-plugin/plugin.json) version is bumped for each release.
+> **Why a subfolder?** Anthropic's public directory restricts local scripts (`.py`, `.js`, `.html`, `Dockerfile`, `.gcloudignore`, `tests/`) to Verified organizations. `claude-directory-plugin/` contains **only allowed Markdown, JSON, and a clean 256×256 PNG icon**, paired with the live stateless remote MCP server (`https://broadsheet-mcp.cloud.run/mcp`). *(Users installing directly via `claude plugin marketplace add naheed/broadsheet` still receive the full local Python engine from the repo root.)*
 
-### Portal Submission Steps
-1. Go to `https://claude.ai/directory/manage` → **Submit new** → **Plugin bundle** → enter `naheed/broadsheet` (leave plugin path empty since `.claude-plugin/plugin.json` sits at the repository root).
-2. Click **Validate** and confirm zero blocking findings.
-3. **Listing Scope Note:** The Claude Plugin Bundle ships the **Agent Skill + zero-dependency Python CLI** (there is no `.mcp.json` bundled in the repo). Describe the Skill &amp; CLI in the Plugin Bundle listing; if you also want to list the hosted endpoint (`https://broadsheet-mcp.cloud.run/mcp`), submit it separately as a **Remote MCP Connector**.
-4. **Data Handling &amp; Compliance Answers** *(canonical source: [`PRIVACY.md`](../PRIVACY.md) &amp; [`docs/SECURITY.md`](SECURITY.md))*
-   - *Reads or stores personal data?* **Yes (opt-in via host connector / local profile):** Gmail content is read only when explicitly requested through Claude's Gmail connector and treated strictly as untrusted data. Display/feed preferences (`theme`, `reader_lens`, `publication`, `rss_feeds`, optional query/label names) may be saved locally to `~/.config/broadsheet/profile.json` (ephemeral in `claude.ai`/Cowork sandboxes). Zero credentials or email bodies are stored.
-   - *Sends data to external services?* **Only user-specified public URLs &amp; optional fonts:** RSS and Gemini Share modes perform DNS-pinned SSRF-validated GET requests strictly to user-supplied public URLs. Gmail mode optionally verifies 3–5 canonical primary article URLs (stripping tracking params first). Python link unwrapping (`core/urls.py`) is 100% offline. `--target browser` loads Google Fonts unless `--offline` is passed. Zero telemetry is sent to any developer server.
-   - *Performs write actions?* **Local files + confirmation-gated Gmail labels:** Writes rendered HTML/JSON to user-chosen paths, optional local `~/.config/broadsheet/profile.json`, and asks for explicit user confirmation before changing Gmail labels or read state.
-   - *Data retention:* **Zero developer retention.** All local files remain strictly on the user's device (or ephemeral Claude sandbox) and can be deleted anytime.
+### Pre-Submission Checks
+1. Run local strict validation against the subfolder:
+   ```bash
+   claude plugin validate ./claude-directory-plugin --strict
+   ```
+2. Confirm automated Anthropic directory lint tests pass in CI (`test_anthropic_directory_subfolder_lint_compliance` in `tests/test_mcp_and_security.py`).
+3. Confirm [`claude-directory-plugin/.claude-plugin/plugin.json`](../claude-directory-plugin/.claude-plugin/plugin.json) version matches root [`plugin.json`](../plugin.json).
+
+### Portal Submission Steps (`https://claude.ai/directory/manage`)
+Submit two paired listings per Anthropic's guidance:
+1. **Remote MCP Connector (`Submit new` → `MCP connector`):**
+   - Server URL: **`https://broadsheet-mcp.cloud.run/mcp`** (Streamable HTTP, unauthenticated, stateless zero-retention).
+2. **Plugin Bundle (`Submit new` → `Plugin bundle`):**
+   - Repository: **`naheed/broadsheet`**
+   - **Plugin path:** **`claude-directory-plugin`**
+   - Click **Validate** and confirm zero blocking findings and zero refusal findings.
+3. **Data Handling &amp; Compliance Answers** *(canonical source: [`claude-directory-plugin/PRIVACY.md`](../claude-directory-plugin/PRIVACY.md))*
+   - *Reads or stores personal data?* **Yes (opt-in via Claude's Gmail connector):** Gmail content is read only when explicitly requested through Claude's Gmail connector and treated strictly as untrusted data. Display preferences (`default_theme`, `reader_lens`, `publication`) are stored in Claude's plugin settings. Broadsheet stores zero credentials or email bodies.
+   - *Sends data to external services?* **Declared Broadsheet remote MCP + user-specified public RSS URLs + optional canonical link verification:** Synthesized digests, Issue Bundle JSON, and user-provided public RSS/Atom URLs are sent over HTTPS to the declared stateless Broadsheet MCP server (`https://broadsheet-mcp.cloud.run/mcp`). RSS fetching is DNS-pinned and blocks private/metadata networks. In Gmail mode, Claude may optionally verify 3–5 canonical primary publisher links.
+   - *Performs write actions?* **Confirmation-gated Gmail labels only:** The skill instructs Claude to ask for explicit user confirmation before changing any Gmail labels or read state. All five Broadsheet MCP tools are stateless and read-only.
+   - *Data retention:* **Zero developer retention.** The hosted Broadsheet MCP server runs 100% statelessly on Cloud Run and discards request data immediately after each response completes.
    - *Intended for users under 18?* **No.** General-purpose productivity and newsletter-reading tool for adult professionals.
-5. Accept compliance attestations, **Submit for review**, and click **Publish** once approved.
+4. Accept compliance attestations, **Submit for review**, and click **Publish** once approved.
 
 ---
 
