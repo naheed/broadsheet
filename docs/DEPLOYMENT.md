@@ -19,11 +19,18 @@ When launched with `--transport http`, `mcp_server.py` automatically enforces pr
 
 ## 2. Deploy to Google Cloud Run (Scale-to-Zero, Free Tier Friendly)
 
+Because Broadsheet uses Python stdlib only (zero pip dependencies), you can deploy directly with `--no-build` in ~10 seconds (no Cloud Build or Artifact Registry needed):
+
 ```bash
-gcloud run deploy broadsheet-mcp \
+CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy broadsheet-mcp \
   --source . \
-  --region us-central1 \
+  --no-build \
+  --base-image=python313 \
+  --run-upload \
+  --region us-east1 \
   --allow-unauthenticated \
+  --command=python3 \
+  --args=skills/broadsheet/scripts/mcp_server.py,--transport,http,--host,0.0.0.0 \
   --memory 256Mi \
   --cpu 1 \
   --concurrency 20 \
@@ -32,9 +39,9 @@ gcloud run deploy broadsheet-mcp \
   --set-env-vars "BROADSHEET_TRUST_PROXY=1,BROADSHEET_RATE_LIMIT_RPM=30"
 ```
 
-Verify the live deployment:
+Verify the live deployment (note: Google Front End reserves `/healthz` on `*.run.app`, so use `/health` or `/`):
 ```bash
-curl -sS https://YOUR-CLOUD-RUN-URL/healthz
+curl -sS https://YOUR-CLOUD-RUN-URL/health
 ```
 
 ---

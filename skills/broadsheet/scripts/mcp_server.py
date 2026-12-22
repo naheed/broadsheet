@@ -1347,7 +1347,7 @@ def build_http_server(
                 self.end_headers()
                 self.wfile.write(body)
                 return
-            if req_path.rstrip("/") == "/healthz":
+            if req_path.rstrip("/") in ("", "/health", "/healthz"):
                 self._send_json(
                     HTTPStatus.OK,
                     {
@@ -1356,6 +1356,7 @@ def build_http_server(
                         "version": SERVER_VERSION,
                         "transport": "streamable-http",
                         "session_isolation": True,
+                        "mcp_endpoint": "/mcp",
                     },
                 )
                 return
