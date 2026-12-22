@@ -129,17 +129,24 @@ def extract_pull_quote(tldr: str, why: str, details: str) -> str:
                 return cand
 
     # Prefer In Depth sentences so the pull quote never repeats the adjacent Why It Matters inset
-    sent_split = re.compile(r"(?<!\bU\.S)(?<!\bU\.K)(?<!\bMr)(?<!\bMs)(?<!\bDr)(?<!\bSt)(?<!\bvs)(?<=[.!?])\s+")
+    sent_split = re.compile(
+        r"(?<!\bU\.S\.)(?<!\bU\.K\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bSt\.)(?<!\bSen\.)(?<!\bRep\.)(?<!\bGov\.)(?<!\bvs\.)(?<!\bno\.)(?<=[.!?])\s+"
+    )
     for block in (details, why):
         plain = _strip_md(block)
         sentences = [s.strip() for s in sent_split.split(plain) if s.strip()]
         ranked: list[tuple[int, str]] = []
         for s in sentences:
-            if 55 <= len(s) <= 165:
-                score = 2 if ("—" in s or ":" in s) else 1
-                ranked.append((score, s))
+            if not (55 <= len(s) <= 170):
+                continue
+            if not s[0].isupper():
+                continue
+            if s.count("(") != s.count(")"):
+                continue
+            score = 2 if ("—" in s or ":" in s) else 1
+            ranked.append((score, s))
         if ranked:
-            ranked.sort(key=lambda x: (-x[0], abs(len(x[1]) - 110)))
+            ranked.sort(key=lambda x: (-x[0], abs(len(x[1]) - 115)))
             return ranked[0][1]
 
     return ""
@@ -150,7 +157,7 @@ def chunk_paragraphs(markdown_text: str, max_words: int = 75) -> list[str]:
     raw_paras = [p.strip() for p in re.split(r"\n\s*\n", markdown_text.strip()) if p.strip()]
     result: list[str] = []
     sent_split = re.compile(
-        r"(?<!\bU\.S)(?<!\bU\.K)(?<!\bMr)(?<!\bMs)(?<!\bDr)(?<!\bSt)(?<!\bvs)(?<=[.!?])\s+(?=[A-Z0-9\[*`\"“])"
+        r"(?<!\bU\.S\.)(?<!\bU\.K\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bSt\.)(?<!\bSen\.)(?<!\bRep\.)(?<!\bGov\.)(?<!\bvs\.)(?<!\bno\.)(?<=[.!?])\s+(?=[A-Z0-9\[*`\"“])"
     )
 
     for para in raw_paras:

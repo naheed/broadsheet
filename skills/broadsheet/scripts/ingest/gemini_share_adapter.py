@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -23,7 +25,23 @@ DEFAULT_UA = (
 
 
 def fetch_share_html(url: str, timeout: int = 30) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": DEFAULT_UA})
+    """Fetch public Gemini share HTML, preferring curl (HTTP/2) for streamed SSR payloads."""
+    if shutil.which("curl"):
+        res = subprocess.run(
+            ["curl", "-sSL", "--max-time", str(timeout), "-A", DEFAULT_UA, url],
+            capture_output=True,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout:
+            return res.stdout.decode("utf-8", errors="replace")
+
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": DEFAULT_UA,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        },
+    )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8", errors="replace")
 
