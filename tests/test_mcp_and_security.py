@@ -197,12 +197,25 @@ class TestSecurityAndSanitization(unittest.TestCase):
         bundle["editions"][0]["stories"][0]["links"].append(
             {"index": 99, "label": "Evil", "url": "javascript:alert(3)", "domain": "evil"}
         )
+        bundle["editions"][0]["sources"].append(
+            {
+                "index": "1<img src=x onerror=alert(4)>",
+                "story_number": "1<svg onload=alert(5)>",
+                "label": "Crafted Source",
+                "url": "https://example.org/crafted",
+                "domain": "example.org",
+            }
+        )
 
         html_online = render_bundle(bundle, theme_name="new-yorker", target="browser", offline=False)
         self.assertIn("fonts.googleapis.com", html_online)
         self.assertNotIn("<script>alert(9)</script>", html_online)
         self.assertNotIn("onerror=alert(1)", html_online)
         self.assertNotIn("javascript:alert", html_online)
+
+        html_mb = render_bundle(bundle, theme_name="minimal-brief", target="browser", offline=True)
+        self.assertNotIn("<svg onload=alert(5)>", html_mb)
+        self.assertNotIn("onerror=alert(4)", html_mb)
 
         html_offline = render_bundle(bundle, theme_name="new-yorker", target="browser", offline=True)
         self.assertNotIn("fonts.googleapis.com", html_offline)
@@ -212,6 +225,12 @@ class TestSecurityAndSanitization(unittest.TestCase):
         sanitized = sanitize_bundle_for_render(bundle)
         self.assertTrue(
             all(lk["url"].startswith(("http://", "https://")) for lk in sanitized["editions"][0]["stories"][0]["links"])
+        )
+        self.assertTrue(
+            all(
+                (src.get("story_number") == "" or str(src.get("story_number")).isdigit())
+                for src in sanitized["editions"][0]["sources"]
+            )
         )
 
 

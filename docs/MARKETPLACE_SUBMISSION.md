@@ -19,13 +19,16 @@ Covers **Claude Code**, **Cowork**, and **claude.ai**.
 3. Confirm [`.claude-plugin/plugin.json`](../.claude-plugin/plugin.json) version is bumped for each release.
 
 ### Portal Submission Steps (`https://claude.ai/directory/manage`)
-1. Click **Submit new** → **Plugin bundle** → enter `naheed/broadsheet`.
+1. Click **Submit new** → **Plugin bundle** → enter `naheed/broadsheet` (leave plugin path empty since `.claude-plugin/plugin.json` is at repo root).
 2. Click **Validate** and verify zero blocking findings.
-3. **Data Handling Answers (match [`PRIVACY.md`](../PRIVACY.md)):**
-   - *Does the plugin read or store personal data?* **Yes (locally, opt-in):** When the user explicitly asks to process Gmail via Claude's connected Gmail integration, email text is processed inside Claude's session; non-sensitive display/feed preferences (`publication`, `theme`, `rss_feeds`, optional query/label names) can be written locally to `~/.config/broadsheet/profile.json`. No credentials or email bodies are stored.
-   - *Does the plugin send data to services other than declared connectors?* **User-specified public feeds & optional browser fonts only:** When RSS or Gemini Share modes are used, Python scripts make SSRF-validated HTTP(S) GET requests strictly to the user-provided public feed URLs. Link unwrapping (`core/urls.py`) is 100% offline string parsing and never contacts tracking servers. In `--target browser` mode, rendered HTML loads Google Fonts (`Newsreader`, `Inter`, `JetBrains Mono`) unless `--offline` is passed. Zero data or telemetry is sent to any developer-operated server.
-   - *Does the plugin perform write actions?* **Local files + opt-in Gmail label confirmation:** Writes rendered HTML/JSON to user-chosen paths, optional local `~/.config/broadsheet/profile.json`, and only modifies Gmail labels/read state after explicit user confirmation.
-4. Complete Compliance acknowledgements, submit for review, and click **Publish** once approved.
+3. **Listing Scope Note:** The Claude Plugin Bundle ships the **Agent Skill + zero-dependency Python CLI** (there is no `.mcp.json` bundled in the plugin repo). Describe the Skill & CLI in the Plugin Bundle listing—if you also want to list the live Cloud Run server (`https://broadsheet-mcp.cloud.run/mcp`), submit it separately as an **MCP connector** in the same portal.
+4. **Data Handling Answers (match [`PRIVACY.md`](../PRIVACY.md)):**
+   - *Does the plugin read or store personal data?* **Yes (opt-in, via host connector / local profile):** When the user explicitly asks to process Gmail via Claude's connected Gmail integration, email text is processed inside Claude's session (treated strictly as untrusted data); non-sensitive display/feed preferences (`publication`, `theme`, `rss_feeds`, optional query/label names) can be saved locally to `~/.config/broadsheet/profile.json` in local environments (`claude.ai`/Cowork cloud sandboxes are ephemeral). No credentials or email bodies are stored.
+   - *Does the plugin send data to services other than declared connectors?* **User-specified public feeds, optional article verification, & optional browser fonts:** When RSS or Gemini Share modes are used, Python scripts make DNS-pinned SSRF-validated HTTP(S) GET requests strictly to user-provided public URLs. In Gmail mode, `SKILL.md` may optionally ask Claude to verify 3–5 canonical primary article links (stripping tracking parameters first). Python link unwrapping (`core/urls.py`) is 100% offline string parsing. In `--target browser` mode, rendered HTML loads Google Fonts (`Newsreader`, `Inter`, `JetBrains Mono`) unless `--offline` is passed. Zero data or telemetry is sent to any developer-operated server.
+   - *Does the plugin perform write actions?* **Local files + confirmation-gated Gmail labels:** Writes rendered HTML/JSON to user-chosen paths, optional local `~/.config/broadsheet/profile.json`, and asks for explicit user confirmation before modifying Gmail labels or read state.
+   - *Data retention:* **Zero developer retention.** Local profiles and exported HTML files live strictly on the user's device (or ephemeral Claude sandbox) and can be deleted by the user anytime.
+   - *Intended for users under 18?* **No.** Broadsheet is a general-purpose productivity & editorial reading tool intended for adult professionals and newsletter readers.
+5. Complete Compliance acknowledgements, submit for review, and click **Publish** once approved.
 
 ---
 

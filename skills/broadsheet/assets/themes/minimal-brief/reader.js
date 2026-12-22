@@ -208,18 +208,27 @@ function render() {
   document.getElementById("sourceCount").textContent = isFiltered
     ? `${visibleSources.length} of ${(ed.sources || []).length} links`
     : `${visibleSources.length} links`;
-  document.getElementById("sourceGrid").innerHTML = visibleSources.map(s => `
+  document.getElementById("sourceGrid").innerHTML = visibleSources.map(s => {
+    const sn = Number.parseInt(s.story_number, 10);
+    const snText = Number.isFinite(sn) && sn >= 0 ? String(sn).padStart(2, "0") : "";
+    const idx = Number.parseInt(s.index, 10);
+    const idxText = Number.isFinite(idx) && idx > 0 ? `[${idx}]` : "";
+    return `
     <a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-2 p-2.5 rounded border border-[var(--border)] bg-[var(--card)] hover:opacity-85">
       <span class="truncate font-medium">
-        <span class="font-mono-meta text-[10px] text-[var(--muted-foreground)] mr-1.5">${String(s.story_number || "").padStart(2, "0")}${s.index ? `[${s.index}]` : ""}</span>
+        <span class="font-mono-meta text-[10px] text-[var(--muted-foreground)] mr-1.5">${snText}${idxText}</span>
         ${esc(s.label)}
-      </span>
+      </span>`;
+  }).map((prefix, i) => {
+    const s = visibleSources[i];
+    return `${prefix}
       <span class="flex items-center gap-1.5 shrink-0">
         ${s.role ? `<span class="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded font-semibold ${/^(primary|paper)$/i.test(s.role) ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "border border-[var(--border)] text-[var(--muted-foreground)]"}">${esc(s.role)}</span>` : ""}
         <span class="font-mono-meta text-[11px] text-[var(--muted-foreground)]">${esc(s.domain)}</span>
       </span>
     </a>
-  `).join("");
+  `;
+  }).join("");
 
   wireEvents();
 }

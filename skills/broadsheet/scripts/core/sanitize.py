@@ -154,6 +154,13 @@ def sanitize_html_fragment(raw_html: str) -> str:
     return parser.get_html()
 
 
+def _safe_int(value: Any, default: int = 0) -> int:
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return default
+
+
 def _sanitize_link_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     cleaned: list[dict[str, Any]] = []
     for entry in entries or []:
@@ -164,12 +171,17 @@ def _sanitize_link_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]
             continue
         item = dict(entry)
         item["url"] = url.strip()
+        if "index" in item:
+            item["index"] = _safe_int(item["index"], default=len(cleaned) + 1)
+        if "story_number" in item:
+            sn = _safe_int(item["story_number"], default=0)
+            item["story_number"] = str(sn) if sn > 0 else ""
         cleaned.append(item)
     return cleaned
 
 
 def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
-    """Return a copy of `bundle` with all HTML fragments and source URLs sanitized."""
+    """Return a copy of `bundle` with all HTML fragments, URLs, and numeric fields sanitized."""
     safe = copy.deepcopy(bundle)
     if isinstance(safe.get("source"), dict):
         src_url = safe["source"].get("url", "")
@@ -179,15 +191,20 @@ def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
     for ed in safe.get("editions") or []:
         if not isinstance(ed, dict):
             continue
+        if "issue_number" in ed:
+            ed["issue_number"] = _safe_int(ed["issue_number"], default=1)
         for html_field in ("intro_html", "housekeeping_html"):
             if html_field in ed and isinstance(ed[html_field], str):
                 ed[html_field] = sanitize_html_fragment(ed[html_field])
         if isinstance(ed.get("sources"), list):
             ed["sources"] = _sanitize_link_entries(ed["sources"])
             ed["source_count"] = len(ed["sources"])
-        for st in ed.get("stories") or []:
+        for st_idx, st in enumerate(ed.get("stories") or [], start=1):
             if not isinstance(st, dict):
                 continue
+            st["number"] = _safe_int(st.get("number"), default=st_idx) or st_idx
+            if "read_minutes" in st:
+                st["read_minutes"] = max(1, _safe_int(st["read_minutes"], default=1))
             for html_field in ("tldr_html", "why_html", "details_html"):
                 if html_field in st and isinstance(st[html_field], str):
                     st[html_field] = sanitize_html_fragment(st[html_field])
