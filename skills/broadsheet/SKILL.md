@@ -3,9 +3,10 @@ name: broadsheet
 description: >-
   Aggregate newsletters, Gmail reading buckets, RSS/Atom feeds, Gemini shared digests,
   or pasted notes into a calm, print-inspired interactive HTML magazine (New Yorker
-  editorial or Swiss Minimal Brief theme). Use when the user asks to turn inbox
-  newsletters or feeds into a magazine digest, refresh their morning Broadsheet,
-  switch magazine themes, or personalize their Broadsheet reading profile.
+  editorial with Focus Mode, Swiss Minimal Brief, Smart Brevity, Salmon Broadsheet, or
+  Dev Digest themes). Use when the user asks to turn inbox newsletters or feeds into a
+  magazine digest, refresh their morning Broadsheet, switch magazine themes, or
+  personalize their Broadsheet reading profile.
 license: MIT
 ---
 
@@ -78,8 +79,11 @@ python3 scripts/cli.py build --from markdown <artifact_dir>/scratch/digest.md \
 ## Switching or Customizing Visual Themes
 
 List built-in themes with `python3 scripts/cli.py themes`:
-- `new-yorker` *(default)* — Literary magazine spread with serif masthead, drop caps, vermilion rubrics, pen-and-ink SVG spot art, 2-column layout, Executive Brief mode, and Print Paper toggle.
-- `minimal-brief` — Crisp Swiss-grid executive brief with sticky left TOC, rubric filter chips, KPI pills, and expandable deep dives.
+- `new-yorker` *(default)* — Literary magazine spread with serif masthead, drop caps, asymmetric 8/4 Margin Rail, By-the-Numbers cards, pull quotes, synced `[N]` citations, Executive Brief (`B`), single-story **Focus Mode** (`F`), and Print Paper toggle.
+- `minimal-brief` — Crisp Swiss-grid executive brief with sticky left TOC, synchronized beat filter chips, KPI pills, and expandable deep dives.
+- `smart-brevity` — Axios-inspired 90-second commuter brief with live word-count skim timer, 1-tap story jump pills, bold lead-in bullets, and 1-tap Go Deeper drawers.
+- `salmon-broadsheet` — Financial Times-inspired macro & markets newspaper with a front-page KPI ticker ribbon, Lead Dispatch grid, and warm `#FFF1E5` Salmon paper toggle.
+- `dev-digest` — Linear / Stripe Docs / HN keyboard-first engineering reader with a Release Index table, `PRIMARY`/`PAPER` artifacts pinned first, and `j`/`k`/`Enter` navigation.
 - Custom theme folder — Pass `--theme-dir /path/to/my-theme` (see [references/theme-authoring.md](./references/theme-authoring.md)).
 
 Because ingestion and rendering are separated by `issue.json`, re-styling an existing issue only requires re-running `cli.py render`.

@@ -1,9 +1,9 @@
-"""Parse structured Broadsheet editorial Markdown digests into Issue Bundle JSON v1.0.
+r"""Parse structured Broadsheet editorial Markdown digests into Issue Bundle JSON v1.0.
 
 Supports explicit structured editorial blocks emitted by scheduled aggregator workers:
 - `> **Editor's Note:** ...`
 - `**Beat**: <RUBRIC>`
-- `**By the Numbers**` bullet list (`- \`$4 / $20\` — Opus 5.6 per 1M tokens`)
+- `**By the Numbers**` bullet list (`- `$4 / $20` — Opus 5.6 per 1M tokens`)
 - `**What's the TL;DR**` / `**Why It Matters**` / `**Pull Quote**` / `**More Details**`
 - `**Sources**` numbered/bulleted list (`1. [Title](https://...) — Primary | Paper | Reporting | Analysis`)
 - `**Housekeeping**` section
@@ -19,7 +19,10 @@ from typing import Any
 from core.metrics import (
     build_story_enrichment,
     chunk_paragraphs,
+    dedupe_stats,
     estimate_read_minutes,
+    filter_redundant_pull_quote,
+    trim_tldr_echo,
     unescape_md,
 )
 from core.rubrics import classify_rubric, motif_for_rubric
@@ -337,11 +340,15 @@ def parse_markdown_edition(
             cite_map = {lk["url"]: lk["index"] for lk in story_links}
             story_key = f"{issue_number}:{story_num}"
 
+            details = trim_tldr_echo(details, tldr)
             enrichment = build_story_enrichment(tldr, why, details, headline)
-            explicit_stats = parse_by_the_numbers(numbers_block) if numbers_block else []
+            explicit_stats = dedupe_stats(parse_by_the_numbers(numbers_block), limit=3) if numbers_block else []
             stats = explicit_stats if explicit_stats else enrichment["stats"]
             key_figures = [s["value"] for s in stats] if explicit_stats else enrichment["key_figures"]
-            pull_quote = explicit_quote if explicit_quote else enrichment["pull_quote"]
+            if explicit_quote:
+                pull_quote = filter_redundant_pull_quote(explicit_quote, tldr, why, max_overlap=0.72) or enrichment["pull_quote"]
+            else:
+                pull_quote = enrichment["pull_quote"]
 
             detail_paras = chunk_paragraphs(details, max_words=75) if details else []
             details_html = "\n".join(

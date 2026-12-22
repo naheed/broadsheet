@@ -22,7 +22,8 @@ const state = {
   bookmarks: new Set(Array.isArray(persisted.bookmarks) ? persisted.bookmarks : []),
   readStories: new Set(Array.isArray(persisted.readStories) ? persisted.readStories : []),
   expandedInBrief: new Set(),
-  activeStoryFocus: 0
+  activeStoryFocus: 0,
+  focusStoryIdx: 0
 };
 
 function saveState() {
@@ -360,6 +361,132 @@ function renderFullStorySpread(edition, story, index, isLead, showIssueTag) {
   `;
 }
 
+function renderFocusStory(edition, stories) {
+  if (!stories.length) return `<p class="text-center font-editorial italic py-12">No dispatches in this edition.</p>`;
+  const idx = Math.max(0, Math.min(stories.length - 1, state.focusStoryIdx));
+  state.focusStoryIdx = idx;
+  const story = stories[idx];
+  const sid = storyId(edition, story);
+  const roman = ROMAN[story.number - 1] || String(story.number);
+  const isBookmarked = state.bookmarks.has(sid);
+  const isRead = state.readStories.has(sid);
+  const lensLabel = MAGAZINE_DATA.reader_lens || "Strategic Lens";
+  const stats = (story.stats && story.stats.length)
+    ? story.stats
+    : (story.key_figures || []).slice(0, 3).map(v => ({ value: v, label: "KEY FIGURE" }));
+  const links = story.links || [];
+
+  const pager = `
+    <nav aria-label="Story pagination" class="flex items-center justify-between gap-3 py-3 border-y border-[var(--border)] paper-hairline text-xs font-kicker uppercase tracking-[0.16em]">
+      <button data-focus-nav="prev" ${idx === 0 ? "disabled" : ""} class="px-3 py-1.5 rounded border border-[var(--border)] paper-hairline cursor-pointer hover:opacity-80 disabled:opacity-30 disabled:cursor-default">&#8592; Prev Story</button>
+      <div class="flex items-center gap-1.5">
+        <span class="text-[var(--muted-foreground)] paper-muted mr-1">Story ${idx + 1} of ${stories.length}</span>
+        ${stories.map((_, i) => `
+          <button data-focus-jump="${i}" aria-label="Story ${i + 1}" class="w-6 h-6 rounded-full text-[10px] font-mono-meta cursor-pointer border ${i === idx ? "bs-accent-bg text-white border-transparent font-bold" : "border-[var(--border)] paper-hairline text-[var(--muted-foreground)] paper-muted hover:opacity-80"}">${i + 1}</button>
+        `).join("")}
+      </div>
+      <button data-focus-nav="next" ${idx >= stories.length - 1 ? "disabled" : ""} class="px-3 py-1.5 rounded border border-[var(--border)] paper-hairline cursor-pointer hover:opacity-80 disabled:opacity-30 disabled:cursor-default">Next Story &#8594;</button>
+    </nav>
+  `;
+
+  return `
+    <div class="max-w-3xl mx-auto">
+      ${pager}
+
+      <article id="story-${edition.issue_number}-${story.number}" data-story-card class="py-8">
+        <header class="mb-6 text-center">
+          <div class="flex items-center justify-center gap-2 font-kicker uppercase tracking-[0.2em] text-[11px] bs-accent font-semibold mb-2.5">
+            <span>${roman}</span>
+            <span class="opacity-40">&middot;</span>
+            <span>${escapeHtml(story.rubric)}</span>
+            <span class="opacity-40">&middot;</span>
+            <span class="text-[var(--muted-foreground)] paper-muted font-normal">${story.read_minutes} min read</span>
+          </div>
+
+          <h2 class="font-masthead font-normal tracking-tight leading-[1.12] text-3xl sm:text-[2.6rem] mb-4">
+            ${escapeHtml(story.headline)}
+          </h2>
+
+          <div class="flex items-center justify-center gap-3 text-[11px] font-kicker uppercase tracking-wider text-[var(--muted-foreground)] paper-muted">
+            <button data-bookmark="${sid}" class="hover:opacity-100 cursor-pointer ${isBookmarked ? "bs-accent font-semibold" : "opacity-80"}">${isBookmarked ? "&#9733; Saved" : "&#9734; Save"}</button>
+            <span>&middot;</span>
+            <button data-mark-read="${sid}" class="hover:opacity-100 cursor-pointer ${isRead ? "font-semibold" : "opacity-80"}">${isRead ? "&#10003; Read" : "Mark Read"}</button>
+          </div>
+        </header>
+
+        ${stats.length ? `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 my-6 py-4 border-y border-[var(--border)] paper-hairline">
+            ${stats.map(st => `
+              <div class="text-center px-2">
+                <div class="font-masthead text-2xl leading-none">${escapeHtml(st.value)}</div>
+                <div class="font-kicker uppercase tracking-[0.14em] text-[10px] text-[var(--muted-foreground)] paper-muted mt-1">${escapeHtml(st.label)}</div>
+              </div>
+            `).join("")}
+          </div>
+        ` : ""}
+
+        <div class="article-prose font-editorial">
+          <p class="bs-dropcap text-inherit leading-[1.82]">
+            ${story.tldr_html}
+          </p>
+
+          ${story.why_html ? `
+          <aside class="my-7 px-6 py-4 border-l-[3px] bs-accent-border border-y border-r border-[var(--border)] paper-hairline paper-surface" style="background: color-mix(in srgb, currentColor 3.5%, transparent);">
+            <div class="font-kicker uppercase tracking-[0.2em] text-[11px] bs-accent font-semibold mb-1.5">
+              Why It Matters &middot; ${escapeHtml(lensLabel)}
+            </div>
+            <p class="font-editorial italic text-[1.01em] leading-[1.72] text-inherit">
+              ${story.why_html}
+            </p>
+          </aside>` : ""}
+
+          ${story.pull_quote ? `
+          <blockquote class="bs-pullquote my-7 py-4 px-1 text-center">
+            <p class="font-masthead italic text-2xl leading-snug tracking-tight text-inherit">
+              &ldquo;${escapeHtml(story.pull_quote)}&rdquo;
+            </p>
+          </blockquote>` : ""}
+
+          ${story.details_html ? `
+          <div class="bs-essay text-inherit leading-[1.82] mt-6">
+            ${story.details_html}
+          </div>` : ""}
+        </div>
+
+        ${links.length ? `
+        <section class="mt-8 pt-5 border-t border-[var(--border)] paper-hairline">
+          <div class="font-kicker uppercase tracking-[0.2em] text-[10px] text-[var(--muted-foreground)] paper-muted font-semibold mb-3">
+            References Cited (${links.length})
+          </div>
+          <ol class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            ${links.map((lk, i) => {
+              const num = lk.index || (i + 1);
+              return `
+                <li data-ref-card="${sid}:${num}" class="ref-card p-2.5 rounded border border-[var(--border)] paper-card">
+                  <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener noreferrer" class="block group">
+                    <div class="flex items-start gap-2">
+                      <span class="font-mono-meta text-[10px] font-semibold px-1.5 py-0.5 rounded bs-accent shrink-0" style="background: color-mix(in srgb, currentColor 8%, transparent);">[${num}]</span>
+                      <div class="min-w-0 flex-1">
+                        <div class="font-editorial text-xs leading-snug group-hover:underline">${escapeHtml(lk.label)}</div>
+                        <div class="flex items-center justify-between gap-2 mt-1">
+                          <span class="font-mono-meta text-[10px] text-[var(--muted-foreground)] paper-muted truncate">${escapeHtml(lk.domain)}</span>
+                          ${roleBadgeHtml(lk.role)}
+                        </div>
+                      </div>
+                    </div>
+                  </a>
+                </li>
+              `;
+            }).join("")}
+          </ol>
+        </section>` : ""}
+      </article>
+
+      ${pager}
+    </div>
+  `;
+}
+
 function render() {
   const editions = MAGAZINE_DATA.editions || [];
   if (!editions.length) {
@@ -374,9 +501,15 @@ function render() {
 
   const pub = MAGAZINE_DATA.publication || "BROADSHEET";
   const isBrief = state.mode === "brief" && !state.query;
+  const isFocus = state.mode === "focus" && !state.query;
+  const isCompactMasthead = isBrief || isFocus;
 
-  document.getElementById("mastheadFull").classList.toggle("hidden", isBrief);
-  document.getElementById("mastheadCompact").classList.toggle("hidden", !isBrief);
+  document.getElementById("mastheadFull").classList.toggle("hidden", isCompactMasthead);
+  document.getElementById("mastheadCompact").classList.toggle("hidden", !isCompactMasthead);
+  document.getElementById("colophonSection").classList.toggle("hidden", isFocus);
+
+  const modeBadge = document.getElementById("compactModeLabel");
+  if (modeBadge) modeBadge.textContent = isFocus ? "Focus Mode" : "Executive Brief";
 
   document.getElementById("pubWordmark").textContent = pub;
   document.getElementById("pubWordmarkCompact").textContent = pub;
@@ -385,7 +518,9 @@ function render() {
   document.getElementById("issueVolMeta").textContent = `VOL. I · NO. ${edition.issue_number}`;
   document.getElementById("issueDateMeta").textContent = edition.date_display;
   document.getElementById("issueReadMeta").textContent = `${edition.story_count} DISPATCHES · ${edition.total_read_minutes} MIN READ`;
-  document.getElementById("compactDateline").textContent = `NO. ${edition.issue_number} · ${edition.date_short.toUpperCase()} · ${edition.story_count} DISPATCHES · ~${Math.max(1, Math.round(edition.total_read_minutes / 3))} MIN SKIM`;
+  document.getElementById("compactDateline").textContent = isFocus
+    ? `NO. ${edition.issue_number} · ${edition.date_short.toUpperCase()} · DISTRACTION-FREE READING`
+    : `NO. ${edition.issue_number} · ${edition.date_short.toUpperCase()} · ${edition.story_count} DISPATCHES · ~${Math.max(1, Math.round(edition.total_read_minutes / 3))} MIN SKIM`;
 
   const nav = document.getElementById("sectionNav");
   nav.innerHTML = edition.stories.map(st => {
@@ -402,7 +537,7 @@ function render() {
   }
 
   const container = document.getElementById("storiesContainer");
-  container.className = isBrief ? "space-y-5" : "space-y-12 sm:space-y-14";
+  container.className = isBrief ? "space-y-5" : (isFocus ? "space-y-0" : "space-y-12 sm:space-y-14");
   const searchBanner = document.getElementById("searchBanner");
   const q = state.query.trim().toLowerCase();
 
@@ -436,6 +571,9 @@ function render() {
           <div class="font-masthead text-2xl mb-2">Your Reading Clippings</div>
           <p class="font-editorial italic text-sm text-[var(--muted-foreground)] paper-muted">Click “Save” on any dispatch to clip it here for later review.</p>
         </div>`;
+  } else if (isFocus) {
+    searchBanner.classList.add("hidden");
+    container.innerHTML = renderFocusStory(edition, edition.stories || []);
   } else if (isBrief) {
     searchBanner.classList.add("hidden");
     container.innerHTML = edition.stories.map(st => renderBriefStoryCard(edition, st, false)).join("");
@@ -497,6 +635,26 @@ function wireInteractiveElements() {
     });
   });
 
+  document.querySelectorAll("[data-focus-nav]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const ed = (MAGAZINE_DATA.editions || [])[state.issueIdx];
+      const count = ed ? (ed.stories || []).length : 0;
+      if (!count) return;
+      if (btn.dataset.focusNav === "prev") state.focusStoryIdx = Math.max(0, state.focusStoryIdx - 1);
+      else state.focusStoryIdx = Math.min(count - 1, state.focusStoryIdx + 1);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      render();
+    });
+  });
+
+  document.querySelectorAll("[data-focus-jump]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.focusStoryIdx = Number(btn.dataset.focusJump);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      render();
+    });
+  });
+
   // Cross-highlight inline [N] superscripts <-> Margin Rail reference cards
   document.querySelectorAll("[data-cite-ref]").forEach(sup => {
     const key = sup.dataset.citeRef;
@@ -540,6 +698,7 @@ function updateScrollProgress() {
 
 document.getElementById("issueSelect").addEventListener("change", e => {
   state.issueIdx = Number(e.target.value);
+  state.focusStoryIdx = 0;
   state.query = "";
   document.getElementById("searchInput").value = "";
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -549,6 +708,7 @@ document.getElementById("issueSelect").addEventListener("change", e => {
 document.getElementById("prevIssueBtn").addEventListener("click", () => {
   if (state.issueIdx < MAGAZINE_DATA.editions.length - 1) {
     state.issueIdx++;
+    state.focusStoryIdx = 0;
     window.scrollTo({ top: 0, behavior: "smooth" });
     render();
   }
@@ -557,6 +717,7 @@ document.getElementById("prevIssueBtn").addEventListener("click", () => {
 document.getElementById("nextIssueBtn").addEventListener("click", () => {
   if (state.issueIdx > 0) {
     state.issueIdx--;
+    state.focusStoryIdx = 0;
     window.scrollTo({ top: 0, behavior: "smooth" });
     render();
   }
@@ -657,6 +818,22 @@ document.addEventListener("keydown", e => {
   } else if (e.key === "b" || e.key === "B") {
     state.mode = state.mode === "brief" ? "full" : "brief";
     state.expandedInBrief.clear();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    render();
+  } else if (e.key === "f" || e.key === "F") {
+    state.mode = state.mode === "focus" ? "full" : "focus";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    render();
+  } else if (state.mode === "focus" && !state.query && (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "j" || e.key === "k")) {
+    const ed = (MAGAZINE_DATA.editions || [])[state.issueIdx];
+    const count = ed ? (ed.stories || []).length : 0;
+    if (!count) return;
+    e.preventDefault();
+    if (e.key === "ArrowRight" || e.key === "j") {
+      state.focusStoryIdx = Math.min(count - 1, state.focusStoryIdx + 1);
+    } else {
+      state.focusStoryIdx = Math.max(0, state.focusStoryIdx - 1);
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
     render();
   } else if (e.key === "j" || e.key === "k") {

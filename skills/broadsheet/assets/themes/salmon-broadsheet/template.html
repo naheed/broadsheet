@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{PAGE_TITLE}}</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+{{STYLES}}
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <!-- Sticky Edition & Paper Bar -->
+  <header class="sticky top-0 z-40 border-b border-[var(--border)] ft-hairline ft-bar no-print">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-11 flex items-center justify-between gap-2 text-xs ft-sans">
+      <div class="flex items-center gap-2 min-w-0">
+        <select id="issueSelect" aria-label="Select edition" class="text-xs font-semibold bg-[var(--card)] ft-card text-inherit border border-[var(--border)] ft-hairline rounded px-2.5 py-1 max-w-[190px] truncate cursor-pointer"></select>
+        <div class="hidden md:inline-flex rounded border border-[var(--border)] ft-hairline overflow-hidden text-[11px] uppercase tracking-wider font-semibold" role="group" aria-label="View mode">
+          <button data-mode="broadsheet" class="mode-btn px-2.5 py-1 cursor-pointer">Front Page</button>
+          <button data-mode="brief" class="mode-btn px-2.5 py-1 border-l border-[var(--border)] ft-hairline cursor-pointer">Markets Brief</button>
+          <button data-mode="saved" class="mode-btn px-2.5 py-1 border-l border-[var(--border)] ft-hairline cursor-pointer">Saved <span id="savedBadge" class="opacity-70">0</span></button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input id="searchInput" type="search" placeholder="Search edition..." class="text-xs bg-[var(--card)] ft-card text-inherit border border-[var(--border)] ft-hairline rounded px-2.5 py-1 w-28 sm:w-44 focus:outline-none" />
+        <div class="inline-flex rounded border border-[var(--border)] ft-hairline overflow-hidden text-[11px] uppercase tracking-wider font-semibold" role="group" aria-label="Paper surface">
+          <button data-paper-choice="auto" class="paper-btn px-2 py-1 cursor-pointer">Theme</button>
+          <button data-paper-choice="salmon" class="paper-btn px-2 py-1 border-l border-[var(--border)] ft-hairline cursor-pointer">Salmon</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Broadsheet Page -->
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-16">
+    <!-- Classic Financial Broadsheet Masthead -->
+    <section class="text-center mb-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] ft-sans uppercase tracking-[0.16em] text-[var(--muted-foreground)] ft-muted pb-1.5 border-b border-[var(--border)] ft-hairline">
+        <span id="metaEdition">NO. 1 · GLOBAL EDITION</span>
+        <span id="metaDate" class="font-bold text-inherit">TODAY</span>
+        <span id="metaStats">DISPATCHES</span>
+      </div>
+
+      <h1 id="pubWordmark" class="ft-masthead font-bold tracking-[0.06em] uppercase text-3xl sm:text-5xl leading-none mt-3 mb-1.5">BROADSHEET</h1>
+      <p id="pubSubtitle" class="ft-serif italic text-xs sm:text-sm text-[var(--muted-foreground)] ft-muted mb-3"></p>
+      <div class="ft-double-rule ft-rule"></div>
+    </section>
+
+    <!-- Front-Page KPI Ticker Ribbon (aggregates top 5 numbers across all stories) -->
+    <section id="kpiTickerSection" aria-label="Key figures ticker" class="hidden mb-6 border-y border-[var(--border)] ft-ticker-wrap px-3 py-2.5">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <span class="ft-sans text-[10px] font-bold uppercase tracking-[0.18em] ft-claret shrink-0 pr-2.5 border-r border-[var(--border)] ft-hairline">Key Figures</span>
+        <div id="kpiTickerItems" class="flex flex-wrap items-center gap-2 flex-1"></div>
+      </div>
+    </section>
+
+    <!-- Optional Compact Editor's Note -->
+    <div id="issueIntroWrap" class="hidden mb-6 px-4 py-2.5 border-l-4 ft-claret-border ft-surface bg-[var(--card)] text-xs sm:text-sm ft-serif">
+      <span class="ft-sans uppercase tracking-[0.16em] text-[10px] font-bold ft-claret mr-2">Leading Article</span>
+      <span id="issueIntroText"></span>
+    </div>
+
+    <!-- Front Page Grid (Lead Story + Secondary Columns) -->
+    <div id="frontPageRoot"></div>
+
+    <!-- Footer: Housekeeping & Sources Ledger -->
+    <footer class="mt-12 pt-6 border-t-2 border-current ft-rule">
+      <div id="housekeepingBox" class="hidden mb-6 p-4 border border-[var(--border)] ft-surface bg-[var(--card)] text-xs ft-serif text-[var(--muted-foreground)] ft-muted"></div>
+
+      <div class="mb-4 flex items-baseline justify-between gap-2">
+        <h2 class="ft-masthead text-xl font-bold tracking-tight">Sources &amp; Filings Ledger</h2>
+        <span id="sourceCount" class="ft-mono text-[11px] text-[var(--muted-foreground)] ft-muted"></span>
+      </div>
+      <div id="sourceLedger" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs"></div>
+
+      <div class="mt-8 pt-4 border-t border-[var(--border)] ft-hairline flex flex-wrap items-center justify-between gap-2 text-[11px] ft-sans uppercase tracking-[0.14em] text-[var(--muted-foreground)] ft-muted">
+        <span id="footerBrand">BROADSHEET · SALMON BROADSHEET</span>
+        <span>CLICK ANY TICKER FIGURE TO JUMP TO DISPATCH</span>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    const MAGAZINE_DATA = {{MAGAZINE_DATA_JSON}};
+    const SPOT_SVGS = {{SPOT_SVGS_JSON}};
+{{READER_JS}}
+  </script>
+</body>
+</html>

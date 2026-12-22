@@ -60,32 +60,49 @@ Content ingestion and visual presentation communicate strictly through a version
 
 ```text
 Content Adapters (scripts/ingest/)  ──▶  Issue Bundle JSON v1.0  ──▶  Theme Engine (scripts/render/)
- • Gmail synthesis + Markdown             (schema.py)                  • new-yorker (literary magazine)
- • RSS 2.0 / Atom XML feeds                                            • minimal-brief (Swiss grid)
- • Public Gemini share URLs                                            • --theme-dir /your/custom-theme
- • Pasted notes / digests
+ • Gmail synthesis + Markdown             (schema.py + metrics.py)     • new-yorker (literary + Focus Mode)
+ • RSS 2.0 / Atom XML feeds               • zero-overlap guardrails    • minimal-brief (Swiss grid)
+ • Public Gemini share URLs               • numeric-root stat dedupe   • smart-brevity (90-sec commuter)
+ • Pasted notes / digests                                              • salmon-broadsheet (FT markets)
+                                                                       • dev-digest (keyboard-first eng)
+                                                                       • --theme-dir /your/custom-theme
 ```
 
 | Layer | Location | Edit When You Want To… |
 | --- | --- | --- |
-| **Core Utilities** | `skills/broadsheet/scripts/core/` | Adjust URL unwrapping/UTM stripping, beat rubrics, key-figure extraction, schema validation, or profile loading. |
+| **Core Utilities** | `skills/broadsheet/scripts/core/` | Adjust URL unwrapping/UTM stripping, beat rubrics, anti-repetition guardrails (`dedupe_stats`, `filter_redundant_pull_quote`, `trim_tldr_echo`), schema validation, or profile loading. |
 | **Content Ingestion** | `skills/broadsheet/scripts/ingest/` | Add or modify content fetchers (`markdown_adapter.py`, `rss_adapter.py`, `gemini_share_adapter.py`, or new sources). |
 | **Render Engine** | `skills/broadsheet/scripts/render/engine.py` | Control how theme assets are bundled into a single self-contained HTML file. |
 | **Visual Themes** | `skills/broadsheet/assets/themes/<theme>/` | Tweak typography, drop caps, colors, columns, SVG spot art, or reader controls (`styles.css`, `template.html`, `reader.js`, `spots.json`) — **without touching Python**. |
 
 ---
 
-## Built-In Themes
+## Built-In Themes (5 Personas)
 
-### 1. `new-yorker` *(default)*
-Literary magazine spread with a compact above-the-fold serif masthead, asymmetric **8-column essay + 4-column Margin Rail** (featuring **By the Numbers** stat cards and hover-synced **`[1]`/`[2]` numbered references**), editorial **Pull Quotes**, auto-chunked deep-reading paragraphs, bespoke pen-and-ink SVG spot art, a 30-second **Exec Brief** mode, archive search (`/`), `j`/`k` navigation, `A-`/`A+` sizing, and an explicit **Theme | Paper** archival print toggle.
+### 1. `new-yorker` *(default — Literary Editorial + Focus Mode)*
+Literary magazine spread with a compact above-the-fold serif masthead, asymmetric **8-column essay + 4-column Margin Rail** (featuring **By the Numbers** stat cards and hover-synced **`[1]`/`[2]` numbered references**), editorial **Pull Quotes**, auto-chunked deep-reading paragraphs, bespoke pen-and-ink SVG spot art, 30-second **Exec Brief** (`B`), distraction-free single-story **Focus Mode** (`F`, `←`/`→` pagination), archive search (`/`), `A-`/`A+` sizing, and an explicit **Theme | Paper** archival print toggle.
 
 ![Broadsheet New Yorker Editorial Theme](assets/preview-new-yorker.png)
 
-### 2. `minimal-brief`
+### 2. `minimal-brief` *(Swiss-Grid Executive)*
 High-density Swiss-grid executive brief with a synchronized sticky left table of contents, live beat filter chips, structured stat pills, expandable deep dives with pull quotes, and domain-tagged citation cards.
 
 ![Broadsheet Minimal Brief Theme](assets/preview-minimal-brief.png)
+
+### 3. `smart-brevity` *(90-Second Commuter)*
+Axios-inspired ultra-scannable commuter brief with a live word-count skim timer (`282 words · 1 min skim`), 1-tap story jump pills, bold lead-in bullets (**The big picture:**, **Why it matters:**, **By the numbers:**), and 1-tap **Go deeper** drawers with source role badges.
+
+![Broadsheet Smart Brevity Theme](assets/preview-smart-brevity.png)
+
+### 4. `salmon-broadsheet` *(Markets & Macro Broadsheet)*
+Financial Times-inspired newspaper front page featuring a **Key Figures KPI ticker ribbon** (click any metric pill to jump straight to that dispatch), classic Lead Dispatch + secondary column grid, Strategic Impact callout, and an explicit **Theme | Salmon** warm `#FFF1E5` newsprint paper toggle.
+
+![Broadsheet Salmon Broadsheet Theme](assets/preview-salmon-broadsheet.png)
+
+### 5. `dev-digest` *(Keyboard-First Technical)*
+Linear / Stripe Docs / HN engineering reader with a numbered **Release Index** table (`#01 [PAPER]`, `#03 [PRIMARY]`), **`PRIMARY` & `PAPER` artifacts pinned first** above story prose, beat filters, and full keyboard navigation (`j`/`k` move, `Enter` toggle details, `s` save, `/` filter).
+
+![Broadsheet Dev Digest Theme](assets/preview-dev-digest.png)
 
 List available themes anytime:
 

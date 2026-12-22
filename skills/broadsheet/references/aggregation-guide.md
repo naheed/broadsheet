@@ -62,6 +62,16 @@ Optional brief editorial note or deduplication summary.
 
 Allowed `**Sources**` role tags: `Primary`, `Paper`, `Reporting`, `Analysis`. Allowed `**Beat**` labels: `TECHNOLOGY & AI`, `AGENTS & WORKFLOWS`, `SECURITY & TRUST`, `POLICY & WORLD`, `MARKETS & FINANCE`, `SCIENCE & HEALTH`, `ENGINEERING & CRAFT`, `MEDIA & CULTURE`.
 
-## 5. Deduplication
+## 5. Zero-Overlap Editorial Discipline (Anti-Repetition Rules)
+
+Every section has an **exclusive job**—never echo facts across adjacent blocks:
+- **`What's the TL;DR` (≤ 45 words, 2 sentences max)**: Only what happened today. No background or commentary.
+- **`Why It Matters` (≤ 50 words, 2 sentences max)**: Only the strategic implication/action for the reader's lens. Never restate facts from TL;DR.
+- **`By the Numbers` (2–3 orthogonal figures)**: Each stat measures a *different* dimension (e.g., Price, Benchmark/Speed, Scale/Timeline)—never two encodings of the same number.
+- **`Pull Quote` (optional, 12–22 words)**: Only a verbatim quote from a primary person/source or a sharp non-overlapping insight. Never copy a sentence from `TL;DR` or `Why It Matters`; omit if none stands out.
+- **`More Details` (strictly NEW facts only)**: Open directly with new benchmarks, technical mechanics, dissenting voices, or timelines—never re-introduce the headline announcement already stated in `TL;DR`.
+- **Ongoing Story Delta Rule**: If a topic appeared earlier in the week, lead with `Update:` and report only what changed since the prior edition.
+
+## 6. Deduplication
 
 If the user's profile defines `digested_label` (for example, `_Broadsheet/Read`), apply that label to every processed Gmail thread after synthesis and note the labeled count in the closing housekeeping line.

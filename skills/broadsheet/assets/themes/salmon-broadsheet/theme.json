@@ -1,0 +1,6 @@
+{
+  "id": "salmon-broadsheet",
+  "displayName": "Salmon Broadsheet (Markets & Macro)",
+  "version": "1.3.0",
+  "description": "Financial Times-inspired macro and markets broadsheet with a front-page KPI ticker ribbon, multi-column front-page hierarchy, and optional warm salmon newsprint paper."
+}

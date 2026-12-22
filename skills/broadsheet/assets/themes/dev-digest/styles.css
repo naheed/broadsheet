@@ -1,0 +1,122 @@
+/* Broadsheet — Dev Digest Theme v1.3.0
+ * Linear / Stripe Docs / HN keyboard-first engineering reader.
+ * Honors host light/dark semantic tokens natively without root color overrides.
+ */
+
+.dd-sans {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+}
+.dd-mono {
+  font-family: "JetBrains Mono", "SF Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.dd-bar {
+  background-color: var(--background);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+/* Crisp technical indigo/emerald accents with WCAG AA contrast in both Light and Dark */
+.dd-accent {
+  color: #4f46e5;
+}
+html:not(.light) .dd-accent {
+  color: #818cf8;
+}
+.dd-primary-pill {
+  background: color-mix(in srgb, #10b981 14%, transparent);
+  color: #047857;
+  border: 1px solid color-mix(in srgb, #10b981 35%, transparent);
+}
+html:not(.light) .dd-primary-pill {
+  background: color-mix(in srgb, #34d399 16%, transparent);
+  color: #6ee7b7;
+  border: 1px solid color-mix(in srgb, #34d399 35%, transparent);
+}
+
+/* Active keyboard focus ring */
+.dd-focused {
+  border-color: #4f46e5 !important;
+  box-shadow: 0 0 0 1px #4f46e5;
+}
+html:not(.light) .dd-focused {
+  border-color: #818cf8 !important;
+  box-shadow: 0 0 0 1px #818cf8;
+}
+.dd-row-focused {
+  background: color-mix(in srgb, #4f46e5 10%, transparent);
+}
+html:not(.light) .dd-row-focused {
+  background: color-mix(in srgb, #818cf8 14%, transparent);
+}
+
+.bs-link {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+.bs-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.bs-cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 2px;
+  padding: 0 4px;
+  min-width: 15px;
+  height: 15px;
+  font-family: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  border-radius: 3px;
+  vertical-align: super;
+  color: #4f46e5;
+  background: color-mix(in srgb, #4f46e5 12%, transparent);
+}
+html:not(.light) .bs-cite {
+  color: #818cf8;
+  background: color-mix(in srgb, #818cf8 18%, transparent);
+}
+
+.bs-code {
+  font-family: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
+  font-size: 0.85em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.dd-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 0 4px;
+  height: 18px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+
+.dd-prose p + p {
+  margin-top: 0.75rem;
+}
+
+html { scroll-behavior: smooth; }
+@media print {
+  .no-print { display: none !important; }
+}

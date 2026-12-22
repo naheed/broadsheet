@@ -18,9 +18,12 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 from core.metrics import (  # noqa: E402
     chunk_paragraphs,
+    dedupe_stats,
     extract_key_figures,
     extract_pull_quote,
     extract_structured_stats,
+    filter_redundant_pull_quote,
+    trim_tldr_echo,
 )
 from core.profile import load_profile, write_profile_template  # noqa: E402
 from core.rubrics import classify_rubric  # noqa: E402
@@ -62,8 +65,8 @@ class TestCoreUtilities(unittest.TestCase):
     def test_pull_quote_and_paragraph_chunking(self) -> None:
         pq = extract_pull_quote(
             "Short summary.",
+            "Teams should audit multi-model fallback budgets this quarter.",
             "Architecture discipline matters: routing layers unlock gross margin without locking teams into one vendor.",
-            "Details with more context.",
         )
         self.assertIn("routing layers", pq)
 
@@ -78,6 +81,43 @@ class TestCoreUtilities(unittest.TestCase):
         )
         chunks = chunk_paragraphs(dense, max_words=35)
         self.assertGreaterEqual(len(chunks), 2)
+
+    def test_anti_repetition_guardrails(self) -> None:
+        # Numeric-root stat deduplication
+        raw_stats = [
+            {"value": "$0.105 / $0.30", "label": "PRICING PER 1M TOKENS"},
+            {"value": "$0.105/M", "label": "INPUT COST"},
+            {"value": "68%", "label": "INFERENCE COST REDUCTION"},
+            {"value": "372 tok/s", "label": "OUTPUT SPEED"},
+            {"value": "1M tokens", "label": "CONTEXT WINDOW"},
+        ]
+        deduped = dedupe_stats(raw_stats, limit=3)
+        self.assertEqual(len(deduped), 3)
+        self.assertEqual([s["value"] for s in deduped], ["$0.105 / $0.30", "68%", "372 tok/s"])
+
+        # Pull quote redundancy filter drops verbatim/near-verbatim echoes of TL;DR or Why It Matters
+        tldr = "Sparse MoE inference cuts production serving costs by 68% across enterprise clusters."
+        why = "Routing layers now separate gross margin leaders from single-vendor wrappers."
+        echo_quote = "Sparse MoE inference cuts production serving costs by 68% across enterprise clusters today."
+        self.assertEqual(filter_redundant_pull_quote(echo_quote, tldr, why), "")
+        distinct_quote = "Evaluation discipline—not raw parameter count—determines production reliability."
+        self.assertEqual(filter_redundant_pull_quote(distinct_quote, tldr, why), distinct_quote)
+
+        # TL;DR echo trimming drops link-free recap first sentence while preserving sentences with links
+        details_echo = (
+            "Sparse MoE inference cuts production serving costs by 68% across enterprise clusters. "
+            "Benchmarks across FP8 kernels also show sub-200ms p95 latency on single-node H100 hosts."
+        )
+        trimmed = trim_tldr_echo(details_echo, tldr)
+        self.assertNotIn("68%", trimmed)
+        self.assertIn("sub-200ms p95 latency", trimmed)
+
+        details_with_link = (
+            "Sparse MoE inference cuts production serving costs by 68% per [Open Weights Lab](https://example.org/paper). "
+            "Benchmarks show sub-200ms latency."
+        )
+        kept = trim_tldr_echo(details_with_link, tldr)
+        self.assertIn("https://example.org/paper", kept)
 
     def test_profile_roundtrip(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -142,13 +182,31 @@ class TestIngestionAndRendering(unittest.TestCase):
 
         themes = list_themes()
         theme_ids = {t["id"] for t in themes}
-        self.assertIn("new-yorker", theme_ids)
-        self.assertIn("minimal-brief", theme_ids)
+        expected_themes = {
+            "new-yorker",
+            "minimal-brief",
+            "smart-brevity",
+            "salmon-broadsheet",
+            "dev-digest",
+        }
+        self.assertTrue(expected_themes.issubset(theme_ids), f"Missing themes: {expected_themes - theme_ids}")
 
-        for tid in theme_ids:
+        for tid in sorted(theme_ids):
             rendered = render_bundle(bundle, theme_name=tid)
             self._assert_valid_html_and_js(rendered)
             self.assertIn("Open-Weight Inference Models", rendered)
+            if tid == "new-yorker":
+                self.assertIn('data-mode="focus"', rendered)
+                self.assertIn("renderFocusStory", rendered)
+            elif tid == "salmon-broadsheet":
+                self.assertIn("kpiTickerSection", rendered)
+                self.assertIn('data-paper-choice="salmon"', rendered)
+            elif tid == "dev-digest":
+                self.assertIn("indexTableWrap", rendered)
+                self.assertIn("Primary Artifacts (Pinned First)", rendered)
+            elif tid == "smart-brevity":
+                self.assertIn("wordTimerBadge", rendered)
+                self.assertIn("The big picture:", rendered)
 
     def test_rss_ingest_and_render(self) -> None:
         feed_path = str(REPO_ROOT / "examples" / "sample-feed.xml")

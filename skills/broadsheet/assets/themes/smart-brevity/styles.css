@@ -1,0 +1,74 @@
+/* Broadsheet — Smart Brevity (90-Second Commuter) Theme v1.3.0 */
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: "Inter", "SF Pro Text", "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.62;
+}
+
+.font-mono-meta {
+  font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+.sb-bar {
+  background-color: var(--background);
+  box-shadow: 0 1px 6px color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.sb-accent {
+  color: #2563eb;
+}
+html:not(.light) .sb-accent {
+  color: #60a5fa;
+}
+.sb-accent-bg {
+  background-color: #2563eb;
+}
+html:not(.light) .sb-accent-bg {
+  background-color: #60a5fa;
+}
+
+.bs-link {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent);
+  text-underline-offset: 3px;
+}
+.bs-link:hover {
+  text-decoration-color: var(--link);
+}
+
+.bs-cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 2px;
+  padding: 0 4px;
+  min-width: 15px;
+  height: 15px;
+  font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  border-radius: 3px;
+  vertical-align: super;
+  color: var(--link);
+  background: color-mix(in srgb, var(--link) 14%, transparent);
+}
+
+.bs-code {
+  font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  font-size: 0.86em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.sb-depth p + p {
+  margin-top: 0.85rem;
+}
+
+html { scroll-behavior: smooth; }
+@media print { .no-print { display: none !important; } }

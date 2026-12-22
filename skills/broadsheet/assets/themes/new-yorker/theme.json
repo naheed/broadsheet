@@ -1,6 +1,6 @@
 {
   "id": "new-yorker",
   "displayName": "New Yorker Editorial",
-  "version": "1.2.0",
-  "description": "Literary magazine spread with compact serif masthead, asymmetric reading column + margin rail, By-the-Numbers stat cards, pull quotes, synced numbered citations, and archival Print Paper mode."
+  "version": "1.3.0",
+  "description": "Literary magazine spread with compact serif masthead, asymmetric reading column + margin rail, By-the-Numbers stat cards, pull quotes, synced numbered citations, Focus Mode pagination, and archival Print Paper mode."
 }

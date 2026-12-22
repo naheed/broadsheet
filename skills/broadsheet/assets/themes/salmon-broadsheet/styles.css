@@ -1,0 +1,163 @@
+/* Broadsheet — Salmon Broadsheet Theme v1.3.0
+ * Financial Times-inspired macro & markets newspaper aesthetic.
+ * Honors host semantic tokens by default, with explicit Theme | Salmon paper toggle.
+ */
+
+.ft-masthead {
+  font-family: "Georgia", "Baskerville", "Iowan Old Style", "Times New Roman", serif;
+}
+.ft-serif {
+  font-family: "Charter", "Iowan Old Style", "Georgia", "Cambria", "Liberation Serif", serif;
+}
+.ft-sans {
+  font-family: "Metric", "Helvetica Neue", "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+.ft-mono {
+  font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-size: 16px;
+  line-height: 1.65;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Signature Salmon Newsprint Paper Mode (#FFF1E5 / #F2DFCE surfaces, #1D1B1A ink, #990F3D claret) */
+body[data-paper="salmon"] {
+  background-color: #fff1e5 !important;
+  color: #1d1b1a !important;
+}
+body[data-paper="salmon"] .ft-bar {
+  background-color: #fff1e5 !important;
+  border-color: #d9c5b2 !important;
+  box-shadow: 0 1px 6px rgba(29, 27, 26, 0.07);
+}
+body[data-paper="salmon"] .ft-surface {
+  background-color: #f2dfce !important;
+  border-color: #d9c5b2 !important;
+}
+body[data-paper="salmon"] .ft-card {
+  background-color: #fff7f0 !important;
+  border-color: #decab7 !important;
+}
+body[data-paper="salmon"] .ft-ticker-wrap {
+  background-color: #f2dfce !important;
+  border-color: #ccb59f !important;
+}
+body[data-paper="salmon"] .ft-rule {
+  border-color: #1d1b1a !important;
+}
+body[data-paper="salmon"] .ft-hairline {
+  border-color: #d9c5b2 !important;
+}
+body[data-paper="salmon"] .ft-muted {
+  color: #5e554d !important;
+}
+
+/* Sticky bar solid background */
+.ft-bar {
+  background-color: var(--background);
+  box-shadow: 0 1px 6px color-mix(in srgb, currentColor 7%, transparent);
+}
+
+/* Claret editorial accent (WCAG AA on both Salmon/Light and Dark host surfaces) */
+.ft-claret {
+  color: #990f3d;
+}
+html:not(.light) body:not([data-paper="salmon"]) .ft-claret {
+  color: #f4729b;
+}
+.ft-claret-bg {
+  background-color: #990f3d;
+  color: #ffffff;
+}
+html:not(.light) body:not([data-paper="salmon"]) .ft-claret-bg {
+  background-color: #f4729b;
+  color: #1a0b10;
+}
+.ft-claret-border {
+  border-color: #990f3d;
+}
+html:not(.light) body:not([data-paper="salmon"]) .ft-claret-border {
+  border-color: #f4729b;
+}
+
+/* Teal secondary accent for markets/KPI values */
+.ft-oxford {
+  color: #0d7680;
+}
+html:not(.light) body:not([data-paper="salmon"]) .ft-oxford {
+  color: #5eead4;
+}
+
+/* Newspaper rules */
+.ft-double-rule {
+  border-top: 3px solid currentColor;
+  padding-top: 2px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+}
+.ft-column-rule {
+  border-color: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+/* Editorial links & citations */
+.bs-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.bs-link:hover {
+  color: #990f3d;
+  text-decoration-color: #990f3d;
+}
+html:not(.light) body:not([data-paper="salmon"]) .bs-link:hover {
+  color: #f4729b;
+  text-decoration-color: #f4729b;
+}
+
+.bs-cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 2px;
+  padding: 0 4px;
+  min-width: 15px;
+  height: 15px;
+  font-family: "SF Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  border-radius: 2px;
+  vertical-align: super;
+  cursor: pointer;
+  color: #990f3d;
+  background: color-mix(in srgb, #990f3d 12%, transparent);
+}
+html:not(.light) body:not([data-paper="salmon"]) .bs-cite {
+  color: #f4729b;
+  background: color-mix(in srgb, #f4729b 16%, transparent);
+}
+
+.bs-code {
+  font-family: "SF Mono", ui-monospace, monospace;
+  font-size: 0.85em;
+  padding: 0.1em 0.35em;
+  border-radius: 2px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.ft-prose p + p {
+  margin-top: 0.9rem;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+html { scroll-behavior: smooth; }
+
+@media print {
+  .no-print { display: none !important; }
+}
