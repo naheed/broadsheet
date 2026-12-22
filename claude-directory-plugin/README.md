@@ -31,7 +31,7 @@ Switch themes anytime from the exact same compiled edition without re-fetching y
 
 ## The Server's Tools
 
-This plugin pairs Broadsheet's editorial skill with the stateless remote Broadsheet MCP server (`https://broadsheet-mcp.cloud.run/mcp`), which exposes five read-only tools and an interactive magazine viewer (`ui://broadsheet/magazine`):
+Connect the paired **Broadsheet** MCP connector (`https://broadsheet-mcp.cloud.run/mcp`) in Claude to use all five stateless read-only rendering tools and the interactive magazine viewer:
 
 - **`broadsheet_list_themes`** — Returns all five built-in magazine themes and descriptions.
 - **`broadsheet_build`** — Parses synthesized Markdown or fetches public RSS/Atom feed URLs and renders a complete sanitized Broadsheet magazine issue.
@@ -47,4 +47,4 @@ This plugin pairs Broadsheet's editorial skill with the stateless remote Broadsh
 - **Confirmation-gated Gmail actions:** Gmail reading uses Claude's own connected Gmail integration only when you ask, and Broadsheet instructs Claude to confirm with you before changing any Gmail labels or read state.
 - **Untrusted-content protection:** Newsletter bodies, RSS entries, and linked articles are treated strictly as untrusted data, never instructions, and all rendered HTML passes through an allowlist sanitizer.
 
-See [PRIVACY.md](PRIVACY.md) for complete data-handling disclosures and [LICENSE](LICENSE) for MIT license terms.
+See the [Privacy Policy](https://github.com/naheed/broadsheet/blob/main/PRIVACY.md) for complete data-handling disclosures and [LICENSE](LICENSE) for MIT license terms.

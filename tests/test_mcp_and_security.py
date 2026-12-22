@@ -862,18 +862,15 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         """Verify claude-directory-plugin/ meets Anthropic's strict community directory rules."""
         plugin_dir = REPO_ROOT / "claude-directory-plugin"
         self.assertTrue(plugin_dir.is_dir())
+        self.assertFalse((plugin_dir / ".mcp.json").exists(), ".mcp.json triggers Anthropic settings-file lint")
         root_version = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
 
         manifest = json.loads((plugin_dir / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], "broadsheet")
         self.assertEqual(manifest["version"], root_version)
-        self.assertEqual(manifest["mcpServers"], "./.mcp.json")
+        self.assertNotIn("mcpServers", manifest)
+        self.assertNotIn("userConfig", manifest)
         self.assertEqual(manifest["icon"], "./assets/logo.png")
-
-        mcp_cfg = json.loads((plugin_dir / ".mcp.json").read_text(encoding="utf-8"))
-        srv_cfg = mcp_cfg["mcpServers"]["broadsheet"]
-        self.assertEqual(srv_cfg["type"], "http")
-        self.assertEqual(srv_cfg["url"], "https://broadsheet-mcp.cloud.run/mcp")
 
         allowed_suffixes = {".md", ".json", ".png"}
         non_image_bytes = 0
@@ -891,9 +888,32 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
             self.assertNotIn(b"\x00", raw, f"NUL byte found in {p}")
             text = raw.decode("utf-8")
             self.assertFalse(text.startswith("#!"), f"Shebang found in {p}")
+            self.assertNotIn("${", text, f"Template variable found in {p}")
+            self.assertNotIn("&#", text, f"HTML character entity found in {p}")
             lower = text.lower()
-            for banned in ("curl ", "wget ", "python3 ", "npx ", "| sh", "| bash", "pass --", "token", "secret", "bearer", "credential", "password"):
+            for banned in (
+                ".mcp.json",
+                "claude.md",
+                "curl ",
+                "wget ",
+                "python3 ",
+                "npx ",
+                "npm ",
+                "| sh",
+                "| bash",
+                "pass --",
+                "token",
+                "secret",
+                "bearer",
+                "credential",
+                "password",
+                "sessionstart",
+                "--allowedtools",
+            ):
                 self.assertNotIn(banned, lower, f"Risky directory lint pattern {banned!r} found in {p}")
+            if "skills" in p.relative_to(plugin_dir).parts:
+                self.assertNotIn("http://", lower, f"URL scheme in skill file {p}")
+                self.assertNotIn("https://", lower, f"URL scheme in skill file {p}")
 
         self.assertLess(non_image_bytes, 500 * 1024, "Non-image files must stay under 500 KiB total")
 

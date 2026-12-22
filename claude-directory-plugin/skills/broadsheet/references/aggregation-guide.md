@@ -49,12 +49,12 @@ Emit the synthesized edition in this exact Markdown structure so Broadsheet popu
 One sharp verbatim quote from a primary source or one standalone thesis sentence (12–25 words, no links).
 
 **More Details**
-2–3 short paragraphs (2–3 sentences each) combining newsletter synthesis with verified primary facts, concrete figures, and direct canonical Markdown source links like [Publisher](https://example.com/article).
+2–3 short paragraphs (2–3 sentences each) combining newsletter synthesis with verified primary facts, concrete figures, and direct canonical Markdown source links.
 
 **Sources**
-1. [Official Announcement](https://example.com/announcement) — Primary
-2. [Benchmark Paper](https://example.com/paper) — Paper
-3. [Industry Coverage](https://example.com/article) — Reporting
+1. Official Announcement (link to primary announcement) — Primary
+2. Benchmark Paper (link to research paper) — Paper
+3. Industry Coverage (link to reporting article) — Reporting
 
 **Housekeeping**
 Optional brief editorial note or deduplication summary.
