@@ -18,7 +18,7 @@
 
 ---
 
-![Broadsheet New Yorker Editorial Theme](assets/preview-new-yorker.png)
+![Broadsheet Before and After — 10 overlapping newsletters compressed into 1 calm 3-minute issue](assets/hero-before-after.png)
 
 ## Why Broadsheet?
 
@@ -52,6 +52,8 @@ In a real weekday benchmark of a typical **10-newsletter inbox** (daily briefing
 
 ### Why Zero-Overlap Beats Generic AI Summarizers
 
+![Why Broadsheet beats generic AI summaries — MECE clustering, role lens, deduplicated key figures, and direct unwrapped primary sources](assets/hero-zero-overlap.png)
+
 Standard inbox summarizers still leave **20–30% wasted reading time** by summarizing each email one-by-one and repeating the same headline across every paragraph. Broadsheet compounds the savings with strict editorial discipline:
 
 - **Cluster overlapping coverage once (MECE):** Five newsletters covering the same launch, policy vote, or earnings release merge into **one** unified dispatch with all primary sources attached—so you never read the same story twice.
@@ -59,44 +61,41 @@ Standard inbox summarizers still leave **20–30% wasted reading time** by summa
 - **Filter non-news noise automatically:** Promos, satire, subscription updates, and year-end notes collapse into a single-line *Housekeeping* footnote instead of cluttering your front page.
 - **Delta-only ongoing stories:** Developing multi-day stories lead with what *changed today* instead of re-explaining background you already read earlier in the week.
 
-### Before &amp; After
-
-| Your Inbox Today | Your Morning Broadsheet |
-| --- | --- |
-| 10–25 scattered newsletters repeating the same news | **3–6 clustered MECE stories** with zero repetition across sections |
-| Walls of chatty prose and buried key facts | **By-the-Numbers stat cards**, bold TL;DRs, and non-echoing pull quotes |
-| Generic summaries written for nobody in particular | **Role-tailored takeaways** (*Product Leader*, *Engineer*, *Investor*, *Founder*) |
-| Broken redirect links (`utm_source=...`) and vague citations | **Direct, clean primary sources** tagged `PRIMARY`, `PAPER`, `REPORTING`, or `ANALYSIS` |
-| One stressful inbox view for every mood | **5 distinct reading themes** — from 90-second commuter briefs to Focus Mode |
-
 ---
 
 ## Pick Your Reading Mood
 
-Different mornings call for different formats. Switch themes anytime without re-fetching your news.
+Different mornings call for different formats. Switch across **5 built-in themes** anytime without re-fetching your news — designed for desktop, mobile, Light Mode, Dark Mode, and warm archival newsprint:
 
-### 1. New Yorker Editorial (`new-yorker`) — *Coffee &amp; Deep Reading*
-Classic magazine typography with drop caps, an asymmetric reading column + sticky **Margin Rail** (By-the-Numbers cards &amp; hover-synced `[1]`/`[2]` citations), 30-second **Exec Brief** (`B`), distraction-free single-story **Focus Mode** (`F`), and an archival warm **Paper** toggle.
+![Broadsheet 5 Reading Themes Collage — Smart Brevity mobile, Salmon Broadsheet, New Yorker Focus Mode, and Dev Digest dark mode](assets/hero-themes-collage.png)
 
-### 2. Smart Brevity (`smart-brevity`) — *The 90-Second Commute*
-Built for speed. Shows an upfront word-count timer (`282 words · 1 min skim`), 1-tap jump pills, bold lead-in bullets (**The big picture:**, **Why it matters:**, **By the numbers:**), and collapsed **Go deeper** drawers so nothing slows your scan.
+| Theme | Best For | Signature Touches |
+| --- | --- | --- |
+| **`new-yorker`** *(default)* | Coffee &amp; deep reading | Drop caps, 8/4 Margin Rail, synced `[1]` citations, 30-sec **Exec Brief** (`B`), single-story **Focus Mode** (`F`), **Theme \| Paper** toggle |
+| **`smart-brevity`** | The 90-second commute | Upfront word-count skim timer, 1-tap story jump pills, bold lead-in bullets, collapsed **Go deeper** drawers |
+| **`salmon-broadsheet`** | Markets &amp; macro open | Clickable front-page **Key Figures** ticker ribbon, Lead Dispatch grid, optional `#FFF1E5` **Salmon** newsprint surface |
+| **`minimal-brief`** | Between meetings | High-density Swiss grid, sticky left TOC, synchronized beat filter chips, 1-click deep dives |
+| **`dev-digest`** | Engineering &amp; primary papers | Keyboard-first (`j`/`k`/`Enter`/`/`), numbered **Release Index** table, **`PRIMARY` &amp; `PAPER` links pinned first** |
 
+<details>
+<summary>View full-resolution screenshots of all 5 themes</summary>
+
+#### New Yorker Editorial (`new-yorker`)
+![Broadsheet New Yorker Editorial Theme](assets/preview-new-yorker.png)
+
+#### Smart Brevity (`smart-brevity`)
 ![Broadsheet Smart Brevity Theme](assets/preview-smart-brevity.png)
 
-### 3. Salmon Broadsheet (`salmon-broadsheet`) — *Markets &amp; Macro Open*
-Inspired by classic financial broadsheets: a clickable **Key Figures** ticker ribbon across the front page, Lead Dispatch + secondary column grid, Strategic Impact sidebar, and an optional warm `#FFF1E5` **Salmon** newsprint surface.
-
+#### Salmon Broadsheet (`salmon-broadsheet`)
 ![Broadsheet Salmon Broadsheet Theme](assets/preview-salmon-broadsheet.png)
 
-### 4. Minimal Brief (`minimal-brief`) — *Between Meetings*
-High-density Swiss-grid briefing with a synchronized left table of contents, live beat filter chips, inline stat pills, and 1-click expandable deep dives.
-
+#### Minimal Brief (`minimal-brief`)
 ![Broadsheet Minimal Brief Theme](assets/preview-minimal-brief.png)
 
-### 5. Dev Digest (`dev-digest`) — *Engineering &amp; Primary Papers*
-Keyboard-first technical changelog (`j`/`k` move, `Enter` toggle details, `s` save, `/` filter) with a numbered **Release Index** table and **`PRIMARY` / `PAPER` links pinned first** before the prose.
-
+#### Dev Digest (`dev-digest`)
 ![Broadsheet Dev Digest Theme](assets/preview-dev-digest.png)
+
+</details>
 
 ---
 
