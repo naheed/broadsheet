@@ -10,7 +10,7 @@ This playbook is the maintainer dossier for validating, packaging, and submittin
 | --- | --- | --- | --- | --- |
 | **Google Antigravity** | GitHub repo + root [`plugin.json`](../plugin.json) | Antigravity Marketplace | `agy plugin validate --strict .` | **Submitted &amp; validated** (`--target antigravity` CSP-pure verified in CI). |
 | **Google Connected Apps** | Hosted Streamable HTTP MCP (`/mcp/v1`) + [`assets/icon-512.png`](../assets/icon-512.png) + `ui://broadsheet/magazine` | Gemini App &amp; Search AI Mode | `python3 -m unittest discover -s tests -v` + `gemini.google.com/devmode` | **Dev Mode ready** (`initialize.instructions`, `TextContent` UI fallback, inline pills, `/.well-known/google-connected-apps`). Remaining: apply for console access → test in `gemini.google.com/devmode` → submit v1 for review. Accounts (OAuth and Firestore, [#3](https://github.com/naheed/broadsheet/issues/3)) are not needed for this submission. |
-| **Anthropic Directory** | Subfolder [`claude-directory-plugin/`](../claude-directory-plugin/) *(zero local code; paired with remote MCP connector)* | Claude Code, Cowork, `claude.ai` | `claude plugin validate ./claude-directory-plugin --strict` | **MCP connector live; plugin bundle in review** (submitted, waiting for approval). Remaining: plugin reaches **Published**. Tracked in [#6](https://github.com/naheed/broadsheet/issues/6); see [section 2](#2-anthropic-plugin-directory-claudeaidirectorymanage). |
+| **Anthropic Directory** | Subfolder [`claude-directory-plugin/`](../claude-directory-plugin/) *(zero local code; paired with remote MCP connector)* | Claude Code, Cowork, `claude.ai` | `claude plugin validate ./claude-directory-plugin --strict` | **MCP connector and plugin bundle both live.** See [section 2](#2-anthropic-plugin-directory-claudeaidirectorymanage). |
 | **OpenAI Plugin Directory** | Remote-MCP ZIP via [`tools/build_openai_zip.py`](../tools/build_openai_zip.py) + [`.codex-plugin/plugin.json`](../.codex-plugin/plugin.json) + generated `.mcp.json` | ChatGPT Web + Codex Directory | `python3 -m zipfile -t dist/...zip` + MCP Inspector | **Hosted MCP live** (`https://broadsheet-mcp.cloud.run/mcp`). Remaining: record 60s demo video → build ZIP → verify domain token → submit. |
 
 ---
@@ -42,19 +42,19 @@ Broadsheet has two separate submissions in the Claude directory:
 | Submission | What it carries | Status |
 | --- | --- | --- |
 | **MCP connector** | The hosted server at `https://broadsheet-mcp.cloud.run/mcp` | **Live** in the directory |
-| **Plugin bundle** | The skill, from `claude-directory-plugin/` | **Submitted**, waiting for approval |
+| **Plugin bundle** | The skill, from `claude-directory-plugin/` | **Published** (reported by the maintainer on 2026-12-23) |
 
-[Issue #6](https://github.com/naheed/broadsheet/issues/6) tracks the plugin until people can install it. Only the signed-in submitter can see its exact status, at [claude.ai/directory/manage](https://claude.ai/directory/manage). Anthropic does not promise a review time.
+The directory scans each new commit to `claude-directory-plugin/` as a new version. The published version stays live while a new one is checked. Only the signed-in submitter can see the exact status of a submission, at [claude.ai/directory/manage](https://claude.ai/directory/manage). Anthropic does not promise a review time.
 
-Watch for these plugin statuses ([full list](https://claude.com/docs/directory/submission-status)):
+For each new version, watch for these plugin statuses ([full list](https://claude.com/docs/directory/submission-status)):
 
 | Status | What it means | What to do |
 | --- | --- | --- |
-| **Needs changes** | The newest version did not pass, or the directory could not read the plugin. | Read the findings on the plugin's page. Open one issue per finding and link it from #6. Push the fix, then select **Resubmit for review** if the submission was rejected, or **Check for new commits** if it was not. |
-| **Approved** | The version passed, but nobody can install it yet. | Follow the card on the plugin's page. It says who publishes: you, an Anthropic reviewer, or the directory itself. |
-| **Published** | The plugin is live and people can install it. | Run the "Done when" checks in #6, then update this section and the summary table. |
+| **Needs changes** | The newest version did not pass, or the directory could not read the plugin. | Read the findings on the plugin's page. Open one issue per finding. Push the fix, then select **Resubmit for review** if the submission was rejected, or **Check for new commits** if it was not. |
+| **Approved** | The version passed, but it is not live yet. | Follow the card on the plugin's page. It says who publishes: you, an Anthropic reviewer, or the directory itself. |
+| **Published** | The plugin is live and people can install it. | Install it from another account and run the skill once. |
 
-While the plugin is in review, never make unrelated edits to `claude-directory-plugin/`. The directory scans new commits to that folder as new versions.
+Avoid unrelated edits to `claude-directory-plugin/`, because each one starts a new scan. Raise `version` with every release.
 
 ### Checks Before Each New Plugin Version
 1. Run local strict validation against the subfolder:
@@ -70,7 +70,7 @@ These are the details prepared for the two submissions. Use them for reviewer qu
 
 1. **MCP connector (live):**
    - Server URL: **`https://broadsheet-mcp.cloud.run/mcp`** (Streamable HTTP, unauthenticated, stateless zero-retention).
-2. **Plugin bundle (waiting for approval):**
+2. **Plugin bundle (live):**
    - Repository: **`naheed/broadsheet`**
    - **Plugin path:** **`claude-directory-plugin`**
 3. **Data Handling &amp; Compliance Answers** *(canonical source: [`PRIVACY.md`](../PRIVACY.md))*
