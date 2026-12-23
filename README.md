@@ -15,7 +15,7 @@ Broadsheet turns the newsletters, blogs, and feeds you follow into one short mag
 
 When you check in, your assistant gathers what arrived since your last visit and merges repeat coverage into one story. Each story links to its original sources.
 
-![A newsletter inbox with nine unread emails, next to the same news as a three-story Broadsheet issue](assets/hero-before-after.png)
+![A newsletter inbox with nine unread emails, next to the same news as a calm single-column Broadsheet v2 issue with a Keep reading preview](assets/hero-before-after.png)
 
 ## Quickstart
 
@@ -117,7 +117,7 @@ Minor one-line updates go into a quiet **In brief** rail at the bottom instead o
 
 Passing `--theme brief` starts stories collapsed at the summary, and `--theme in-depth` starts stories expanded to **Keep reading**—both render through the single unified reader with zero duplicate theme folders.
 
-![A Broadsheet story in Editorial mode, with a summary, a "Why it matters" note, three key numbers, and two numbered sources](assets/hero-zero-overlap.png)
+![A Broadsheet v2 story expanded to Keep reading, showing the summary, Why it matters note, Sources strip, three key numbers, quote, two detail paragraphs, and the Go deeper button](assets/hero-zero-overlap.png)
 
 ## What your assistant does
 
@@ -132,8 +132,6 @@ Broadsheet has two parts: instructions that your assistant follows, and Python s
 | Write the "Why it matters" note | Yes | No |
 
 AI assistants make mistakes. Before you rely on a number, open the source linked beside the story.
-
-**Known issue:** RSS catch-ups can repeat a story that you've already seen. See [issue #10](https://github.com/naheed/broadsheet/issues/10).
 
 ## Privacy and security
 
