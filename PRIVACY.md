@@ -87,4 +87,4 @@ If the server uses `--stateful-sessions`, you can clear a session at once with `
 
 ## Contact
 
-For questions about this policy or about data that the maintainer's server handled, open an issue at [github.com/naheed/broadsheet/issues](https://github.com/naheed/broadsheet/issues). Issues are public, so don't include personal information. To report a security problem, see [Report a vulnerability](docs/SECURITY.md#report-a-vulnerability).
+For questions about this policy or about data that the maintainer's server handled, email [support@vora.dev](mailto:support@vora.dev). You can also open an issue at [github.com/naheed/broadsheet/issues](https://github.com/naheed/broadsheet/issues), but issues are public, so don't include personal information there. To report a security problem, see [Report a vulnerability](docs/SECURITY.md#report-a-vulnerability).
