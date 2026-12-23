@@ -10,4 +10,5 @@ out/
 .broadsheet.json
 profile.local.json
 evals/results/
+evals/private_corpus/
 

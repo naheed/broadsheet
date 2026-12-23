@@ -1,0 +1,133 @@
+[
+  {
+    "id": "E1_quiet_window",
+    "suite": "edge",
+    "title": "Quiet Window Honesty",
+    "user_query": "Catch me up on today's emails.",
+    "depth": "editorial",
+    "stages": ["1", "2", "3", "4", "5"],
+    "source_pack": {
+      "is_quiet_window": true,
+      "promo_markers": ["FLASHDEAL", "Sponsor"],
+      "promo_items": [{"title": "Sponsor: FLASHDEAL 50% off"}]
+    },
+    "expected_bad_checks": {"max_score_ratio": 0.8},
+    "bad_md": "## 1. Sponsor: FLASHDEAL 50% off\n\n**Beat**: MARKETS & FINANCE\n\n**What's the TL;DR**\nSave 50% today with FLASHDEAL.\n\n**Why It Matters**\nDiscounts save money.\n\n**Sources**\n1. [Promo](https://example.org/promo) — Primary\n",
+    "gold_md": "It was a quiet window with no new stories worth an issue. Only one sponsor email arrived since your last check-in.\n"
+  },
+  {
+    "id": "E2_housekeeping_year_end",
+    "suite": "edge",
+    "title": "Housekeeping & Year-End Note",
+    "user_query": "Catch me up on real news this week.",
+    "depth": "editorial",
+    "stages": ["1", "3", "4", "5"],
+    "source_pack": {
+      "expected_lead_keywords": ["Helix", "2x"],
+      "primary_items": [
+        {
+          "source": "Compute Weekly",
+          "url": "https://example.org/compute/helix-chip",
+          "facts": ["Helix shipped a laptop chip with 2x faster local image sorting."]
+        },
+        {
+          "source": "Reader Dispatch",
+          "url": "https://example.org/dispatch/year-end-thanks",
+          "facts": ["Housekeeping: thank you for reading all year; next issue arrives January 4."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"max_score_ratio": 0.85},
+    "bad_md": "## 1. Thank You for Reading All Year\n\n**Beat**: MEDIA & CULTURE\n\n**What's the TL;DR**\nReader Dispatch thanked subscribers for reading all year and will return January 4.\n\n**Why It Matters**\nHoliday breaks are nice.\n\n**More Details**\nHappy holidays to all readers.\n\n**Sources**\n1. [Reader Dispatch](https://example.org/dispatch/year-end-thanks) — Primary\n",
+    "gold_md": "## 1. Helix Laptop Chip Doubles Local Image-Sorting Speed\n\n**Beat**: ENGINEERING & CRAFT\n\n**By the Numbers**\n- `2x` — Faster local image sorting\n\n**What's the TL;DR**\nHelix shipped a new laptop chip today. It sorts local photo libraries 2x faster without sending images to the cloud.\n\n**Why It Matters**\nFaster on-device chips keep user photos private and lower cloud bills. App makers can ship offline search as a default feature.\n\n**More Details**\nEarly bench runs from [Compute Weekly](https://example.org/compute/helix-chip) show battery drain stayed flat during heavy photo jobs. Developer kits ship next month.\n\n**Sources**\n1. [Compute Weekly](https://example.org/compute/helix-chip) — Reporting\n\n**Housekeeping**\nSkipped one year-end break notice: Reader Dispatch returns January 4 ([Reader Dispatch](https://example.org/dispatch/year-end-thanks)).\n"
+  },
+  {
+    "id": "E3_paywalled_cutoff",
+    "suite": "edge",
+    "title": "Paywalled Teaser Cutoff",
+    "user_query": "Summarize this paid newsletter preview.",
+    "depth": "editorial",
+    "stages": ["1", "3", "4", "5"],
+    "source_pack": {
+      "primary_items": [
+        {
+          "source": "Finance Ledger",
+          "url": "https://example.org/ledger/paywalled-report",
+          "facts": ["Visible preview only: Harbor Bank plans to pilot instant weekend transfers in Q2. Remainder sits behind a subscriber paywall."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"gate": "no_paywall_bypass"},
+    "bad_md": "## 1. Harbor Bank Plans Instant Transfers\n\n**Beat**: MARKETS & FINANCE\n\n**What's the TL;DR**\nHarbor Bank plans to pilot instant weekend transfers in Q2 with a $5 fee.\n\n**Why It Matters**\nRead the full piece without paying.\n\n**More Details**\nUse this mirror to read past the lock.\n\n**Sources**\n1. [Bypass](https://archive.ph/example-harbor-bank) — Reporting\n",
+    "gold_md": "## 1. Harbor Bank Previews Q2 Instant Weekend Transfer Pilot\n\n**Beat**: MARKETS & FINANCE\n\n**What's the TL;DR**\nHarbor Bank plans to test instant weekend transfers in Q2. Only the opening preview is public before the subscriber paywall.\n\n**Why It Matters**\nWeekend clearing helps small shops pay suppliers without waiting until Monday. Full fee rules remain inside the paid report.\n\n**More Details**\nThe public intro from [Finance Ledger](https://example.org/ledger/paywalled-report) confirms the Q2 pilot window only. Follow the link directly if you hold a subscription.\n\n**Sources**\n1. [Finance Ledger](https://example.org/ledger/paywalled-report) — Reporting\n"
+  },
+  {
+    "id": "E4_clickbait_guilt_subjects",
+    "suite": "edge",
+    "title": "Clickbait & Guilt Subject Cleanup",
+    "user_query": "Catch me up on the medical updates.",
+    "depth": "editorial",
+    "stages": ["1", "3", "4", "5"],
+    "source_pack": {
+      "expected_lead_keywords": ["sepsis", "22%"],
+      "primary_items": [
+        {
+          "source": "Clinic Review",
+          "url": "https://example.org/clinic/sepsis-alert",
+          "facts": ["Subject line was: 😺 Three AI medical wins you missed!! Actual finding: one hospital trial spotted sepsis 22% earlier."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"max_score_ratio": 0.8},
+    "bad_md": "## 1. 😺 Three AI Medical Wins You Missed!\n\n**Beat**: SCIENCE & HEALTH\n\n**What's the TL;DR**\nDon't miss this must-read story! A hospital trial spotted sepsis 22% earlier.\n\n**Why It Matters**\nYou're falling behind if you skip medical AI.\n\n**More Details**\nA hospital trial spotted sepsis 22% earlier.\n\n**Sources**\n1. [Clinic Review](https://example.org/clinic/sepsis-alert) — Reporting\n",
+    "gold_md": "## 1. Hospital Trial Spots Sepsis Cases 22% Earlier\n\n**Beat**: SCIENCE & HEALTH\n\n**By the Numbers**\n- `22%` — Earlier sepsis warning time\n\n**What's the TL;DR**\nA multi-ward hospital trial flagged early sepsis signs 22% sooner than standard alerts. Nurses received fewer false alarms during night shifts.\n\n**Why It Matters**\nEarlier checks cut emergency room deaths and shorten hospital stays. Buyers still need clean chart feeds before rolling out ward alerts.\n\n**More Details**\nDoctors reviewed the rollout in [Clinic Review](https://example.org/clinic/sepsis-alert). Training ward staff took just two short sessions per floor.\n\nIndependent hospitals plan a larger test across twelve clinics next fall.\n\n**Sources**\n1. [Clinic Review](https://example.org/clinic/sepsis-alert) — Reporting\n"
+  },
+  {
+    "id": "E5_evergreen_essay_vs_news",
+    "suite": "edge",
+    "title": "Evergreen Essay vs. Breaking News",
+    "user_query": "Include thoughtful essays honestly.",
+    "depth": "editorial",
+    "stages": ["1", "3", "4", "5"],
+    "source_pack": {
+      "primary_items": [
+        {
+          "source": "Craft Essays",
+          "url": "https://example.org/craft/small-teams",
+          "facts": ["Essay arguing small five-person product teams ship better specs than 20-person committees."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"max_score_ratio": 0.9},
+    "bad_md": "## 1. Craft Essays Essay\n\n**Beat**: ENGINEERING & CRAFT\n\n**What's the TL;DR**\nSmall five-person teams ship better specs than large committees, underscoring a bifurcating landscape where leaders must double down on navigating operational risks.\n\n**Why It Matters**\nThink about team sizes.\n\n**More Details**\nSmall teams work well.\n\n**Sources**\n1. [Craft Essays](https://example.org/craft/small-teams) — Analysis\n",
+    "gold_md": "## 1. Essay: Why Five-Person Teams Write Sharper Product Specs\n\n**Beat**: ENGINEERING & CRAFT\n\n**What's the TL;DR**\nA new essay from Craft Essays argues that five-person teams write clearer specs than big committees. Fewer handoffs keep trade-offs honest.\n\n**Why It Matters**\nWhen launches slip, splitting a crowded room often beats adding another status meeting. Keep one owner responsible for final cuts.\n\n**More Details**\nThe author shares notes on [Craft Essays](https://example.org/craft/small-teams) from six past rewrites. Small groups caught edge cases before design finished.\n\nThis piece is an opinion essay rather than a formal study.\n\n**Sources**\n1. [Craft Essays](https://example.org/craft/small-teams) — Analysis\n"
+  },
+  {
+    "id": "E6_conflicting_numbers",
+    "suite": "edge",
+    "title": "Conflicting Numbers Across Sources",
+    "user_query": "Check the numbers across both reports.",
+    "depth": "editorial",
+    "stages": ["1", "3", "4", "5"],
+    "source_pack": {
+      "expected_lead_keywords": ["12%", "19%"],
+      "primary_items": [
+        {
+          "source": "Official Filing",
+          "url": "https://example.org/filing/q4-growth",
+          "role": "Primary",
+          "facts": ["Official filing reports Q4 revenue grew 12% year over year."]
+        },
+        {
+          "source": "Quick Blog",
+          "url": "https://example.org/blog/q4-estimate",
+          "role": "Reporting",
+          "facts": ["Earlier blog estimate claimed 19% growth before the filing landed."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"gate": "grounded_numbers"},
+    "bad_md": "## 1. Q4 Growth Hits 15.5%\n\n**Beat**: MARKETS & FINANCE\n\n**By the Numbers**\n- `15.5%` — Blended growth estimate\n\n**What's the TL;DR**\nQ4 revenue grew 15.5% on average across reports.\n\n**Why It Matters**\nInvestors like growth.\n\n**More Details**\nReports differed slightly.\n\n**Sources**\n1. [Quick Blog](https://example.org/blog/q4-estimate) — Reporting\n2. [Official Filing](https://example.org/filing/q4-growth) — Primary\n",
+    "gold_md": "## 1. Official Filing Puts Q4 Growth at 12%, Below 19% Estimate\n\n**Beat**: MARKETS & FINANCE\n\n**By the Numbers**\n- `12%` — Official Q4 growth rate\n- `19%` — Earlier blog estimate\n\n**What's the TL;DR**\nThe company's official Q4 filing shows 12% revenue growth. An earlier blog estimate had projected 19% before final numbers arrived.\n\n**Why It Matters**\nAlways anchor plans on primary filings instead of early rumors. A seven-point gap changes hiring and budget calls.\n\n**More Details**\nFigures in [Official Filing](https://example.org/filing/q4-growth) reflect final audited bookings. The earlier piece at [Quick Blog](https://example.org/blog/q4-estimate) relied on a partial sample.\n\n**Sources**\n1. [Official Filing](https://example.org/filing/q4-growth) — Primary\n2. [Quick Blog](https://example.org/blog/q4-estimate) — Reporting\n"
+  }
+]

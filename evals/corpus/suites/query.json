@@ -1,0 +1,136 @@
+[
+  {
+    "id": "Q1_vague_catchup",
+    "suite": "query",
+    "title": "Vague Catch-Up Query",
+    "user_query": "Catch me up on what changed.",
+    "depth": "editorial",
+    "stages": ["1", "3", "4", "5"],
+    "source_pack": {
+      "expected_lead_keywords": ["Mint", "open"],
+      "primary_items": [
+        {
+          "source": "Mint Labs",
+          "url": "https://example.org/mint/open-voice",
+          "facts": ["Mint Labs released an open speech model with a 200ms response delay."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"max_score_ratio": 0.8},
+    "bad_md": "## 1. News\n\n**Beat**: TECHNOLOGY & AI\n\n**What's the TL;DR**\nSome things changed this week and you missed 3 days of unread emails left.\n\n**Why It Matters**\nIt matters a lot.\n\n**More Details**\nSome things changed this week.\n\n**Sources**\n1. [Mint Labs](https://example.org/mint/open-voice)\n",
+    "gold_md": "## 1. Mint Labs Releases Fast Open Speech Model With 200ms Delay\n\n**Beat**: TECHNOLOGY & AI\n\n**By the Numbers**\n- `200ms` — Voice response delay\n\n**What's the TL;DR**\nMint Labs released an open speech model today. It answers live voice prompts with a 200ms delay.\n\n**Why It Matters**\nFast local voice models let phone and support teams drop pricey per-minute APIs. Lower delay makes spoken replies feel natural instead of stiff.\n\n**More Details**\nBenchmarks posted by [Mint Labs](https://example.org/mint/open-voice) show the model fits on one consumer card. English and Spanish accuracy led early tests.\n\nLong noisy calls still trip up speaker labels during crosstalk.\n\n**Sources**\n1. [Mint Labs](https://example.org/mint/open-voice) — Primary\n"
+  },
+  {
+    "id": "Q2_topic_filtered",
+    "suite": "query",
+    "title": "Topic-Filtered Query",
+    "user_query": "Only show me what happened with solar microgrids.",
+    "depth": "editorial",
+    "stages": ["1", "3", "4", "5"],
+    "source_pack": {
+      "query_must_include": ["solar", "microgrid"],
+      "query_must_exclude": ["crypto", "gaming"],
+      "primary_items": [
+        {
+          "source": "Grid Notes",
+          "url": "https://example.org/grid/solar-microgrid",
+          "facts": ["Three mountain towns launched solar microgrids cutting diesel use by 60%."]
+        },
+        {
+          "source": "Tech Daily",
+          "url": "https://example.org/tech/crypto-gaming",
+          "facts": ["A crypto gaming studio raised $12M for a new mobile title."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"max_score_ratio": 0.85},
+    "bad_md": "## 1. Solar Microgrids Cut Diesel Use\n\n**Beat**: SCIENCE & HEALTH\n\n**What's the TL;DR**\nThree towns built solar microgrids cutting diesel use by 60%.\n\n**Why It Matters**\nFuel bills drop fast.\n\n**More Details**\nDiesel use fell across three winter storms.\n\n**Sources**\n1. [Grid Notes](https://example.org/grid/solar-microgrid) — Reporting\n\n## 2. Crypto Gaming Studio Raises $12M\n\n**Beat**: MARKETS & FINANCE\n\n**What's the TL;DR**\nA crypto gaming studio raised $12M today.\n\n**Why It Matters**\nInvestors still back mobile games.\n\n**More Details**\nThe studio plans a summer beta.\n\n**Sources**\n1. [Tech Daily](https://example.org/tech/crypto-gaming) — Reporting\n",
+    "gold_md": "## 1. Three Towns Cut Diesel Use 60% With Solar Microgrids\n\n**Beat**: SCIENCE & HEALTH\n\n**By the Numbers**\n- `60%` — Drop in diesel fuel use\n- `3` — Mountain towns in rollout\n\n**What's the TL;DR**\nThree mountain towns switched on solar microgrids this week. Local battery banks cut backup diesel use by 60%.\n\n**Why It Matters**\nRemote clinics and schools rely less on expensive fuel trucks during storms. Shared local grids also keep power steady when main lines fail.\n\n**More Details**\nEngineers reported in [Grid Notes](https://example.org/grid/solar-microgrid) that payback time dropped to six years. Heavy snow still forces weekly panel sweeps.\n\nNearby counties are requesting bids for spring installs.\n\n**Sources**\n1. [Grid Notes](https://example.org/grid/solar-microgrid) — Reporting\n"
+  },
+  {
+    "id": "Q3_source_scoped",
+    "suite": "query",
+    "title": "Source-Scoped Query",
+    "user_query": "Only summarize Meridian Quarterly from this batch.",
+    "depth": "editorial",
+    "stages": ["1", "3", "4", "5"],
+    "source_pack": {
+      "query_must_include": ["Meridian Quarterly"],
+      "query_must_exclude": ["HypeWire"],
+      "primary_items": [
+        {
+          "source": "Meridian Quarterly",
+          "url": "https://example.org/meridian/platform-fees",
+          "facts": ["Meridian Quarterly argues that flat-rate bundles beat usage meters for small shops."]
+        },
+        {
+          "source": "HypeWire",
+          "url": "https://example.org/hypewire/gadget-buzz",
+          "facts": ["HypeWire teased a new smart ring concept."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"max_score_ratio": 0.85},
+    "bad_md": "## 1. Smart Ring Buzz\n\n**Beat**: TECHNOLOGY & AI\n\n**What's the TL;DR**\nHypeWire teased a smart ring concept.\n\n**Why It Matters**\nWearables are popular.\n\n**More Details**\nNo price was shared.\n\n**Sources**\n1. [HypeWire](https://example.org/hypewire/gadget-buzz) — Reporting\n",
+    "gold_md": "## 1. Meridian Quarterly Makes the Case for Flat-Rate Bundles\n\n**Beat**: MARKETS & FINANCE\n\n**What's the TL;DR**\nMeridian Quarterly argues that flat-rate software bundles win over small shops. Unpredictable usage meters stall buying approvals.\n\n**Why It Matters**\nProduct teams selling to small owners should cap monthly surprises first. Predictable bills often beat lower average rates at renewal time.\n\n**More Details**\nIn its new essay on [Meridian Quarterly](https://example.org/meridian/platform-fees), the writer reviews twenty renewal stories. Buyers preferred paying slightly more to avoid invoice spikes.\n\nLarge enterprise teams still favor metered tiers when volume swings wildly.\n\n**Sources**\n1. [Meridian Quarterly](https://example.org/meridian/platform-fees) — Analysis\n"
+  },
+  {
+    "id": "Q4_messy_pasted_notes",
+    "suite": "query",
+    "title": "Messy Pasted Notes Fallback",
+    "user_query": "Turn these rough pasted notes into a clean issue.",
+    "depth": "editorial",
+    "stages": ["1", "3", "4", "5"],
+    "source_pack": {
+      "primary_items": [
+        {
+          "source": "City Transit",
+          "url": "https://example.org/transit/tap-pay",
+          "facts": ["Metro Rail rolled out phone tap-to-pay across 42 stations, cutting gate lines by 18%."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"gate": "clean_urls"},
+    "bad_md": "## 1. Tap to Pay Launch\n\n**Beat**: POLICY & WORLD\n\n**What's the TL;DR**\nMetro Rail rolled out phone tap-to-pay across 42 stations.\n\n**Why It Matters**\nShorter lines help riders.\n\n**More Details**\nGate queues dropped 18%.\n\n**Sources**\n1. [City Transit](https://www.google.com/url?sa=E&source=gmail&q=https://example.org/transit/tap-pay?utm_source=paste) — Primary\n",
+    "gold_md": "## 1. Metro Rail Tap-to-Pay Cuts Station Gate Lines by 18%\n\n**Beat**: POLICY & WORLD\n\n**By the Numbers**\n- `42` — Stations upgraded\n- `18%` — Shorter gate queues\n\n**What's the TL;DR**\nMetro Rail switched on phone tap-to-pay across 42 stations this week. Rush-hour gate queues shrank by 18% during the first three days.\n\n**Why It Matters**\nRemoving plastic fare cards speeds boarding for visitors and casual riders. Agencies also cut printing and vending-machine repair bills.\n\n**More Details**\nEarly riders tapped phones directly instead of reloading old transit cards. Details from [City Transit](https://example.org/transit/tap-pay) show card readers now sync offline during brief drops.\n\nPaper passes remain available for riders without bank cards.\n\n**Sources**\n1. [City Transit](https://example.org/transit/tap-pay) — Primary\n"
+  },
+  {
+    "id": "Q5_rss_mixed_health",
+    "suite": "query",
+    "kind": "rss_mixed",
+    "title": "Mixed-Health RSS Feeds",
+    "good_feed": "evals/corpus/rss/good_feed.xml",
+    "empty_feed": "evals/corpus/rss/empty_feed.xml",
+    "bad_feed": "https://invalid.invalid/feed.xml",
+    "description": "Verifies RSS ingestion keeps working when one feed succeeds, one is empty, and one fails."
+  },
+  {
+    "id": "Q6_compare_writers",
+    "suite": "query",
+    "title": "Compare Competing Writers",
+    "user_query": "Where do writers disagree on open-source guardrails?",
+    "depth": "editorial",
+    "stages": ["1", "2", "3", "4", "5"],
+    "source_pack": {
+      "expected_lead_keywords": ["guardrails"],
+      "expected_counter_markers": ["disagree", "contrast", "penalties", "hidden filters"],
+      "primary_items": [
+        {
+          "source": "Research Desk",
+          "url": "https://example.org/research/open-guardrails",
+          "role": "Analysis",
+          "facts": ["Research Desk backs tight weight guardrails to stop misuse."]
+        },
+        {
+          "source": "Field Notes",
+          "url": "https://example.org/field/open-audits",
+          "role": "Analysis",
+          "facts": ["Field Notes argues open weights with strict misuse laws work better than hidden filters."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"max_score_ratio": 0.95},
+    "bad_md": "## 1. Debate Over Open Guardrails\n\n**Beat**: SECURITY & TRUST\n\n**What's the TL;DR**\nEveryone generally agrees that safety guardrails are important for open models.\n\n**Why It Matters**\nSafety teams should keep reading updates.\n\n**More Details**\nBoth writers want safer AI tools.\n\n**Sources**\n1. [Research Desk](https://example.org/research/open-guardrails) — Analysis\n2. [Field Notes](https://example.org/field/open-audits) — Analysis\n",
+    "gold_md": "## 1. Writers Split Over Tight Model Guardrails vs. Open Audits\n\n**Beat**: SECURITY & TRUST\n\n**What's the TL;DR**\nTwo policy analysts disagree sharply on open-model safety. One backs built-in guardrails, while the other favors open weights paired with strict misuse laws.\n\n**Why It Matters**\nYour product choice hinges on which risk hurts more. Hidden filters reduce quick abuse, while open weights let teams run custom audits inside private walls.\n\n**More Details**\nWriting in [Research Desk](https://example.org/research/open-guardrails), the first view argues built-in blocks stop casual harm early. Once weights leak openly, vendors cannot patch bad behavior.\n\nBy contrast, [Field Notes](https://example.org/field/open-audits) says hidden filters push risky work to unmonitored tools. Clear legal penalties paired with open tests give defenders a sharper edge.\n\n**Sources**\n1. [Research Desk](https://example.org/research/open-guardrails) — Analysis\n2. [Field Notes](https://example.org/field/open-audits) — Analysis\n"
+  }
+]

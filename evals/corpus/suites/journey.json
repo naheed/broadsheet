@@ -1,0 +1,197 @@
+[
+  {
+    "id": "J1_morning_24h_brief",
+    "suite": "journey",
+    "title": "Morning 24h Brief",
+    "user_query": "Give me a quick morning brief.",
+    "depth": "brief",
+    "stages": ["1", "3", "4", "5"],
+    "source_pack": {
+      "expected_lead_keywords": ["Orion", "40%"],
+      "promo_markers": ["Summit2027", "SAVE50"],
+      "primary_items": [
+        {
+          "source": "Lab Blog",
+          "url": "https://example.org/lab/orion-batch-cut",
+          "facts": ["Orion Labs cut batch API pricing by 40% for jobs finishing within 24 hours."]
+        },
+        {
+          "source": "Daily Tech Note",
+          "url": "https://example.org/daily/orion-price-drop",
+          "facts": ["Repeat coverage of Orion Labs cutting overnight batch prices by 40%."]
+        }
+      ],
+      "promo_items": [
+        {"title": "Sponsored: Summit2027 tickets with code SAVE50", "text": "Use code SAVE50 today."}
+      ]
+    },
+    "expected_bad_checks": {"gate": "no_promo_leakage"},
+    "bad_md": "## 1. Sponsored: Summit2027 tickets with code SAVE50\n\n**Beat**: TECHNOLOGY & AI\n\n**What's the TL;DR**\nOrion Labs cut batch pricing by 40% and you can use code SAVE50 for Summit2027 tickets.\n\n**Why It Matters**\nGood deals help budgets.\n\n**More Details**\nBrief mode should not even include More Details.\n\n**Sources**\n1. [Lab Blog](https://example.org/lab/orion-batch-cut) — Primary\n",
+    "gold_md": "## 1. Orion Labs Cuts Overnight Batch Prices by 40%\n\n**Beat**: MARKETS & FINANCE\n\n**By the Numbers**\n- `40%` — Discount on batch jobs\n- `24 hours` — Maximum wait window\n\n**What's the TL;DR**\nOrion Labs cut batch API prices by 40% today. The lower rate applies to jobs finishing within 24 hours.\n\n**Why It Matters**\nTeams running overnight sorting or summary jobs can slash compute costs fast. Move non-urgent tasks off live queues first.\n\n**Sources**\n1. [Lab Blog](https://example.org/lab/orion-batch-cut) — Primary\n2. [Daily Tech Note](https://example.org/daily/orion-price-drop) — Reporting\n"
+  },
+  {
+    "id": "J2_four_day_backlog_editorial",
+    "suite": "journey",
+    "title": "4-Day Backlog Editorial",
+    "user_query": "Catch me up after 4 days away.",
+    "depth": "editorial",
+    "stages": ["1", "3", "4", "5"],
+    "source_pack": {
+      "expected_lead_keywords": ["NorthGate", "30%"],
+      "promo_markers": ["WEBCAST99"],
+      "primary_items": [
+        {
+          "source": "Grid Report",
+          "url": "https://example.org/grid/northgate-batteries",
+          "facts": ["NorthGate Storage passed an 18-month trial and cut peak outages by 30%."]
+        },
+        {
+          "source": "Energy Wire",
+          "url": "https://example.org/energy/northgate-overlap",
+          "facts": ["Repeat coverage of NorthGate cutting peak outages by 30% across three towns."]
+        },
+        {
+          "source": "Utility Blog",
+          "url": "https://example.org/utility/northgate-costs",
+          "facts": ["Upfront pack costs remain 15% higher than older gas peakers."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"max_score_ratio": 0.75},
+    "bad_md": "## 1. NorthGate Batteries Pass Trial\n\n**Beat**: SCIENCE & HEALTH\n\n**What's the TL;DR**\nYou missed 4 days of unread emails left in your streak! NorthGate cut outages by 30%. Meanwhile, coffee prices moved.\n\n**Why It Matters**\nThis underscores a bifurcating landscape where leaders must closely monitor this space.\n\n**More Details**\nNorthGate cut outages by 30%.\n\n**Sources**\n1. [Grid Report](https://example.org/grid/northgate-batteries) — Primary\n",
+    "gold_md": "## 1. NorthGate Batteries Cut Peak Outages by 30% in Field Trial\n\n**Beat**: SCIENCE & HEALTH\n\n**By the Numbers**\n- `30%` — Drop in peak outages\n- `18 months` — Length of field trial\n- `15%` — Higher upfront pack cost\n\n**What's the TL;DR**\nNorthGate Storage finished an 18-month town trial this week. Its battery packs cut peak power outages by 30% across three sites.\n\n**Why It Matters**\nCities facing tight grids now have real field proof before buying. Buyers still need to weigh higher upfront bills against fewer blackouts.\n\n**More Details**\nTest crews tracked three rural substations through winter and summer demand spikes. The packs ran every evening without a single forced shutdown.\n\nCost stays the main catch for city planners. According to [Utility Blog](https://example.org/utility/northgate-costs), upfront prices sit 15% above older gas peaker plants.\n\n**Sources**\n1. [Grid Report](https://example.org/grid/northgate-batteries) — Primary\n2. [Energy Wire](https://example.org/energy/northgate-overlap) — Reporting\n3. [Utility Blog](https://example.org/utility/northgate-costs) — Analysis\n"
+  },
+  {
+    "id": "J3_fourteen_day_clamp",
+    "suite": "journey",
+    "title": "14-Day Clamp Heavy Backlog",
+    "user_query": "I was out for a month. Catch me up cleanly.",
+    "depth": "editorial",
+    "stages": ["1", "3", "4", "5"],
+    "source_pack": {
+      "expected_lead_keywords": ["Cedar", "14"],
+      "primary_items": [
+        {
+          "source": "Release Notes",
+          "url": "https://example.org/cedar/v4-launch",
+          "facts": ["Cedar DB shipped v4 with 2x faster backups and a 14-day rollback window."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"max_score_ratio": 0.85},
+    "bad_md": "## 1. Cedar Launch\n\n**Beat**: ENGINEERING & CRAFT\n\n**What's the TL;DR**\nCedar launched v4 with 2x faster backups.\n\n**Why It Matters**\nFaster backups help.\n\n**More Details**\nCedar launched v4.\n\n## 2. Story 2\n**Beat**: POLICY & WORLD\n**What's the TL;DR**\nNote 2.\n**Why It Matters**\nMatters.\n**More Details**\nMore.\n\n## 3. Story 3\n**Beat**: POLICY & WORLD\n**What's the TL;DR**\nNote 3.\n**Why It Matters**\nMatters.\n**More Details**\nMore.\n\n## 4. Story 4\n**Beat**: POLICY & WORLD\n**What's the TL;DR**\nNote 4.\n**Why It Matters**\nMatters.\n**More Details**\nMore.\n\n## 5. Story 5\n**Beat**: POLICY & WORLD\n**What's the TL;DR**\nNote 5.\n**Why It Matters**\nMatters.\n**More Details**\nMore.\n\n## 6. Story 6\n**Beat**: POLICY & WORLD\n**What's the TL;DR**\nNote 6.\n**Why It Matters**\nMatters.\n**More Details**\nMore.\n\n## 7. Story 7\n**Beat**: POLICY & WORLD\n**What's the TL;DR**\nNote 7.\n**Why It Matters**\nMatters.\n**More Details**\nMore.\n",
+    "gold_md": "> **Editor's Note:** This catch-up covers the last 14 days so you get only the biggest shifts.\n\n## 1. Cedar DB v4 Doubles Backup Speed and Extends Rollback to 14 Days\n\n**Beat**: ENGINEERING & CRAFT\n\n**By the Numbers**\n- `2x` — Faster backup speed\n- `14 days` — Rollback window length\n\n**What's the TL;DR**\nCedar DB shipped version 4 during the past two weeks. Backups run 2x faster, and teams get a 14-day rollback window.\n\n**Why It Matters**\nLonger rollback windows forgive bad deploys before customers notice. Ops teams can cut manual snapshot scripts right away.\n\n**More Details**\nFull release notes on [Release Notes](https://example.org/cedar/v4-launch) show the speedup comes from chunked snapshots. Storage bills stay flat for existing plans.\n\nOlder clusters need one short restart during the upgrade window.\n\n**Sources**\n1. [Release Notes](https://example.org/cedar/v4-launch) — Primary\n"
+  },
+  {
+    "id": "J4_single_story_indepth",
+    "suite": "journey",
+    "title": "Single-Story In-Depth",
+    "user_query": "Give me an In-Depth look at the open safety charter.",
+    "depth": "in-depth",
+    "stages": ["1", "2", "3", "4", "5"],
+    "memory_pack": {
+      "active_arcs": [
+        {
+          "title": "AI Safety Charters",
+          "last_updated": "2026-12-01",
+          "last_summary": "Three labs published draft testing goals without independent outside audits.",
+          "keywords": ["charter", "audits"]
+        }
+      ],
+      "seen_urls": []
+    },
+    "source_pack": {
+      "expected_lead_keywords": ["Charter", "14-day"],
+      "expected_arcs": ["AI Safety Charters"],
+      "expected_counter_markers": ["Critics", "slow"],
+      "primary_items": [
+        {
+          "source": "Safety Institute",
+          "url": "https://example.org/safety/charter-paper",
+          "role": "Paper",
+          "facts": [
+            "Five model labs signed a 14-day pre-release safety review pause.",
+            "External reviewers receive direct sandbox access for the first time."
+          ],
+          "quotes": [
+            {"text": "Outside reviewers need real access before models ship to the public.", "speaker": "Dr. Maya Patel, Safety Institute"}
+          ]
+        },
+        {
+          "source": "Tech Review",
+          "url": "https://example.org/review/charter-debate",
+          "role": "Analysis",
+          "facts": [
+            "Critics say a 14-day pause is too short for complex tests and could slow small startups."
+          ]
+        }
+      ]
+    },
+    "expected_bad_checks": {"max_score_ratio": 0.85},
+    "bad_md": "## 1. Safety Charter Update\n\n**Beat**: SECURITY & TRUST\n\n**Arc**: AI Safety Charters\n\n**What's the TL;DR**\nFive labs signed a 14-day safety review pause.\n\n**Why It Matters**\nSafety matters for everyone.\n\n**More Details**\nJust one short line with no history or counter-view.\n\n**Sources**\n1. [Tech Review](https://example.org/review/charter-debate) — Analysis\n2. [Safety Institute](https://example.org/safety/charter-paper) — Paper\n",
+    "gold_md": "## 1. Five Labs Agree to a 14-Day Safety Pause With Outside Testing\n\n**Beat**: SECURITY & TRUST\n\n**Arc**: AI Safety Charters\n\n**By the Numbers**\n- `5` — Labs signing the charter\n- `14 days` — Pre-release review pause\n\n**What's the TL;DR**\nUpdate: Five labs signed a 14-day safety pause before public model launches. Outside reviewers now get direct sandbox access for the first time.\n\n**Why It Matters**\nEnterprise buyers gain a clearer audit trail before approving new models. Smaller builders should plan extra lead time into launch dates.\n\n**Pull Quote**\n\"Outside reviewers need real access before models ship to the public.\" — Dr. Maya Patel, Safety Institute\n\n**More Details**\nEvidence from the original source: The paper from [Safety Institute](https://example.org/safety/charter-paper) sets fixed test gates inside a two-week window. Reviewers can flag unsafe tools without waiting for marketing clearance.\n\nWhere writers agree and disagree: Supporters welcome real third-party testing instead of self-grading. Critics in [Tech Review](https://example.org/review/charter-debate) warn two weeks is too brief and could slow small startups.\n\nHow we got here: On December 1, three labs posted draft goals without outside checks. Today adds two more labs and formal sandbox access.\n\n**Sources**\n1. [Safety Institute](https://example.org/safety/charter-paper) — Paper\n2. [Tech Review](https://example.org/review/charter-debate) — Analysis\n"
+  },
+  {
+    "id": "J5_multi_week_story_arc",
+    "suite": "journey",
+    "kind": "replay",
+    "title": "Multi-Week Story Arc Replay",
+    "replay_spec": "evals/corpus/arcs/multi_week_replay.json",
+    "description": "Runs 4 sequential dated checkpoints through core/memory.py and checks Arc milestones + delta framing."
+  },
+  {
+    "id": "J6_save_and_recall",
+    "suite": "journey",
+    "kind": "replay",
+    "title": "Save & Recall While Writing",
+    "replay_spec": "evals/corpus/arcs/multi_week_replay.json",
+    "description": "Verifies saved dispatches and Story Arcs return exact checked numbers and clean URLs via recall_memory."
+  },
+  {
+    "id": "J7_multi_domain_cross_bucket",
+    "suite": "journey",
+    "title": "Cross-Bucket Multi-Domain Catch-Up",
+    "user_query": "Catch me up across my AI and strategy reading buckets.",
+    "depth": "editorial",
+    "stages": ["1", "3", "4", "5"],
+    "source_pack": {
+      "expected_lead_keywords": ["Port", "25%"],
+      "primary_items": [
+        {
+          "source": "Trade Brief",
+          "url": "https://example.org/trade/port-delays",
+          "facts": ["West Coast ports cut container wait times by 25% after adding night rail slots."]
+        },
+        {
+          "source": "AI Digest",
+          "url": "https://example.org/ai/routing-chip",
+          "facts": ["Harbor Chips unveiled a low-power router cutting datacenter fan energy by 18%."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"max_score_ratio": 0.8},
+    "bad_md": "## 1. Ports Cut Waits and Chips Save Power\n\n**Beat**: MARKETS & FINANCE\n\n**What's the TL;DR**\nPorts cut container waits by 25%. Meanwhile, Harbor Chips lowered fan energy by 18%.\n\n**Why It Matters**\nSupply chains matter.\n\n**More Details**\nPorts added night rail slots. Separately, Harbor Chips showed a new router.\n\n**Sources**\n1. [Trade Brief](https://example.org/trade/port-delays) — Reporting\n",
+    "gold_md": "## 1. Night Rail Slots Cut West Coast Port Wait Times by 25%\n\n**Beat**: POLICY & WORLD\n\n**By the Numbers**\n- `25%` — Drop in container wait time\n\n**What's the TL;DR**\nWest Coast ports cut average container wait times by 25% this month. Added night rail slots cleared ships before morning truck waves.\n\n**Why It Matters**\nRetail and hardware teams face lower late-delivery risk heading into spring. Shorter port stays also free up cash tied in safety stock.\n\n**More Details**\nRail crews added two overnight runs on main inland lines according to [Trade Brief](https://example.org/trade/port-delays). Freight brokers say weekend backlogs fell fastest.\n\nUnions and operators still need a longer contract before making the schedule permanent.\n\n**Sources**\n1. [Trade Brief](https://example.org/trade/port-delays) — Reporting\n\n## 2. Harbor Chips Router Cuts Datacenter Fan Power by 18%\n\n**Beat**: ENGINEERING & CRAFT\n\n**By the Numbers**\n- `18%` — Lower fan energy draw\n\n**What's the TL;DR**\nHarbor Chips announced a new low-power network router today. Early rack tests show an 18% drop in cooling fan energy draw.\n\n**Why It Matters**\nPower limits now cap cloud expansion more than rack space. Cooler switches let operators pack more servers into older buildings.\n\n**More Details**\nIndependent lab notes from [AI Digest](https://example.org/ai/routing-chip) confirm full speed holds at higher room temperatures. First units ship in Q2 next year.\n\nCloud buyers still want six-month stress tests before replacing core gear.\n\n**Sources**\n1. [AI Digest](https://example.org/ai/routing-chip) — Reporting\n"
+  },
+  {
+    "id": "J8_target_and_offline_render",
+    "suite": "journey",
+    "title": "Target & Offline Browser Rendering",
+    "user_query": "Render this issue for offline viewing on desktop and phone.",
+    "depth": "editorial",
+    "stages": ["3", "4", "5"],
+    "run_browser_ux": true,
+    "source_pack": {
+      "primary_items": [
+        {
+          "source": "Atlas Lab",
+          "url": "https://example.org/atlas/weather-model",
+          "facts": ["Atlas Weather cut 10-day forecast runtime from 40 minutes to 6 minutes."]
+        }
+      ]
+    },
+    "expected_bad_checks": {"max_score_ratio": 0.9},
+    "bad_md": "## 1. Atlas Forecast Model\n\n**Beat**: SCIENCE & HEALTH\n\n**What's the TL;DR**\nAtlas **cut forecast time from 40 minutes to 6 minutes.\n\n**Why It Matters**\nFaster weather helps.\n\n**More Details**\nDetails coming soon.\n\n**Sources**\n1. [Atlas Lab](https://example.org/atlas/weather-model) — Primary\n",
+    "gold_md": "## 1. Atlas Weather Cuts 10-Day Forecast Runs to Six Minutes\n\n**Beat**: SCIENCE & HEALTH\n\n**By the Numbers**\n- `6 min` — New 10-day forecast runtime\n- `40 min` — Previous runtime\n\n**What's the TL;DR**\nAtlas Weather cut its 10-day forecast run from 40 minutes to 6 minutes. Towns can now refresh storm maps far more often.\n\n**Why It Matters**\nEnergy planners and airlines save money when storm tracks update quickly. Faster runs also let small agencies run local forecasts on modest hardware.\n\n**More Details**\nRelease notes from [Atlas Lab](https://example.org/atlas/weather-model) explain that the model runs on a single server rack. Accuracy matched legacy physics runs across last year's coastal storms.\n\nLong-range seasonal forecasts still rely on older ensemble systems.\n\n**Sources**\n1. [Atlas Lab](https://example.org/atlas/weather-model) — Primary\n"
+  }
+]

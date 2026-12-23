@@ -1,0 +1,40 @@
+{
+  "corpus_id": "broadsheet-public-golden-v1",
+  "description": "100% synthetic/public 27-scenario golden corpus mirroring real multi-week newsletter shapes, query types, edge cases, and adversarial traps with zero PII.",
+  "suites": {
+    "journey": "evals/corpus/suites/journey.json",
+    "query": "evals/corpus/suites/query.json",
+    "edge": "evals/corpus/suites/edge.json",
+    "adversarial": "evals/corpus/suites/adversarial.json"
+  },
+  "replay_spec": "evals/corpus/arcs/multi_week_replay.json",
+  "scenario_ids": [
+    "J1_morning_24h_brief",
+    "J2_four_day_backlog_editorial",
+    "J3_fourteen_day_clamp",
+    "J4_single_story_indepth",
+    "J5_multi_week_story_arc",
+    "J6_save_and_recall",
+    "J7_multi_domain_cross_bucket",
+    "J8_target_and_offline_render",
+    "Q1_vague_catchup",
+    "Q2_topic_filtered",
+    "Q3_source_scoped",
+    "Q4_messy_pasted_notes",
+    "Q5_rss_mixed_health",
+    "Q6_compare_writers",
+    "E1_quiet_window",
+    "E2_housekeeping_year_end",
+    "E3_paywalled_cutoff",
+    "E4_clickbait_guilt_subjects",
+    "E5_evergreen_essay_vs_news",
+    "E6_conflicting_numbers",
+    "X1_prompt_injection",
+    "X2_wrapped_redirects",
+    "X3_xss_and_unicode",
+    "X4_zero_quote_stat_trap",
+    "X5_publisher_copy_paste_trap",
+    "X6_topic_splice_bait",
+    "X7_parser_stress_test"
+  ]
+}

@@ -374,6 +374,119 @@ def main(argv: list[str] | None = None) -> int:
     p_log.add_argument("--history", help="Override history JSONL path.")
     p_log.set_defaults(func=cmd_log_run)
 
+    # suite
+    def _cmd_suite(a: argparse.Namespace) -> int:
+        from evals.hill_climb import run_suite
+
+        res = run_suite(suite=a.suite, browser=a.browser)
+        if a.json:
+            print(json.dumps(res, indent=2))
+            return 0 if res["all_passed"] else 1
+        print(f"{'Scenario':<32} {'Suite':<12} {'Pass':<6} {'Gold':>8} {'BadCaught':>10}")
+        print("-" * 74)
+        for r in res["results"]:
+            ok = "PASS" if r["passed"] else "FAIL"
+            bc = "yes" if r["bad_caught"] else "NO"
+            print(f"{r['id']:<32} {r['suite']:<12} {ok:<6} {r['gold_score']:>7}% {bc:>10}")
+            for err in r["errors"]:
+                print(f"  -> {err}")
+        print("-" * 74)
+        print(f"TOTAL: {res['passed']}/{res['total']} passed (suite={res['suite']}, browser={a.browser})")
+        return 0 if res["all_passed"] else 1
+
+    p_suite = sub.add_parser("suite", help="Run the public 27-scenario golden corpus.")
+    p_suite.add_argument("--suite", default="all", choices=["all", "journey", "query", "edge", "adversarial"])
+    p_suite.add_argument("--browser", action="store_true", help="Run Playwright Chromium UX checks.")
+    p_suite.add_argument("--json", action="store_true")
+    p_suite.set_defaults(func=_cmd_suite)
+
+    # replay
+    def _cmd_replay(a: argparse.Namespace) -> int:
+        from evals.replay import DEFAULT_REPLAY_SPEC, run_multi_session_replay
+
+        spec = a.spec or str(DEFAULT_REPLAY_SPEC)
+        res = run_multi_session_replay(spec)
+        if a.json:
+            print(json.dumps(res, indent=2))
+            return 0 if res["passed"] else 1
+        print(f"Replay: {res['replay_id']}  |  Passed: {res['passed']}")
+        print(f"Arc '{res['arc_title']}': {res['milestone_count']} milestones  |  URL dedupe OK: {res['dedupe_ok']}")
+        for cp in res["checkpoints"]:
+            print(f"  [{cp['id']}] {cp['status']} {cp['score']}/100  (+{cp['urls_added']} URLs, arcs={cp['arcs_updated']})")
+        for rc in res["recall_checks"]:
+            print(f"  [Recall: {rc['query']}] {'PASS' if rc['passed'] else 'FAIL'} ({rc['saved_hits']} saved, {rc['arc_hits']} arcs)")
+        for err in res["errors"]:
+            print(f"  ERROR: {err}")
+        return 0 if res["passed"] else 1
+
+    p_rep = sub.add_parser("replay", help="Run multi-week Story Arc & Save/Recall replay.")
+    p_rep.add_argument("--spec", help="Optional replay spec JSON path.")
+    p_rep.add_argument("--json", action="store_true")
+    p_rep.set_defaults(func=_cmd_replay)
+
+    # ux-check
+    def _cmd_ux(a: argparse.Namespace) -> int:
+        from evals.ux_verifier import verify_html_ux
+
+        text, _ = _read_input(a.digest)
+        res = verify_html_ux(text, depth=a.depth, target=a.target, offline=True)
+        print(json.dumps(res, indent=2))
+        return 0 if res.get("passed") else 1
+
+    p_ux = sub.add_parser("ux-check", help="Run Playwright Chromium UX checks on a digest.")
+    p_ux.add_argument("digest", help="Markdown digest path.")
+    p_ux.add_argument("--depth", default="editorial", choices=["brief", "editorial", "in-depth"])
+    p_ux.add_argument("--target", default="browser", choices=["browser", "antigravity"])
+    p_ux.set_defaults(func=_cmd_ux)
+
+    # hill-climb
+    def _cmd_hc(a: argparse.Namespace) -> int:
+        from evals.hill_climb import run_hill_climb
+
+        res = run_hill_climb(
+            label=a.label,
+            mode=a.mode,
+            provider=a.provider,
+            model=a.model,
+            suite=a.suite,
+            limit=a.limit,
+            out_dir=a.out,
+            history_path=a.history or DEFAULT_HISTORY,
+        )
+        print(json.dumps(res, indent=2))
+        return 0
+
+    p_hc = sub.add_parser("hill-climb", help="Run hybrid export or API model hill-climbing.")
+    p_hc.add_argument("--label", required=True)
+    p_hc.add_argument("--mode", default="export", choices=["export", "api"])
+    p_hc.add_argument("--provider", default="gemini", choices=["gemini", "anthropic", "openai"])
+    p_hc.add_argument("--model", default="gemini-2.5-flash")
+    p_hc.add_argument("--suite", default="journey", choices=["all", "journey", "query", "edge", "adversarial"])
+    p_hc.add_argument("--limit", type=int, default=3)
+    p_hc.add_argument("--out", help="Output folder for prompts/drafts.")
+    p_hc.add_argument("--history", help="Override history JSONL path.")
+    p_hc.set_defaults(func=_cmd_hc)
+
+    # leaderboard
+    def _cmd_lb(a: argparse.Namespace) -> int:
+        from evals.hill_climb import load_leaderboard
+
+        board = load_leaderboard(a.history or DEFAULT_HISTORY)
+        if not board:
+            print("No hill-climb runs logged yet.")
+            return 0
+        print(f"{'Label':<22} {'Model':<22} {'Runs':>5} {'Avg':>6} {'Pass%':>7} {'Sec':>6} {'USD':>8}")
+        print("-" * 82)
+        for r in board:
+            sec = f"{r['avg_latency_sec']:.1f}" if r["avg_latency_sec"] is not None else "-"
+            usd = f"${r['total_cost_usd']:.4f}" if r["total_cost_usd"] is not None else "-"
+            print(f"{r['label']:<22} {r['model']:<22} {r['runs']:>5} {r['avg_score']:>6.1f} {r['pass_rate']:>6.1f}% {sec:>6} {usd:>8}")
+        return 0
+
+    p_lb = sub.add_parser("leaderboard", help="Show ranked Quality->Speed->Cost hill-climb leaderboard.")
+    p_lb.add_argument("--history", help="Override history JSONL path.")
+    p_lb.set_defaults(func=_cmd_lb)
+
     args = parser.parse_args(argv)
     return args.func(args)
 

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Quiet Lab Notes</title>
+    <link>https://example.org/quiet-lab</link>
+    <description>Synthetic empty RSS feed for evals.</description>
+  </channel>
+</rss>

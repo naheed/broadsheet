@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Open Systems Journal</title>
+    <link>https://example.org/open-systems</link>
+    <description>Synthetic healthy RSS feed for evals.</description>
+    <item>
+      <title>Compact local models cut overnight triage cost by 40%</title>
+      <link>https://example.org/open-systems/local-triage-40</link>
+      <pubDate>Wed, 23 Dec 2026 07:00:00 GMT</pubDate>
+      <description>A small open model handled routine sorting on one GPU and lowered batch compute spend by 40%.</description>
+    </item>
+  </channel>
+</rss>

@@ -256,5 +256,86 @@ class TestFiveStageWaterfallEvals(unittest.TestCase):
             self.assertEqual(record["status"], "PASS")
 
 
+class TestGoldenCorpusReplayAndPrivacy(unittest.TestCase):
+    def test_all_27_public_scenarios_pass_and_catch_bad_outputs(self) -> None:
+        from evals.hill_climb import load_corpus_scenarios, run_suite
+
+        scenarios = load_corpus_scenarios("all")
+        self.assertEqual(len(scenarios), 27)
+        res = run_suite(suite="all", browser=False)
+        self.assertTrue(res["all_passed"], f"Suite failures: {[r for r in res['results'] if not r['passed']]}")
+        self.assertEqual(res["passed"], 27)
+
+    def test_multi_week_story_arc_replay_and_recall(self) -> None:
+        from evals.replay import run_multi_session_replay
+
+        res = run_multi_session_replay()
+        self.assertTrue(res["passed"], f"Replay errors: {res['errors']}")
+        self.assertEqual(res["milestone_count"], 4)
+        self.assertTrue(res["dedupe_ok"])
+        self.assertTrue(all(r["passed"] for r in res["recall_checks"]))
+
+    def test_playwright_ux_verifier_on_j8(self) -> None:
+        from evals.hill_climb import load_corpus_scenarios
+        from evals.ux_verifier import verify_html_ux
+
+        j8 = next(s for s in load_corpus_scenarios("journey") if s["id"] == "J8_target_and_offline_render")
+        ux = verify_html_ux(j8["gold_md"], depth=j8["depth"], target="browser", offline=True)
+        if not ux.get("skipped"):
+            self.assertTrue(ux["passed"], f"UX check failed: {ux}")
+            self.assertEqual(ux["external_requests"], [])
+            self.assertEqual(ux["console_errors"], [])
+            self.assertEqual(len(ux["viewports"]), 3)
+            self.assertTrue(all(not v["overflow"] for v in ux["viewports"]))
+
+    def test_hill_climb_export_and_leaderboard(self) -> None:
+        from evals.hill_climb import load_leaderboard, run_hill_climb
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "exports"
+            hist = Path(tmp) / "history.jsonl"
+            res = run_hill_climb(label="exp-v1", mode="export", suite="journey", limit=2, out_dir=out_dir, history_path=hist)
+            self.assertEqual(len(res["records"]), 2)
+            self.assertTrue(all(Path(r["prompt_file"]).exists() for r in res["records"]))
+            hist.write_text(
+                json.dumps({"label": "a", "model": "m1", "status": "PASS", "normalized_score": 80, "latency_sec": 3.0, "est_cost_usd": 0.02}) + "\n"
+                + json.dumps({"label": "b", "model": "m2", "status": "PASS", "normalized_score": 95, "latency_sec": 4.0, "est_cost_usd": 0.05}) + "\n",
+                encoding="utf-8",
+            )
+            board = load_leaderboard(hist)
+            self.assertEqual(board[0]["label"], "b")
+
+    def test_tracked_evals_contain_zero_personal_pii(self) -> None:
+        import re
+
+        email_re = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+        generic_patterns = (
+            ("numbered_gmail_label", re.compile(r"label:\d+-[a-z]", re.I)),
+            ("private_gemini_share", re.compile(r"share\.gemini\.google/[A-Za-z0-9_-]{8,}", re.I)),
+            ("duck_alias", re.compile(r"@duck\.com", re.I)),
+            ("gmail_address", re.compile(r"@gmail\.com", re.I)),
+        )
+        evals_root = REPO_ROOT / "evals"
+        offenders: list[str] = []
+
+        for path in evals_root.rglob("*"):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(evals_root)
+            if rel.parts[0] in ("private_corpus", "results", "__pycache__"):
+                continue
+            if path.suffix in (".pyc", ".pyo"):
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for label, pat in generic_patterns:
+                if pat.search(text):
+                    offenders.append(f"{rel}: matched {label}")
+            for em in email_re.findall(text):
+                if not em.lower().endswith(("@example.com", "@example.org", "@example.net")):
+                    offenders.append(f"{rel}: non-example email '{em}'")
+
+        self.assertEqual(offenders, [], "PII audit failed:\n" + "\n".join(offenders))
+
+
 if __name__ == "__main__":
     unittest.main()

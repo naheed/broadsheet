@@ -1,0 +1,100 @@
+{
+  "replay_id": "J5_J6_agent_economics_replay",
+  "description": "4-checkpoint synthetic replay mirroring a multi-week Story Arc plus Save & Recall verification (zero PII).",
+  "expected_arc_title": "Agent Fee Economics",
+  "expected_min_milestones": 4,
+  "dedupe_check_url": "https://example.org/notes/nov-connector-rules",
+  "checkpoints": [
+    {
+      "id": "T0_nov30",
+      "date_iso": "2026-11-30T08:00:00Z",
+      "depth": "editorial",
+      "source_pack": {
+        "expected_lead_keywords": ["connectors", "20%"],
+        "expected_arcs": ["Agent Fee Economics"],
+        "primary_items": [
+          {
+            "source": "Vendor Blog",
+            "url": "https://example.org/notes/nov-connector-rules",
+            "facts": ["A cloud suite introduced a 20% fee on automated connector calls while exempting human logins."]
+          }
+        ]
+      },
+      "digest_md": "## 1. Cloud Suite Tests a 20% Fee on Outside Connectors\n\n**Beat**: MARKETS & FINANCE\n\n**Arc**: Agent Fee Economics\n\n**By the Numbers**\n- `20%` — Proposed fee on automated connector calls\n\n**What's the TL;DR**\nA major cloud suite proposed a 20% fee on automated connector calls today. Human logins stay free for now.\n\n**Why It Matters**\nTool makers using live APIs need to check unit costs now. Even small per-call fees add up fast for busy teams.\n\n**More Details**\nAccording to [Vendor Blog](https://example.org/notes/nov-connector-rules), the draft plan starts with third-party automation apps.\n\nBilling begins next quarter after a short public review window.\n\n**Sources**\n1. [Vendor Blog](https://example.org/notes/nov-connector-rules) — Primary\n",
+      "save_stories": [
+        {"story_number": 1, "tags": ["fees", "connectors"], "arc_title": "Agent Fee Economics"}
+      ]
+    },
+    {
+      "id": "T1_dec09",
+      "date_iso": "2026-12-09T08:00:00Z",
+      "depth": "editorial",
+      "source_pack": {
+        "expected_lead_keywords": ["exempt", "human"],
+        "expected_arcs": ["Agent Fee Economics"],
+        "primary_items": [
+          {
+            "source": "Policy Desk",
+            "url": "https://example.org/notes/dec09-human-exemption",
+            "facts": ["After customer pushback, the vendor dropped extra charges to 0% for human-driven AI tools."]
+          }
+        ]
+      },
+      "digest_md": "## 1. Vendor Drops Extra Fees on Human-Driven AI Tools\n\n**Beat**: MARKETS & FINANCE\n\n**Arc**: Agent Fee Economics\n\n**By the Numbers**\n- `0%` — Fee for human-driven AI tools\n\n**What's the TL;DR**\nUpdate: After customer pushback, the vendor removed extra fees on human-driven tools. Unattended background agents still face new billing rules.\n\n**Why It Matters**\nProduct leaders can keep co-pilot features cheap for now. Fully autonomous bots still need strict rate caps.\n\n**More Details**\nThe update came in a short partner note from [Policy Desk](https://example.org/notes/dec09-human-exemption). Support teams asked for clearer line items before renewals.\n\nIndependent analysts expect rival suites to copy this split.\n\n**Sources**\n1. [Policy Desk](https://example.org/notes/dec09-human-exemption) — Reporting\n"
+    },
+    {
+      "id": "T2_dec16",
+      "date_iso": "2026-12-16T08:00:00Z",
+      "depth": "editorial",
+      "source_pack": {
+        "expected_lead_keywords": ["40x", "mirrors"],
+        "expected_arcs": ["Agent Fee Economics"],
+        "primary_items": [
+          {
+            "source": "Infra Dispatch",
+            "url": "https://example.org/notes/dec16-read-mirrors",
+            "facts": ["Token use jumped 40x this year as teams built local read mirrors to cut API calls."]
+          }
+        ]
+      },
+      "digest_md": "## 1. Teams Build Read Mirrors as Agent Token Use Jumps 40x\n\n**Beat**: AGENTS & WORKFLOWS\n\n**Arc**: Agent Fee Economics\n\n**By the Numbers**\n- `40x` — Growth in agent token volume\n\n**What's the TL;DR**\nUpdate: Agent token use rose 40x over the past year. Engineering teams are mirroring key records into fast local databases to cut live API calls.\n\n**Why It Matters**\nRead mirrors turn noisy, per-call pricing into predictable storage bills. They also let one agent search multiple tools at once.\n\n**More Details**\nNew usage charts from [Infra Dispatch](https://example.org/notes/dec16-read-mirrors) show most growth came from background read loops.\n\nOnly a tiny share of calls write changes back to the main system.\n\n**Sources**\n1. [Infra Dispatch](https://example.org/notes/dec16-read-mirrors) — Analysis\n",
+      "save_stories": [
+        {"story_number": 1, "tags": ["tokens", "mirrors"], "arc_title": "Agent Fee Economics"}
+      ]
+    },
+    {
+      "id": "T3_dec22",
+      "date_iso": "2026-12-22T08:00:00Z",
+      "depth": "editorial",
+      "source_pack": {
+        "expected_lead_keywords": ["$480M", "20:1"],
+        "expected_arcs": ["Agent Fee Economics"],
+        "primary_items": [
+          {
+            "source": "Data Wire",
+            "url": "https://example.org/notes/dec22-db-revenue",
+            "facts": ["NorthStar DB neared $480M in yearly revenue as customer agents averaged a 20:1 read-to-write ratio."]
+          }
+        ]
+      },
+      "digest_md": "## 1. Analytical Database Maker Nears $480M on Read-Heavy Agents\n\n**Beat**: MARKETS & FINANCE\n\n**Arc**: Agent Fee Economics\n\n**By the Numbers**\n- `$480M` — NorthStar DB yearly revenue\n- `20:1` — Average read-to-write ratio\n\n**What's the TL;DR**\nUpdate: NorthStar DB is nearing $480M in yearly revenue. Customer agents run 20 reads for every write, fueling demand for fast database mirrors.\n\n**Why It Matters**\nWhen reads outnumber writes 20 to 1, metered APIs cost too much. Plan read-only replicas before scaling autonomous features.\n\n**More Details**\nAccording to [Data Wire](https://example.org/notes/dec22-db-revenue), mid-sized startups lead this shift away from direct API calls.\n\nOlder vendors argue teams have synced warehouse copies for years.\n\n**Sources**\n1. [Data Wire](https://example.org/notes/dec22-db-revenue) — Reporting\n",
+      "save_stories": [
+        {"story_number": 1, "tags": ["databases", "revenue"], "arc_title": "Agent Fee Economics"}
+      ]
+    }
+  ],
+  "recall_checks": [
+    {
+      "query": "NorthStar DB revenue 20:1",
+      "must_contain": ["$480m", "20:1", "example.org/notes/dec22-db-revenue"]
+    },
+    {
+      "query": "token use mirrors 40x",
+      "must_contain": ["40x", "example.org/notes/dec16-read-mirrors"]
+    },
+    {
+      "query": "Agent Fee Economics",
+      "must_contain": ["20%", "dec22-db-revenue"]
+    }
+  ]
+}
