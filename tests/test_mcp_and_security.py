@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -40,8 +41,10 @@ from mcp_server import (  # noqa: E402
     MCP_APP_URI,
     BroadsheetMCPServer,
     SlidingWindowRateLimiter,
+    TrustedProviderRanges,
     build_http_server,
     extract_client_ip,
+    parse_trusted_cidr,
 )
 from render.engine import render_bundle  # noqa: E402
 import build_openai_zip  # noqa: E402
@@ -745,6 +748,97 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
         finally:
             httpd.shutdown()
             httpd.server_close()
+
+    def test_http_trusted_provider_ip_gets_higher_limit_and_unknown_ip_stays_limited(self) -> None:
+        """Readers sharing one assistant IP are not throttled at the unknown-caller limit."""
+        srv = BroadsheetMCPServer(remote_mode=True)
+        with mock.patch.dict(os.environ, {"BROADSHEET_TRUSTED_RATE_LIMIT_CIDRS": "198.51.100.0/24"}):
+            httpd = build_http_server(
+                srv, "127.0.0.1", 0, rate_limit_rpm=30, trusted_rate_limit_rpm=120, trust_proxy=True
+            )
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        mcp_url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+
+        def statuses(xff: str, count: int) -> list[int]:
+            ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+            return [self._post_mcp(mcp_url, ping, extra_headers={"X-Forwarded-For": xff})[0] for _ in range(count)]
+
+        try:
+            # Built-in Anthropic and Google ranges, plus one the operator added
+            for provider_ip in ("160.79.104.10", "142.250.88.10", "198.51.100.10"):
+                self.assertEqual(statuses(provider_ip, 100), [200] * 100, provider_ip)
+            # The higher limit is still a limit
+            self.assertEqual(statuses("160.79.104.10", 21), [200] * 20 + [429])
+            # Unknown caller: still 30 a minute
+            self.assertEqual(statuses("203.0.113.9", 31), [200] * 30 + [429])
+            # Claiming a provider IP on the left of the header does not help
+            self.assertEqual(statuses("160.79.104.10, 203.0.113.9", 1), [429])
+            # Nor does sending it as a separate header line before the proxy's own
+            conn = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
+            body = b'{"jsonrpc": "2.0", "id": 1, "method": "ping"}'
+            conn.putrequest("POST", "/mcp")
+            conn.putheader("Content-Length", str(len(body)))
+            conn.putheader("X-Forwarded-For", "160.79.104.11")
+            conn.putheader("X-Forwarded-For", "203.0.113.9")
+            conn.endheaders(body)
+            self.assertEqual(conn.getresponse().status, 429)
+            conn.close()
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_trusted_provider_ranges_refresh_and_reject_bad_lists(self) -> None:
+        url = "https://openai.com/chatgpt-connectors.json"
+        good = json.dumps(
+            {
+                "creationTime": "2026-12-01T00:00:00.000000",
+                "prefixes": [{"ipv4Prefix": "198.51.100.0/28"}, {"ipv6Prefix": "2001:db8:1::/64"}],
+            }
+        )
+        ranges = TrustedProviderRanges(urls=[url])
+        self.assertFalse(ranges.contains("198.51.100.5"))
+        with mock.patch("mcp_server.safe_fetch_text", return_value=good):
+            ranges.refresh()
+        for ip in ("198.51.100.5", "2001:db8:1::5", "::ffff:198.51.100.5", "160.79.104.1"):
+            self.assertTrue(ranges.contains(ip), ip)
+        for ip in ("198.51.100.16", "203.0.113.9", "unknown", ""):
+            self.assertFalse(ranges.contains(ip), ip)
+
+        # A failed, empty, malformed or trust-everyone list keeps the last good copy
+        too_broad = json.dumps({"prefixes": [{"ipv4Prefix": "0.0.0.0/0"}]})
+        for bad in (URLSecurityError("offline"), ['{"prefixes": []}'], ["<html>"], [too_broad]):
+            with mock.patch("mcp_server.safe_fetch_text", side_effect=bad), mock.patch("sys.stderr"):
+                ranges.refresh()
+            self.assertTrue(ranges.contains("198.51.100.5"))
+            self.assertFalse(ranges.contains("203.0.113.9"))
+
+        # An operator typo stops the server at startup
+        for bad_cidr in ("0.0.0.0/0", "::/0", "not-an-ip", "198.51.100.5/24"):
+            with self.assertRaises(ValueError):
+                parse_trusted_cidr(bad_cidr)
+
+    def test_provider_range_refresh_runs_once_when_due(self) -> None:
+        release = threading.Event()
+        fetched = threading.Event()
+
+        def slow_fetch(*_args, **_kwargs) -> str:
+            fetched.set()
+            release.wait(5)
+            return '{"prefixes": [{"ipv4Prefix": "198.51.100.0/28"}]}'
+
+        ranges = TrustedProviderRanges(urls=["https://openai.com/chatgpt-connectors.json"])
+        with mock.patch("mcp_server.safe_fetch_text", side_effect=slow_fetch) as fetch:
+            ranges.refresh_if_due()
+            self.assertTrue(fetched.wait(5))
+            ranges.refresh_if_due()  # already running
+            release.set()
+            deadline = time.monotonic() + 5
+            while not ranges.contains("198.51.100.5") and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(ranges.contains("198.51.100.5"))
+            ranges.refresh_if_due()  # not due for another day
+            self.assertEqual(fetch.call_count, 1)
 
     def test_http_rate_limiter_and_domain_verification_token(self) -> None:
         limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
