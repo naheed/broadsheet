@@ -46,7 +46,7 @@ Broadsheet works in two steps. It turns a source into an **Issue Bundle**, which
      --theme editorial --target browser -o /tmp/issue.html
    ```
 
-To see the same issue in another mode, run step 3 again with `--theme brief` or `--theme technical`. To do both steps at once, use `build`:
+To see the same issue in another mode, run step 3 again with `--theme brief` or `--theme in-depth`. To do both steps at once, use `build`:
 
 ```bash
 python3 skills/broadsheet/scripts/cli.py build \

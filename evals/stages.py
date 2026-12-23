@@ -1092,7 +1092,7 @@ def eval_stage5_presentation(
         )
 
     # Render offline HTML using Broadsheet's own renderer
-    theme_name = "brief" if depth == "brief" else "editorial"
+    theme_name = depth if depth in ("brief", "editorial", "in-depth") else "editorial"
     external_urls: list[str] = []
     unsafe_links: list[str] = []
     md_leaks: list[str] = []

@@ -96,6 +96,6 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.0`. Otherwise,
 | `label` | string | The title of the source. |
 | `url` | string | The address, without tracking parameters. |
 | `domain` | string | The publisher's domain, such as `example.org`. |
-| `role` | string | `Primary`, `Paper`, `Reporting`, or `Analysis`. Technical mode shows `Primary` and `Paper` links first. RSS stories don't have a role. |
+| `role` | string | `Primary`, `Paper`, `Reporting`, or `Analysis`. In-Depth mode shows `Primary` and `Paper` links first. RSS stories don't have a role. |
 
 Broadsheet sanitizes every HTML field before it renders an issue. For what it allows, see the [security model](https://github.com/naheed/broadsheet/blob/main/docs/SECURITY.md#untrusted-content).

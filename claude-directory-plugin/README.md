@@ -14,14 +14,14 @@ Switch modes anytime from the same issue without fetching your news again:
 
 - **`brief`** — **90-second scan:** core fact, why it matters to you, checked numbers, and extra details hidden until you click.
 - **`editorial`** — **Full read:** serif masthead, calm reading column and side Margin Rail, numbered citations, **Compact** view, **Focus Mode**, and light and warm paper toggle.
-- **`technical`** — **Original sources first:** numbered story index with `PRIMARY` and `PAPER` links pinned at the top and keyboard navigation.
+- **`in-depth`** — **Original sources first:** numbered Story Index with `PRIMARY` and `PAPER` links pinned at the top and keyboard navigation.
 
 ---
 
 ## Example Prompts
 
 - *"Catch me up on what changed in my unread newsletters in Gmail since I last checked in."*
-- *"Build a Broadsheet issue from these RSS feeds in `technical` mode."*
+- *"Build a Broadsheet issue from these RSS feeds in `in-depth` mode."*
 - *"Re-render today's Broadsheet in `brief` mode."*
 - *"Format these research notes into an `editorial` Broadsheet with a Product Leader Lens."*
 
@@ -31,7 +31,7 @@ Switch modes anytime from the same issue without fetching your news again:
 
 Use this plugin alongside the **Broadsheet** connector in the Claude Directory to access all five stateless read-only rendering tools and the interactive magazine viewer:
 
-- **`broadsheet_list_themes`** — Returns all three built-in reading modes (`brief`, `editorial`, `technical`) and descriptions.
+- **`broadsheet_list_themes`** — Returns all three built-in reading modes (`brief`, `editorial`, `in-depth`) and descriptions.
 - **`broadsheet_build`** — Parses structured Markdown or fetches public RSS/Atom feed URLs and renders a clean Broadsheet magazine issue.
 - **`broadsheet_render`** — Re-renders an existing Issue Bundle JSON in any reading mode, including offline mode without external web fonts.
 - **`broadsheet_ingest_rss`** — Fetches user-provided public RSS 2.0 or Atom feeds with private-network blocking and returns a structured Issue Bundle JSON.

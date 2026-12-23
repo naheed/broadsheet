@@ -32,7 +32,7 @@ async def main() -> None:
         )
         result = await Runner.run(
             editor,
-            "List available Broadsheet reading modes, then build an issue from my notes in technical.",
+            "List available Broadsheet reading modes, then build an issue from my notes in in-depth.",
         )
         print(result.final_output)
 

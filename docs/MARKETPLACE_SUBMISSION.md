@@ -126,7 +126,7 @@ Record a 60-second video, and upload it where reviewers can open it.
 | --- | --- |
 | 0:00–0:15 | Newsletters that repeat each other, then a request that calls `broadsheet_build` |
 | 0:15–0:35 | The Editorial issue inside ChatGPT: the title, "Why it matters", "By the numbers", a Story Arc label, and numbered sources |
-| 0:35–0:50 | The same issue in Brief mode, then in Technical mode |
+| 0:35–0:50 | The same issue in Brief mode, then in In-Depth mode |
 | 0:50–1:00 | The privacy policy, offline mode, and the request for confirmation before a Gmail label changes |
 
 ### Step 3: Build the ZIP file
@@ -142,7 +142,7 @@ Record a 60-second video, and upload it where reviewers can open it.
 2. Test the ZIP file:
 
    ```bash
-   python3 -m zipfile -t dist/broadsheet-openai-plugin-v1.8.0-remote-mcp.zip
+   python3 -m zipfile -t dist/broadsheet-openai-plugin-v1.9.0-remote-mcp.zip
    ```
 
 [`build_openai_zip.py`](../tools/build_openai_zip.py) stops if the package doesn't meet these requirements:
@@ -167,10 +167,10 @@ The full prompts are in [`build_openai_zip.py`](../tools/build_openai_zip.py). E
 #### Cases that call Broadsheet
 
 1. **`broadsheet_build` — Digest to magazine:** *"Build a Broadsheet magazine in the editorial theme from this newsletter digest:"* followed by `SAMPLE_DIGEST` (two stories). Shows both stories with key figures, `Why It Matters`, and numbered source links.
-2. **`broadsheet_render` — Two reading modes:** *"Render this Broadsheet Issue Bundle twice, first in technical mode and then in brief mode:"* followed by `SAMPLE_BUNDLE_JSON` (one story). Calls the tool twice. `technical` lists the NASA link (`Primary`) before the NPR link (`Reporting`). `brief` shows the reading time and a **Go deeper** button.
-3. **`broadsheet_build` — Public RSS/Atom feed:** *"Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the technical mode."* Shows recent Python blog posts with links to the originals. Headlines change as the blog publishes.
+2. **`broadsheet_render` — Two reading modes:** *"Render this Broadsheet Issue Bundle twice, first in in-depth mode and then in brief mode:"* followed by `SAMPLE_BUNDLE_JSON` (one story). Calls the tool twice. `in-depth` lists the NASA link (`Primary`) before the NPR link (`Reporting`). `brief` shows the reading time and a **Go deeper** button.
+3. **`broadsheet_build` — Public RSS/Atom feed:** *"Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the in-depth mode."* Shows recent Python blog posts with links to the originals. Headlines change as the blog publishes.
 4. **`broadsheet_render` — Offline mode:** *"Render this Broadsheet Issue Bundle for browser viewing with offline mode enabled:"* followed by `SAMPLE_BUNDLE_JSON`. Returns `offline: true` with empty `external_font_urls` and `external_resource_urls` lists.
-5. **`broadsheet_list_themes` — Reading modes:** *"List all available Broadsheet reading modes and recommend one for a 90-second scan."* Lists `brief`, `editorial`, and `technical`, and recommends `brief`.
+5. **`broadsheet_list_themes` — Reading modes:** *"List all available Broadsheet reading modes and recommend one for a 90-second scan."* Lists `brief`, `editorial`, and `in-depth`, and recommends `brief`.
 
 #### Cases that don't produce an issue
 
@@ -208,10 +208,10 @@ This listing covers only what the five stateless `/mcp/v1` tools do. Google's [c
 - **Capabilities** *(at least 3, one per entry, no leading numbers)*:
   - `Combine the public RSS or Atom feeds you choose into one magazine issue`
   - `Turn a pasted news digest or reading notes into a magazine issue`
-  - `Switch an issue between Brief, Editorial and Technical reading modes`
+  - `Switch an issue between Brief, Editorial and In-Depth reading modes`
   - `Explain the three reading modes and what each one is best for`
 - **Example prompts** *(at least 3: two or more start with `@Broadsheet`, one or more uses the name mid-sentence; enter them without quotation marks)*:
-  - `@Broadsheet build a technical mode issue from https://blog.python.org/feeds/posts/default`
+  - `@Broadsheet build an in-depth mode issue from https://blog.python.org/feeds/posts/default`
   - `@Broadsheet make a brief mode issue from https://www.nasa.gov/feed/ and https://www.sciencedaily.com/rss/top/science.xml`
   - `Show me the reading modes in Broadsheet and pick one for a 90-second scan`
 - **Keep out of the v1 listing:** catch-up since the last visit, saved stories and reading history. They need accounts, so their prompts are kept in [#3](https://github.com/naheed/broadsheet/issues/3).

@@ -7,7 +7,7 @@ You can give your issues a title, choose a default reading mode, and save the ne
 The quickest way to set up a profile is to describe what you want. For example:
 
 - **AI news from Gmail:** "Personalize Broadsheet. Title it 'The AI Pulse', use editorial mode, and set my reader lens to 'Product Leader Lens'. Scan Gmail for `label:Read-AI -label:_Digested`, and ask before you label threads `_Digested`."
-- **Engineering blogs:** "Set up my Broadsheet profile for engineering blogs. Use technical mode and 'Staff Engineer Lens', and add these RSS feeds: ..."
+- **Engineering blogs:** "Set up my Broadsheet profile for engineering blogs. Use in-depth mode and 'Staff Engineer Lens', and add these RSS feeds: ..."
 - **Markets:** "Set up Broadsheet as 'The Markets Edition' with an 'Investor Lens'. Scan `label:Markets-Newsletters`."
 
 ## Use the command line
@@ -56,7 +56,7 @@ Commands in this guide run from the `skills/broadsheet` folder.
 | `publication` | The title at the top of each issue. |
 | `subtitle` | The short line under the title. |
 | `reader_lens` | The role that "Why it matters" is written for, such as `Engineering Lead Lens` or `Investor Lens`. |
-| `theme` | The default reading mode: `brief`, `editorial`, or `technical`. |
+| `theme` | The default reading mode: `brief`, `editorial`, or `in-depth`. |
 | `gmail_query` | The Gmail search that finds your newsletters. Broadsheet adds `newer_than:` to match the time since your last visit, unless the search already contains `after:`. |
 | `digested_label` | A Gmail label for threads that Broadsheet has covered, so that you don't see them again. Your assistant asks before it applies the label. To turn this off, leave it empty. |
 | `priority_sources` | Newsletters or senders that your assistant should read first. |

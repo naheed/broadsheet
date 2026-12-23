@@ -339,7 +339,7 @@ class TestMCPServerAndAppsUI(unittest.TestCase):
         self.assertEqual(len(lines[1]["result"]["structuredContent"]["themes"]), 3)
         self.assertEqual(
             {t["id"] for t in lines[1]["result"]["structuredContent"]["themes"]},
-            {"brief", "editorial", "technical"},
+            {"brief", "editorial", "in-depth"},
         )
 
 
@@ -451,7 +451,7 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
                         "name": "broadsheet_render",
                         "arguments": {
                             "bundle": bundle,
-                            "theme": "technical",
+                            "theme": "in-depth",
                             "target": "browser",
                             "offline": True,
                             "include_html": True,
@@ -460,7 +460,7 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
                 },
             )
             self.assertFalse(render_resp["result"]["isError"])
-            self.assertEqual(render_resp["result"]["structuredContent"]["theme"], "technical")
+            self.assertEqual(render_resp["result"]["structuredContent"]["theme"], "in-depth")
             self.assertEqual(render_resp["result"]["structuredContent"]["external_font_urls"], [])
             self.assertEqual(render_resp["result"]["structuredContent"]["external_resource_urls"], [])
             explicit_text_obj = json.loads(render_resp["result"]["content"][0]["text"])
@@ -1142,8 +1142,8 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         self.assertIsNotNone(m)
         node_check = (
             m.group(0)
-            + "\nconst res = extractToolObject({content: [{type: 'text', text: JSON.stringify({theme: 'technical', bundle: {editions: [{}]}})}]});\n"
-            + "if (!res || res.theme !== 'technical' || !res.bundle) process.exit(1);\n"
+            + "\nconst res = extractToolObject({content: [{type: 'text', text: JSON.stringify({theme: 'in-depth', bundle: {editions: [{}]}})}]});\n"
+            + "if (!res || res.theme !== 'in-depth' || !res.bundle) process.exit(1);\n"
         )
         subprocess.run(["node", "-e", node_check], check=True, capture_output=True)
 

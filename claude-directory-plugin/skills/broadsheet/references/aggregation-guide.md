@@ -48,7 +48,7 @@ Every section has **one job**—never echo facts across boxes right next to each
 - **`Why It Matters` (≤ 50 words, 2 sentences max)**: Only what it means or what to do for the reader's role. Do not repeat facts from TL;DR.
 - **`By the Numbers` (2–3 distinct, checked figures)**: Each number measures something *different* (for example, Price, Speed, or Timeline)—never the same stat written two ways, and never unchecked numbers.
 - **`Pull Quote` (strictly optional, 12–22 words)**: Leave this out unless there is a real, word-for-word quote from a source (12–22 words, no links). Never make one up, and never copy from `TL;DR` or `Why It Matters`.
-- **`More Details` (strictly NEW facts + writer views)**: Start directly with new test results, technical details, where writers agree or disagree, or dates—never re-introduce the headline already stated in `TL;DR`.
+- **`More Details` (strictly NEW facts + writer views)**: Start directly with new test results, concrete specifics, where writers agree or disagree, or dates—never re-introduce the headline already stated in `TL;DR`.
 - **Ongoing Story Arc Rule**: If a topic appeared in an earlier edition, include `**Arc**: Exact Arc Title`, start with `Update:`, and report only what changed since the last step.
 
 ## 6. Gmail Labeling Confirmation

@@ -46,7 +46,7 @@ jobs:
       - name: Smoke-test CLI build across all 3 reading modes (antigravity, browser & offline)
         run: |
           python3 skills/broadsheet/scripts/cli.py themes
-          for theme in brief editorial technical; do
+          for theme in brief editorial in-depth; do
             python3 skills/broadsheet/scripts/cli.py build \
               --from markdown examples/sample-digest.md \
               --theme "$theme" --target antigravity -o "/tmp/ci-${theme}-agy.html"

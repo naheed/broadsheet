@@ -1,6 +1,6 @@
 {
   "id": "brief",
   "displayName": "Brief (90-Second Scan)",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "90-second executive scan with upfront reading time, core facts, verified numbers, bold lead-ins, and collapsible Go Deeper drawers."
 }

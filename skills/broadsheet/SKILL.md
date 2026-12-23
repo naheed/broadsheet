@@ -3,7 +3,7 @@ name: broadsheet
 description: >-
   Turn newsletters, Gmail reading buckets, RSS/Atom feeds, Gemini shared digests, or
   pasted notes into a calm catch-up magazine with no duplicate stories, three reading
-  modes (Brief, Editorial, Technical), catch-up windows since your last visit,
+  modes (Brief, Editorial, In-Depth), catch-up windows since your last visit,
   original-source checks, saved stories you can find later, and Story Arcs.
 license: MIT
 ---
@@ -104,7 +104,7 @@ List built-in modes with `python3 <skill_dir>/scripts/cli.py themes`:
 
 - `brief` — **90-second scan:** core fact, why it matters to you, checked numbers, and extra details hidden until you click.
 - `editorial` *(default)* — **Full read:** serif masthead, calm reading column + Margin Rail, tabular By-the-Numbers cards, optional pull quotes, synced numbered citations, Focus Mode (`F`), Compact view (`B`), and light/warm paper toggle.
-- `technical` — **Original sources first:** numbered story index, `PRIMARY` and `PAPER` links pinned first, and keyboard (`j`/`k`/`Enter`) navigation.
+- `in-depth` — **Original sources first:** Story Index, `PRIMARY` and `PAPER` links pinned first, Story Arc history, and keyboard (`j`/`k`/`Enter`) navigation.
 - Custom theme folder — Pass `--theme-dir /path/to/my-theme` (see [references/theme-authoring.md](./references/theme-authoring.md)).
 
 Because reading and rendering are separated by `issue.json`, switching modes only requires re-running `cli.py render`.

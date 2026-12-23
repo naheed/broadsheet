@@ -45,19 +45,19 @@
       --accent: #60a5fa; --link: #93c5fd;
     }
 
-    html[data-theme="technical"] {
-      --bg: #0e0f12; --surface: #16171d; --surface-hover: #1f212a;
-      --fg: #eceef2; --muted: #8e929f; --border: #272a34;
-      --accent: #a5b4fc; --link: #a5b4fc;
-      --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
-      --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
+    html[data-theme="in-depth"] {
+      --bg: #faf7f0; --surface: #f2ede1; --surface-hover: #eae3d4;
+      --fg: #141413; --muted: #5c5b55; --border: #e2dcd0;
+      --accent: #b91c1c; --link: #141413;
+      --font-display: "Charter", "Iowan Old Style", "Georgia", "Times New Roman", serif;
+      --font-body: "Charter", "Iowan Old Style", "Georgia", serif;
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
-      --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
     }
-    html[data-theme="technical"][data-mode="light"] {
-      --bg: #ffffff; --surface: #f6f7f9; --surface-hover: #ebedf2;
-      --fg: #141416; --muted: #62646d; --border: #e3e5ea;
-      --accent: #4f46e5; --link: #4f46e5;
+    html[data-theme="in-depth"][data-mode="dark"] {
+      --bg: #121210; --surface: #1c1c19; --surface-hover: #252521;
+      --fg: #eceae2; --muted: #9c9a90; --border: #2c2b26;
+      --accent: #f87171; --link: #eceae2;
     }
 
     body {
@@ -242,8 +242,7 @@
       color: var(--muted);
       overflow-wrap: break-word;
     }
-    html[data-theme="brief"] .bs-masthead-sub,
-    html[data-theme="technical"] .bs-masthead-sub {
+    html[data-theme="brief"] .bs-masthead-sub {
       font-style: normal;
     }
     .bs-intro {
@@ -318,7 +317,7 @@
       max-width: 180px;
     }
 
-    /* Technical Mode Monospace Dispatch Index */
+    /* In-Depth Mode Story Index */
     .bs-index {
       margin-bottom: 20px;
       border: 1px solid var(--border);
@@ -533,8 +532,7 @@
       line-height: 1.6;
       overflow-wrap: break-word;
     }
-    html[data-theme="brief"] .bs-why-body,
-    html[data-theme="technical"] .bs-why-body {
+    html[data-theme="brief"] .bs-why-body {
       font-style: normal;
     }
 
@@ -736,7 +734,7 @@
           <div id="themeMenu" class="bs-theme-menu" role="radiogroup" aria-label="Reading mode" hidden>
             <button class="bs-theme-opt" data-theme-pick="brief" role="radio" aria-checked="false" type="button"><span>Brief</span><span class="bs-swatch" style="background:#ffffff;border-color:#1d4ed8"></span></button>
             <button class="bs-theme-opt active" data-theme-pick="editorial" role="radio" aria-checked="true" type="button"><span>Editorial</span><span class="bs-swatch" style="background:#faf7f0;border-color:#b91c1c"></span></button>
-            <button class="bs-theme-opt" data-theme-pick="technical" role="radio" aria-checked="false" type="button"><span>Technical</span><span class="bs-swatch" style="background:#0e0f12;border-color:#a5b4fc"></span></button>
+            <button class="bs-theme-opt" data-theme-pick="in-depth" role="radio" aria-checked="false" type="button"><span>In-Depth</span><span class="bs-swatch" style="background:#faf7f0;border-color:#10b981"></span></button>
           </div>
         </div>
         <button id="modeBtn" class="bs-icon-btn" type="button" aria-label="Switch color mode" title="Toggle light or dark mode"></button>
@@ -762,7 +760,7 @@
       const THEME_LABELS = {
         "brief": "Brief",
         "editorial": "Editorial",
-        "technical": "Technical"
+        "in-depth": "In-Depth"
       };
       const VALID_THEMES = new Set(Object.keys(THEME_LABELS));
 
@@ -887,7 +885,7 @@
       function applySurface() {
         const root = document.documentElement;
         root.setAttribute("data-theme", state.theme);
-        const effectiveMode = (state.theme === "technical" && !state.modeExplicit) ? "dark" : state.mode;
+        const effectiveMode = state.mode;
         root.setAttribute("data-mode", effectiveMode);
 
         const lbl = document.getElementById("themeCurrentLabel");
@@ -986,7 +984,7 @@
           ? st.links.filter(l => l && safeHref(l.url))
           : [];
 
-        const primaryFirst = state.theme === "technical"
+        const primaryFirst = state.theme === "in-depth"
           ? [...links].sort((a, b) => {
               const pa = /^(primary|paper)$/i.test(a.role || "") ? 0 : 1;
               const pb = /^(primary|paper)$/i.test(b.role || "") ? 0 : 1;
@@ -1118,10 +1116,10 @@
           </div>
         ` : "";
 
-        const devIndexHtml = (state.theme === "technical" && state.filter === "all" && allStories.length > 1) ? `
-          <nav class="bs-index" aria-label="Dispatch index">
+        const devIndexHtml = (state.theme === "in-depth" && state.filter === "all" && allStories.length > 1) ? `
+          <nav class="bs-index" aria-label="Story index">
             <div class="bs-index-hdr">
-              <span>DISPATCH INDEX (${allStories.length})</span>
+              <span>STORY INDEX (${allStories.length})</span>
               <span>JUMP</span>
             </div>
             ${allStories.map(s => `
@@ -1381,7 +1379,7 @@
           method: "ui/initialize",
           params: {
             protocolVersion: "2026-01-26",
-            appInfo: { name: "Broadsheet", version: "1.8.0" },
+            appInfo: { name: "Broadsheet", version: "1.9.0" },
             appCapabilities: {}
           }
         }, "*");

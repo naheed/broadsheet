@@ -336,7 +336,9 @@ class TestIngestionAndRendering(unittest.TestCase):
 
         themes = list_themes()
         theme_ids = {t["id"] for t in themes}
-        self.assertEqual(theme_ids, {"brief", "editorial", "technical"})
+        self.assertEqual(theme_ids, {"brief", "editorial", "in-depth"})
+        with self.assertRaises((FileNotFoundError, ValueError)):
+            render_bundle(bundle, theme_name="technical", target="antigravity")
 
         for tid in sorted(theme_ids):
             rendered_agy = render_bundle(bundle, theme_name=tid, target="antigravity")
@@ -349,9 +351,9 @@ class TestIngestionAndRendering(unittest.TestCase):
             if tid == "editorial":
                 self.assertIn('data-mode="focus"', rendered_agy)
                 self.assertIn("renderFocusStory", rendered_agy)
-            elif tid == "technical":
+            elif tid == "in-depth":
                 self.assertIn("indexTableWrap", rendered_agy)
-                self.assertIn("Primary Artifacts (Pinned First)", rendered_agy)
+                self.assertIn("Original Sources (Pinned First)", rendered_agy)
             elif tid == "brief":
                 self.assertIn("wordTimerBadge", rendered_agy)
                 self.assertIn("The big picture:", rendered_agy)

@@ -75,7 +75,7 @@ A beacon tone received late on 26 December confirmed that the spacecraft was saf
 1. [NPR report](https://www.npr.org/2024/12/25/g-s1-39996/scientists-await-signal-from-spacecraft-after-historic-close-encounter-with-the-sun) — Reporting
 2. [NASA announcement](https://science.nasa.gov/missions/parker-solar-probe/nasas-parker-solar-probe-makes-history-with-closest-pass-to-sun/) — Primary"""
 
-# The Reporting link comes before the Primary link on purpose: technical mode must reorder them.
+# The Reporting link comes before the Primary link on purpose: in-depth mode must reorder them.
 SAMPLE_BUNDLE = {
     "schema_version": "1.0",
     "publication": "BROADSHEET",
@@ -147,16 +147,16 @@ POSITIVE_TEST_CASES = [
         "broadsheet_build",
     ),
     _case(
-        "Render this Broadsheet Issue Bundle twice, first in technical mode and then in brief mode:\n\n"
+        "Render this Broadsheet Issue Bundle twice, first in in-depth mode and then in brief mode:\n\n"
         + SAMPLE_BUNDLE_JSON,
-        "Calls broadsheet_render twice with the supplied bundle: once with theme='technical' and once with "
-        "theme='brief'. Technical mode lists the NASA link (Primary) before the NPR link (Reporting). Brief "
+        "Calls broadsheet_render twice with the supplied bundle: once with theme='in-depth' and once with "
+        "theme='brief'. In-Depth mode lists the NASA link (Primary) before the NPR link (Reporting). Brief "
         "mode shows the reading time and a Go deeper button that opens the story details.",
         "broadsheet_render",
     ),
     _case(
-        "Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the technical mode.",
-        "Calls broadsheet_build with that address in rss_urls and theme='technical'. The magazine viewer shows "
+        "Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the in-depth mode.",
+        "Calls broadsheet_build with that address in rss_urls and theme='in-depth'. The magazine viewer shows "
         "recent Python blog posts with links to the originals. Headlines change as the blog publishes.",
         "broadsheet_build",
     ),
@@ -170,7 +170,7 @@ POSITIVE_TEST_CASES = [
     ),
     _case(
         "List all available Broadsheet reading modes and recommend one for a 90-second scan.",
-        "Calls broadsheet_list_themes, lists the three reading modes (brief, editorial, technical), and "
+        "Calls broadsheet_list_themes, lists the three reading modes (brief, editorial, in-depth), and "
         "recommends brief.",
         "broadsheet_list_themes",
     ),
@@ -266,7 +266,7 @@ def build_zip(
     allow_missing_demo: bool = False,
 ) -> Path:
     manifest = validate_codex_package(repo_root)
-    version = manifest.get("version", "1.8.0")
+    version = manifest.get("version", "1.9.0")
     suffix = "-remote-mcp" if mcp_url else ""
     out = output_path or (repo_root / "dist" / f"broadsheet-openai-plugin-v{version}{suffix}.zip")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -314,9 +314,9 @@ def build_zip(
                 "publication": {
                     "release_notes": (
                         f"Broadsheet v{version}: stateless multi-instance Streamable HTTP MCP server, "
-                        "interactive 3-mode magazine viewer (brief, editorial, technical at ui://broadsheet/magazine), "
-                        "Story Arc badges, DNS-pinned SSRF protection, safe proxy-chain rate limiting, "
-                        "HTML/URL sanitization, and offline rendering."
+                        "interactive 3-mode magazine viewer (brief, editorial, in-depth at ui://broadsheet/magazine-v2), "
+                        "unified calm serif in-depth mode with Story Index, Story Arc badges, DNS-pinned SSRF protection, "
+                        "safe proxy-chain rate limiting, HTML/URL sanitization, and offline rendering."
                     )
                 },
             }

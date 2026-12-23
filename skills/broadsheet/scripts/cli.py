@@ -3,7 +3,7 @@
 
 Commands:
   ingest          Convert markdown, RSS/Atom, or Gemini share URLs into Issue Bundle JSON.
-  render          Render Issue Bundle JSON using any built-in mode ('brief', 'editorial', 'technical').
+  render          Render Issue Bundle JSON using any built-in mode ('brief', 'editorial', 'in-depth').
   build           One-shot ingest + render pipeline.
   themes          List available built-in reading modes/themes.
   validate        Validate an Issue Bundle JSON file against v1.0 schema.
@@ -213,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
     p_prof.add_argument("--publication", help="Custom masthead title (e.g., 'THE MORNING DISPATCH').")
     p_prof.add_argument("--subtitle", help="Custom masthead subtitle.")
     p_prof.add_argument("--lens", help="Custom reader lens (e.g., 'Product Leader Lens').")
-    p_prof.add_argument("--theme", help="Default reading mode ('brief', 'editorial', or 'technical').")
+    p_prof.add_argument("--theme", help="Default reading mode ('brief', 'editorial', or 'in-depth').")
     p_prof.add_argument("--gmail-query", help="Custom Gmail search query (e.g., 'label:Newsletters').")
     p_prof.add_argument("--digested-label", help="Optional Gmail label applied after digesting threads.")
     p_prof.add_argument("--gemini-share-url", help="Optional personal Gemini shared digest URL.")

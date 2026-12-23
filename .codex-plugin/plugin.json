@@ -1,7 +1,7 @@
 {
   "name": "broadsheet",
-  "version": "1.8.0",
-  "description": "Understand what actually changed in the topics you care about. Merges repeat newsletters and RSS feeds into one calm catch-up with three reading modes (Brief, Editorial, Technical), original sources first, and Story Arcs.",
+  "version": "1.9.0",
+  "description": "Understand what actually changed in the topics you care about. Merges repeat newsletters and RSS feeds into one calm catch-up with three reading modes (Brief, Editorial, In-Depth), original sources first, and Story Arcs.",
   "author": {
     "name": "Naheed",
     "url": "https://github.com/naheed"
@@ -10,7 +10,7 @@
   "interface": {
     "displayName": "Broadsheet",
     "shortDescription": "Newsletter-to-magazine reader",
-    "longDescription": "Understand what actually changed without clearing your inbox. Broadsheet is an open-source reading desk that merges repeat newsletters, RSS/Atom feeds, public shared digest links, and pasted notes into one calm catch-up with three reading modes (Brief for 90-second scans, Editorial for the full read, Technical with original sources pinned first), no duplicate stories, Story Arc badges, and clean source links.",
+    "longDescription": "Understand what actually changed without clearing your inbox. Broadsheet is an open-source reading desk that merges repeat newsletters, RSS/Atom feeds, public shared digest links, and pasted notes into one calm catch-up with three reading modes (Brief for 90-second scans, Editorial for the full read, In-Depth with original sources pinned first), no duplicate stories, Story Arc badges, and clean source links.",
     "developerName": "Naheed",
     "category": "Productivity",
     "capabilities": [
@@ -23,7 +23,7 @@
     "termsOfServiceURL": "https://github.com/naheed/broadsheet/blob/main/TERMS.md",
     "defaultPrompt": [
       "Catch me up on what changed in my unread newsletters since my last check-in",
-      "Aggregate these RSS feeds into a Broadsheet issue in technical mode",
+      "Aggregate these RSS feeds into a Broadsheet issue in in-depth mode",
       "Personalize my Broadsheet profile with my preferred reader lens and mode"
     ],
     "brandColor": "#161618",

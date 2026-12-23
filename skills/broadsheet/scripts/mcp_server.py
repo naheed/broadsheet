@@ -68,7 +68,7 @@ from ingest.rss_adapter import NothingNewError, ingest_rss  # noqa: E402
 from render.engine import list_themes, render_bundle, scan_external_resource_urls  # noqa: E402
 
 SERVER_NAME = "broadsheet"
-SERVER_VERSION = "1.8.0"
+SERVER_VERSION = "1.9.0"
 SUPPORTED_PROTOCOL_VERSIONS = {
     "2025-11-25",
     "2025-06-18",
@@ -81,9 +81,9 @@ SERVER_INSTRUCTIONS = (
     "subscribed news digests, reading notes, and public RSS/Atom feeds into calm "
     "catch-up issues with no duplicate stories, checked key numbers, role-tailored takeaways, "
     "clean original source links, and an interactive magazine viewer with three "
-    "reading modes (Brief, Editorial, and Technical). Use it when the user wants to "
+    "reading modes (Brief, Editorial, and In-Depth). Use it when the user wants to "
     "catch up on news briefings, feeds, or summaries, or switch between Brief, "
-    "Editorial, and Technical reading modes."
+    "Editorial, and In-Depth reading modes."
 )
 
 LOCAL_STDIO_SESSION_ID = "local-stdio"
@@ -491,7 +491,7 @@ class BroadsheetMCPServer:
         theme_ids = [t["id"] for t in list_themes()] or [
             "brief",
             "editorial",
-            "technical",
+            "in-depth",
         ]
         ui_meta = self._ui_meta()
 
@@ -499,7 +499,7 @@ class BroadsheetMCPServer:
             {
                 "name": "broadsheet_list_themes",
                 "description": (
-                    "List all 3 built-in Broadsheet reading modes (brief, editorial, technical) "
+                    "List all 3 built-in Broadsheet reading modes (brief, editorial, in-depth) "
                     "with descriptions, comprehension fit, and layout features."
                 ),
                 "annotations": {
@@ -645,7 +645,7 @@ class BroadsheetMCPServer:
                 "description": (
                     "Render an Issue Bundle JSON (supplied directly or referenced by session issue_id) "
                     "into a sanitized interactive magazine using any of Broadsheet's 3 reading modes "
-                    "(brief, editorial, technical), updating the session cache and displaying in the "
+                    "(brief, editorial, in-depth), updating the session cache and displaying in the "
                     "interactive MCP Apps viewer."
                 ),
                 "annotations": {
@@ -808,7 +808,7 @@ class BroadsheetMCPServer:
                 ),
                 "broadsheet_render": (
                     "Statelessly render a supplied Issue Bundle JSON into a sanitized interactive "
-                    "magazine using any of Broadsheet's 3 reading modes (brief, editorial, technical), "
+                    "magazine using any of Broadsheet's 3 reading modes (brief, editorial, in-depth), "
                     "displaying it in the MCP Apps viewer with zero server retention. Pass "
                     "include_html=true to also inspect raw HTML."
                 ),
@@ -1426,7 +1426,7 @@ class BroadsheetMCPServer:
                 "name": "Broadsheet Interactive Magazine Viewer",
                 "description": (
                     "MCP Apps interactive magazine widget supporting all 3 Broadsheet reading modes "
-                    "(Brief, Editorial, Technical), Focus Mode, Compact view, key figures, Story Arc "
+                    "(Brief, Editorial, In-Depth), Focus Mode, Compact view, key figures, Story Arc "
                     "badges, and primary source citations."
                 ),
                 "mimeType": MCP_APP_MIME,
@@ -1440,7 +1440,7 @@ class BroadsheetMCPServer:
             {
                 "uri": "broadsheet://themes",
                 "name": "Broadsheet Reading Modes",
-                "description": "Catalog of all built-in Broadsheet reading modes (brief, editorial, technical).",
+                "description": "Catalog of all built-in Broadsheet reading modes (brief, editorial, in-depth).",
                 "mimeType": "application/json",
             },
             {
@@ -1534,7 +1534,7 @@ class BroadsheetMCPServer:
                 "arguments": [
                     {
                         "name": "theme",
-                        "description": "Preferred reading mode (brief, editorial, or technical).",
+                        "description": "Preferred reading mode (brief, editorial, or in-depth).",
                         "required": False,
                     },
                     {
@@ -1557,7 +1557,7 @@ class BroadsheetMCPServer:
             "Writing rules:\n"
             "1. Merge repeat coverage from newsletters and feeds into 3-6 distinct stories with no duplicates.\n"
             "2. Do not repeat points across sections: What's the TL;DR states facts; Why It Matters states role-specific impact; "
-            "By the Numbers lists unique checked numbers; More Details adds technical/market depth without recapping TL;DR.\n"
+            "By the Numbers lists unique checked numbers; More Details adds verified evidence and deeper context without recapping TL;DR.\n"
             "3. Attach clean original source URLs tagged as Primary, Paper, Reporting, or Analysis.\n"
             "4. If reading from a connected Gmail tool, ask for explicit confirmation before modifying Gmail "
             "labels or marking threads as read, and never store email bodies or credentials in profile.json.\n"

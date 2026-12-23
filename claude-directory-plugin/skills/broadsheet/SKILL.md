@@ -3,7 +3,7 @@ name: broadsheet
 description: >-
   Turn newsletters, Gmail reading buckets, public RSS/Atom feeds, or pasted notes
   into a calm catch-up magazine with no duplicate stories, three reading modes
-  (Brief, Editorial, Technical), catch-up windows since your last visit,
+  (Brief, Editorial, In-Depth), catch-up windows since your last visit,
   original-source checks, and Story Arcs. Use when the user asks to catch up on
   newsletters or feeds, refresh their Broadsheet, or switch reading modes.
 license: MIT
@@ -21,10 +21,10 @@ Understand what actually changed in the topics you care about—fast enough to u
 
 Use the reading preferences requested by the user in their message, or apply these clean defaults:
 
-- **Mode:** `editorial` (options: `brief`, `editorial`, `technical`)
+- **Mode:** `editorial` (options: `brief`, `editorial`, `in-depth`)
   - `brief` — **90-second scan:** core fact, why it matters, checked numbers, and extra details hidden until you click.
   - `editorial` — **Full read:** serif masthead, Margin Rail, numbered citations, and Focus Mode.
-  - `technical` — **Original sources first:** story index with `PRIMARY` and `PAPER` links pinned first.
+  - `in-depth` — **Original sources first:** Story Index with `PRIMARY` and `PAPER` links pinned first.
 - **Reader lens:** `Strategic Lens` (for example, Product Leader Lens, Staff Engineer Lens, or Investor Lens)
 - **Publication masthead:** `BROADSHEET`
 
@@ -56,7 +56,7 @@ Organize the user's pasted notes into the no-repeat editorial Markdown structure
 ## Switching Modes Without Re-Fetching
 
 Because **`broadsheet_build`** returns a validated Issue Bundle JSON (`bundle`), switching modes requires no re-fetching:
-- Call **`broadsheet_render`** with the returned `bundle` and the requested `theme` (`brief`, `editorial`, or `technical`).
+- Call **`broadsheet_render`** with the returned `bundle` and the requested `theme` (`brief`, `editorial`, or `in-depth`).
 - Set `offline: true` with `target: "browser"` when the user wants standalone HTML with zero external font links.
 - Call **`broadsheet_list_themes`** whenever the user asks which reading modes are available or which fits their moment.
 

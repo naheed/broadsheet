@@ -330,12 +330,12 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             # Live mode sync via openai:set_globals updates mode immediately
             page.evaluate(
                 """() => {
-                    window.openai.toolOutput = { structuredContent: { theme: "technical" } };
+                    window.openai.toolOutput = { structuredContent: { theme: "in-depth" } };
                     window.dispatchEvent(new Event("openai:set_globals"));
                 }"""
             )
             page.wait_for_timeout(40)
-            self.assertEqual(page.evaluate("document.documentElement.getAttribute('data-theme')"), "technical")
+            self.assertEqual(page.evaluate("document.documentElement.getAttribute('data-theme')"), "in-depth")
         finally:
             page.close()
 
@@ -375,7 +375,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
 
     def test_v2_all_three_modes_across_mobile_split_and_fullscreen_viewports(self) -> None:
         bundle = self._rich_bundle()
-        modes = ["brief", "editorial", "technical"]
+        modes = ["brief", "editorial", "in-depth"]
 
         for width in (375, 700, 1100):
             page, errors = self._open_widget(
@@ -399,7 +399,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                         self.assertIn("The big picture:", page.locator("#story-1").inner_text())
                         self.assertIn("Why it matters:", page.locator("#story-1").inner_text())
                         self.assertEqual(page.locator(".bs-quote").count(), 0)
-                    elif mode == "technical":
+                    elif mode == "in-depth":
                         self.assertEqual(page.locator(".bs-index").count(), 1)
                         self.assertEqual(page.locator(".bs-index-row").count(), 3)
                         first_role = page.locator("#story-1 .bs-role-tag").first.inner_text().strip().lower()
@@ -487,7 +487,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         """Render ALL 3 standalone modes with offline=True and verify ZERO network requests in Chromium."""
         rich = self._rich_bundle()
         themes = list_themes()
-        self.assertEqual({t["id"] for t in themes}, {"brief", "editorial", "technical"})
+        self.assertEqual({t["id"] for t in themes}, {"brief", "editorial", "in-depth"})
 
         with tempfile.TemporaryDirectory() as td:
             for theme in themes:

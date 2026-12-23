@@ -61,7 +61,7 @@ def verify_html_ux(
     from playwright.sync_api import sync_playwright
 
     bundle = ingest_markdown(digest_text, issue_number=1, timestamp_iso="2026-12-23")
-    theme_name = "brief" if depth == "brief" else "editorial"
+    theme_name = depth if depth in ("brief", "editorial", "in-depth") else "editorial"
     html_text = render_bundle(bundle, theme_name=theme_name, target=target, offline=offline)
     expected_headlines = [st["headline"] for st in (bundle["editions"][0].get("stories") or []) if st.get("headline")]
 

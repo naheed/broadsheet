@@ -97,7 +97,7 @@ After you install Broadsheet, ask your assistant for what you need:
 | To do this | Ask |
 | --- | --- |
 | Catch up after a few days away | "Catch me up on what changed in my unread newsletters since my last Broadsheet check-in." |
-| Read feeds with original sources first | "Build a Broadsheet issue from these RSS feeds in technical mode." |
+| Read feeds with original sources first | "Build a Broadsheet issue from these RSS feeds in in-depth mode." |
 | Change the reading mode | "Re-render today's Broadsheet in brief mode." |
 | Find a story you saved | "Find my saved Broadsheet stories and Story Arcs about open-weight inference pricing." |
 
@@ -111,7 +111,7 @@ Every issue is available in three modes. You can switch between them without fet
 | --- | --- | --- |
 | `brief` | Scan the news in about 90 seconds | The main fact, why it matters, and key numbers. Select **Go deeper** for the rest. |
 | `editorial` (default) | Read each story in full | A magazine layout with sources and numbers in the margin. Press `F` for Focus Mode or `B` for the compact view. |
-| `technical` | Go to the original work | A numbered story index with `Primary` and `Paper` links first. Press `j` or `k` to move and `Enter` to open a story. |
+| `in-depth` | Go to the original work | A calm serif layout with a numbered story index, Story Arc prominence, and `Primary` and `Paper` links first. Press `j` or `k` to move and `Enter` to open a story. |
 
 ![A Broadsheet story in Editorial mode, with a summary, a "Why it matters" note, three key numbers, and two numbered sources](assets/hero-zero-overlap.png)
 
@@ -126,9 +126,9 @@ Every issue is available in three modes. You can switch between them without fet
 
 ![The sample issue in Editorial mode](assets/preview-editorial.png)
 
-**Technical**
+**In-Depth**
 
-![The sample issue in Technical mode](assets/preview-technical.png)
+![The sample issue in In-Depth mode](assets/preview-in-depth.png)
 
 </details>
 
