@@ -45,7 +45,7 @@ from core.profile import (  # noqa: E402
 from core.schema import validate_bundle  # noqa: E402
 from ingest.gemini_share_adapter import ingest_gemini_share  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
-from ingest.rss_adapter import ingest_rss  # noqa: E402
+from ingest.rss_adapter import NothingNewError, ingest_rss  # noqa: E402
 from render.engine import list_themes, render_bundle  # noqa: E402
 
 
@@ -93,16 +93,23 @@ def _run_ingest(args: argparse.Namespace, profile: dict) -> dict:
             mem = load_memory(getattr(args, "memory", None))
             window = compute_catchup_window(profile, memory_last_seen=mem.get("last_seen_at", ""))
             since_hours = int(window["since_hours"])
-        return ingest_rss(
-            feeds,
-            max_stories=args.max_stories,
-            since_hours=since_hours,
-            issue_number=args.issue_number,
-            publication=publication,
-            subtitle=subtitle,
-            reader_lens=reader_lens,
-            timezone=args.timezone,
-        )
+        try:
+            return ingest_rss(
+                feeds,
+                max_stories=args.max_stories,
+                since_hours=since_hours,
+                issue_number=args.issue_number,
+                publication=publication,
+                subtitle=subtitle,
+                reader_lens=reader_lens,
+                timezone=args.timezone,
+            )
+        except NothingNewError as quiet:
+            # A quiet period is a normal result: exit 0, and keep stdout clean for JSON.
+            print(quiet, file=sys.stderr)
+            raise SystemExit(0) from None
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"Error: {exc}") from None
 
     raise SystemExit(f"Unsupported source type: {args.source_type}")
 
