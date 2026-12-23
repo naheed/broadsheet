@@ -73,7 +73,7 @@ from ingest.rss_adapter import NothingNewError, ingest_rss  # noqa: E402
 from render.engine import list_themes, render_bundle, scan_external_resource_urls  # noqa: E402
 
 SERVER_NAME = "broadsheet"
-SERVER_VERSION = "1.9.0"
+SERVER_VERSION = "2.0.0"
 SUPPORTED_PROTOCOL_VERSIONS = {
     "2025-11-25",
     "2025-06-18",

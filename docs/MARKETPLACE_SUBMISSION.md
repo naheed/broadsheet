@@ -142,7 +142,7 @@ Record a 60-second video, and upload it where reviewers can open it.
 2. Test the ZIP file:
 
    ```bash
-   python3 -m zipfile -t dist/broadsheet-openai-plugin-v1.9.0-remote-mcp.zip
+   python3 -m zipfile -t dist/broadsheet-openai-plugin-v2.0.0-remote-mcp.zip
    ```
 
 [`build_openai_zip.py`](../tools/build_openai_zip.py) stops if the package doesn't meet these requirements:

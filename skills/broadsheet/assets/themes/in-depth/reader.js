@@ -1,4 +1,4 @@
-/* Broadsheet — In-Depth Mode v1.9.0 Client Controller */
+/* Broadsheet — In-Depth Mode v2.0.0 Client Controller */
 
 const STORE_KEY = "broadsheet_indepth_v19";
 

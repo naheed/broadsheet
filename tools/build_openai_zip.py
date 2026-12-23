@@ -266,7 +266,7 @@ def build_zip(
     allow_missing_demo: bool = False,
 ) -> Path:
     manifest = validate_codex_package(repo_root)
-    version = manifest.get("version", "1.9.0")
+    version = manifest.get("version", "2.0.0")
     suffix = "-remote-mcp" if mcp_url else ""
     out = output_path or (repo_root / "dist" / f"broadsheet-openai-plugin-v{version}{suffix}.zip")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -315,7 +315,8 @@ def build_zip(
                     "release_notes": (
                         f"Broadsheet v{version}: stateless multi-instance Streamable HTTP MCP server, "
                         "interactive 3-mode magazine viewer (brief, editorial, in-depth at ui://broadsheet/magazine-v2), "
-                        "unified calm serif in-depth mode with Story Index, Story Arc badges, DNS-pinned SSRF protection, "
+                        "unified calm serif in-depth mode with Story Index, additive Go Deeper (Layer 3) support, "
+                        "Story Arc badges, local SQLite FTS5 tiered reading memory (CLI/local MCP), DNS-pinned SSRF protection, "
                         "safe proxy-chain rate limiting, HTML/URL sanitization, and offline rendering."
                     )
                 },
