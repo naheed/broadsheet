@@ -443,6 +443,7 @@ def main(argv: list[str] | None = None) -> int:
     def _cmd_hc(a: argparse.Namespace) -> int:
         from evals.hill_climb import run_hill_climb
 
+        scenario_ids = [s.strip() for s in a.scenarios.split(",") if s.strip()] if a.scenarios else None
         res = run_hill_climb(
             label=a.label,
             mode=a.mode,
@@ -450,6 +451,7 @@ def main(argv: list[str] | None = None) -> int:
             model=a.model,
             suite=a.suite,
             limit=a.limit,
+            scenario_ids=scenario_ids,
             out_dir=a.out,
             history_path=a.history or DEFAULT_HISTORY,
         )
@@ -460,9 +462,10 @@ def main(argv: list[str] | None = None) -> int:
     p_hc.add_argument("--label", required=True)
     p_hc.add_argument("--mode", default="export", choices=["export", "api"])
     p_hc.add_argument("--provider", default="gemini", choices=["gemini", "anthropic", "openai"])
-    p_hc.add_argument("--model", default="gemini-2.5-flash")
+    p_hc.add_argument("--model", default="gemini-helium")
     p_hc.add_argument("--suite", default="journey", choices=["all", "journey", "query", "edge", "adversarial"])
     p_hc.add_argument("--limit", type=int, default=3)
+    p_hc.add_argument("--scenarios", help="Comma-separated scenario IDs (overrides --suite and --limit).")
     p_hc.add_argument("--out", help="Output folder for prompts/drafts.")
     p_hc.add_argument("--history", help="Override history JSONL path.")
     p_hc.set_defaults(func=_cmd_hc)
@@ -475,12 +478,14 @@ def main(argv: list[str] | None = None) -> int:
         if not board:
             print("No hill-climb runs logged yet.")
             return 0
-        print(f"{'Label':<22} {'Model':<22} {'Runs':>5} {'Avg':>6} {'Pass%':>7} {'Sec':>6} {'USD':>8}")
-        print("-" * 82)
+        print(f"{'Label':<22} {'Model':<20} {'Runs':>4} {'Avg':>6} {'Pass%':>7} {'Sec':>6} {'USD':>8}  {'Stages / Top Gate'}")
+        print("-" * 108)
         for r in board:
             sec = f"{r['avg_latency_sec']:.1f}" if r["avg_latency_sec"] is not None else "-"
             usd = f"${r['total_cost_usd']:.4f}" if r["total_cost_usd"] is not None else "-"
-            print(f"{r['label']:<22} {r['model']:<22} {r['runs']:>5} {r['avg_score']:>6.1f} {r['pass_rate']:>6.1f}% {sec:>6} {usd:>8}")
+            st = r.get("stage_summary") or "-"
+            fg = f" [gate: {r['top_failed_gate']}]" if r.get("top_failed_gate") else ""
+            print(f"{r['label']:<22} {r['model']:<20} {r['runs']:>4} {r['avg_score']:>6.1f} {r['pass_rate']:>6.1f}% {sec:>6} {usd:>8}  {st}{fg}")
         return 0
 
     p_lb = sub.add_parser("leaderboard", help="Show ranked Quality->Speed->Cost hill-climb leaderboard.")

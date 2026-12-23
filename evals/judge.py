@@ -293,7 +293,7 @@ def call_judge_api(prompt: str, *, provider: str = "auto", model: str | None = N
     try:
         if provider == "gemini":
             key = os.environ["GEMINI_API_KEY"]
-            mdl = model or "gemini-2.5-flash"
+            mdl = model or "gemini-helium"
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent?key={key}"
             resp = _http_post_json(
                 url,
@@ -303,37 +303,42 @@ def call_judge_api(prompt: str, *, provider: str = "auto", model: str | None = N
                     "generationConfig": {"temperature": 0.0, "responseMimeType": "application/json"},
                 },
             )
-            text = resp["candidates"][0]["content"]["parts"][0]["text"]
+            parts = resp["candidates"][0]["content"].get("parts") or []
+            text = "".join(p.get("text", "") for p in parts if not p.get("thought") and p.get("text"))
             return _extract_json_object(text)
 
         if provider == "anthropic":
             key = os.environ["ANTHROPIC_API_KEY"]
-            mdl = model or "claude-sonnet-4-5"
+            mdl = model or "claude-sonnet-5-6"
+            a_body: dict[str, Any] = {
+                "model": mdl,
+                "max_tokens": 1200,
+                "messages": [{"role": "user", "content": prompt}],
+            }
+            if not any(mdl.startswith(p) for p in ("claude-opus-5", "claude-sonnet-5", "claude-haiku-5", "claude-fable-5")):
+                a_body["temperature"] = 0.0
             resp = _http_post_json(
                 "https://api.anthropic.com/v1/messages",
                 {"x-api-key": key, "anthropic-version": "2023-06-01"},
-                {
-                    "model": mdl,
-                    "max_tokens": 800,
-                    "temperature": 0.0,
-                    "messages": [{"role": "user", "content": prompt}],
-                },
+                a_body,
             )
             text = resp["content"][0]["text"]
             return _extract_json_object(text)
 
         if provider == "openai":
             key = os.environ["OPENAI_API_KEY"]
-            mdl = model or "gpt-4.1-mini"
+            mdl = model or "gpt-6.2-sol"
+            body: dict[str, Any] = {
+                "model": mdl,
+                "response_format": {"type": "json_object"},
+                "messages": [{"role": "user", "content": prompt}],
+            }
+            if not mdl.startswith("gpt-6"):
+                body["temperature"] = 0.0
             resp = _http_post_json(
                 "https://api.openai.com/v1/chat/completions",
                 {"Authorization": f"Bearer {key}"},
-                {
-                    "model": mdl,
-                    "temperature": 0.0,
-                    "response_format": {"type": "json_object"},
-                    "messages": [{"role": "user", "content": prompt}],
-                },
+                body,
             )
             text = resp["choices"][0]["message"]["content"]
             return _extract_json_object(text)
