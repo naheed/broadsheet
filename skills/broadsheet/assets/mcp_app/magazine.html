@@ -95,7 +95,6 @@
       color: var(--fg);
       font-family: var(--font-sans);
       line-height: 1.55;
-      min-height: 100vh;
     }
 
     /* Accessible keyboard focus indicator */
@@ -105,7 +104,7 @@
       border-radius: 4px;
     }
 
-    /* Ultra-quiet 42px sticky bar — just 2 controls (Theme + Light/Dark) */
+    /* Ultra-quiet 44px sticky bar — just 2 controls (Custom Theme Popover + Light/Dark) */
     .bs-header {
       position: sticky;
       top: 0;
@@ -144,18 +143,74 @@
       align-items: center;
       gap: 6px;
       flex-shrink: 0;
+      position: relative;
     }
-    .bs-select {
-      font-family: var(--font-sans);
-      font-size: 12px;
-      color: var(--fg);
+
+    /* Sandbox-safe custom theme menu button (avoids native select dropdown clipping in iframes) */
+    .bs-theme-wrap { position: relative; }
+    .bs-theme-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 6px;
       border: 1px solid var(--border);
       background: var(--surface);
-      border-radius: 6px;
-      padding: 0 8px;
-      height: 28px;
+      color: var(--fg);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+    .bs-theme-trigger:hover { background: var(--surface-hover); }
+    .bs-theme-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      min-width: 168px;
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .bs-theme-menu[hidden] { display: none; }
+    .bs-theme-opt {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      padding: 6px 9px;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--fg);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      text-align: left;
       cursor: pointer;
     }
+    .bs-theme-opt:hover { background: var(--surface); }
+    .bs-theme-opt.active {
+      background: var(--surface);
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .bs-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent);
+      flex-shrink: 0;
+    }
+
     .bs-icon-btn {
       display: inline-flex;
       align-items: center;
@@ -168,6 +223,7 @@
       background: var(--surface);
       color: var(--fg);
       cursor: pointer;
+      flex-shrink: 0;
       transition: background 120ms ease;
     }
     .bs-icon-btn:hover { background: var(--surface-hover); }
@@ -176,11 +232,11 @@
     .bs-main {
       max-width: 680px;
       margin: 0 auto;
-      padding: 22px 18px 44px;
+      padding: 22px 18px 40px;
     }
     @media (max-width: 480px) {
       .bs-header-inner { padding: 0 14px; }
-      .bs-main { padding: 18px 14px 36px; }
+      .bs-main { padding: 18px 14px 32px; }
     }
 
     /* Calm Masthead */
@@ -655,7 +711,7 @@
     /* Empty / loading state */
     .bs-empty {
       max-width: 440px;
-      margin: 48px auto;
+      margin: 40px auto;
       text-align: center;
       padding: 26px 20px;
       border: 1px solid var(--border);
@@ -696,13 +752,19 @@
       </div>
 
       <div class="bs-controls">
-        <select id="themeSelect" class="bs-select" aria-label="Reading theme">
-          <option value="editorial">Editorial</option>
-          <option value="smart-brevity">Smart Brevity</option>
-          <option value="salmon-broadsheet">Salmon</option>
-          <option value="minimal-brief">Minimal Brief</option>
-          <option value="dev-digest">Dev Digest</option>
-        </select>
+        <div class="bs-theme-wrap">
+          <button id="themeMenuBtn" class="bs-theme-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="themeMenu">
+            <span id="themeCurrentLabel">Editorial</span>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div id="themeMenu" class="bs-theme-menu" role="radiogroup" aria-label="Reading theme" hidden>
+            <button class="bs-theme-opt active" data-theme-pick="editorial" role="radio" aria-checked="true" type="button"><span>Editorial</span><span class="bs-swatch" style="background:#faf7f0;border-color:#b91c1c"></span></button>
+            <button class="bs-theme-opt" data-theme-pick="smart-brevity" role="radio" aria-checked="false" type="button"><span>Smart Brevity</span><span class="bs-swatch" style="background:#ffffff;border-color:#1d4ed8"></span></button>
+            <button class="bs-theme-opt" data-theme-pick="salmon-broadsheet" role="radio" aria-checked="false" type="button"><span>Salmon</span><span class="bs-swatch" style="background:#fff1e5;border-color:#0d7680"></span></button>
+            <button class="bs-theme-opt" data-theme-pick="minimal-brief" role="radio" aria-checked="false" type="button"><span>Minimal Brief</span><span class="bs-swatch" style="background:#ffffff;border-color:#141413"></span></button>
+            <button class="bs-theme-opt" data-theme-pick="dev-digest" role="radio" aria-checked="false" type="button"><span>Dev Digest</span><span class="bs-swatch" style="background:#0e0f12;border-color:#a5b4fc"></span></button>
+          </div>
+        </div>
         <button id="modeBtn" class="bs-icon-btn" type="button" aria-label="Switch color mode" title="Toggle light or dark mode"></button>
       </div>
     </div>
@@ -723,13 +785,14 @@
 
   <script>
     (function () {
-      const VALID_THEMES = new Set([
-        "editorial",
-        "smart-brevity",
-        "salmon-broadsheet",
-        "minimal-brief",
-        "dev-digest"
-      ]);
+      const THEME_LABELS = {
+        "editorial": "Editorial",
+        "smart-brevity": "Smart Brevity",
+        "salmon-broadsheet": "Salmon",
+        "minimal-brief": "Minimal Brief",
+        "dev-digest": "Dev Digest"
+      };
+      const VALID_THEMES = new Set(Object.keys(THEME_LABELS));
 
       const ALLOWED_TAGS = new Set([
         "P", "STRONG", "B", "EM", "I", "CODE", "A", "SUP", "UL", "OL", "LI", "BR", "BLOCKQUOTE", "SPAN"
@@ -842,14 +905,27 @@
         return tpl.innerHTML.trim();
       }
 
+      function closeThemeMenu() {
+        const menu = document.getElementById("themeMenu");
+        const btn = document.getElementById("themeMenuBtn");
+        if (menu) menu.hidden = true;
+        if (btn) btn.setAttribute("aria-expanded", "false");
+      }
+
       function applySurface() {
         const root = document.documentElement;
         root.setAttribute("data-theme", state.theme);
         const effectiveMode = (state.theme === "dev-digest" && !state.modeExplicit) ? "dark" : state.mode;
         root.setAttribute("data-mode", effectiveMode);
 
-        const sel = document.getElementById("themeSelect");
-        if (sel && sel.value !== state.theme) sel.value = state.theme;
+        const lbl = document.getElementById("themeCurrentLabel");
+        if (lbl) lbl.textContent = THEME_LABELS[state.theme] || "Editorial";
+
+        document.querySelectorAll("[data-theme-pick]").forEach(btn => {
+          const active = btn.dataset.themePick === state.theme;
+          btn.classList.toggle("active", active);
+          btn.setAttribute("aria-checked", active ? "true" : "false");
+        });
 
         const modeBtn = document.getElementById("modeBtn");
         if (modeBtn) {
@@ -1019,6 +1095,7 @@
 
         const root = document.getElementById("appRoot");
         if (!state.bundle || !Array.isArray(state.bundle.editions) || !state.bundle.editions.length) {
+          notifySize();
           return;
         }
 
@@ -1038,7 +1115,6 @@
           ? allStories.filter(s => s && state.saved.has(String(s.number)))
           : allStories;
 
-        // Progressive-disclosure Saved filter pills (only shown once user saves a story)
         const filterHtml = state.saved.size > 0 ? `
           <div class="bs-filter-bar" role="tablist" aria-label="Filter stories">
             <button class="bs-filter-pill ${state.filter === "all" ? "active" : ""}" data-filter="all" type="button" role="tab" aria-selected="${state.filter === "all"}">All (${allStories.length})</button>
@@ -1046,7 +1122,6 @@
           </div>
         ` : "";
 
-        // Top KPI Ribbon (only when stats exist)
         const ribbonItems = allStories
           .map(s => (s && Array.isArray(s.stats) && s.stats[0] && s.stats[0].value
             ? { num: s.number, val: s.stats[0].value, lbl: s.stats[0].label || "" }
@@ -1065,7 +1140,6 @@
           </div>
         ` : "";
 
-        // Dev Digest compact index table
         const devIndexHtml = (state.theme === "dev-digest" && state.filter === "all" && allStories.length > 1) ? `
           <nav class="bs-index" aria-label="Dispatch index">
             <div class="bs-index-hdr">
@@ -1113,7 +1187,6 @@
           ${safeHousekeeping ? `<footer class="bs-footer"><div class="bs-housekeeping"><strong>Note:</strong> ${safeHousekeeping}</div></footer>` : ""}
         `;
 
-        // Wire interactive handlers
         root.querySelectorAll("[data-save]").forEach(btn => {
           btn.addEventListener("click", () => {
             const k = btn.dataset.save;
@@ -1146,7 +1219,6 @@
           });
         });
 
-        // Wire clickable citation superscripts -> highlight matching source pill
         root.querySelectorAll(".bs-cite").forEach(sup => {
           sup.addEventListener("click", () => {
             const ref = sup.getAttribute("data-cite-ref") || "";
@@ -1167,11 +1239,58 @@
             }
           });
         });
+
+        notifySize();
+      }
+
+      function notifySize() {
+        if (!window.parent || window.parent === window) return;
+        const height = Math.ceil(document.documentElement.scrollHeight || document.body.scrollHeight || 0);
+        const width = Math.ceil(document.documentElement.scrollWidth || document.body.scrollWidth || 0);
+        if (height > 0) {
+          window.parent.postMessage({
+            jsonrpc: "2.0",
+            method: "ui/notifications/size-changed",
+            params: { width, height }
+          }, "*");
+        }
+      }
+
+      function extractToolObject(payload) {
+        if (!payload || typeof payload !== "object") return null;
+        if (payload.structuredContent && typeof payload.structuredContent === "object") {
+          return payload.structuredContent;
+        }
+        if (payload.bundle || Array.isArray(payload.editions) || (payload.theme && VALID_THEMES.has(payload.theme))) {
+          return payload;
+        }
+        if (payload.result && typeof payload.result === "object") {
+          const inner = extractToolObject(payload.result);
+          if (inner) return inner;
+        }
+        if (Array.isArray(payload.content)) {
+          for (const item of payload.content) {
+            if (item && item.type === "text" && typeof item.text === "string") {
+              const trimmed = item.text.trim();
+              if (trimmed.startsWith("{")) {
+                try {
+                  const parsed = JSON.parse(trimmed);
+                  if (parsed && typeof parsed === "object" && (parsed.bundle || Array.isArray(parsed.editions))) {
+                    return parsed;
+                  }
+                } catch (_) {
+                  // Ignore non-JSON text blocks
+                }
+              }
+            }
+          }
+        }
+        return null;
       }
 
       function ingestPayload(payload) {
-        if (!payload || typeof payload !== "object") return;
-        const sc = payload.structuredContent || payload;
+        const sc = extractToolObject(payload);
+        if (!sc) return;
         const incomingTheme = sc.theme || (sc.bundle && sc.bundle.theme);
         if (incomingTheme && VALID_THEMES.has(incomingTheme)) {
           state.theme = incomingTheme;
@@ -1191,19 +1310,47 @@
         }
       }
 
-      // Header controls
-      document.getElementById("themeSelect").addEventListener("change", e => {
-        if (VALID_THEMES.has(e.target.value)) {
-          state.theme = e.target.value;
-          render();
-        }
+      // Sandbox-safe custom theme menu controls
+      const themeMenuBtn = document.getElementById("themeMenuBtn");
+      const themeMenu = document.getElementById("themeMenu");
+      if (themeMenuBtn && themeMenu) {
+        themeMenuBtn.addEventListener("click", e => {
+          e.stopPropagation();
+          const willOpen = themeMenu.hidden;
+          themeMenu.hidden = !willOpen;
+          themeMenuBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+        });
+        document.addEventListener("click", e => {
+          if (!themeMenu.hidden && !themeMenu.contains(e.target) && e.target !== themeMenuBtn) {
+            closeThemeMenu();
+          }
+        });
+        document.addEventListener("keydown", e => {
+          if (e.key === "Escape") closeThemeMenu();
+        });
+      }
+
+      document.querySelectorAll("[data-theme-pick]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const picked = btn.dataset.themePick;
+          if (VALID_THEMES.has(picked)) {
+            state.theme = picked;
+            closeThemeMenu();
+            render();
+          }
+        });
       });
+
       document.getElementById("modeBtn").addEventListener("click", () => {
         const cur = document.documentElement.getAttribute("data-mode") || "light";
         state.mode = cur === "dark" ? "light" : "dark";
         state.modeExplicit = true;
         render();
       });
+
+      if (typeof ResizeObserver !== "undefined" && document.body) {
+        new ResizeObserver(() => notifySize()).observe(document.body);
+      }
 
       // MCP Apps JSON-RPC bridge (io.modelcontextprotocol/ui)
       window.addEventListener("message", event => {
@@ -1226,6 +1373,7 @@
             if (window.parent && window.parent !== window) {
               window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized" }, "*");
             }
+            notifySize();
           }
         } else if (data.type === "broadsheet:preview" && data.payload) {
           ingestPayload(data.payload);
@@ -1262,6 +1410,7 @@
       }
 
       applySurface();
+      notifySize();
     })();
   </script>
 </body>

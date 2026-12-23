@@ -50,26 +50,32 @@ CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy broadsheet-mcp \
 | `BROADSHEET_RATE_LIMIT_RPM` | `30` | Sliding-window requests per minute per client IP (`429` + `Retry-After`). |
 | `BROADSHEET_MAX_CONCURRENT_REQUESTS` | `20` | Max in-flight POST requests per container (`503` + `Retry-After: 2`). |
 | `BROADSHEET_REQUEST_TIMEOUT` | `15` | Socket read timeout in seconds (`408`). |
-| `BROADSHEET_VERIFY_PATH` | *(unset)* | Optional verification route (e.g., `/.well-known/openai-apps-challenge`). |
+| `BROADSHEET_VERIFY_PATH` | *(unset)* | Optional plain-text verification route (e.g., `/.well-known/openai-apps-challenge`). |
 | `BROADSHEET_VERIFY_TOKEN` | *(unset)* | Exact plain-text verification token served at `BROADSHEET_VERIFY_PATH`. |
+| `BROADSHEET_GOOGLE_CONNECTED_APPS_TOKENS` | *(unset)* | Comma-separated Google Connected Apps domain verification token(s) served as JSON (`{"verification_tokens":[...]}`) at `/.well-known/google-connected-apps` (HTTP 200, no redirects). |
 
 ---
 
-## 3. Custom Domain &amp; OpenAI Domain Verification
+## 3. Custom Domain &amp; Marketplace Domain Verification
 
-OpenAI's public remote MCP directory requires a custom HTTPS domain you control (or a verified `.cloud.run` mapping):
+Both OpenAI's public remote MCP directory and Google's Connected Apps Platform require verifying ownership of your HTTPS MCP domain (they can coexist on the same Cloud Run service):
 
 1. Map your domain to `broadsheet-mcp` in **`us-east1`** with Google-managed TLS.
-2. In the OpenAI Platform Plugins dashboard, copy the verification path and token, then update the service in the **same region (`us-east1`)**:
+2. **OpenAI (`/.well-known/openai-apps-challenge`):**
    ```bash
    gcloud run services update broadsheet-mcp \
      --region us-east1 \
-     --update-env-vars "BROADSHEET_VERIFY_PATH=/.well-known/openai-apps-challenge,BROADSHEET_VERIFY_TOKEN=YOUR_TOKEN"
-   ```
-3. Confirm the response is exact plain text with no trailing newline:
-   ```bash
+     --update-env-vars "BROADSHEET_VERIFY_PATH=/.well-known/openai-apps-challenge,BROADSHEET_VERIFY_TOKEN=YOUR_OPENAI_TOKEN"
    curl -sS https://YOUR-DOMAIN/.well-known/openai-apps-challenge
    ```
+3. **Google Connected Apps Platform (`/.well-known/google-connected-apps`):**
+   ```bash
+   gcloud run services update broadsheet-mcp \
+     --region us-east1 \
+     --update-env-vars "BROADSHEET_GOOGLE_CONNECTED_APPS_TOKENS=YOUR_GOOGLE_TOKEN"
+   curl -sS https://YOUR-DOMAIN/.well-known/google-connected-apps
+   ```
+   Use the versioned endpoint **`https://YOUR-DOMAIN/mcp/v1`** when registering in Google Connected Console so future `/mcp/v2` upgrades never break published v1 snapshots.
 
 ---
 

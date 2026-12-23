@@ -57,6 +57,7 @@ class TestWidgetStaticOfflineAndRSSContract(unittest.TestCase):
         self.assertEqual(scan_external_resource_urls(html_text), [])
         self.assertNotIn("fonts.googleapis.com", html_text)
         self.assertNotIn("gstatic.com", html_text)
+        self.assertNotIn("<select", html_text)
 
         scripts = re.findall(r"<script>\s*(.*?)\s*</script>", html_text, re.S)
         self.assertEqual(len(scripts), 1)
@@ -191,6 +192,11 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         page.wait_for_timeout(80)
         return page, errors
 
+    def _pick_theme(self, page, theme_id: str) -> None:
+        page.locator("#themeMenuBtn").click()
+        page.locator(f'[data-theme-pick="{theme_id}"]').click()
+        page.wait_for_timeout(35)
+
     def _rich_bundle(self) -> dict[str, Any]:
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
         return ingest_markdown(md, issue_number=7, timestamp_iso="2026-12-22")
@@ -282,7 +288,6 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         }
 
     def test_v2_single_column_thin_rss_no_right_rail_and_theme_sync(self) -> None:
-        # Pass salmon-broadsheet directly in toolOutput to confirm immediate theme sync!
         page, errors = self._open_widget(
             {"structuredContent": {"theme": "salmon-broadsheet", "bundle": self._thin_rss_bundle()}},
             width=700,
@@ -291,7 +296,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         try:
             self.assertEqual(errors, [])
             self.assertEqual(page.evaluate("document.documentElement.getAttribute('data-theme')"), "salmon-broadsheet")
-            self.assertEqual(page.locator("#themeSelect").input_value(), "salmon-broadsheet")
+            self.assertEqual(page.locator("#themeCurrentLabel").inner_text().strip(), "Salmon")
 
             # Single-column architecture: ZERO right-hand .bs-rail anywhere, slim 2-control header
             self.assertEqual(page.locator(".bs-rail").count(), 0)
@@ -343,7 +348,6 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         try:
             self.assertEqual(errors, [])
 
-            # Inline horizontal stats cards & bottom source pills (no right-hand rail!)
             s1 = page.locator("#story-1")
             self.assertEqual(s1.locator(".bs-stat-card").count(), 3)
             self.assertEqual(s1.locator(".bs-source-pill").count(), 2)
@@ -355,14 +359,13 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             self.assertEqual(page.locator(".bs-filter-bar").count(), 1)
             self.assertIn("Saved (1)", page.locator(".bs-filter-bar").inner_text())
 
-            # Filter to Saved -> only Story 1 shown -> unsave -> filter bar cleanly disappears & shows all 3
             page.locator('[data-filter="saved"]').click()
             self.assertEqual(page.locator(".bs-story").count(), 1)
             page.locator("#story-1 [data-save]").click()
             self.assertEqual(page.locator(".bs-filter-bar").count(), 0)
             self.assertEqual(page.locator(".bs-story").count(), 3)
 
-            # Expand Story 1 details and click inline citation superscript -> highlights source pill!
+            # Expand Story 1 details and click inline citation superscript -> highlights source pill
             s1.locator(".bs-details-toggle").click()
             self.assertGreater(s1.locator(".bs-cite").count(), 0)
             s1.locator(".bs-cite").first.click()
@@ -383,8 +386,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             )
             try:
                 for theme in themes:
-                    page.select_option("#themeSelect", theme)
-                    page.wait_for_timeout(35)
+                    self._pick_theme(page, theme)
                     self.assertEqual(page.evaluate("document.documentElement.getAttribute('data-theme')"), theme)
 
                     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
@@ -511,13 +513,12 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                     page.wait_for_timeout(80)
                     self.assertEqual(net_requests, [], f"Theme {tid} attempted network requests offline: {net_requests}")
                     self.assertEqual(errors, [], f"Theme {tid} had JS errors offline: {errors}")
-                    # Verify Tailwind precompiled offline CSS actually applied (header is flex/sticky!)
                     hdr_pos = page.locator("header").first.evaluate("el => getComputedStyle(el).position")
                     self.assertEqual(hdr_pos, "sticky", f"Theme {tid} offline utility CSS did not apply to header")
                 finally:
                     page.close()
 
-            # Salmon-broadsheet mobile (390px) interaction, a11y, search, bookmark, and feed-only empty-tldr test!
+            # Salmon-broadsheet mobile (390px) interaction, a11y, search, bookmark, and feed-only fallback
             salmon_html = render_bundle(thin, theme_name="salmon-broadsheet", target="browser", offline=True)
             sp = Path(td) / "salmon_thin.html"
             sp.write_text(salmon_html, encoding="utf-8")
@@ -526,15 +527,11 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 page.goto(sp.resolve().as_uri(), wait_until="load")
                 page.wait_for_timeout(80)
 
-                # View-mode controls MUST be visible & clickable at 390px mobile!
                 self.assertTrue(page.locator('.mode-btn[data-mode="brief"]').is_visible())
                 self.assertTrue(page.locator('.mode-btn[data-mode="saved"]').is_visible())
-                # Search input has explicit accessible label
                 self.assertTrue(bool(page.locator("#searchInput").get_attribute("aria-label")))
-                # Feed-only story shows explicit fallback instead of empty <p>
                 self.assertIn("Feed-only entry", page.locator("#ft-1-2").inner_text())
 
-                # Test bookmark + Saved filter + live search announcement on mobile
                 page.locator('#ft-1-1 [data-bookmark]').click()
                 self.assertEqual(page.locator("#savedBadge").inner_text().strip(), "1")
                 page.locator('.mode-btn[data-mode="saved"]').click()

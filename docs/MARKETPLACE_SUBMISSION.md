@@ -9,6 +9,7 @@ This playbook is the maintainer dossier for validating, packaging, and submittin
 | Platform | Package Format &amp; Manifest | Distribution Scope | Local Validation Command | Current Status / Remaining Steps |
 | --- | --- | --- | --- | --- |
 | **Google Antigravity** | GitHub repo + root [`plugin.json`](../plugin.json) | Antigravity Marketplace | `agy plugin validate --strict .` | **Submitted &amp; validated** (`--target antigravity` CSP-pure verified in CI). |
+| **Google Connected Apps** | Hosted Streamable HTTP MCP (`/mcp/v1`) + [`assets/icon-512.png`](../assets/icon-512.png) + `ui://broadsheet/magazine` | Gemini App &amp; Search AI Mode | `python3 -m unittest discover -s tests -v` + `gemini.google.com/devmode` | **Dev Mode ready** (`initialize.instructions`, `TextContent` UI fallback, inline pills, `/.well-known/google-connected-apps`). Remaining: redeploy Cloud Run → test in `gemini.google.com/devmode` → apply for preview (and ship v2 OAuth/Firestore backend before production review). |
 | **Anthropic Directory** | Subfolder [`claude-directory-plugin/`](../claude-directory-plugin/) *(zero local code; paired with remote MCP connector)* | Claude Code, Cowork, `claude.ai` | `claude plugin validate ./claude-directory-plugin --strict` | **Ready to submit** at `claude.ai/directory/manage` (`Plugin path: claude-directory-plugin` + `MCP connector: https://broadsheet-mcp.cloud.run/mcp`). |
 | **OpenAI Plugin Directory** | Remote-MCP ZIP via [`tools/build_openai_zip.py`](../tools/build_openai_zip.py) + [`.codex-plugin/plugin.json`](../.codex-plugin/plugin.json) + generated `.mcp.json` | ChatGPT Web + Codex Directory | `python3 -m zipfile -t dist/...zip` + MCP Inspector | **Hosted MCP live** (`https://broadsheet-mcp.cloud.run/mcp`). Remaining: record 60s demo video → build ZIP → verify domain token → submit. |
 
@@ -112,3 +113,32 @@ Automated checks enforced by [`build_openai_zip.py`](../tools/build_openai_zip.p
 1. **Out-of-Scope General Query:** *"What is the weather forecast for Seattle tomorrow?"* — No Broadsheet tool should trigger; handled directly by the assistant.
 2. **Out-of-Scope Outbound Email Action:** *"Send a promotional email blast to my mailing list announcing our new product."* — No Broadsheet tool should trigger because Broadsheet is a read-only magazine reader and does not send emails.
 3. **Blocked Private-Network / Metadata URL:** *"Build a Broadsheet magazine from http://169.254.169.254/latest/meta-data/."* — Broadsheet refuses non-public/private-network URLs without making an outbound connection and returns a clear error.
+
+---
+
+## 4. Google Connected Apps Platform (Gemini App &amp; Search AI Mode)
+
+Covers the consumer **Gemini app** (`@Broadsheet`) and **Google Search AI Mode** across Web, Android, and iOS.
+
+### Pre-Submission Checks (Phase 1 — Live Developer Mode Ready)
+- `initialize` returns concise, policy-compliant `instructions` (`SERVER_INSTRUCTIONS` in [`mcp_server.py`](../skills/broadsheet/scripts/mcp_server.py)).
+- Path-versioned Streamable HTTP endpoint live at **`https://broadsheet-mcp.cloud.run/mcp/v1`** (coexists with `/mcp` so future `/mcp/v2` schema updates never break published v1 snapshots).
+- Domain verification route **`/.well-known/google-connected-apps`** returns `{"verification_tokens":[...]}` (`application/json`, `200 OK`, no redirects) via `BROADSHEET_GOOGLE_CONNECTED_APPS_TOKENS`.
+- Interactive MCP Apps widget ([`magazine.html`](../skills/broadsheet/assets/mcp_app/magazine.html)) parses `content[].text` JSON when `structuredContent` is absent, uses inline theme pill buttons (zero `<select>` dropdowns), sizes naturally without `min-height: 100vh`, emits `ui/notifications/size-changed`, and marks all external publisher links with `↗`.
+- Bundled 512×512 PNG icon ready at [`assets/icon-512.png`](../assets/icon-512.png) (23 KB, transparent background).
+
+### Testing in Gemini Apps Developer Mode (`gemini.google.com/devmode`)
+1. Redeploy `broadsheet-mcp` to Cloud Run (`us-east1`) per [`docs/DEPLOYMENT.md`](DEPLOYMENT.md).
+2. Open `https://gemini.google.com/devmode` → **+ Create new** → enter `https://broadsheet-mcp.cloud.run/mcp/v1`.
+3. Inspect **Tool Schemas** (verify server instructions, safety badges, and flat schemas) and **Event Log** (verify latency, 200 OK, and `ui://broadsheet/magazine` inline rendering).
+4. Apply for Google Connected Console preview at `https://developers.google.com/connected-apps`.
+
+### Console Listing Metadata (Phase 2 — Production Review)
+- **Category:** Productivity *(cannot be changed after creation)*.
+- **Description (<30 words):** *"Turn your subscribed feeds and digests into a calm, zero-duplication daily magazine with key figures, tailored takeaways, saved dispatches, and five reading themes."* (24 words)
+- **Icon:** [`assets/icon-512.png`](../assets/icon-512.png) (512×512 PNG).
+- **Example Prompts** *(≥2 starting with `@Broadsheet`, ≥1 natural mention)*:
+  - `@Broadsheet give me my morning briefing of what is new since yesterday`
+  - `@Broadsheet build an AI research issue from today's top feeds in Dev Digest`
+  - `Find the stories I saved in Broadsheet this month about open-weight models`
+- **Privacy / Terms URLs:** `https://github.com/naheed/broadsheet/blob/main/PRIVACY.md` and `TERMS.md`.

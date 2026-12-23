@@ -931,6 +931,104 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         prose = re.sub(r"```.*?```", "", readme_text, flags=re.S)
         self.assertGreaterEqual(len(prose.split()), 40)
 
+    def test_google_connected_apps_compliance(self) -> None:
+        """Verify Google Connected Apps Platform (Gemini & Search) Phase 1 requirements."""
+        # 1) initialize returns concise, policy-safe server instructions
+        srv = BroadsheetMCPServer(remote_mode=True)
+        init_resp, _ = srv.handle_message(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}}
+        )
+        instructions = init_resp["result"].get("instructions", "")
+        self.assertTrue(instructions.strip(), "initialize response must include server instructions")
+        self.assertEqual(init_resp["result"]["protocolVersion"], "2025-11-25")
+        for forbidden in ("gmail", "claude", "chatgpt", "VERY IMPORTANT", "CRITICAL"):
+            self.assertNotIn(forbidden.lower(), instructions.lower())
+
+        # 2) /mcp/v1 path versioning + /.well-known/google-connected-apps coexisting with OpenAI verification
+        with mock.patch.dict(
+            os.environ,
+            {
+                "BROADSHEET_VERIFY_PATH": "/.well-known/openai-apps-challenge",
+                "BROADSHEET_VERIFY_TOKEN": "openai_tok_abc",
+                "BROADSHEET_GOOGLE_CONNECTED_APPS_TOKENS": "google_tok_1, google_tok_2",
+            },
+        ):
+            httpd = build_http_server(srv, "127.0.0.1", 0, rate_limit_rpm=50)
+            port = httpd.server_address[1]
+            thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                with urllib.request.urlopen(f"{base}/.well-known/google-connected-apps", timeout=5) as gr:
+                    self.assertEqual(gr.status, 200)
+                    self.assertIn("application/json", gr.headers.get("Content-Type", ""))
+                    self.assertEqual(
+                        json.loads(gr.read().decode("utf-8")),
+                        {"verification_tokens": ["google_tok_1", "google_tok_2"]},
+                    )
+                with urllib.request.urlopen(f"{base}/.well-known/openai-apps-challenge", timeout=5) as orsp:
+                    self.assertEqual(orsp.status, 200)
+                    self.assertEqual(orsp.read().decode("utf-8"), "openai_tok_abc")
+
+                # POST /mcp/v1 initialize works identically to /mcp
+                req = urllib.request.Request(
+                    f"{base}/mcp/v1",
+                    data=json.dumps({"jsonrpc": "2.0", "id": 9, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=5) as vr:
+                    self.assertEqual(vr.status, 200)
+                    v_body = json.loads(vr.read().decode("utf-8"))
+                    self.assertEqual(v_body["result"]["instructions"], instructions)
+
+                # GET /mcp/v1 returns 405 with Allow: POST, DELETE
+                try:
+                    urllib.request.urlopen(f"{base}/mcp/v1", timeout=5)
+                    self.fail("Expected 405 on GET /mcp/v1")
+                except urllib.error.HTTPError as err:
+                    self.assertEqual(err.code, 405)
+                    self.assertEqual(err.headers.get("Allow"), "POST, DELETE")
+
+                # /health advertises both /mcp and /mcp/v1
+                with urllib.request.urlopen(f"{base}/health", timeout=5) as hr:
+                    h_body = json.loads(hr.read().decode("utf-8"))
+                    self.assertIn("/mcp/v1", h_body["mcp_endpoints"])
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+
+        # 3) magazine.html honors Connected Apps UI rules (no <select>, no 100vh, TextContent fallback, size-changed, external arrow)
+        ui_html = (REPO_ROOT / "skills" / "broadsheet" / "assets" / "mcp_app" / "magazine.html").read_text(encoding="utf-8")
+        self.assertNotIn("<select", ui_html)
+        self.assertNotIn("min-height: 100vh", ui_html)
+        self.assertIn("data-theme-pick=", ui_html)
+        self.assertIn("extractToolObject", ui_html)
+        self.assertIn("ui/notifications/size-changed", ui_html)
+        self.assertTrue("&#8599;" in ui_html or "&nearr;" in ui_html)
+
+        # Verify TextContent-only payload parsing in Node (simulating Connected Apps without structuredContent)
+        script = re.findall(r"<script[^>]*>(.*?)</script>", ui_html, re.S)[0]
+        m = re.search(r"function extractToolObject\(payload\)\s*\{.*?\n      \}", script, re.S)
+        self.assertIsNotNone(m)
+        node_check = (
+            m.group(0)
+            + "\nconst res = extractToolObject({content: [{type: 'text', text: JSON.stringify({theme: 'dev-digest', bundle: {editions: [{}]}})}]});\n"
+            + "if (!res || res.theme !== 'dev-digest' || !res.bundle) process.exit(1);\n"
+        )
+        subprocess.run(["node", "-e", node_check], check=True, capture_output=True)
+
+        # 4) 512x512 PNG icon exists and is < 1 MB
+        icon_512 = REPO_ROOT / "assets" / "icon-512.png"
+        self.assertTrue(icon_512.is_file())
+        raw = icon_512.read_bytes()
+        self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertLess(len(raw), 1024 * 1024)
+        # Parse PNG IHDR width/height bytes (16..24) without external deps
+        w = int.from_bytes(raw[16:20], "big")
+        h = int.from_bytes(raw[20:24], "big")
+        self.assertEqual((w, h), (512, 512))
+
 
 if __name__ == "__main__":
     unittest.main()
