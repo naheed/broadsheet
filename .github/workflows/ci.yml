@@ -21,6 +21,11 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install Playwright and Chromium (for the headless browser tests)
+        run: |
+          python3 -m pip install playwright==1.66.1
+          python3 -m playwright install --with-deps chromium
+
       - name: Run full Broadsheet unit, security, session & MCP test suite
         shell: bash # turns on pipefail, so a test failure is not hidden by tee
         run: |
