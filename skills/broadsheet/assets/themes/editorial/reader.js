@@ -320,7 +320,10 @@ function render() {
 
   document.getElementById("issueNav").innerHTML = renderIssueNav(editions);
   document.getElementById("pubWordmark").textContent = MAGAZINE_DATA.publication || "BROADSHEET";
-  document.getElementById("pubDateline").textContent = currentEdition ? (currentEdition.date_short || currentEdition.date_display || "") : "";
+  const dateStr = currentEdition ? (currentEdition.date_short || currentEdition.date_display || "") : "";
+  const rawLens = String(MAGAZINE_DATA.reader_lens || "").trim();
+  const customLens = rawLens && rawLens.toLowerCase() !== "strategic lens" ? rawLens : "";
+  document.getElementById("pubDateline").textContent = [dateStr, customLens].filter(Boolean).join(" \u00b7 ");
 
   const expandableEntries = entries.filter(({ story }) => hasExpandableContent(story));
   const anyExpanded = expandableEntries.some(({ edition, story }) => depthFor(keyFor(edition, story), story) > 0);

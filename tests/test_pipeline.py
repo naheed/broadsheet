@@ -191,7 +191,7 @@ class TestCoreUtilities(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             mem_path = Path(td) / "memory.json"
             prof_path = Path(td) / "profile.json"
-            write_profile_template(prof_path, overrides={"theme": "editorial"})
+            write_profile_template(prof_path, overrides={"theme": "editorial", "reader_lens": "Product Leader Lens"})
 
             # mark_edition_seen hashes URLs and syncs Story Arc from Story 1
             res = mark_edition_seen(bundle, memory_path=mem_path, timestamp_iso="2026-12-22T10:00:00Z")
@@ -254,6 +254,9 @@ class TestCoreUtilities(unittest.TestCase):
             )
             cw_data = json.loads(cw.stdout)
             self.assertIn("Open-Weight Inference Economics", cw_data["active_arcs"])
+            self.assertEqual(cw_data["reader_lens"], "Product Leader Lens")
+            self.assertEqual(cw_data["theme"], "editorial")
+            self.assertTrue(cw_data["publication"])
 
             subprocess.run(
                 cli + ["mark-seen", str(issue_file), "--profile", str(prof_path), "--memory", str(mem_path)],

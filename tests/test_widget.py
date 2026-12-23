@@ -513,6 +513,52 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 finally:
                     page.close()
 
+    def test_custom_reader_lens_shown_once_in_masthead_only(self) -> None:
+        rich = self._rich_bundle()
+        custom_bundle = dict(rich, reader_lens="Product Leader Lens")
+        default_bundle = dict(rich, reader_lens="Strategic Lens")
+
+        # 1) Standalone editorial reader (#pubDateline)
+        with tempfile.TemporaryDirectory() as td:
+            for label, bnd, expect_shown in (
+                ("custom", custom_bundle, True),
+                ("default", default_bundle, False),
+            ):
+                p = Path(td) / f"{label}.html"
+                p.write_text(render_bundle(bnd, theme_name="editorial", target="browser", offline=True), encoding="utf-8")
+                page = self._browser.new_page(viewport={"width": 700, "height": 800})
+                try:
+                    page.goto(p.resolve().as_uri(), wait_until="load")
+                    page.wait_for_timeout(60)
+                    dateline = page.locator("#pubDateline").inner_text().upper()
+                    stories_text = page.locator("#storiesHost").inner_text().upper()
+                    if expect_shown:
+                        self.assertIn("PRODUCT LEADER LENS", dateline)
+                        self.assertNotIn("PRODUCT LEADER LENS", stories_text)
+                    else:
+                        self.assertNotIn("STRATEGIC LENS", dateline)
+                finally:
+                    page.close()
+
+        # 2) Hosted MCP viewer (.bs-masthead-meta)
+        for bnd, expect_shown in ((custom_bundle, True), (default_bundle, False)):
+            page, errors = self._open_widget(
+                {"structuredContent": {"theme": "editorial", "bundle": bnd}},
+                width=700,
+                bridge="mcp-jsonrpc",
+            )
+            try:
+                self.assertEqual(errors, [])
+                meta = page.locator(".bs-masthead-meta").inner_text().upper()
+                body = page.locator(".bs-story").first.inner_text().upper()
+                if expect_shown:
+                    self.assertIn("PRODUCT LEADER LENS", meta)
+                    self.assertNotIn("PRODUCT LEADER LENS", body)
+                else:
+                    self.assertNotIn("STRATEGIC LENS", meta)
+            finally:
+                page.close()
+
 
 if __name__ == "__main__":
     unittest.main()

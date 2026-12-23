@@ -31,8 +31,8 @@
     },
     "reader_lens": {
       "type": "string",
-      "title": "Reader Lens",
-      "description": "Role perspective for 'Why It Matters' takeaways (e.g., Product Leader Lens, Staff Engineer Lens, Investor Lens)",
+      "title": "Your Role / Focus (Reader Lens)",
+      "description": "Who 'Why it matters' is written for (e.g., Product Leader Lens, Staff Engineer Lens, Investor Lens)",
       "default": "Strategic Lens"
     },
     "publication": {

@@ -55,7 +55,7 @@ Commands in this guide run from the `skills/broadsheet` folder.
 | --- | --- |
 | `publication` | The title at the top of each issue. |
 | `subtitle` | The short line under the title. |
-| `reader_lens` | The role that "Why it matters" is written for, such as `Engineering Lead Lens` or `Investor Lens`. |
+| `reader_lens` | Your role or focus — who "Why it matters" is written for (for example, `Product Leader Lens`, `Staff Engineer Lens`, or `Investor Lens`). Shown once in the masthead when customized. |
 | `theme` | The default reading mode: `brief`, `editorial`, or `in-depth`. |
 | `gmail_query` | The Gmail search that finds your newsletters. Broadsheet adds `newer_than:` to match the time since your last visit, unless the search already contains `after:`. |
 | `digested_label` | A Gmail label for threads that Broadsheet has covered, so that you don't see them again. Your assistant asks before it applies the label. To turn this off, leave it empty. |

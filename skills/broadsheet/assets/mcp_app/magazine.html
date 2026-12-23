@@ -956,7 +956,7 @@
         `;
       }
 
-      function renderStory(st, lens, issueNum) {
+      function renderStory(st, issueNum) {
         const num = st && st.number != null ? st.number : 1;
         const key = String(num);
         const headline = String((st && st.headline) || "Untitled Dispatch");
@@ -1149,9 +1149,11 @@
           </nav>
         ` : "";
 
+        const customLens = lens && lens.toLowerCase() !== "strategic lens" ? lens.toUpperCase() : "";
         const metaParts = [
           `NO. ${issueNum}`,
           ed.date_display || ed.date_short || "",
+          customLens,
           `${allStories.length} ${allStories.length === 1 ? "DISPATCH" : "DISPATCHES"}`,
         ].filter(Boolean);
         if (ed.feed_count && Number(ed.feed_count) > 0) {
@@ -1176,7 +1178,7 @@
           : "";
 
         const bodyHtml = stories.length
-          ? stories.map(st => renderStory(st, lens, issueNum)).join("")
+          ? stories.map(st => renderStory(st, issueNum)).join("")
           : `<div class="bs-empty"><h2>No dispatches in this edition</h2><p>Provide Markdown notes or RSS feed URLs to build an issue.</p></div>`;
 
         root.innerHTML = `

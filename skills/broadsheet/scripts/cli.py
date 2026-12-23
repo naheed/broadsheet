@@ -362,12 +362,21 @@ def main(argv: list[str] | None = None) -> int:
         window = compute_catchup_window(profile, memory_last_seen=mem.get("last_seen_at", ""))
         hot_roster = get_hot_arc_roster(memory_path=args.memory)
         active_arcs = [a["title"] for a in hot_roster]
-        payload = {**window, "active_arcs": active_arcs, "hot_roster": hot_roster}
+        payload = {
+            **window,
+            "reader_lens": profile.get("reader_lens") or "",
+            "publication": profile.get("publication") or "",
+            "theme": profile.get("theme") or "editorial",
+            "active_arcs": active_arcs,
+            "hot_roster": hot_roster,
+        }
         if args.json:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
             print(f"Window: {payload['window_label']} (since_hours={payload['since_hours']}, days={payload['days']})")
             print(f"Gmail query: {payload['gmail_query']}")
+            if payload["reader_lens"]:
+                print(f"Reader lens: {payload['reader_lens']}")
             print(f"Last seen: {payload['last_seen_at'] or '(first check-in)'}")
             if active_arcs:
                 print(f"Active arcs ({len(active_arcs)}): " + "; ".join(active_arcs))
