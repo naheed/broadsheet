@@ -35,6 +35,7 @@ def _strip_html(raw: str) -> str:
     text = re.sub(r"<[^>]+>", " ", text)
     text = html.unescape(text)
     text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"[ \t]+([,.;:])(?=\s|$)", r"\1", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
 
@@ -211,24 +212,48 @@ def ingest_rss(
     stories: list[dict[str, Any]] = []
     issue_sources: list[dict[str, str]] = []
 
+    def _norm(s: str) -> str:
+        return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+
     for idx, it in enumerate(selected, start=1):
         title = it["title"]
-        summary = it["summary"] or title
-        body = it["body"] or summary
+        raw_summary = (it["summary"] or "").strip()
+        raw_body = (it["body"] or "").strip()
         url = it["url"]
         domain = publisher_from_url(url) if url else it["feed"]
-        rubric, motif = classify_rubric(title, f"{summary} {body}")
-        story_key = f"{issue_number}:{idx}"
+        rubric, motif = classify_rubric(title, f"{raw_summary} {raw_body}")
 
-        paras = chunk_paragraphs(body, max_words=75)
-        details_html = "\n".join(f"<p>{html.escape(p)}</p>" for p in paras[:6])
-        if url:
-            details_html += (
-                f'\n<p>Read the original dispatch at '
-                f'<a href="{html.escape(url, quote=True)}" target="_blank" '
-                f'rel="noopener noreferrer" class="bs-link">{html.escape(it["feed"])}</a>'
-                f'<sup class="bs-cite" data-cite-ref="{story_key}:1" title="Source [1]">1</sup>.</p>'
-            )
+        norm_title = _norm(title)
+        norm_summary = _norm(raw_summary)
+        norm_body = _norm(raw_body)
+
+        # Avoid echoing the headline verbatim into TL;DR when the feed provides no blurb
+        if not norm_summary or norm_summary == norm_title:
+            if norm_body and norm_body != norm_title:
+                summary = raw_body[:420].rsplit(" ", 1)[0] if len(raw_body) > 420 else raw_body
+            else:
+                summary = ""
+        else:
+            summary = raw_summary
+
+        norm_summary = _norm(summary)
+
+        # Only populate details_html when body adds genuinely new content beyond summary/title
+        extra_body = ""
+        if raw_body and norm_body not in ("", norm_title, norm_summary):
+            if norm_summary and norm_body.startswith(norm_summary):
+                # Strip duplicated leading summary paragraph/excerpt from full body
+                remainder = raw_body[len(summary) :].lstrip(" \t\r\n—-–:.")
+                if len(_norm(remainder)) >= 24:
+                    extra_body = remainder
+            elif not (norm_summary and norm_body in norm_summary):
+                extra_body = raw_body
+
+        if extra_body:
+            paras = chunk_paragraphs(extra_body, max_words=75)
+            details_html = "\n".join(f"<p>{html.escape(p)}</p>" for p in paras[:6])
+        else:
+            details_html = ""
 
         links = [{"index": 1, "label": title, "url": url, "domain": domain}] if url else []
         if url:
@@ -242,7 +267,7 @@ def ingest_rss(
                 "headline": title,
                 "rubric": rubric,
                 "motif": motif,
-                "tldr_html": html.escape(summary),
+                "tldr_html": html.escape(summary) if summary else "",
                 "why_html": "",
                 "details_html": details_html,
                 "links": links,
@@ -250,7 +275,7 @@ def ingest_rss(
                 "key_figures": [],
                 "stats": [],
                 "pull_quote": "",
-                "read_minutes": estimate_read_minutes(f"{summary} {body}"),
+                "read_minutes": estimate_read_minutes(f"{title} {summary} {extra_body}"),
             }
         )
 
@@ -261,7 +286,8 @@ def ingest_rss(
         "date_display": f"{now.strftime('%A, %B')} {day}, {now.year}".upper(),
         "date_short": f"{now.strftime('%b')} {day}, {now.year}",
         "timestamp": now.isoformat(),
-        "intro_html": f"Compiled from {len(sources)} subscribed feed{'s' if len(sources) != 1 else ''}.",
+        "intro_html": "",
+        "feed_count": len(sources),
         "stories": stories,
         "story_count": len(stories),
         "total_read_minutes": max(1, sum(s["read_minutes"] for s in stories)),
