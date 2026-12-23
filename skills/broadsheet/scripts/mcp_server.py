@@ -410,7 +410,18 @@ class BroadsheetMCPServer:
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "markdown": {"type": "string", "description": "Structured editorial Markdown digest."},
+                        "markdown": {
+                            "type": "string",
+                            "description": (
+                                "Structured Markdown digest formatted with numbered story headings "
+                                "('## 1. Headline') and optional labeled sections: '**Beat**: <label>', "
+                                "'**By the Numbers**' (bulleted '- value — label' metrics), "
+                                "'**What's the TL;DR**' (concise facts), '**Why It Matters**' "
+                                "(role-specific takeaway), '**Pull Quote**', '**More Details**' "
+                                "(new details without repeating TL;DR), and '**Sources**' "
+                                "(numbered Markdown links with optional '— Primary|Paper|Reporting|Analysis' tags)."
+                            ),
+                        },
                         "publication": {"type": "string", "description": "Optional masthead title override."},
                         "subtitle": {"type": "string", "description": "Optional masthead subtitle override."},
                         "reader_lens": {"type": "string", "description": "Optional Why It Matters lens label."},
@@ -554,7 +565,18 @@ class BroadsheetMCPServer:
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "markdown": {"type": "string", "description": "Structured editorial Markdown digest."},
+                        "markdown": {
+                            "type": "string",
+                            "description": (
+                                "Structured Markdown digest formatted with numbered story headings "
+                                "('## 1. Headline') and optional labeled sections: '**Beat**: <label>', "
+                                "'**By the Numbers**' (bulleted '- value — label' metrics), "
+                                "'**What's the TL;DR**' (concise facts), '**Why It Matters**' "
+                                "(role-specific takeaway), '**Pull Quote**', '**More Details**' "
+                                "(new details without repeating TL;DR), and '**Sources**' "
+                                "(numbered Markdown links with optional '— Primary|Paper|Reporting|Analysis' tags)."
+                            ),
+                        },
                         "rss_urls": {
                             "type": "array",
                             "items": {"type": "string"},
