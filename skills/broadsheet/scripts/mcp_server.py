@@ -44,20 +44,6 @@ SKILL_ROOT = SCRIPTS_DIR.parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from core.memory import (  # noqa: E402
-    clear_memory,
-    export_memory_json,
-    get_hot_arc_roster,
-    get_issue_memory_context,
-    get_story_go_deeper_context,
-    list_story_arcs,
-    load_memory,
-    mark_edition_seen,
-    match_story_arc,
-    recall_memory,
-    save_dispatch,
-    upsert_story_arc,
-)
 from core.net import URLSecurityError, safe_fetch_text, validate_public_url  # noqa: E402
 from core.profile import (  # noqa: E402
     compute_catchup_window,
@@ -1378,12 +1364,14 @@ class BroadsheetMCPServer:
         if name == "broadsheet_memory":
             if self.remote_mode:
                 raise ValueError("Local reading memory is disabled in remote HTTP mode.")
+            import core.memory as mem_mod
+
             action = str(args.get("action") or "")
             if action == "catchup_window":
                 profile = load_profile()
-                mem = load_memory()
+                mem = mem_mod.load_memory()
                 window = compute_catchup_window(profile, memory_last_seen=mem.get("last_seen_at", ""))
-                hot_roster = get_hot_arc_roster()
+                hot_roster = mem_mod.get_hot_arc_roster()
                 active_arcs = [a["title"] for a in hot_roster]
                 return {**window, "active_arcs": active_arcs, "hot_roster": hot_roster}
             if action == "mark_seen":
@@ -1393,7 +1381,7 @@ class BroadsheetMCPServer:
                 errors = validate_bundle(bundle)
                 if errors:
                     raise ValueError("Invalid Issue Bundle JSON: " + "; ".join(errors))
-                res = mark_edition_seen(bundle)
+                res = mem_mod.mark_edition_seen(bundle)
                 updated_prof, _ = update_last_seen(timestamp_iso=res["last_seen_at"])
                 if updated_prof is not None:
                     res["profile_updated"] = str(updated_prof)
@@ -1404,7 +1392,7 @@ class BroadsheetMCPServer:
                     raise ValueError("'story' must be a story object.")
                 tags = args.get("tags") if isinstance(args.get("tags"), list) else None
                 entities = args.get("entities") if isinstance(args.get("entities"), list) else None
-                record = save_dispatch(
+                record = mem_mod.save_dispatch(
                     story,
                     issue_date=str(args.get("issue_date") or ""),
                     tags=tags,
@@ -1413,7 +1401,7 @@ class BroadsheetMCPServer:
                 )
                 return {"saved": record}
             if action == "recall":
-                return recall_memory(
+                return mem_mod.recall_memory(
                     str(args.get("query") or ""),
                     kind=str(args.get("kind") or "all"),
                     as_of_date=str(args.get("as_of_date") or "") or None,
@@ -1421,7 +1409,7 @@ class BroadsheetMCPServer:
                     limit=int(args.get("limit") or 10),
                 )
             if action == "list_arcs":
-                return {"story_arcs": list_story_arcs(status=str(args.get("status") or "active"))}
+                return {"story_arcs": mem_mod.list_story_arcs(status=str(args.get("status") or "active"))}
             if action == "update_arc":
                 title = str(args.get("title") or "").strip()
                 if not title:
@@ -1429,7 +1417,7 @@ class BroadsheetMCPServer:
                 sources = args.get("sources") if isinstance(args.get("sources"), list) else None
                 entities = args.get("entities") if isinstance(args.get("entities"), list) else None
                 aliases = args.get("aliases") if isinstance(args.get("aliases"), list) else None
-                arc = upsert_story_arc(
+                arc = mem_mod.upsert_story_arc(
                     title,
                     milestone_headline=str(args.get("milestone_headline") or ""),
                     delta=str(args.get("delta") or ""),
@@ -1446,7 +1434,7 @@ class BroadsheetMCPServer:
                 if not hl:
                     raise ValueError("'headline' is required for action='match_arc'.")
                 entities = args.get("entities") if isinstance(args.get("entities"), list) else None
-                return match_story_arc(
+                return mem_mod.match_story_arc(
                     headline=hl,
                     text=str(args.get("text") or ""),
                     entities=entities,
@@ -1455,22 +1443,22 @@ class BroadsheetMCPServer:
                 )
             if action == "issue_context":
                 arc_ids = args.get("arc_ids") if isinstance(args.get("arc_ids"), list) else []
-                return get_issue_memory_context(
+                return mem_mod.get_issue_memory_context(
                     depth=str(args.get("depth") or "editorial"),
                     matched_arc_ids=[str(x) for x in arc_ids if x],
                 )
             if action == "go_deeper_context":
                 entities = args.get("entities") if isinstance(args.get("entities"), list) else None
-                return get_story_go_deeper_context(
+                return mem_mod.get_story_go_deeper_context(
                     arc_id=str(args.get("arc_id") or "") or None,
                     headline=str(args.get("headline") or ""),
                     entities=entities,
                     query=str(args.get("query") or ""),
                 )
             if action == "export":
-                return export_memory_json()
+                return mem_mod.export_memory_json()
             if action == "clear":
-                return {"cleared": clear_memory()}
+                return {"cleared": mem_mod.clear_memory()}
             raise ValueError(f"Unsupported memory action '{action}'.")
 
         raise ValueError(f"Unknown tool '{name}'.")

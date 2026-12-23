@@ -1209,6 +1209,28 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         )
         self.assertFalse(res["isError"], res)
 
+    def test_http_remote_mode_imports_and_runs_without_sqlite3(self) -> None:
+        """Cloud Run python313 slim runtime lacks libsqlite3.so.0; hosted MCP must not import sqlite3."""
+        probe = (
+            "import json, sys; "
+            "sys.modules['sqlite3'] = None; "
+            f"sys.path.insert(0, {str(SCRIPTS_DIR)!r}); "
+            "import mcp_server; "
+            "srv = mcp_server.BroadsheetMCPServer(remote_mode=True, stateless=True); "
+            "tools = [t['name'] for t in srv.list_tools()]; "
+            "res = srv.read_resource(mcp_server.MCP_APP_URI); "
+            "html = res[0]['text']; "
+            "assert len(tools) == 5, tools; "
+            "assert 'bs-deeper-toggle' in html and 'bs-in-brief' in html; "
+            "assert '2.0.0' in html; "
+            "print(json.dumps({'ok': True, 'version': mcp_server.SERVER_VERSION, 'tools': tools}))"
+        )
+        proc = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
+        out = json.loads(proc.stdout.strip())
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["version"], "2.0.0")
+        self.assertEqual(len(out["tools"]), 5)
+
 
 if __name__ == "__main__":
     unittest.main()
