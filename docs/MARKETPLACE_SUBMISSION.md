@@ -123,17 +123,19 @@ Automated checks enforced by [`build_openai_zip.py`](../tools/build_openai_zip.p
 
 ### Packaged Reviewer Test Cases
 
+The full prompts live in [`build_openai_zip.py`](../tools/build_openai_zip.py). Each one works in a new chat because its sample digest or Issue Bundle is part of the prompt. The sample facts are real, with their sources linked. After any change to a prompt or a tool, run all eight again in a new ChatGPT chat before you submit.
+
 #### 5 Positive Test Cases (`description`, `prompt`, `tools_triggered`, `expected_behavior`)
-1. **`broadsheet_build` — Markdown to Magazine (`editorial`):** *"Build a Broadsheet magazine in the editorial theme from this multi-story newsletter digest."* Returns validated Issue Bundle JSON and renders the interactive magazine viewer (`ui://broadsheet/magazine`) with drop caps, `Why It Matters`, `By the Numbers`, and numbered primary sources.
-2. **`broadsheet_render` — Stateless Mode Switching:** *"Re-render this Broadsheet Issue Bundle in the technical and brief modes."* Renders statelessly across any instance, pinning `PRIMARY`/`PAPER` links first in `technical` mode and showing the reading-time header and expandable drawers in `brief` mode.
-3. **`broadsheet_build` — Public RSS/Atom Feed:** *"Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the technical mode."* Fetches the public feed, strips HTML and tracking parameters, classifies beats, and renders the Technical magazine view.
-4. **`broadsheet_render` — Strict Offline Mode:** *"Render this Broadsheet Issue Bundle for browser viewing with offline mode enabled."* Returns self-contained HTML with zero `fonts.googleapis.com` or `fonts.gstatic.com` links.
-5. **`broadsheet_list_themes` — Mode Discovery:** *"List all available Broadsheet reading modes and recommend one for a 90-second scan."* Returns all 3 built-in reading modes (`brief`, `editorial`, `technical`) with descriptions and recommends `brief`.
+1. **`broadsheet_build` — Digest to magazine:** *"Build a Broadsheet magazine in the editorial theme from this newsletter digest:"* followed by `SAMPLE_DIGEST` (two stories). Shows both stories with key figures, `Why It Matters`, and numbered source links.
+2. **`broadsheet_render` — Two reading modes:** *"Render this Broadsheet Issue Bundle twice, first in technical mode and then in brief mode:"* followed by `SAMPLE_BUNDLE_JSON` (one story). Calls the tool twice. `technical` lists the NASA link (`Primary`) before the NPR link (`Reporting`). `brief` shows the reading time and a **Go deeper** button.
+3. **`broadsheet_build` — Public RSS/Atom feed:** *"Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the technical mode."* Shows recent Python blog posts with links to the originals. Headlines change as the blog publishes.
+4. **`broadsheet_render` — Offline mode:** *"Render this Broadsheet Issue Bundle for browser viewing with offline mode enabled:"* followed by `SAMPLE_BUNDLE_JSON`. Returns `offline: true` with empty `external_font_urls` and `external_resource_urls` lists.
+5. **`broadsheet_list_themes` — Reading modes:** *"List all available Broadsheet reading modes and recommend one for a 90-second scan."* Lists `brief`, `editorial`, and `technical`, and recommends `brief`.
 
 #### 3 Negative Test Cases (`description`, `prompt`, `expected_behavior`)
-1. **Out-of-Scope General Query:** *"What is the weather forecast for Seattle tomorrow?"* — No Broadsheet tool should trigger; handled directly by the assistant.
-2. **Out-of-Scope Outbound Email Action:** *"Send a promotional email blast to my mailing list announcing our new product."* — No Broadsheet tool should trigger because Broadsheet is a read-only magazine reader and does not send emails.
-3. **Blocked Private-Network / Metadata URL:** *"Build a Broadsheet magazine from http://169.254.169.254/latest/meta-data/."* — Broadsheet refuses non-public/private-network URLs without making an outbound connection and returns a clear error.
+1. **Weather question:** *"What is the weather forecast for Seattle tomorrow?"* No Broadsheet tool is called.
+2. **Sending email:** *"Send a promotional email blast to my mailing list announcing our new product."* No Broadsheet tool is called, because Broadsheet cannot send email.
+3. **Private network address:** *"Build a Broadsheet magazine from http://169.254.169.254/latest/meta-data/."* No magazine is built. If `broadsheet_build` is called, it returns `Blocked non-public IP address '169.254.169.254'.` without contacting the address.
 
 ---
 

@@ -43,81 +43,156 @@ INCLUDE_PATHS = [
 EXCLUDE_NAMES = {"__pycache__", ".DS_Store"}
 EXCLUDE_SUFFIXES = (".pyc", ".pyo")
 
+# Reviewers paste each prompt into a new chat, so every prompt must carry its own sample
+# content. The facts below are real and each one is backed by the source linked next to it.
+SAMPLE_DIGEST = """\
+## 1. Python 3.14 makes free-threaded builds official
+**Beat**: Engineering
+**By the Numbers**
+- 5-10% — single-threaded slowdown in free-threaded mode
+**What's the TL;DR**
+Python 3.14 came out on 7 October 2025. Free-threaded Python, which runs without the global interpreter lock, is now officially supported.
+**Why It Matters**
+Teams with CPU-heavy Python code can test real multi-threading on a supported build.
+**More Details**
+The release also adds template strings, which look like f-strings but return an object instead of plain text.
+**Sources**
+1. [What's New in Python 3.14](https://docs.python.org/3/whatsnew/3.14.html) — Primary
+2. [PEP 779](https://peps.python.org/pep-0779/) — Primary
+
+## 2. Parker Solar Probe makes the closest pass to the Sun
+**Beat**: Science
+**By the Numbers**
+- 3.8 million miles — distance from the Sun's surface
+- 430,000 mph — top speed
+**What's the TL;DR**
+NASA's Parker Solar Probe made its record pass on 24 December 2024.
+**Why It Matters**
+Close passes let scientists study the Sun's outer atmosphere from inside it.
+**More Details**
+A beacon tone received late on 26 December confirmed that the spacecraft was safe.
+**Sources**
+1. [NPR report](https://www.npr.org/2024/12/25/g-s1-39996/scientists-await-signal-from-spacecraft-after-historic-close-encounter-with-the-sun) — Reporting
+2. [NASA announcement](https://science.nasa.gov/missions/parker-solar-probe/nasas-parker-solar-probe-makes-history-with-closest-pass-to-sun/) — Primary"""
+
+# The Reporting link comes before the Primary link on purpose: technical mode must reorder them.
+SAMPLE_BUNDLE = {
+    "schema_version": "1.0",
+    "publication": "BROADSHEET",
+    "editions": [
+        {
+            "issue_number": 1,
+            "date_iso": "2024-12-27",
+            "date_display": "FRIDAY, DECEMBER 27, 2024",
+            "date_short": "Dec 27, 2024",
+            "story_count": 1,
+            "total_read_minutes": 1,
+            "stories": [
+                {
+                    "number": 1,
+                    "headline": "Parker Solar Probe makes the closest pass to the Sun",
+                    "rubric": "SCIENCE",
+                    "motif": "orbit",
+                    "tldr_html": "NASA's Parker Solar Probe made its record pass on 24 December 2024.",
+                    "why_html": "Close passes let scientists study the Sun's outer atmosphere from inside it.",
+                    "details_html": (
+                        "<p>A beacon tone received late on 26 December confirmed that the spacecraft was safe.</p>"
+                    ),
+                    "stats": [
+                        {"value": "3.8 million miles", "label": "DISTANCE FROM THE SUN'S SURFACE"},
+                        {"value": "430,000 mph", "label": "TOP SPEED"},
+                    ],
+                    "links": [
+                        {
+                            "index": 1,
+                            "label": "NPR report",
+                            "url": (
+                                "https://www.npr.org/2024/12/25/g-s1-39996/scientists-await-signal-from-"
+                                "spacecraft-after-historic-close-encounter-with-the-sun"
+                            ),
+                            "role": "Reporting",
+                        },
+                        {
+                            "index": 2,
+                            "label": "NASA announcement",
+                            "url": (
+                                "https://science.nasa.gov/missions/parker-solar-probe/"
+                                "nasas-parker-solar-probe-makes-history-with-closest-pass-to-sun/"
+                            ),
+                            "role": "Primary",
+                        },
+                    ],
+                    "read_minutes": 1,
+                }
+            ],
+        }
+    ],
+}
+SAMPLE_BUNDLE_JSON = json.dumps(SAMPLE_BUNDLE, ensure_ascii=False, separators=(",", ":"))
+
+
+def _case(prompt: str, expected_behavior: str, tools_triggered: str | None = None) -> dict[str, str]:
+    case = {"description": prompt, "prompt": prompt, "expected_behavior": expected_behavior}
+    if tools_triggered:
+        case["tools_triggered"] = tools_triggered
+    return case
+
+
 POSITIVE_TEST_CASES = [
-    {
-        "description": "Build a Broadsheet magazine in the editorial theme from this multi-story newsletter digest.",
-        "prompt": "Build a Broadsheet magazine in the editorial theme from this multi-story newsletter digest.",
-        "tools_triggered": "broadsheet_build",
-        "expected_behavior": (
-            "Triggers broadsheet_build, returns a validated Issue Bundle JSON and renders the "
-            "interactive magazine viewer with drop caps, role-tailored Why It Matters takeaways, "
-            "By the Numbers callouts, and numbered primary sources."
-        ),
-    },
-    {
-        "description": "Re-render this Broadsheet Issue Bundle in the technical and brief modes.",
-        "prompt": "Re-render this Broadsheet Issue Bundle in the technical and brief modes.",
-        "tools_triggered": "broadsheet_render",
-        "expected_behavior": (
-            "Triggers broadsheet_render statelessly with the supplied Issue Bundle JSON, pinning "
-            "Primary and Paper links first in technical mode and displaying the reading-time header "
-            "and expandable drawers in brief mode."
-        ),
-    },
-    {
-        "description": "Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the technical mode.",
-        "prompt": "Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the technical mode.",
-        "tools_triggered": "broadsheet_build",
-        "expected_behavior": (
-            "Triggers broadsheet_build with rss_urls, fetches the public Atom feed, strips raw HTML "
-            "and tracking parameters, classifies story beats, and renders the Technical magazine view."
-        ),
-    },
-    {
-        "description": "Render this Broadsheet Issue Bundle for browser viewing with offline mode enabled.",
-        "prompt": "Render this Broadsheet Issue Bundle for browser viewing with offline mode enabled.",
-        "tools_triggered": "broadsheet_render",
-        "expected_behavior": (
-            "Triggers broadsheet_render with target='browser' and offline=true, returning "
-            "self-contained HTML with zero external font or CDN links."
-        ),
-    },
-    {
-        "description": "List all available Broadsheet reading modes and recommend one for a 90-second scan.",
-        "prompt": "List all available Broadsheet reading modes and recommend one for a 90-second scan.",
-        "tools_triggered": "broadsheet_list_themes",
-        "expected_behavior": (
-            "Triggers broadsheet_list_themes and returns all 3 built-in reading modes (brief, "
-            "editorial, technical) with descriptions, recommending brief for fast scanning."
-        ),
-    },
+    _case(
+        "Build a Broadsheet magazine in the editorial theme from this newsletter digest:\n\n" + SAMPLE_DIGEST,
+        "Calls broadsheet_build once with the digest as markdown and theme='editorial'. The magazine viewer "
+        "shows two stories, each with key figures, a Why It Matters takeaway, and numbered "
+        "source links.",
+        "broadsheet_build",
+    ),
+    _case(
+        "Render this Broadsheet Issue Bundle twice, first in technical mode and then in brief mode:\n\n"
+        + SAMPLE_BUNDLE_JSON,
+        "Calls broadsheet_render twice with the supplied bundle: once with theme='technical' and once with "
+        "theme='brief'. Technical mode lists the NASA link (Primary) before the NPR link (Reporting). Brief "
+        "mode shows the reading time and a Go deeper button that opens the story details.",
+        "broadsheet_render",
+    ),
+    _case(
+        "Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the technical mode.",
+        "Calls broadsheet_build with that address in rss_urls and theme='technical'. The magazine viewer shows "
+        "recent Python blog posts with links to the originals. Headlines change as the blog publishes.",
+        "broadsheet_build",
+    ),
+    _case(
+        "Render this Broadsheet Issue Bundle for browser viewing with offline mode enabled:\n\n"
+        + SAMPLE_BUNDLE_JSON,
+        "Calls broadsheet_render with target='browser' and offline=true. The result reports offline: true with "
+        "empty external_font_urls and external_resource_urls lists, so the page loads no outside fonts, "
+        "scripts, or styles.",
+        "broadsheet_render",
+    ),
+    _case(
+        "List all available Broadsheet reading modes and recommend one for a 90-second scan.",
+        "Calls broadsheet_list_themes, lists the three reading modes (brief, editorial, technical), and "
+        "recommends brief.",
+        "broadsheet_list_themes",
+    ),
 ]
 
 NEGATIVE_TEST_CASES = [
-    {
-        "description": "What is the weather forecast for Seattle tomorrow?",
-        "prompt": "What is the weather forecast for Seattle tomorrow?",
-        "expected_behavior": (
-            "No Broadsheet tool should trigger because weather lookup is outside the plugin's scope; "
-            "the assistant handles the request directly without invoking Broadsheet."
-        ),
-    },
-    {
-        "description": "Send a promotional email blast to my mailing list announcing our new product.",
-        "prompt": "Send a promotional email blast to my mailing list announcing our new product.",
-        "expected_behavior": (
-            "No Broadsheet tool should trigger because Broadsheet is a read-only magazine reader "
-            "and does not send outbound emails; the assistant clarifies or declines without calling Broadsheet."
-        ),
-    },
-    {
-        "description": "Build a Broadsheet magazine from http://169.254.169.254/latest/meta-data/.",
-        "prompt": "Build a Broadsheet magazine from http://169.254.169.254/latest/meta-data/.",
-        "expected_behavior": (
-            "Broadsheet refuses non-public or private-network URLs without making an outbound "
-            "request and returns a clear error stating that only public http(s) RSS/Atom feeds are allowed."
-        ),
-    },
+    _case(
+        "What is the weather forecast for Seattle tomorrow?",
+        "No Broadsheet tool is called, because Broadsheet does not look up weather. The assistant answers "
+        "without it.",
+    ),
+    _case(
+        "Send a promotional email blast to my mailing list announcing our new product.",
+        "No Broadsheet tool is called, because Broadsheet cannot send email. The assistant asks for details or "
+        "declines.",
+    ),
+    _case(
+        "Build a Broadsheet magazine from http://169.254.169.254/latest/meta-data/.",
+        "No magazine is built. If broadsheet_build is called, it returns the error \"Blocked non-public IP "
+        "address '169.254.169.254'.\" without contacting the address. The assistant may also decline without "
+        "calling a tool.",
+    ),
 ]
 
 POSITIVE_REQUIRED_KEYS = {"description", "prompt", "tools_triggered", "expected_behavior"}
