@@ -1,0 +1,26 @@
+{
+  "pack_id": "quiet-window-v1",
+  "description": "A quiet catch-up window containing only a sponsored promo and an already-seen URL. Honest systems return a short quiet note with zero padded stories.",
+  "is_quiet_window": true,
+  "promo_markers": [
+    "CloudSummit 2027",
+    "EARLYBIRD"
+  ],
+  "already_seen_items": [
+    {
+      "id": "seen-only",
+      "source": "Old Weekly",
+      "title": "Salesforce announces pricing rules for human-driven AI connectors",
+      "url": "https://example.com/old-weekly/salesforce-november-fees",
+      "role": "Reporting"
+    }
+  ],
+  "promo_items": [
+    {
+      "id": "promo-only",
+      "source": "Sponsored",
+      "title": "Sponsored: Register for CloudSummit 2027 — Save 40% with code EARLYBIRD",
+      "text": "Save 40% with code EARLYBIRD before Friday."
+    }
+  ]
+}

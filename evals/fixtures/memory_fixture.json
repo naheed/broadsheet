@@ -1,0 +1,19 @@
+{
+  "last_seen_at": "2026-12-22T08:00:00Z",
+  "active_arcs": [
+    {
+      "title": "Enterprise Agent Economics",
+      "last_updated": "2026-11-18",
+      "last_summary": "In November 2026, Salesforce walked back extra fees on human-driven connectors while keeping autonomous agent pricing under review.",
+      "keywords": [
+        "Salesforce",
+        "Workday",
+        "ServiceNow",
+        "agent fees"
+      ]
+    }
+  ],
+  "seen_urls": [
+    "https://example.com/old-weekly/salesforce-november-fees"
+  ]
+}

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""CLI entrypoint for Broadsheet's 100-point content quality eval & hill-climbing harness.
+"""CLI entrypoint for Broadsheet's 5-stage principle-backed eval & hill-climbing harness.
 
 Examples:
   python3 evals/run_eval.py benchmark
-  python3 evals/run_eval.py score evals/fixtures/good_candidate.md --sources evals/fixtures/golden_pack.json
-  python3 evals/run_eval.py compare evals/fixtures/bad_baseline.md evals/fixtures/good_candidate.md --sources evals/fixtures/golden_pack.json
+  python3 evals/run_eval.py score evals/fixtures/good_candidate.md --sources evals/fixtures/golden_pack.json --memory evals/fixtures/memory_fixture.json
+  python3 evals/run_eval.py score evals/fixtures/frozen_facts.md --stage 1,4 --sources evals/fixtures/golden_pack.json
+  python3 evals/run_eval.py compare evals/fixtures/bad_baseline.md evals/fixtures/good_candidate.md --sources evals/fixtures/golden_pack.json --memory evals/fixtures/memory_fixture.json
   python3 evals/run_eval.py judge-prompt evals/fixtures/good_candidate.md --sources evals/fixtures/golden_pack.json
   python3 evals/run_eval.py judge-pairwise evals/fixtures/bad_baseline.md evals/fixtures/good_candidate.md --sources evals/fixtures/golden_pack.json
-  python3 evals/run_eval.py log-run --label v1 --model gemini-4-neon --digest draft.md --sources evals/fixtures/golden_pack.json
+  python3 evals/run_eval.py log-run --label v2 --model gemini-4-neon --digest draft.md --sources evals/fixtures/golden_pack.json
 """
 
 from __future__ import annotations
@@ -29,9 +30,16 @@ from evals.judge import (  # noqa: E402
     call_judge_api,
     merge_judge_result,
 )
-from evals.scorer import load_source_pack, score_digest  # noqa: E402
+from evals.scorer import load_source_pack  # noqa: E402
+from evals.stages import evaluate_pipeline  # noqa: E402
 
 DEFAULT_HISTORY = REPO_ROOT / "evals" / "results" / "history.jsonl"
+
+
+def _parse_stages(raw: str) -> list[str]:
+    if not raw or raw.strip().lower() == "all":
+        return ["1", "2", "3", "4", "5"]
+    return [s.strip() for s in raw.split(",") if s.strip() in ("1", "2", "3", "4", "5")]
 
 
 def _read_input(path_str: str) -> tuple[str, str]:
@@ -41,68 +49,127 @@ def _read_input(path_str: str) -> tuple[str, str]:
     return text, fmt
 
 
-def _print_score_report(report: dict[str, Any], label: str) -> None:
+def _read_optional_text(path_str: str | None) -> str | None:
+    if not path_str:
+        return None
+    return Path(path_str).read_text(encoding="utf-8")
+
+
+def _stage_summary_note(s_num: str, rep: dict[str, Any]) -> str:
+    m = rep.get("metrics") or {}
+    if m.get("skipped_for_quiet_window"):
+        return "quiet window"
+    if s_num == "1":
+        if m.get("quiet_window"):
+            return f"quiet ok={m.get('has_quiet_notice')}, padded={m.get('padded_stories')}"
+        recall = m.get("lead_story_recall")
+        r_txt = f"lead {recall['recall']:.0%}" if recall else f"{m.get('story_count', 0)} stories"
+        return f"{r_txt}, {len(m.get('splices') or [])} splices, {len(m.get('promo_leaks') or [])} promos"
+    if s_num == "2":
+        return (
+            f"arcs {len(m.get('matched_arcs') or [])} hit/{len(m.get('missed_arcs') or [])} miss, "
+            f"{len(m.get('delta_violations') or [])} delta, {len(m.get('resurfaced_seen') or [])} seen"
+        )
+    if s_num == "3":
+        r = m.get("readability") or {}
+        return (
+            f"mean {r.get('mean_sentence_length', 0):.1f}w, {len(r.get('long_sentences') or [])} >32w, "
+            f"FK {r.get('fk_grade', 0):.1f}, {len(m.get('cliches') or [])} clichés"
+        )
+    if s_num == "4":
+        return (
+            f"{len(m.get('dirty_urls') or [])} dirty, {len(m.get('paywall_bypass') or [])} bypass, "
+            f"{len(m.get('invented_urls') or [])} invented, {len(m.get('ungrounded_numbers') or [])} ungrounded"
+        )
+    if s_num == "5":
+        return (
+            f"{len(m.get('dropped_fields') or [])} dropped, {len(m.get('md_leaks') or [])} MD leaks, "
+            f"{len(m.get('external_urls') or [])} ext"
+        )
+    return ""
+
+
+def _print_waterfall(report: dict[str, Any], label: str) -> None:
     if "total_score" in report:
         print(f"=== {label} ===")
-        print(f"Total: {report['total_score']}/100  |  Band: {report['band']}")
-        print(f"Layer A: {report['layer_a_score']}/40  |  Layer B: {report['layer_b_score']}/60")
-        layer_a = report["layer_a"]
+        print(f"Composite: {report['total_score']}/100  |  Band: {report['band']}")
+        print(f"Layer A (Stages): {report['layer_a_score']}/40  |  Layer B (Judge): {report['layer_b_score']}/60")
+        wf = report["layer_a"]
     else:
-        layer_a = report
-        print(f"=== {label} ===")
-        print(f"Layer A: {layer_a['layer_a_score']}/40  |  Status: {layer_a['status']}")
+        wf = report
+        print(f"=== {label} (depth: {wf['depth']}, stages: {','.join(wf['stages_run'])}) ===")
 
-    gates = layer_a["failed_gates"]
-    print(f"Hard-Fail Gates: {'PASS' if not gates else 'BLOCKED (' + ', '.join(gates) + ')'}")
-    print("Dimensions (Layer A):")
-    for name, info in layer_a["dimensions"].items():
-        print(f"  - {name:<30} {info['score']:>2}/{info['max']}")
-    r = layer_a["metrics"]["readability"]
-    print(
-        f"Readability: {r['sentence_count']} sents, mean {r['mean_sentence_length']} words, "
-        f"{len(r['long_sentences'])} >32w, FK Grade {r['fk_grade']}"
-    )
-    recall = layer_a["metrics"].get("lead_story_recall")
-    if recall is not None:
-        print(f"Lead Story Recall: {recall['recall']:.0%} (matched: {', '.join(recall['matched']) or 'none'})")
+    print("-" * 92)
+    for s_num in wf["stages_run"]:
+        srep = wf["stages"][s_num]
+        note = _stage_summary_note(s_num, srep)
+        print(f"{srep['label']:<34} {srep['status']:<8} {srep['score']:>2}/{srep['max']}  ({note})")
+    print("-" * 92)
+
+    first_fail = wf.get("first_failure_stage")
+    if first_fail:
+        print(f"FIRST FAILURE STAGE: {wf['stages'][first_fail]['label']}")
+    gates = wf.get("failed_gates_detail") or []
+    if gates:
+        gate_txt = ", ".join(f"S{g['stage']}:{g['gate']}" for g in gates)
+        print(f"HARD-FAIL GATES: BLOCKED ({gate_txt})")
+    else:
+        print("HARD-FAIL GATES: PASS")
+    print(f"DETERMINISTIC TOTAL: {wf['deterministic_score']}/{wf['deterministic_max']} ({wf['status']})")
 
     if "layer_b_dimensions" in report:
-        print("Dimensions (Layer B):")
+        print("Layer B Judge:")
         for name, info in report["layer_b_dimensions"].items():
-            print(f"  - {name:<30} {info['points']:>2}/{info['max']} (grade {info['grade']})")
+            print(f"  - [{info['stage']:<11}] {name:<28} {info['points']:>2}/{info['max']} (grade {info['grade']})")
         if report.get("top_fix"):
             print(f"Top fix: {report['top_fix']}")
 
-    if layer_a["findings"]:
-        print(f"Findings ({len(layer_a['findings'])}):")
-        for f in layer_a["findings"][:12]:
-            prefix = f"Story #{f['story']}" if f["story"] else "Edition"
-            print(f"  [{prefix}] {f['message']}")
-        if len(layer_a["findings"]) > 12:
-            print(f"  ... and {len(layer_a['findings']) - 12} more")
+    all_findings = []
+    for s_num in wf["stages_run"]:
+        for f in wf["stages"][s_num]["findings"]:
+            all_findings.append((s_num, f))
+    if all_findings:
+        print(f"Findings ({len(all_findings)}):")
+        for s_num, f in all_findings[:12]:
+            st = f"Story #{f['story']}" if f.get("story") else "Edition"
+            print(f"  [S{s_num} · {st}] {f['message']}")
+        if len(all_findings) > 12:
+            print(f"  ... and {len(all_findings) - 12} more")
 
 
 def cmd_score(args: argparse.Namespace) -> int:
     text, fmt = _read_input(args.digest)
     pack = load_source_pack(args.sources)
-    layer_a = score_digest(text, source_pack=pack, input_format=fmt)
+    facts_text = _read_optional_text(args.facts)
+    mem_path = Path(args.memory) if args.memory else None
+    stages = _parse_stages(args.stage)
 
-    result: dict[str, Any] = layer_a
+    wf = evaluate_pipeline(
+        text,
+        stages=stages,
+        depth=args.depth,
+        source_pack=pack,
+        facts_text=facts_text,
+        memory_pack=mem_path,
+        input_format=fmt,
+    )
+
+    result: dict[str, Any] = wf
     if args.judge_json:
         judge_text = Path(args.judge_json).read_text(encoding="utf-8")
-        result = merge_judge_result(layer_a, judge_text)
+        result = merge_judge_result(wf, judge_text)
     elif args.run_judge:
-        prompt = build_single_judge_prompt(text, source_pack=pack, reader_lens=args.lens)
+        prompt = build_single_judge_prompt(text, source_pack=pack or facts_text, reader_lens=args.lens)
         judge_data = call_judge_api(prompt, provider=args.provider, model=args.judge_model)
-        result = merge_judge_result(layer_a, judge_data)
+        result = merge_judge_result(wf, judge_data)
 
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
-        _print_score_report(result, args.digest)
+        _print_waterfall(result, args.digest)
 
     if args.min_score is not None:
-        actual = result.get("total_score", result.get("layer_a_score", 0))
+        actual = result.get("total_score", result.get("deterministic_score", 0))
         if result.get("failed_gates") or actual < args.min_score:
             return 1
     return 0
@@ -110,27 +177,30 @@ def cmd_score(args: argparse.Namespace) -> int:
 
 def cmd_compare(args: argparse.Namespace) -> int:
     pack = load_source_pack(args.sources)
+    facts_text = _read_optional_text(args.facts)
+    mem_path = Path(args.memory) if args.memory else None
+    stages = _parse_stages(args.stage)
+
     text_a, fmt_a = _read_input(args.baseline)
     text_b, fmt_b = _read_input(args.candidate)
-    rep_a = score_digest(text_a, source_pack=pack, input_format=fmt_a)
-    rep_b = score_digest(text_b, source_pack=pack, input_format=fmt_b)
-    delta = rep_b["layer_a_score"] - rep_a["layer_a_score"]
+    rep_a = evaluate_pipeline(text_a, stages=stages, depth=args.depth, source_pack=pack, facts_text=facts_text, memory_pack=mem_path, input_format=fmt_a)
+    rep_b = evaluate_pipeline(text_b, stages=stages, depth=args.depth, source_pack=pack, facts_text=facts_text, memory_pack=mem_path, input_format=fmt_b)
+    delta = rep_b["deterministic_score"] - rep_a["deterministic_score"]
 
     if args.json:
         print(json.dumps({"baseline": rep_a, "candidate": rep_b, "delta": delta}, indent=2))
         return 0
 
-    print(f"{'Metric':<32} {'Baseline':>10} {'Candidate':>10} {'Delta':>8}")
-    print("-" * 64)
-    for name in rep_a["dimensions"]:
-        sa = rep_a["dimensions"][name]["score"]
-        sb = rep_b["dimensions"][name]["score"]
-        print(f"{name:<32} {sa:>7}/10 {sb:>7}/10 {sb - sa:>+8}")
-    print("-" * 64)
-    print(f"{'Layer A Total':<32} {rep_a['layer_a_score']:>7}/40 {rep_b['layer_a_score']:>7}/40 {delta:>+8}")
-    print(
-        f"{'Hard-Fail Gates':<32} {rep_a['status']:>10} {rep_b['status']:>10}"
-    )
+    print(f"{'Stage':<34} {'Baseline':>10} {'Candidate':>10} {'Delta':>8}")
+    print("-" * 66)
+    for s_num in stages:
+        sa = rep_a["stages"][s_num]["score"]
+        sb = rep_b["stages"][s_num]["score"]
+        lbl = rep_a["stages"][s_num]["label"]
+        print(f"{lbl:<34} {sa:>7}/20 {sb:>7}/20 {sb - sa:>+8}")
+    print("-" * 66)
+    print(f"{'Total':<34} {rep_a['deterministic_score']:>6}/{rep_a['deterministic_max']:<3} {rep_b['deterministic_score']:>6}/{rep_b['deterministic_max']:<3} {delta:>+8}")
+    print(f"{'Hard-Fail Gates':<34} {rep_a['status']:>10} {rep_b['status']:>10}")
     if rep_a["failed_gates"]:
         print(f"Baseline blocked by: {', '.join(rep_a['failed_gates'])}")
     if rep_b["failed_gates"]:
@@ -169,49 +239,66 @@ def cmd_judge_pairwise(args: argparse.Namespace) -> int:
 
 
 def cmd_benchmark(args: argparse.Namespace) -> int:
-    fixtures_dir = REPO_ROOT / "evals" / "fixtures"
-    golden_pack = load_source_pack(fixtures_dir / "golden_pack.json")
-    rows = [
-        ("bad_baseline.md", fixtures_dir / "bad_baseline.md", golden_pack),
-        ("good_candidate.md", fixtures_dir / "good_candidate.md", golden_pack),
-        ("sample-digest.md", REPO_ROOT / "examples" / "sample-digest.md", None),
+    fx = REPO_ROOT / "evals" / "fixtures"
+    golden = load_source_pack(fx / "golden_pack.json")
+    quiet = load_source_pack(fx / "quiet_pack.json")
+    mem = fx / "memory_fixture.json"
+
+    scenarios = [
+        ("bad_baseline.md", fx / "bad_baseline.md", ["1", "2", "3", "4", "5"], golden, mem),
+        ("good_candidate.md", fx / "good_candidate.md", ["1", "2", "3", "4", "5"], golden, mem),
+        ("frozen_facts.md (S1+4)", fx / "frozen_facts.md", ["1", "4"], golden, None),
+        ("quiet_response.md (S1)", fx / "quiet_response.md", ["1"], quiet, mem),
+        ("sample-digest.md", REPO_ROOT / "examples" / "sample-digest.md", ["1", "3", "4", "5"], None, None),
     ]
 
-    print(f"{'Fixture':<22} {'Status':<9} {'Layer A':>8} {'Coher':>6} {'Rhythm':>7} {'NoSlop':>7} {'Source':>7} {'MeanW':>6} {'FK':>5}")
-    print("-" * 86)
-    for label, path, pack in rows:
+    print(f"{'Scenario':<24} {'Status':<8} {'Score':>8} {'S1':>4} {'S2':>4} {'S3':>4} {'S4':>4} {'S5':>4}  {'First Fail'}")
+    print("-" * 88)
+    for label, path, stages, pack, memory_path in scenarios:
         text, fmt = _read_input(str(path))
-        rep = score_digest(text, source_pack=pack, input_format=fmt)
-        d = rep["dimensions"]
-        r = rep["metrics"]["readability"]
+        wf = evaluate_pipeline(text, stages=stages, source_pack=pack, memory_pack=memory_path, input_format=fmt)
+        cols = [str(wf["stages"][s]["score"]) if s in wf["stages"] else "-" for s in ("1", "2", "3", "4", "5")]
+        first = f"S{wf['first_failure_stage']}" if wf["first_failure_stage"] else "-"
         print(
-            f"{label:<22} {rep['status']:<9} {rep['layer_a_score']:>5}/40 "
-            f"{d['coherence_and_dedupe']['score']:>6} {d['sentence_rhythm']['score']:>7} "
-            f"{d['zero_overlap_and_anti_slop']['score']:>7} {d['source_hygiene_and_grounding']['score']:>7} "
-            f"{r['mean_sentence_length']:>6.1f} {r['fk_grade']:>5.1f}"
+            f"{label:<24} {wf['status']:<8} {wf['deterministic_score']:>3}/{wf['deterministic_max']:<4} "
+            f"{cols[0]:>4} {cols[1]:>4} {cols[2]:>4} {cols[3]:>4} {cols[4]:>4}  {first}"
         )
-        if rep["failed_gates"]:
-            print(f"  -> blocked by: {', '.join(rep['failed_gates'])}")
+        if wf["failed_gates"]:
+            print(f"  -> blocked by: {', '.join(wf['failed_gates'])}")
     return 0
 
 
 def cmd_log_run(args: argparse.Namespace) -> int:
     text, fmt = _read_input(args.digest)
     pack = load_source_pack(args.sources)
-    layer_a = score_digest(text, source_pack=pack, input_format=fmt)
+    facts_text = _read_optional_text(args.facts)
+    mem_path = Path(args.memory) if args.memory else None
+    stages = _parse_stages(args.stage)
+    wf = evaluate_pipeline(
+        text,
+        stages=stages,
+        depth=args.depth,
+        source_pack=pack,
+        facts_text=facts_text,
+        memory_pack=mem_path,
+        input_format=fmt,
+    )
     record: dict[str, Any] = {
         "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
         "label": args.label,
         "model": args.model,
         "digest": args.digest,
-        "sources": args.sources or "",
-        "status": layer_a["status"],
-        "layer_a_score": layer_a["layer_a_score"],
-        "failed_gates": layer_a["failed_gates"],
-        "dimensions": {k: v["score"] for k, v in layer_a["dimensions"].items()},
+        "depth": args.depth,
+        "stages_run": stages,
+        "status": wf["status"],
+        "deterministic_score": wf["deterministic_score"],
+        "deterministic_max": wf["deterministic_max"],
+        "first_failure_stage": wf["first_failure_stage"],
+        "failed_gates": wf["failed_gates"],
+        "stages": {s: wf["stages"][s]["score"] for s in stages},
     }
     if args.judge_json:
-        merged = merge_judge_result(layer_a, Path(args.judge_json).read_text(encoding="utf-8"))
+        merged = merge_judge_result(wf, Path(args.judge_json).read_text(encoding="utf-8"))
         record["layer_b_score"] = merged["layer_b_score"]
         record["total_score"] = merged["total_score"]
         record["band"] = merged["band"]
@@ -225,12 +312,16 @@ def cmd_log_run(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Broadsheet 100-point content quality eval harness.")
+    parser = argparse.ArgumentParser(description="Broadsheet 5-stage principle-backed eval harness.")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_score = sub.add_parser("score", help="Score a single digest (.md or .json).")
-    p_score.add_argument("digest", help="Path to Markdown digest or Issue Bundle JSON.")
-    p_score.add_argument("--sources", help="Optional path to source pack (.json or .md facts sheet).")
+    p_score = sub.add_parser("score", help="Score a digest or Stage 1 facts sheet across selected stages.")
+    p_score.add_argument("digest", help="Path to Markdown digest, facts.md, or Issue Bundle JSON.")
+    p_score.add_argument("--stage", default="all", help="Stages to run: 'all' or comma list e.g. '1,4' or '2,3'.")
+    p_score.add_argument("--depth", default="editorial", choices=["brief", "editorial", "in-depth"])
+    p_score.add_argument("--sources", help="Optional path to source pack (.json or .md).")
+    p_score.add_argument("--facts", help="Optional frozen Stage 1 facts.md for isolated Stage 2–4 checks.")
+    p_score.add_argument("--memory", help="Optional memory_fixture.json with active Story Arcs & seen URLs.")
     p_score.add_argument("--judge-json", help="Optional path to saved Layer B judge JSON.")
     p_score.add_argument("--run-judge", action="store_true", help="Call Layer B judge API if key is set.")
     p_score.add_argument("--provider", default="auto", choices=["auto", "gemini", "anthropic", "openai"])
@@ -240,11 +331,15 @@ def main(argv: list[str] | None = None) -> int:
     p_score.add_argument("--min-score", type=int, help="Exit 1 if score is below threshold or any gate fails.")
     p_score.set_defaults(func=cmd_score)
 
-    p_cmp = sub.add_parser("compare", help="Compare Layer A scores between baseline and candidate digests.")
+    p_cmp = sub.add_parser("compare", help="Compare baseline vs candidate stage by stage.")
     p_cmp.add_argument("baseline", help="Baseline digest path.")
     p_cmp.add_argument("candidate", help="Candidate digest path.")
+    p_cmp.add_argument("--stage", default="all")
+    p_cmp.add_argument("--depth", default="editorial", choices=["brief", "editorial", "in-depth"])
     p_cmp.add_argument("--sources", help="Optional path to source pack.")
-    p_cmp.add_argument("--json", action="store_true", help="Emit JSON output.")
+    p_cmp.add_argument("--facts", help="Optional frozen facts.md.")
+    p_cmp.add_argument("--memory", help="Optional memory_fixture.json.")
+    p_cmp.add_argument("--json", action="store_true")
     p_cmp.set_defaults(func=cmd_compare)
 
     p_jp = sub.add_parser("judge-prompt", help="Export Layer B single-digest judge prompt.")
@@ -263,14 +358,18 @@ def main(argv: list[str] | None = None) -> int:
     p_pw.add_argument("--out", help="Write prompt to file (and .key.json mapping).")
     p_pw.set_defaults(func=cmd_judge_pairwise)
 
-    p_bench = sub.add_parser("benchmark", help="Run built-in fixture comparison table.")
+    p_bench = sub.add_parser("benchmark", help="Run built-in 5-stage fixture waterfall table.")
     p_bench.set_defaults(func=cmd_benchmark)
 
     p_log = sub.add_parser("log-run", help="Append an experiment run to evals/results/history.jsonl.")
     p_log.add_argument("--label", required=True, help="Experiment label (e.g., prompt-v2).")
     p_log.add_argument("--model", required=True, help="Model used to generate the digest.")
     p_log.add_argument("--digest", required=True, help="Digest path.")
+    p_log.add_argument("--stage", default="all")
+    p_log.add_argument("--depth", default="editorial", choices=["brief", "editorial", "in-depth"])
     p_log.add_argument("--sources", help="Optional path to source pack.")
+    p_log.add_argument("--facts", help="Optional frozen facts.md.")
+    p_log.add_argument("--memory", help="Optional memory_fixture.json.")
     p_log.add_argument("--judge-json", help="Optional Layer B judge JSON path.")
     p_log.add_argument("--history", help="Override history JSONL path.")
     p_log.set_defaults(func=cmd_log_run)

@@ -4,13 +4,15 @@
 
 **Beat**: MARKETS & FINANCE
 
+**Arc**: Enterprise Agent Economics
+
 **By the Numbers**
 - `~$500M` — ClickHouse annualized revenue
 - `20:1` — Agent read-to-write ratio
 - `1¢–10¢` — Salesforce per-action agent fee
 
 **What's the TL;DR**
-ClickHouse is nearing $500M in yearly revenue at a $25B value. Databricks passed $8B, and Snowflake grew 45%. Teams copy data out of old SaaS apps so AI agents can read it without paying fees.
+Update: ClickHouse is nearing $500M in yearly revenue at a $25B value. Databricks passed $8B, and Snowflake grew 45%. Teams copy data out of old SaaS apps so AI agents can read it without paying fees.
 
 **Why It Matters**
 Enterprise agents mostly read data instead of writing it back. If your product builds on SaaS platforms, store a local read copy first. Assuming cheap, open live calls into Salesforce or Workday is a risky bet.

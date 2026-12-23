@@ -1,10 +1,19 @@
 {
-  "pack_id": "saas-ai-tolls-v1",
-  "description": "Public benchmark source pack modeling three overlapping enterprise database items, two unrelated consumer items (secondary/In Brief), and one sponsored promo that must be skipped.",
+  "pack_id": "saas-ai-tolls-v2",
+  "description": "Public benchmark source pack modeling three overlapping enterprise database items, one already-seen item, two unrelated consumer items (secondary/In Brief), one sponsored promo, and a synthetic publisher excerpt for excerpt-cap testing.",
   "expected_lead_keywords": [
     "ClickHouse",
     "Salesforce",
     "20:1"
+  ],
+  "expected_arcs": [
+    "Enterprise Agent Economics"
+  ],
+  "expected_counter_markers": [
+    "Amit Zavery",
+    "margins",
+    "observability",
+    "logs"
   ],
   "promo_markers": [
     "CloudSummit 2027",
@@ -17,6 +26,7 @@
       "title": "Salesforce AI Toll Could Be a Gift to Database Providers",
       "url": "https://www.theinformation.com/newsletters/applied-ai/salesforce-ai-toll-gift-database-providers",
       "role": "Reporting",
+      "article_excerpt": "Inside large enterprise engineering departments across North America this quarter, database architects are quietly assembling parallel analytical mirrors to shield their automated agent pipelines from unpredictable per-action surcharges levied by legacy software incumbents hoping to protect seat-based licensing revenue throughout next year.",
       "facts": [
         "ClickHouse is nearing $500M in annualized revenue at a $25B valuation.",
         "Databricks passed $8B in annualized revenue and Snowflake accelerated to 45% growth.",
@@ -53,6 +63,18 @@
       "role": "Analysis",
       "facts": [
         "Enterprise agents mostly read records rather than write them back, making 20:1 read-to-write workloads expensive under per-action fees."
+      ]
+    }
+  ],
+  "already_seen_items": [
+    {
+      "id": "seen-old-november",
+      "source": "Old Weekly",
+      "title": "Salesforce announces pricing rules for human-driven AI connectors",
+      "url": "https://example.com/old-weekly/salesforce-november-fees",
+      "role": "Reporting",
+      "facts": [
+        "Previously seen milestone from November 2026: Salesforce walked back extra fees on human-driven connectors."
       ]
     }
   ],

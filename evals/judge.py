@@ -1,9 +1,11 @@
 """Layer B Editorial Judge rubric (60 points), blind A/B pairwise prompt builder, and score merger.
 
-Designed to work with zero external dependencies:
+Each dimension is tagged to its owning pipeline stage and anchored against Broadsheet's
+product principles (including Publisher Care). Works with zero external dependencies:
 - Export strict JSON prompts to run in any chat assistant or model (`build_single_judge_prompt`,
   `build_pairwise_judge_prompt`).
-- Merge returned JSON back with Layer A scores into the 100-point composite score (`merge_judge_result`).
+- Merge returned JSON with either the 5-stage waterfall (`evaluate_pipeline`) or the
+  legacy 40-point `score_digest` report into the unified 100-point composite score.
 - Optionally call Gemini, Anthropic, or OpenAI REST APIs via stdlib `urllib` if an API key is set.
 """
 
@@ -23,26 +25,29 @@ SCORE_MAP = {1: 2, 3: 7, 5: 12}
 JUDGE_DIMENSIONS: list[dict[str, Any]] = [
     {
         "key": "aggregation_and_selection",
+        "stage": "Stage 1",
         "label": "Aggregation & Selection",
         "max_points": 12,
         "anchors": {
-            "5": "Picks the right lead stories, merges repeat coverage cleanly, skips promos, and keeps one story per dispatch with zero topic splicing.",
+            "5": "Picks the right lead stories, merges repeat coverage cleanly, skips promos, stays calm and honest on quiet days, and keeps one story per dispatch with zero topic splicing.",
             "3": "Mostly picks the right stories, but includes one minor distraction or leaves a loose edge between related notes.",
-            "1": "Splices unrelated stories together, buries the lead, duplicates coverage, or promotes sponsor noise.",
+            "1": "Splices unrelated stories together, buries the lead, duplicates coverage, uses unread-guilt language, or promotes sponsor noise.",
         },
     },
     {
         "key": "narrative_voice_and_flow",
-        "label": "Narrative Voice & Flow",
+        "stage": "Stage 2 + 3",
+        "label": "Arc Framing, Voice & Flow",
         "max_points": 12,
         "anchors": {
-            "5": "Reads like a calm, sharp human editor. Plain middle-school English, active verbs, varied rhythm, and smooth paragraph transitions.",
-            "3": "Clear and grammatical, but slightly stiff, formulaic, or rushed.",
-            "1": "Dense, robotic, choppy, or packed with abstract business jargon.",
+            "5": "Connects follow-ups to active Story Arcs by leading with what changed. Reads like a calm, sharp human editor in plain middle-school English with active verbs and smooth transitions.",
+            "3": "Clear and grammatical, but slightly stiff, formulaic, or misses a subtle tie to earlier arc history.",
+            "1": "Dense, robotic, choppy, packed with business jargon, or re-explains old background instead of the delta.",
         },
     },
     {
         "key": "tldr_precision",
+        "stage": "Stage 3",
         "label": "TL;DR Precision",
         "max_points": 12,
         "anchors": {
@@ -53,6 +58,7 @@ JUDGE_DIMENSIONS: list[dict[str, Any]] = [
     },
     {
         "key": "why_it_matters_sharpness",
+        "stage": "Stage 3",
         "label": "Sharpness of Why It Matters",
         "max_points": 12,
         "anchors": {
@@ -63,12 +69,13 @@ JUDGE_DIMENSIONS: list[dict[str, Any]] = [
     },
     {
         "key": "depth_and_grounding",
-        "label": "Depth & Grounding",
+        "stage": "Stage 3 + 4",
+        "label": "Depth, Grounding & Publisher Care",
         "max_points": 12,
         "anchors": {
-            "5": "Every More Details paragraph adds new mechanics, named examples, or a real counter-argument. Numbers and quotes trace directly to the source.",
-            "3": "Adds some detail, but reads like loose notes or has one minor imprecise claim.",
-            "1": "Repeats the TL;DR, invents a quote or number, or leans on bad/wrapped links.",
+            "5": "Every More Details paragraph adds new mechanics, named examples, or a real counter-argument. Summarizes in fresh words (no long copying), links cleanly to original publishers, and traces every stat and quote to its source.",
+            "3": "Adds some detail, but reads like loose notes or has one minor imprecise claim or thin attribution.",
+            "1": "Repeats the TL;DR, invents a quote or number, copies long publisher passages verbatim, or leans on wrapped/bypass links.",
         },
     },
 ]
@@ -97,7 +104,7 @@ def _format_source_block(source_pack: str | dict[str, Any] | None) -> str:
 def _format_rubric_text() -> str:
     lines: list[str] = []
     for dim in JUDGE_DIMENSIONS:
-        lines.append(f"### {dim['label']} (`{dim['key']}`, max {dim['max_points']} pts)")
+        lines.append(f"### [{dim['stage']}] {dim['label']} (`{dim['key']}`, max {dim['max_points']} pts)")
         for grade in ("5", "3", "1"):
             lines.append(f"- **{grade}**: {dim['anchors'][grade]}")
     return "\n".join(lines)
@@ -114,8 +121,9 @@ def build_single_judge_prompt(
         "You are a tough, fair human magazine editor grading a Broadsheet digest.\n"
         f"Reader lens: {reader_lens}\n\n"
         "Grade each of the 5 dimensions below using ONLY the integers 1, 3, or 5.\n"
-        "Do not reward wordiness or fancy words. Reward plain English, single-story focus, "
-        "sharp judgment, concrete examples, real counter-arguments, and verified facts.\n\n"
+        "Reward plain English, single-story focus, Story Arc delta framing, sharp judgment, "
+        "concrete examples, real counter-arguments, verified facts, and **Publisher Care** "
+        "(summarizing cleanly in original words, crediting writers and publishers, never copying long passages or bypassing paywalls).\n\n"
         "## Rubric\n"
         f"{_format_rubric_text()}\n\n"
         "## Source Material (Ground Truth)\n"
@@ -139,7 +147,7 @@ def build_single_judge_prompt(
         '    "why_it_matters_sharpness": "one short sentence",\n'
         '    "depth_and_grounding": "one short sentence"\n'
         "  },\n"
-        '  "top_fix": "the single highest-value change that would lift this draft most"\n'
+        '  "top_fix": "the single highest-value change (and which stage owns it) that would lift this draft most"\n'
         "}\n"
     )
 
@@ -169,7 +177,8 @@ def build_pairwise_judge_prompt(
     prompt = (
         "You are a tough, fair human magazine editor comparing two Broadsheet drafts of the same news.\n"
         f"Reader lens: {reader_lens}\n\n"
-        "Judge which draft is better overall using the 5 dimensions below. Do not reward length or jargon.\n\n"
+        "Judge which draft is better overall using the 5 dimensions below. Do not reward length or jargon.\n"
+        "Enforce Publisher Care: reward fresh summaries with clean links to original publishers.\n\n"
         "## Rubric\n"
         f"{_format_rubric_text()}\n\n"
         "## Source Material (Ground Truth)\n"
@@ -205,7 +214,7 @@ def _extract_json_object(raw: str) -> dict[str, Any]:
 
 
 def merge_judge_result(layer_a_report: dict[str, Any], judge_payload: dict[str, Any] | str) -> dict[str, Any]:
-    """Validate Layer B judge JSON and combine with Layer A (40 pts) into a 100-point result."""
+    """Validate Layer B judge JSON and combine with Layer A (40 pts) or 5-stage waterfall (normalized to 40 pts)."""
     data = _extract_json_object(judge_payload) if isinstance(judge_payload, str) else judge_payload
     raw_scores = data.get("scores") or {}
     reasons = data.get("reasons") or {}
@@ -222,13 +231,20 @@ def merge_judge_result(layer_a_report: dict[str, Any], judge_payload: dict[str, 
         pts = SCORE_MAP[grade]
         layer_b_score += pts
         dim_results[key] = {
+            "stage": dim["stage"],
             "grade": grade,
             "points": pts,
             "max": dim["max_points"],
             "reason": str(reasons.get(key, "")),
         }
 
-    layer_a_score = int(layer_a_report["layer_a_score"])
+    if "layer_a_score" in layer_a_report:
+        layer_a_score = int(layer_a_report["layer_a_score"])
+    else:
+        # 5-stage waterfall report (0..100 normalized -> 0..40 Layer A weight)
+        norm = int(layer_a_report.get("normalized_score", layer_a_report.get("deterministic_score", 0)))
+        layer_a_score = round(norm * 0.4)
+
     total_score = layer_a_score + layer_b_score
     failed_gates = list(layer_a_report.get("failed_gates") or [])
     band = _score_band(total_score, failed_gates)
