@@ -60,7 +60,8 @@ All outbound network fetches (RSS/Atom feeds and optional public Gemini share UR
 When running with `--transport http`:
 
 - **Stateless multi-instance default (`stateless=True`):** Eliminates cross-user cache exposure and multi-instance/scale-to-zero session loss by discarding all request data as soon as the HTTP response finishes. *(Optional `--stateful-sessions` for single-instance dev deployments isolates every cache by cryptographically random `Mcp-Session-Id` with a 30-minute idle TTL and `DELETE /mcp` purge.)*
-- **Proxy-safe per-IP rate limiting (`429 Too Many Requests` + `Retry-After`):** `extract_client_ip()` reads the **rightmost** trusted proxy hop (`BROADSHEET_TRUSTED_PROXY_HOPS=1`, `parts[-hops]`) when `BROADSHEET_TRUST_PROXY=1`, preventing attackers from evading limits by rotating spoofed leftmost `X-Forwarded-For` values.
+- **Proxy-safe per-IP rate limiting (`429 Too Many Requests` + `Retry-After`):** `extract_client_ip()` reads the **rightmost** trusted proxy hop (`BROADSHEET_TRUSTED_PROXY_HOPS=1`, `parts[-hops]`) when `BROADSHEET_TRUST_PROXY=1`, preventing attackers from evading limits by rotating spoofed leftmost `X-Forwarded-For` values. Repeated `X-Forwarded-For` headers are joined first, so a caller's own header line cannot hide the proxy's entry.
+- **Higher limit for assistant addresses:** Unknown IPs get 30 requests a minute. IPs in the ranges OpenAI, Google and Anthropic publish get 600, because many readers share them. The check uses the same proxy-verified IP. A match raises the limit and grants nothing else: it is not a login, and anyone using those assistants shares it. Fetched lists go through `core/net.py` over HTTPS. A list that is empty, malformed, or contains a range broader than `/12` (IPv4) or `/32` (IPv6) is ignored.
 - **Concurrency overload cap (`503 Service Unavailable` + `Retry-After: 2`):** Non-blocking `BoundedSemaphore` (`BROADSHEET_MAX_CONCURRENT_REQUESTS`, default `20`) rejects overload cleanly instead of exhausting container RAM or threads.
 - **Socket read timeout & body caps:** Per-connection socket timeout (`BROADSHEET_REQUEST_TIMEOUT`, default `15s` → `408`), max POST body size (`2 MiB` → `413`), invalid JSON (`400` / JSON-RPC `-32700`), and `Cache-Control: no-store` + `X-Content-Type-Options: nosniff` headers.
 - **Minimal operational logging:** Container logs emit only HTTP method, path, and status code—never request bodies, newsletter text, or tokens.
@@ -78,7 +79,7 @@ All controls above are continuously verified in GitHub Actions CI (`python3 -m u
 | Streaming byte cap & XXE blocking | `test_streaming_byte_cap_aborts_oversized_chunked_payload`, `test_xxe_and_doctype_rejected_in_rss`, `test_rss_allow_local_files_false_blocks_filesystem_paths` |
 | XSS & unsafe URL sanitization | `test_html_sanitizer_strips_xss_and_unsafe_urls`, `test_render_bundle_sanitizes_untrusted_json_and_supports_offline_mode`, `test_unwrap_url_rejects_unsafe_schemes_offline` |
 | Stateless multi-instance & session isolation/expiry | `test_http_stateless_multi_instance_workflow`, `test_http_cross_user_session_isolation_delete_and_stateless_fallback`, `test_http_stateful_session_ttl_expiry` |
-| Trusted-proxy XFF spoofing & HTTP overload | `test_http_trusted_proxy_spoofed_xff_cannot_evade_rate_limit`, `test_http_concurrency_overload_and_malformed_requests` |
+| Trusted-proxy XFF spoofing & HTTP overload | `test_http_trusted_proxy_spoofed_xff_cannot_evade_rate_limit`, `test_http_trusted_provider_ip_gets_higher_limit_and_unknown_ip_stays_limited`, `test_trusted_provider_ranges_refresh_and_reject_bad_lists`, `test_http_concurrency_overload_and_malformed_requests` |
 | PII & credential leakage guard | `test_zero_personal_data_leakage` |
 
 ---

@@ -5,13 +5,15 @@ from __future__ import annotations
 import datetime as dt
 import email.utils
 import html
+import http.client
 import re
 import xml.etree.ElementTree as ET
+import zlib
 from pathlib import Path
 from typing import Any
 
 from core.metrics import chunk_paragraphs, estimate_read_minutes
-from core.net import DEFAULT_MAX_BYTES, DEFAULT_MAX_REDIRECTS, safe_fetch_text
+from core.net import DEFAULT_MAX_BYTES, DEFAULT_MAX_REDIRECTS, URLSecurityError, safe_fetch_text
 from core.rubrics import classify_rubric
 from core.schema import (
     DEFAULT_PUBLICATION,
@@ -25,6 +27,14 @@ DEFAULT_UA = "BroadsheetReader/1.6 (+https://github.com/naheed/broadsheet)"
 MAX_FEED_BYTES = DEFAULT_MAX_BYTES  # 5 MiB
 MAX_FEED_ITEMS = 200
 _UNSAFE_XML_DECL_RE = re.compile(r"(?i)<!\s*(DOCTYPE|ENTITY)\b")
+
+
+class NothingNewError(RuntimeError):
+    """Every feed was read, but none has a story to show. The message is written for the reader."""
+
+
+class FeedError(ValueError):
+    """A feed could not be fetched or parsed."""
 
 
 def _strip_html(raw: str) -> str:
@@ -115,11 +125,14 @@ def parse_feed_xml(xml_text: str, source_hint: str = "") -> list[dict[str, Any]]
                         "published": published,
                     }
                 )
+    elif root_name not in ("rss", "rdf", "channel"):
+        raise ValueError(f"Not an RSS or Atom feed (the document is <{root_name}>).")
     else:
         # RSS 2.0 / RDF
         channel = next((ch for ch in root if _local_tag(ch.tag) == "channel"), root)
         feed_title = _child_text(channel, "title") or source_hint or "RSS Feed"
-        for item in channel:
+        # RSS 1.0 (RDF) puts its items beside <channel>, not inside it
+        for item in [*channel, *root] if root_name == "rdf" else channel:
             if len(items) >= MAX_FEED_ITEMS:
                 break
             if _local_tag(item.tag) != "item":
@@ -186,19 +199,34 @@ def ingest_rss(
     allow_local_files: bool = True,
     timezone: str | None = None,
 ) -> dict[str, Any]:
-    """Ingest one or more RSS/Atom feed URLs or local XML files into an Issue Bundle."""
+    """Ingest one or more RSS/Atom feed URLs or local XML files into an Issue Bundle.
+
+    Raises NothingNewError when every feed was read but none has a story to show, and
+    FeedError when a feed cannot be fetched or parsed. URLSecurityError, TimeoutError and
+    ConnectionError pass through unchanged because the MCP server reports them by type.
+    """
+    if max_stories < 1:
+        raise ValueError("max_stories must be at least 1.")
     tzinfo, tz_label = _resolve_timezone(timezone)
     per_feed_buckets: list[list[dict[str, Any]]] = []
     seen_urls: set[str] = set()
+    found_items = False
     now_utc = dt.datetime.now(dt.timezone.utc)
     now = now_utc.astimezone(tzinfo)
     cutoff = now_utc - dt.timedelta(hours=since_hours) if since_hours else None
     epoch = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
 
     for src in sources:
-        xml_text = _fetch_xml(src, allow_local_files=allow_local_files)
+        try:
+            xml_text = _fetch_xml(src, allow_local_files=allow_local_files)
+            items = parse_feed_xml(xml_text, source_hint=src)
+        except (URLSecurityError, TimeoutError, ConnectionError):
+            raise
+        except (OSError, ValueError, ET.ParseError, http.client.HTTPException, zlib.error) as exc:
+            raise FeedError(f"Could not read the feed '{src}': {exc}") from exc
+        found_items = found_items or bool(items)
         bucket: list[dict[str, Any]] = []
-        for it in parse_feed_xml(xml_text, source_hint=src):
+        for it in items:
             key = it["url"] or it["title"].lower()
             if key in seen_urls:
                 continue
@@ -226,7 +254,15 @@ def ingest_rss(
         round_idx += 1
 
     if not selected:
-        raise RuntimeError("No RSS/Atom items matched the provided feeds and time window.")
+        if found_items:
+            window = "hour" if since_hours == 1 else f"{since_hours} hours"
+            raise NothingNewError(
+                f"Little has changed: your feeds have no new stories from the last {window}, "
+                "so there is no new issue to read."
+            )
+        raise NothingNewError(
+            "Little has changed: your feeds list no stories right now, so there is no new issue to read."
+        )
 
     stories: list[dict[str, Any]] = []
     issue_sources: list[dict[str, str]] = []

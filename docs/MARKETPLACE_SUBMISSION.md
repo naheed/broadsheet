@@ -9,7 +9,7 @@ This playbook is the maintainer dossier for validating, packaging, and submittin
 | Platform | Package Format &amp; Manifest | Distribution Scope | Local Validation Command | Current Status / Remaining Steps |
 | --- | --- | --- | --- | --- |
 | **Google Antigravity** | GitHub repo + root [`plugin.json`](../plugin.json) | Antigravity Marketplace | `agy plugin validate --strict .` | **Submitted &amp; validated** (`--target antigravity` CSP-pure verified in CI). |
-| **Google Connected Apps** | Hosted Streamable HTTP MCP (`/mcp/v1`) + [`assets/icon-512.png`](../assets/icon-512.png) + `ui://broadsheet/magazine` | Gemini App &amp; Search AI Mode | `python3 -m unittest discover -s tests -v` + `gemini.google.com/devmode` | **Dev Mode ready** (`initialize.instructions`, `TextContent` UI fallback, inline pills, `/.well-known/google-connected-apps`). Remaining: redeploy Cloud Run → test in `gemini.google.com/devmode` → apply for preview (and ship v2 OAuth/Firestore backend before production review). |
+| **Google Connected Apps** | Hosted Streamable HTTP MCP (`/mcp/v1`) + [`assets/icon-512.png`](../assets/icon-512.png) + `ui://broadsheet/magazine` | Gemini App &amp; Search AI Mode | `python3 -m unittest discover -s tests -v` + `gemini.google.com/devmode` | **Dev Mode ready** (`initialize.instructions`, `TextContent` UI fallback, inline pills, `/.well-known/google-connected-apps`). Remaining: apply for console access → test in `gemini.google.com/devmode` → submit v1 for review. Accounts (OAuth and Firestore, [#3](https://github.com/naheed/broadsheet/issues/3)) are not needed for this submission. |
 | **Anthropic Directory** | Subfolder [`claude-directory-plugin/`](../claude-directory-plugin/) *(zero local code; paired with remote MCP connector)* | Claude Code, Cowork, `claude.ai` | `claude plugin validate ./claude-directory-plugin --strict` | **MCP connector live; plugin bundle in review** (submitted, waiting for approval). Remaining: plugin reaches **Published**. Tracked in [#6](https://github.com/naheed/broadsheet/issues/6); see [section 2](#2-anthropic-plugin-directory-claudeaidirectorymanage). |
 | **OpenAI Plugin Directory** | Remote-MCP ZIP via [`tools/build_openai_zip.py`](../tools/build_openai_zip.py) + [`.codex-plugin/plugin.json`](../.codex-plugin/plugin.json) + generated `.mcp.json` | ChatGPT Web + Codex Directory | `python3 -m zipfile -t dist/...zip` + MCP Inspector | **Hosted MCP live** (`https://broadsheet-mcp.cloud.run/mcp`). Remaining: record 60s demo video → build ZIP → verify domain token → submit. |
 
@@ -154,12 +154,21 @@ Covers the consumer **Gemini app** (`@Broadsheet`) and **Google Search AI Mode**
 3. Inspect **Tool Schemas** (verify server instructions, safety badges, and flat schemas) and **Event Log** (verify latency, 200 OK, and `ui://broadsheet/magazine` inline rendering).
 4. Apply for Google Connected Console preview at `https://developers.google.com/connected-apps`.
 
-### Console Listing Metadata (Phase 2 — Production Review)
+### Console Listing Metadata (Production Review of v1)
+
+This listing covers only what the five stateless `/mcp/v1` tools do. Google's [console steps](https://developers.google.com/connected-apps/gpc/perform-the-steps) accept **No** for "Does your server require authorization?", so choose **No**. OAuth and Firestore belong to v2 ([#3](https://github.com/naheed/broadsheet/issues/3)) and do not block this review.
+
 - **Category:** Productivity *(cannot be changed after creation)*.
-- **Description (<30 words):** *"Turn subscribed feeds and digests into a calm, zero-duplication catch-up edition with verified figures, tailored takeaways, saved dispatches, and three reading modes."* (22 words)
+- **Description** *(one sentence, under 30 words)*: *"Combine the public feeds you choose, or notes you paste, into one magazine issue with links to the original sources and three reading modes."* (24 words)
 - **Icon:** [`assets/icon-512.png`](../assets/icon-512.png) (512×512 PNG).
-- **Example Prompts** *(≥2 starting with `@Broadsheet`, ≥1 natural mention)*:
-  - `@Broadsheet catch me up on what changed since my last check-in`
-  - `@Broadsheet build an AI research issue from today's top feeds in technical mode`
-  - `Find the stories I saved in Broadsheet this month about open-weight models`
+- **Capabilities** *(at least 3, one per entry, no leading numbers)*:
+  - `Combine the public RSS or Atom feeds you choose into one magazine issue`
+  - `Turn a pasted news digest or reading notes into a magazine issue`
+  - `Switch an issue between Brief, Editorial and Technical reading modes`
+  - `Explain the three reading modes and what each one is best for`
+- **Example prompts** *(at least 3: two or more start with `@Broadsheet`, one or more uses the name mid-sentence; enter them without quotation marks)*:
+  - `@Broadsheet build a technical mode issue from https://blog.python.org/feeds/posts/default`
+  - `@Broadsheet make a brief mode issue from https://www.nasa.gov/feed/ and https://www.sciencedaily.com/rss/top/science.xml`
+  - `Show me the reading modes in Broadsheet and pick one for a 90-second scan`
+- **Keep out of the v1 listing:** catch-up since the last visit, saved stories and reading history. They need accounts, so their prompts are kept in [#3](https://github.com/naheed/broadsheet/issues/3).
 - **Privacy / Terms URLs:** `https://github.com/naheed/broadsheet/blob/main/PRIVACY.md` and `TERMS.md`.
