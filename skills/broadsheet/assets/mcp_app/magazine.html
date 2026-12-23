@@ -100,27 +100,22 @@
       color: var(--fg);
       font-family: var(--font-sans);
       line-height: 1.55;
-      min-height: 100vh;
     }
 
-    /* Calm 3-Zone Sticky Header */
+    /* Calm Compact Toolbar (non-sticky, wraps cleanly inside inline cards) */
     .bs-header {
-      position: sticky;
-      top: 0;
-      z-index: 30;
-      background: color-mix(in srgb, var(--bg) 94%, transparent);
-      backdrop-filter: blur(10px);
+      background: var(--bg);
       border-bottom: 1px solid var(--border);
     }
     .bs-header-inner {
       max-width: var(--measure);
       margin: 0 auto;
-      padding: 0 20px;
-      min-height: 50px;
+      padding: 8px 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      flex-wrap: wrap;
+      gap: 8px 10px;
       font-size: 12px;
     }
     .bs-brand {
@@ -138,28 +133,29 @@
       text-overflow: ellipsis;
       max-width: 220px;
     }
-    .bs-tabs {
+    .bs-tabs, .bs-theme-pills {
       display: flex;
       align-items: center;
-      gap: 2px;
-      flex-shrink: 0;
+      flex-wrap: wrap;
+      gap: 3px;
     }
-    .bs-tab, .bs-btn, .bs-select, .bs-icon-btn {
+    .bs-tab, .bs-btn, .bs-pill, .bs-icon-btn {
       font-family: var(--font-sans);
-      font-size: 12px;
+      font-size: 11.5px;
       color: var(--muted);
       background: transparent;
       border: 1px solid transparent;
       border-radius: 6px;
-      padding: 5px 9px;
+      padding: 4px 8px;
       cursor: pointer;
       transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
     }
-    .bs-tab:hover, .bs-btn:hover, .bs-icon-btn:hover {
+    .bs-pill { border-radius: 999px; }
+    .bs-tab:hover, .bs-btn:hover, .bs-pill:hover, .bs-icon-btn:hover {
       color: var(--fg);
       background: var(--surface);
     }
-    .bs-tab.active {
+    .bs-tab.active, .bs-pill.active {
       color: var(--fg);
       background: var(--surface);
       border-color: var(--border);
@@ -179,13 +175,6 @@
       vertical-align: 1px;
     }
     .bs-tab-badge[hidden] { display: none; }
-    .bs-select {
-      color: var(--fg);
-      border: 1px solid var(--border);
-      background: var(--surface);
-      padding: 4px 8px;
-      height: 28px;
-    }
     .bs-icon-btn {
       display: inline-flex;
       align-items: center;
@@ -196,19 +185,21 @@
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--fg);
+      flex-shrink: 0;
     }
     .bs-icon-btn:hover { background: var(--surface-hover); }
     .bs-controls {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 6px;
-      flex-shrink: 0;
+      min-width: 0;
     }
 
     @media (max-width: 640px) {
       .bs-header-inner { padding: 6px 12px; gap: 6px; flex-wrap: wrap; }
       .bs-brand-label { display: none; }
-      .bs-tab { padding: 4px 7px; font-size: 11.5px; }
+      .bs-tab, .bs-pill { padding: 4px 7px; font-size: 11px; }
     }
 
     /* Container & Masthead */
@@ -829,13 +820,13 @@
       </div>
 
       <div class="bs-controls">
-        <select id="themeSelect" class="bs-select" aria-label="Reading theme">
-          <option value="editorial">Editorial</option>
-          <option value="smart-brevity">Smart Brevity</option>
-          <option value="salmon-broadsheet">Salmon</option>
-          <option value="minimal-brief">Minimal Brief</option>
-          <option value="dev-digest">Dev Digest</option>
-        </select>
+        <div class="bs-theme-pills" role="radiogroup" aria-label="Reading theme">
+          <button class="bs-pill active" data-theme-pick="editorial" role="radio" aria-checked="true" type="button">Editorial</button>
+          <button class="bs-pill" data-theme-pick="smart-brevity" role="radio" aria-checked="false" type="button">Smart Brevity</button>
+          <button class="bs-pill" data-theme-pick="salmon-broadsheet" role="radio" aria-checked="false" type="button">Salmon</button>
+          <button class="bs-pill" data-theme-pick="minimal-brief" role="radio" aria-checked="false" type="button">Minimal</button>
+          <button class="bs-pill" data-theme-pick="dev-digest" role="radio" aria-checked="false" type="button">Dev</button>
+        </div>
         <button id="modeBtn" class="bs-icon-btn" type="button" aria-label="Switch color mode" title="Toggle light or dark mode"></button>
       </div>
     </div>
@@ -984,8 +975,11 @@
         const effectiveMode = (state.theme === "dev-digest" && !state.modeExplicit) ? "dark" : state.mode;
         root.setAttribute("data-mode", effectiveMode);
 
-        const sel = document.getElementById("themeSelect");
-        if (sel && sel.value !== state.theme) sel.value = state.theme;
+        document.querySelectorAll("[data-theme-pick]").forEach(btn => {
+          const active = btn.dataset.themePick === state.theme;
+          btn.classList.toggle("active", active);
+          btn.setAttribute("aria-checked", active ? "true" : "false");
+        });
 
         const modeBtn = document.getElementById("modeBtn");
         if (modeBtn) {
@@ -1364,11 +1358,57 @@
         const next = document.getElementById("focusNext");
         if (prev) prev.addEventListener("click", () => { state.focusIdx -= 1; render(); });
         if (next) next.addEventListener("click", () => { state.focusIdx += 1; render(); });
+        notifySize();
+      }
+
+      function notifySize() {
+        if (!window.parent || window.parent === window) return;
+        const height = Math.ceil(document.documentElement.scrollHeight || document.body.scrollHeight || 0);
+        const width = Math.ceil(document.documentElement.scrollWidth || document.body.scrollWidth || 0);
+        if (height > 0) {
+          window.parent.postMessage({
+            jsonrpc: "2.0",
+            method: "ui/notifications/size-changed",
+            params: { width, height }
+          }, "*");
+        }
+      }
+
+      function extractToolObject(payload) {
+        if (!payload || typeof payload !== "object") return null;
+        if (payload.structuredContent && typeof payload.structuredContent === "object") {
+          return payload.structuredContent;
+        }
+        if (payload.bundle || Array.isArray(payload.editions)) {
+          return payload;
+        }
+        if (payload.result && typeof payload.result === "object") {
+          const inner = extractToolObject(payload.result);
+          if (inner) return inner;
+        }
+        if (Array.isArray(payload.content)) {
+          for (const item of payload.content) {
+            if (item && item.type === "text" && typeof item.text === "string") {
+              const trimmed = item.text.trim();
+              if (trimmed.startsWith("{")) {
+                try {
+                  const parsed = JSON.parse(trimmed);
+                  if (parsed && typeof parsed === "object" && (parsed.bundle || Array.isArray(parsed.editions))) {
+                    return parsed;
+                  }
+                } catch (_) {
+                  // Ignore non-JSON text blocks
+                }
+              }
+            }
+          }
+        }
+        return null;
       }
 
       function ingestPayload(payload) {
-        if (!payload || typeof payload !== "object") return;
-        const sc = payload.structuredContent || payload;
+        const sc = extractToolObject(payload);
+        if (!sc) return;
         if (sc.theme && VALID_THEMES.has(sc.theme)) {
           state.theme = sc.theme;
         }
@@ -1393,12 +1433,15 @@
           render();
         });
       });
-      document.getElementById("themeSelect").addEventListener("change", e => {
-        if (VALID_THEMES.has(e.target.value)) {
-          state.theme = e.target.value;
-          state.toggled.clear();
-          render();
-        }
+      document.querySelectorAll("[data-theme-pick]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const picked = btn.dataset.themePick;
+          if (VALID_THEMES.has(picked)) {
+            state.theme = picked;
+            state.toggled.clear();
+            render();
+          }
+        });
       });
       document.getElementById("modeBtn").addEventListener("click", () => {
         const cur = document.documentElement.getAttribute("data-mode") || "light";
@@ -1415,6 +1458,10 @@
         else if (state.view === "focus" && (e.key === "j" || e.key === "ArrowRight")) { state.focusIdx += 1; render(); }
         else if (state.view === "focus" && (e.key === "k" || e.key === "ArrowLeft")) { state.focusIdx -= 1; render(); }
       });
+
+      if (typeof ResizeObserver !== "undefined" && document.body) {
+        new ResizeObserver(() => notifySize()).observe(document.body);
+      }
 
       // MCP Apps JSON-RPC over window.postMessage bridge (io.modelcontextprotocol/ui)
       window.addEventListener("message", event => {
@@ -1437,6 +1484,7 @@
             if (window.parent && window.parent !== window) {
               window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized" }, "*");
             }
+            notifySize();
           }
         } else if (data.type === "broadsheet:preview" && data.payload) {
           ingestPayload(data.payload);
@@ -1473,6 +1521,7 @@
       }
 
       applySurface();
+      notifySize();
     })();
   </script>
 </body>

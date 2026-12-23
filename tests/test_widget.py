@@ -386,7 +386,7 @@ class TestWidgetHeadlessBrowser(unittest.TestCase):
             )
             try:
                 for theme in themes:
-                    page.select_option("#themeSelect", theme)
+                    page.locator(f'[data-theme-pick="{theme}"]').click()
                     page.wait_for_timeout(40)
                     self.assertEqual(page.evaluate("document.documentElement.getAttribute('data-theme')"), theme)
 

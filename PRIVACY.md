@@ -13,7 +13,7 @@ Broadsheet is an open-source, MIT-licensed plugin, Agent Skill, and Model Contex
 - **AI Synthesis (Your Chosen AI Host):** When you ask an AI assistant (Google Antigravity, Anthropic Claude, or OpenAI Codex/ChatGPT) to synthesize your newsletters or notes, the content you include in that conversation is processed by **your chosen AI provider** under that provider's own privacy policy and workspace terms.
 
 ### Mode B — Optional Hosted Remote MCP Mode (`mcp_server.py --transport http`)
-If you connect a web client (such as ChatGPT Web or Claude.ai Remote Connectors) to a remotely hosted Broadsheet HTTPS MCP endpoint:
+If you connect a web client (such as Google Gemini Connected Apps, ChatGPT Web, or Claude.ai Remote Connectors) to a remotely hosted Broadsheet HTTPS MCP endpoint:
 - **In-Transit Processing:** Markdown digests, Issue Bundle JSON, and public RSS/Atom URLs you submit in tool calls are transmitted over HTTPS to that hosted MCP server solely to parse, sanitize, and render your Broadsheet issue.
 - **Stateless Zero-Retention Execution (Default):** In default remote HTTP mode (`--transport http`), Broadsheet executes **100% statelessly** across multi-instance serverless deployments (such as Google Cloud Run). User content is processed transiently in memory during the request and **discarded immediately when the HTTP response completes**—nothing is cached across requests, shared across users, or written to disk or a database. *(If an operator explicitly enables single-instance `--stateful-sessions` mode, volatile RAM caches are strictly scoped to random `Mcp-Session-Id` tokens with a 30-minute idle TTL and immediate `DELETE /mcp` purge.)*
 - **Zero Disk Persistence of User Content:** Remote HTTP mode disables local file writes (`output_path`) and local profile writes (`broadsheet_profile`).
@@ -36,11 +36,13 @@ If you connect a web client (such as ChatGPT Web or Claude.ai Remote Connectors)
 
 ---
 
-## 3. Data Retention & User Control
+## 3. Data Retention, Management & Deletion
 
-- **Local mode:** You control and can delete `~/.config/broadsheet/profile.json` and any rendered `.html` / `.json` files on your device at any time.
-- **Hosted remote MCP mode (`--transport http`, default):** **Zero retention.** Submitted content exists transiently in process memory only for the duration of the HTTP request and is discarded immediately once the response completes.
-- **Optional self-hosted `--stateful-sessions` mode:** If an operator explicitly opts into single-instance stateful sessions, caches live strictly in volatile RAM scoped to a random `Mcp-Session-Id` with a 30-minute idle TTL and can be purged immediately via `broadsheet_delete_issue(issue_id="all")` or `DELETE /mcp`.
+- **Hosted remote MCP mode (`--transport http`, default):** **Zero retention.** Submitted content exists transiently in process memory only for the duration of the HTTP request and is discarded immediately once the response completes. There is no server-side account database or persistent user data to delete.
+- **Disconnecting from Gemini / AI Hosts:** You can disconnect Broadsheet at any time from your AI host's Connected Apps / Plugins settings (for example, **Gemini → Settings & help → Connected apps**). Disconnecting immediately stops your host from sending requests to Broadsheet.
+- **Local mode:** You control and can delete `~/.config/broadsheet/profile.json` and any rendered `.html` / `.json` files on your device at any time (`rm -rf ~/.config/broadsheet`).
+- **Optional self-hosted `--stateful-sessions` mode:** If an operator explicitly opts into single-instance stateful sessions, caches live strictly in volatile RAM scoped to a random `Mcp-Session-Id` with a 30-minute idle TTL and can be purged immediately via `broadsheet_delete_issue(issue_id="all")` or `DELETE /mcp` (or `DELETE /mcp/v1`).
+- **Data-deletion & privacy inquiries:** If you need confirmation or assistance regarding any data handled by the maintainer-hosted instance, open a request at [github.com/naheed/broadsheet/issues](https://github.com/naheed/broadsheet/issues).
 
 ---
 

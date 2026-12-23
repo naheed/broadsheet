@@ -60,6 +60,14 @@ SUPPORTED_PROTOCOL_VERSIONS = {
     "2024-11-05",
 }
 DEFAULT_PROTOCOL_VERSION = "2025-06-18"
+SERVER_INSTRUCTIONS = (
+    "Broadsheet is a personal editorial reader and magazine publisher that transforms "
+    "structured news digests, reading notes, and public RSS/Atom feeds into calm, "
+    "zero-duplication editions with key figures, role-tailored takeaways, canonical "
+    "primary-source citations, and an interactive five-theme magazine viewer. Use it "
+    "when the user wants to compile, organize, or read news briefings, feeds, or "
+    "editorial summaries in a magazine layout, or switch reading themes."
+)
 
 LOCAL_STDIO_SESSION_ID = "local-stdio"
 DEFAULT_SESSION_TTL_SECONDS = 1800  # 30 minutes
@@ -1333,6 +1341,7 @@ class BroadsheetMCPServer:
                         "name": SERVER_NAME,
                         "version": SERVER_VERSION,
                     },
+                    "instructions": SERVER_INSTRUCTIONS,
                 }
             elif method == "ping":
                 result = {}
@@ -1375,6 +1384,16 @@ class BroadsheetMCPServer:
         except ValueError as exc:
             return (
                 {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": str(exc)}},
+                None,
+            )
+        except TimeoutError as exc:
+            return (
+                {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32500, "message": f"Deadline exceeded: {exc}"}},
+                None,
+            )
+        except ConnectionError as exc:
+            return (
+                {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32502, "message": f"Service unavailable: {exc}"}},
                 None,
             )
         except Exception as exc:
@@ -1450,6 +1469,12 @@ def build_http_server(
     )
     verify_path = os.environ.get("BROADSHEET_VERIFY_PATH", "").strip()
     verify_token = os.environ.get("BROADSHEET_VERIFY_TOKEN", "")
+    google_verify_tokens = [
+        tok.strip()
+        for tok in os.environ.get("BROADSHEET_GOOGLE_CONNECTED_APPS_TOKENS", "").split(",")
+        if tok.strip()
+    ]
+    mcp_paths = {"/mcp", "/mcp/v1"}
 
     class _MCPHTTPHandler(BaseHTTPRequestHandler):
         def setup(self) -> None:
@@ -1496,6 +1521,9 @@ def build_http_server(
 
         def do_GET(self) -> None:  # noqa: N802
             req_path = self.path.split("?", 1)[0]
+            if google_verify_tokens and req_path == "/.well-known/google-connected-apps":
+                self._send_json(HTTPStatus.OK, {"verification_tokens": google_verify_tokens})
+                return
             if verify_path and verify_token and req_path == verify_path:
                 body = verify_token.encode("utf-8")
                 self.send_response(HTTPStatus.OK)
@@ -1516,21 +1544,22 @@ def build_http_server(
                         "stateless": server.stateless,
                         "session_isolation": True,
                         "mcp_endpoint": "/mcp",
+                        "mcp_endpoints": ["/mcp", "/mcp/v1"],
                     },
                 )
                 return
-            if req_path.rstrip("/") == "/mcp":
+            if req_path.rstrip("/") in mcp_paths:
                 self._send_json(
                     HTTPStatus.METHOD_NOT_ALLOWED,
-                    {"error": "Method not allowed. POST JSON-RPC 2.0 requests to /mcp."},
+                    {"error": "Method not allowed. POST JSON-RPC 2.0 requests to /mcp or /mcp/v1."},
                     extra_headers={"Allow": "POST, DELETE"},
                 )
                 return
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found. POST JSON-RPC 2.0 to /mcp."})
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found. POST JSON-RPC 2.0 to /mcp or /mcp/v1."})
 
         def do_DELETE(self) -> None:  # noqa: N802
-            if self.path.split("?", 1)[0].rstrip("/") != "/mcp":
-                self._send_json(HTTPStatus.NOT_FOUND, {"error": "DELETE /mcp to terminate a session."})
+            if self.path.split("?", 1)[0].rstrip("/") not in mcp_paths:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "DELETE /mcp or /mcp/v1 to terminate a session."})
                 return
             if server.stateless:
                 self.send_response(HTTPStatus.NO_CONTENT)
@@ -1547,8 +1576,8 @@ def build_http_server(
             self.end_headers()
 
         def do_POST(self) -> None:  # noqa: N802
-            if self.path.split("?", 1)[0].rstrip("/") != "/mcp":
-                self._send_json(HTTPStatus.NOT_FOUND, {"error": "POST JSON-RPC 2.0 requests to /mcp."})
+            if self.path.split("?", 1)[0].rstrip("/") not in mcp_paths:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "POST JSON-RPC 2.0 requests to /mcp or /mcp/v1."})
                 return
             if not concurrency_sem.acquire(blocking=False):
                 self._send_json(
