@@ -291,7 +291,7 @@ def parse_markdown_edition(
 
             section_re = re.compile(
                 r"(?im)^\s*\*\*\s*(Beat|Arc|By the Numbers|What'?s the TL;?DR|TL;?DR|The Brief|"
-                r"Why It Matters|Pull Quote|More Details|In Depth|Sources)\s*:?\s*\*\*\s*:?\s*"
+                r"Why It Matters|Pull Quote|More Details|In Depth|Go Deeper|Sources)\s*:?\s*\*\*\s*:?\s*"
             )
             sec_matches = list(section_re.finditer(block))
 
@@ -302,6 +302,7 @@ def parse_markdown_edition(
             why = ""
             explicit_quote = ""
             details = ""
+            deeper = ""
             sources_block = ""
 
             if sec_matches:
@@ -322,6 +323,8 @@ def parse_markdown_edition(
                         why = val
                     elif "quote" in label:
                         explicit_quote = re.sub(r"^>\s*", "", val).strip('"“”* \n')
+                    elif "go deeper" in label:
+                        deeper = val
                     elif "detail" in label or "depth" in label:
                         details = val
                     elif label == "sources":
@@ -336,14 +339,15 @@ def parse_markdown_edition(
                 rubric = explicit_beat
                 motif = motif_for_rubric(explicit_beat)
             else:
-                rubric, motif = classify_rubric(headline, f"{tldr} {details}")
+                rubric, motif = classify_rubric(headline, f"{tldr} {details} {deeper}")
 
             explicit_sources = parse_sources_block(sources_block) if sources_block else []
-            story_links = extract_links(f"{tldr}\n{why}\n{details}", explicit_sources=explicit_sources)
+            story_links = extract_links(f"{tldr}\n{why}\n{details}\n{deeper}", explicit_sources=explicit_sources)
             cite_map = {lk["url"]: lk["index"] for lk in story_links}
             story_key = f"{issue_number}:{story_num}"
 
             details = trim_tldr_echo(details, tldr)
+            deeper = trim_tldr_echo(deeper, tldr) if deeper else ""
             explicit_stats = dedupe_stats(parse_by_the_numbers(numbers_block), limit=3) if numbers_block else []
             if sec_matches:
                 # Structured Broadsheet Markdown: respect the editor's decision to omit optional blocks.
@@ -370,8 +374,13 @@ def parse_markdown_edition(
                 f"<p>{md_inline_to_html(p, cite_map=cite_map, story_key=story_key)}</p>"
                 for p in detail_paras
             )
+            deeper_paras = chunk_paragraphs(deeper, max_words=85) if deeper else []
+            deeper_html = "\n".join(
+                f"<p>{md_inline_to_html(p, cite_map=cite_map, story_key=story_key)}</p>"
+                for p in deeper_paras
+            )
 
-            full_text = f"{tldr} {why} {details}"
+            full_text = f"{tldr} {why} {details} {deeper}"
 
             stories.append(
                 {
@@ -383,9 +392,11 @@ def parse_markdown_edition(
                     "tldr_md": tldr,
                     "why_md": why,
                     "details_md": details,
+                    "deeper_md": deeper,
                     "tldr_html": md_inline_to_html(tldr, cite_map=cite_map, story_key=story_key),
                     "why_html": md_inline_to_html(why, cite_map=cite_map, story_key=story_key) if why else "",
                     "details_html": details_html,
+                    "deeper_html": deeper_html,
                     "links": story_links,
                     "key_figures": key_figures,
                     "stats": stats,

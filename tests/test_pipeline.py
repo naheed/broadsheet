@@ -409,6 +409,40 @@ class TestIngestionAndRendering(unittest.TestCase):
         from render.engine import scan_external_resource_urls
         self.assertEqual(scan_external_resource_urls(offline_html), [])
 
+    def test_go_deeper_layer_ingests_and_sanitizes(self) -> None:
+        from core.sanitize import sanitize_bundle_for_render
+
+        md = (
+            "## 1. Layered Story Test\n\n"
+            "**Beat**: Markets & Finance\n\n"
+            "**What's the TL;DR**\n"
+            "Meridian shifted $1.1B from buybacks into two U.S. factories.\n\n"
+            "**Why It Matters**\n"
+            "Holders wait 18 months for payback.\n\n"
+            "**More Details**\n"
+            "Orders rose 22% from North American warehouses.\n\n"
+            "**Go Deeper**\n"
+            "What the deeper check adds: The call revealed 42% of backlog sits with two auto customers.\n\n"
+            "Credit notes from [Crest Credit](https://example.org/crest/note) show net debt at 1.2x EBITDA.\n\n"
+            "**Sources**\n"
+            "1. [Meridian Release](https://example.org/meridian/release) — Primary\n"
+        )
+        bundle = ingest_markdown(md, timestamp_iso="2026-12-23T08:00:00Z")
+        self.assertEqual(validate_bundle(bundle), [])
+        st = bundle["editions"][0]["stories"][0]
+        self.assertIn("42% of backlog", st["deeper_md"])
+        self.assertIn("data-cite-ref", st["deeper_html"])
+        self.assertIn("https://example.org/crest/note", [lk["url"] for lk in st["links"]])
+
+        # Confirm sanitize_bundle_for_render strips unsafe tags/links inside deeper_html
+        bundle["editions"][0]["stories"][0]["deeper_html"] += (
+            '<script>alert(1)</script><a href="javascript:evil()">bad</a>'
+        )
+        cleaned = sanitize_bundle_for_render(bundle)
+        deeper_safe = cleaned["editions"][0]["stories"][0]["deeper_html"]
+        self.assertNotIn("<script", deeper_safe)
+        self.assertNotIn("javascript:", deeper_safe)
+
     def test_rss_ingest_and_render(self) -> None:
         feed_path = str(REPO_ROOT / "examples" / "sample-feed.xml")
         bundle = ingest_rss([feed_path], max_stories=5)

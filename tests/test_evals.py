@@ -266,6 +266,45 @@ class TestFiveStageWaterfallEvals(unittest.TestCase):
         self.assertEqual(m_scan["labeled_signposts"], 2)
         self.assertEqual(m_dense["labeled_signposts"], 0)
 
+    def test_additive_three_layer_non_overlap_and_vault_separation(self) -> None:
+        layered_pack = {
+            "primary_items": [],
+            "depth_contract": {
+                "forbid_web_markers": ["42%", "1.2x"],
+                "expected_indepth_markers": ["42%", "1.2x"],
+            },
+        }
+        clean_md = (
+            "## 1. Meridian Trades Buybacks for Factories\n\n"
+            "**Beat**: Equities\n\n"
+            "**Arc**: Industrial Capex vs. Buybacks\n\n"
+            "**What's the TL;DR**\n"
+            "Update: Meridian Robotics shifted $1.1B from planned buybacks into two new U.S. factories. Shares fell 9% even after revenue beat estimates.\n\n"
+            "**Why It Matters**\n"
+            "Boards must weigh near-term shareholder payouts against capacity five years out. Investors now wait 18 months for payback.\n\n"
+            "**More Details**\n"
+            "Revenue rose 14% to $3.4B, and North American warehouse orders climbed 22%. Analyst David Osei warns factory projects seldom stay on budget and could trim returns from 19% to 14%.\n\n"
+            "**Go Deeper**\n"
+            "What the deeper check adds: Auto-tier delivery terms put part of the new backlog on a slower clock.\n\n"
+            "Transcript disclosures reveal 42% of the new plant backlog comes from two customers allowed to defer shipments. Credit analysts note net debt stays modest at 1.2x EBITDA, cushioning any temporary lull.\n\n"
+            "How we got here: On December 8, suppliers signaled rising U.S. factory spend across the industry.\n\n"
+            "**Sources**\n"
+            "1. [Meridian Release](https://example.org/meridian/release) — Primary\n"
+        )
+        ok = evaluate_pipeline(clean_md, stages=["3"], depth="in-depth", source_pack=layered_pack)
+        self.assertEqual(ok["stages"]["3"]["score"], 20, ok["stages"]["3"]["metrics"]["depth_issues"])
+        self.assertIsNotNone(ok["stages"]["3"]["metrics"]["additive_layers"])
+
+        echo_md = clean_md.replace(
+            "Transcript disclosures reveal 42% of the new plant backlog comes from two customers allowed to defer shipments. Credit analysts note net debt stays modest at 1.2x EBITDA, cushioning any temporary lull.",
+            "Meridian Robotics shifted $1.1B from planned buybacks into two new U.S. factories. Shares fell 9% even after revenue beat estimates.",
+        )
+        bad = evaluate_pipeline(echo_md, stages=["3"], depth="in-depth", source_pack=layered_pack)
+        issues = " | ".join(bad["stages"]["3"]["metrics"]["depth_issues"])
+        self.assertIn("echoes Layer 1", issues)
+        self.assertIn("missing expected evidence", issues)
+        self.assertLess(bad["stages"]["3"]["score"], 16)
+
     def test_stage5_presentation_and_md_leak_detector(self) -> None:
         clean = evaluate_pipeline(self.good_md, stages=["5"])
         self.assertEqual(clean["status"], "PASS")

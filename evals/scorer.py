@@ -115,7 +115,7 @@ ATTR_SPLIT_RE = re.compile(r"\s+[—–-]{1,2}\s+(?=[A-Z])")
 STORY_HEADING_RE = re.compile(r"(?m)^#{1,3}\s+(\d+)\.\s+(.+?)\s*$")
 SECTION_RE = re.compile(
     r"(?im)^\s*\*\*\s*(Beat|Arc|By the Numbers|What'?s the TL;?DR|TL;?DR|The Brief|"
-    r"Why It Matters|Pull Quote|More Details|In Depth|Sources|Housekeeping|In Brief)\s*:?\s*\*\*\s*:?\s*"
+    r"Why It Matters|Pull Quote|More Details|In Depth|Go Deeper|Sources|Housekeeping|In Brief)\s*:?\s*\*\*\s*:?\s*"
 )
 
 
@@ -275,6 +275,7 @@ def parse_raw_stories(md_text: str) -> list[dict[str, Any]]:
             "why": "",
             "pull_quote_raw": "",
             "details": "",
+            "deeper": "",
             "sources_raw": "",
             "sources": [],
             "raw_block": block,
@@ -299,6 +300,8 @@ def parse_raw_stories(md_text: str) -> list[dict[str, Any]]:
                     story["why"] = val
                 elif "quote" in label:
                     story["pull_quote_raw"] = val
+                elif "go deeper" in label:
+                    story["deeper"] = val
                 elif "detail" in label or "depth" in label:
                     story["details"] = val
                 elif label == "sources":

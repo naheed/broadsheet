@@ -205,7 +205,7 @@ def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
             st["number"] = _safe_int(st.get("number"), default=st_idx) or st_idx
             if "read_minutes" in st:
                 st["read_minutes"] = max(1, _safe_int(st["read_minutes"], default=1))
-            for html_field in ("tldr_html", "why_html", "details_html"):
+            for html_field in ("tldr_html", "why_html", "details_html", "deeper_html"):
                 if html_field in st and isinstance(st[html_field], str):
                     st[html_field] = sanitize_html_fragment(st[html_field])
             if "arc" in st and st["arc"] is not None:

@@ -600,6 +600,73 @@ def eval_stage2_arcs(
     )
 
 
+def eval_additive_layers(
+    stories: list[dict[str, Any]],
+    *,
+    pack: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Check strict additive non-overlap across Layer 1 (Brief) -> Layer 2 (Editorial) -> Layer 3 (Go Deeper)."""
+    dc = (pack or {}).get("depth_contract") or {}
+    forbid_web = [str(m) for m in (dc.get("forbid_web_markers") or [])]
+    expected_indepth = [str(m) for m in (dc.get("expected_indepth_markers") or [])]
+    issues: list[str] = []
+    pair_metrics: list[dict[str, Any]] = []
+    penalty = 0
+
+    for st in stories:
+        l1 = f"{st.get('tldr', '')} {st.get('why', '')}".strip()
+        l2 = st.get("details", "").strip()
+        l3 = st.get("deeper", "").strip()
+        tldr_wc = len(_word_list(st.get("tldr", "")))
+        why_wc = len(_word_list(st.get("why", "")))
+        l1_wc = tldr_wc + why_wc
+
+        if l1_wc > 115:
+            issues.append(f"Story #{st['number']} Layer 1 (TL;DR + Why) is {l1_wc} words (limit 115)")
+            penalty += 2
+
+        if forbid_web:
+            early_low = f"{st.get('headline', '')} {l1} {l2}".lower()
+            for wm in forbid_web:
+                if wm.lower() in early_low:
+                    issues.append(f"Story #{st['number']} leaked Layer 3 web detail '{wm}' into Layer 1/2")
+                    penalty += 2
+
+        if l3:
+            ng_13 = _ngram_overlap(l3, l1, 4)
+            cw_13 = text_overlap_ratio(l3, l1)
+            ng_23 = _ngram_overlap(l3, l2, 4) if l2 else 0.0
+            cw_23 = text_overlap_ratio(l3, l2) if l2 else 0.0
+            pair_metrics.append(
+                {
+                    "story": st["number"],
+                    "l1_words": l1_wc,
+                    "l2_words": len(_word_list(l2)),
+                    "l3_words": len(_word_list(l3)),
+                    "l1_l3_4gram": round(ng_13, 3),
+                    "l1_l3_content": round(cw_13, 3),
+                    "l2_l3_4gram": round(ng_23, 3),
+                    "l2_l3_content": round(cw_23, 3),
+                }
+            )
+            if ng_13 >= 0.15 or cw_13 >= 0.50:
+                issues.append(f"Story #{st['number']} Go Deeper echoes Layer 1 (4-gram {ng_13:.2f}, overlap {cw_13:.2f})")
+                penalty += 2
+            if l2 and (ng_23 >= 0.15 or cw_23 >= 0.50):
+                issues.append(f"Story #{st['number']} Go Deeper echoes Layer 2 (4-gram {ng_23:.2f}, overlap {cw_23:.2f})")
+                penalty += 2
+
+    if expected_indepth:
+        l3_all = "\n".join(st.get("deeper", "") for st in stories).lower()
+        found = [m for m in expected_indepth if m.lower() in l3_all]
+        needed = max(1, (len(expected_indepth) + 1) // 2)
+        if len(found) < needed:
+            issues.append(f"Layer 3 Go Deeper missing expected evidence ({len(found)}/{len(expected_indepth)}; need >= {needed})")
+            penalty += 3
+
+    return {"penalty": min(10, penalty), "issues": issues, "stories": pair_metrics}
+
+
 def eval_stage3_prose(
     stories: list[dict[str, Any]],
     *,
@@ -614,7 +681,7 @@ def eval_stage3_prose(
     # Sentence rhythm (8 pts budget inside the 20)
     prose_parts = []
     for st in stories:
-        prose_parts.extend([st.get("tldr", ""), st.get("why", ""), st.get("details", "")])
+        prose_parts.extend([st.get("tldr", ""), st.get("why", ""), st.get("details", ""), st.get("deeper", "")])
     readability = compute_readability("\n\n".join(p for p in prose_parts if p.strip()))
 
     score = 20
@@ -717,7 +784,7 @@ def eval_stage3_prose(
     # Zero AI slop
     cliches_hit: list[str] = []
     cliche_text = "\n".join(
-        f"{st.get('headline', '')}\n{st.get('tldr', '')}\n{st.get('why', '')}\n{st.get('pull_quote_raw', '')}\n{st.get('details', '')}"
+        f"{st.get('headline', '')}\n{st.get('tldr', '')}\n{st.get('why', '')}\n{st.get('pull_quote_raw', '')}\n{st.get('details', '')}\n{st.get('deeper', '')}"
         for st in stories
     ).lower()
     for phrase in BANNED_CLICHES:
@@ -733,20 +800,22 @@ def eval_stage3_prose(
             )
 
     # Depth contract checks
+    has_deeper_layer = any(st.get("deeper", "").strip() for st in stories)
     depth_contract = (pack or {}).get("depth_contract") or {}
     max_story_words = depth_contract.get("max_story_words")
     min_story_words = depth_contract.get("min_story_words")
-    forbid_web = depth_contract.get("forbid_web_markers") or []
+    forbid_web = [] if has_deeper_layer else (depth_contract.get("forbid_web_markers") or [])
     forbid_stats_kws = [str(k).lower() for k in (depth_contract.get("forbid_stats_story_keywords") or [])]
-    expected_indepth = depth_contract.get("expected_indepth_markers") or []
+    expected_indepth = [] if has_deeper_layer else (depth_contract.get("expected_indepth_markers") or [])
 
     depth_issues: list[str] = []
     for st in stories:
         tldr_wc = len(_word_list(st.get("tldr", "")))
         why_wc = len(_word_list(st.get("why", "")))
         details_wc = len(_word_list(st.get("details", "")))
-        story_wc = tldr_wc + why_wc + (0 if depth == "brief" else details_wc)
-        st_low = f"{st.get('headline', '')} {st.get('tldr', '')} {st.get('why', '')} {st.get('details', '')}".lower()
+        deeper_wc = len(_word_list(st.get("deeper", "")))
+        story_wc = tldr_wc + why_wc + (0 if depth == "brief" else details_wc + deeper_wc)
+        st_low = f"{st.get('headline', '')} {st.get('tldr', '')} {st.get('why', '')} {st.get('details', '')} {st.get('deeper', '')}".lower()
 
         if depth == "brief":
             if tldr_wc > 50:
@@ -766,11 +835,12 @@ def eval_stage3_prose(
                 depth_issues.append(f"Story #{st['number']} Editorial missing TL;DR, Why It Matters, or More Details")
                 score -= 2
         elif depth == "in-depth":
-            paras = [p.strip() for p in re.split(r"\n\s*\n", st.get("details", "").strip()) if p.strip()]
+            combined_det = f"{st.get('details', '')}\n\n{st.get('deeper', '')}".strip()
+            paras = [p.strip() for p in re.split(r"\n\s*\n", combined_det) if p.strip()]
             if len(paras) < 2:
                 depth_issues.append(f"Story #{st['number']} In-Depth needs >= 2 paragraphs in More Details")
                 score -= 2
-            if st.get("arc", "").strip() and "how we got here:" not in st.get("details", "").lower():
+            if st.get("arc", "").strip() and "how we got here:" not in combined_det.lower():
                 depth_issues.append(f"Story #{st['number']} In-Depth active arc missing 'How we got here:' recap")
                 score -= 2
 
@@ -790,7 +860,7 @@ def eval_stage3_prose(
 
     if depth == "in-depth" and expected_indepth:
         all_low = "\n".join(
-            f"{st.get('headline', '')} {st.get('tldr', '')} {st.get('why', '')} {st.get('details', '')}"
+            f"{st.get('headline', '')} {st.get('tldr', '')} {st.get('why', '')} {st.get('details', '')} {st.get('deeper', '')}"
             for st in stories
         ).lower()
         found = [m for m in expected_indepth if str(m).lower() in all_low]
@@ -800,6 +870,12 @@ def eval_stage3_prose(
                 f"In-Depth missing expected In-Depth evidence ({len(found)}/{len(expected_indepth)} markers found; need >= {needed})"
             )
             score -= 3
+
+    additive_report: dict[str, Any] | None = None
+    if has_deeper_layer:
+        additive_report = eval_additive_layers(stories, pack=pack)
+        score -= additive_report["penalty"]
+        depth_issues.extend(additive_report["issues"])
 
     for di in depth_issues:
         findings.append({"story": 0, "message": f"Depth contract ({depth}): {di}.", "fix": f"Match the {depth} structure."})
@@ -816,6 +892,7 @@ def eval_stage3_prose(
             "duplicate_stats": dup_stats,
             "cliches": cliches_hit,
             "depth_issues": depth_issues,
+            "additive_layers": additive_report,
         },
     )
 

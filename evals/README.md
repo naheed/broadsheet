@@ -84,9 +84,9 @@ Zero mistakes is still not great journalism. Going forward, the rubric evolves o
 Calibrated against human ratings on two public synthetic packs: [`rich_4story_pack.json`](corpus/calibration/rich_4story_pack.json) (voice bake-off via [`bakeoff.py`](bakeoff.py)) and [`three_archetypes_pack.json`](corpus/calibration/three_archetypes_pack.json) (3 distinct story archetypes × 3 depths via [`depth_bakeoff.py`](depth_bakeoff.py): Business & Unit Economics, Policy & Governance without stats, and Technical Release without quotes).
 
 Each depth has its own compression job while Stage 1 (`facts.md`) and memory hold the full vault for follow-up questions:
-- **`Brief` (succinct):** Restraint check (`<= 120` words/story, no `More Details`, no `Pull Quote`, no deep-dive web details).
-- **`Editorial` (default):** Sharp angle, one concrete example, and main counter-view (`<= 360` words/story, adaptive block omission, no deep-dive web dump).
-- **`In-Depth`:** Adds bounded primary-link fetch and web-search enrichment (`>= 200` words/story, new evidence required, `Primary`/`Paper` pinned first, `How we got here:` on active arcs).
+- **`Brief` (Layer 1 — always visible):** Restraint check (`<= 120` words/story, no `More Details`, no `Pull Quote`, no deep-dive web details).
+- **`Editorial` (Layer 2 — unfolds below Layer 1):** Adds concrete example and main counter-view (`< 15%` 4-gram overlap with Layer 1, adaptive block omission, no deep-dive web dump).
+- **`Go Deeper` (Layer 3 — unfolds below Layer 2):** Optional `**Go Deeper**` block carrying bounded primary-link and web-search evidence plus `How we got here:` on active arcs (`< 15%` 4-gram overlap with Layers 1 and 2, checked by `eval_additive_layers` in `stages.py`). Nothing above the reader's eye rewrites itself.
 
 Holistic taste dimensions:
 1. **The Angle (Insight over recap):** Does each story name the real tension, incentive, or shift instead of neatly restating a release note?
