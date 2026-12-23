@@ -1,6 +1,6 @@
 {
   "id": "dev-digest",
   "displayName": "Dev Digest (Keyboard-First Technical)",
-  "version": "1.7.4",
+  "version": "1.7.5",
   "description": "Keyboard-first engineering and research reader with a front-page release index table, PRIMARY/PAPER artifacts pinned first, and j/k/Enter navigation."
 }

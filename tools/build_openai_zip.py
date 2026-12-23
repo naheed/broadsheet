@@ -192,7 +192,7 @@ def build_zip(
     allow_missing_demo: bool = False,
 ) -> Path:
     manifest = validate_codex_package(repo_root)
-    version = manifest.get("version", "1.7.4")
+    version = manifest.get("version", "1.7.5")
     suffix = "-remote-mcp" if mcp_url else ""
     out = output_path or (repo_root / "dist" / f"broadsheet-openai-plugin-v{version}{suffix}.zip")
     out.parent.mkdir(parents=True, exist_ok=True)

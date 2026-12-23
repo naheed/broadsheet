@@ -52,7 +52,7 @@ from ingest.rss_adapter import ingest_rss  # noqa: E402
 from render.engine import list_themes, render_bundle  # noqa: E402
 
 SERVER_NAME = "broadsheet"
-SERVER_VERSION = "1.7.4"
+SERVER_VERSION = "1.7.5"
 SUPPORTED_PROTOCOL_VERSIONS = {
     "2025-11-25",
     "2025-06-18",
