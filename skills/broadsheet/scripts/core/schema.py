@@ -91,6 +91,12 @@ def compact_bundle_for_render(data: dict[str, Any]) -> dict[str, Any]:
             {k: v for k, v in st.items() if not k.endswith("_md")}
             for st in ed.get("stories") or []
         ]
+        if isinstance(ed.get("in_brief"), list):
+            ed_copy["in_brief"] = [
+                {k: v for k, v in item.items() if not k.endswith("_md")}
+                for item in ed["in_brief"]
+                if isinstance(item, dict)
+            ]
         compact_editions.append(ed_copy)
 
     return {

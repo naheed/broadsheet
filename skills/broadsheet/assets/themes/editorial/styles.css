@@ -715,6 +715,44 @@ blockquote.pullquote cite {
   font-size: 1.05rem;
 }
 
+.in-brief-section {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid var(--bs-border);
+}
+.in-brief-label {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bs-muted);
+}
+.in-brief-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.in-brief-list li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--bs-border);
+  font-family: var(--bs-font-serif);
+  font-size: var(--bs-body-size);
+  line-height: 1.62;
+  color: var(--bs-ink-soft);
+}
+.in-brief-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+.in-brief-list strong {
+  font-family: var(--bs-font-sans);
+  font-size: 0.88em;
+  font-weight: 600;
+  color: var(--bs-ink);
+}
+
 .notes-section {
   margin-top: 18px;
   padding-top: 18px;

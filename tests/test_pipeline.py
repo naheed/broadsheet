@@ -531,6 +531,9 @@ class TestIngestionAndRendering(unittest.TestCase):
         self.assertEqual(st0["links"][1]["role"], "Analysis")
         self.assertEqual(ed["stories"][2]["links"][0]["role"], "Primary")
 
+        self.assertEqual(len(ed["in_brief"]), 1)
+        self.assertIn("Point-tool consolidation continues", ed["in_brief"][0]["text_html"])
+
         themes = list_themes()
         theme_ids = {t["id"] for t in themes}
         self.assertEqual(theme_ids, {"brief", "editorial", "in-depth"})
@@ -545,19 +548,71 @@ class TestIngestionAndRendering(unittest.TestCase):
             rendered_browser = render_bundle(bundle, theme_name=tid, target="browser")
             self._assert_valid_html_and_js(rendered_browser, target="browser")
 
-            if tid == "editorial":
-                self.assertIn("Keep reading", rendered_agy)
-                self.assertIn("Go deeper", rendered_agy)
-                self.assertIn("Show less", rendered_agy)
-                self.assertIn('id="expandAllBtn"', rendered_agy)
-                self.assertNotIn("The Brief — What", rendered_agy)
-                self.assertNotIn("Layer 1", rendered_agy)
-            elif tid == "in-depth":
-                self.assertIn("indexTableWrap", rendered_agy)
-                self.assertIn("Original Sources (Pinned First)", rendered_agy)
-            elif tid == "brief":
-                self.assertIn("wordTimerBadge", rendered_agy)
-                self.assertIn("The big picture:", rendered_agy)
+            self.assertIn("Keep reading", rendered_agy)
+            self.assertIn("Go deeper", rendered_agy)
+            self.assertIn("Show less", rendered_agy)
+            self.assertIn('id="expandAllBtn"', rendered_agy)
+            self.assertIn('id="inBriefHost"', rendered_agy)
+            self.assertNotIn("The Brief — What", rendered_agy)
+            self.assertNotIn("Layer 1", rendered_agy)
+            expected_depth = 1 if tid == "in-depth" else 0
+            self.assertIn(f'"initial_depth":{expected_depth}', rendered_agy)
+
+    def test_in_brief_rail_ingests_sanitizes_and_renders(self) -> None:
+        from core.sanitize import sanitize_bundle_for_render
+        from render.engine import scan_external_resource_urls
+
+        md_brief_first = (
+            "## 1. Main Story\n\n"
+            "**Beat**: TECHNOLOGY & AI\n\n"
+            "**What's the TL;DR**\n"
+            "Main event summary.\n\n"
+            "**Sources**\n"
+            "1. [Main Source](https://example.org/main) — Primary\n\n"
+            "**In Brief**\n"
+            "- **Side note one:** Quick update ([Side Wire](https://example.org/side-1)).\n"
+            "- Side note two with <script>alert(1)</script> and [Bad](javascript:alert(2)).\n\n"
+            "**Housekeeping**\n"
+            "Merged 2 repeat threads.\n"
+        )
+        bundle = ingest_markdown(md_brief_first, timestamp_iso="2026-12-23T08:00:00Z")
+        self.assertEqual(validate_bundle(bundle), [])
+        ed = bundle["editions"][0]
+        self.assertEqual(len(ed["in_brief"]), 2)
+        self.assertIn("Merged 2 repeat threads.", ed["housekeeping_html"])
+        self.assertNotIn("In Brief", ed["housekeeping_html"])
+        self.assertEqual(ed["in_brief"][0]["links"][0]["url"], "https://example.org/side-1")
+
+        # Reverse order: Housekeeping before In Brief
+        md_hk_first = (
+            "## 1. Main Story\n\n"
+            "**What's the TL;DR**\n"
+            "Main event summary.\n\n"
+            "**Housekeeping**\n"
+            "Merged 3 repeat threads.\n\n"
+            "## In Brief\n"
+            "- **Trailing note:** Still parsed cleanly ([Tail Wire](https://example.org/tail)).\n"
+        )
+        bundle_rev = ingest_markdown(md_hk_first, timestamp_iso="2026-12-23T08:00:00Z")
+        ed_rev = bundle_rev["editions"][0]
+        self.assertEqual(len(ed_rev["in_brief"]), 1)
+        self.assertIn("Trailing note", ed_rev["in_brief"][0]["text_html"])
+        self.assertIn("Merged 3 repeat threads.", ed_rev["housekeeping_html"])
+        self.assertNotIn("Trailing note", ed_rev["housekeeping_html"])
+
+        # Sanitization drops script tags and javascript: href attributes in in_brief
+        ed["in_brief"][1]["text_html"] += '<script>evil()</script><a href="javascript:bad()">x</a>'
+        cleaned = sanitize_bundle_for_render(bundle)
+        safe_item = cleaned["editions"][0]["in_brief"][1]["text_html"]
+        self.assertNotIn("<script", safe_item)
+        self.assertNotIn("evil()", safe_item)
+        self.assertNotIn('href="javascript:', safe_item)
+
+        # Render offline and verify zero external URLs and no text_md leak
+        offline_html = render_bundle(bundle, theme_name="editorial", target="browser", offline=True)
+        self.assertEqual(scan_external_resource_urls(offline_html), [])
+        self.assertIn("Side note one:", offline_html)
+        self.assertNotIn('"text_md"', offline_html)
 
     def test_structured_markdown_respects_omitted_optional_blocks(self) -> None:
         md = (

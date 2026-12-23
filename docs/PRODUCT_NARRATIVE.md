@@ -18,7 +18,7 @@ A typical chat summary treats every morning like the first one. It blends rumors
 
 - **Catch up on your own schedule.** You get no unread counts, streaks, or alerts. Broadsheet covers the time since your last visit in one short issue, and tells you when little has changed.
 - **Work where you already read.** Broadsheet uses the sources and assistants you already have. You don't need to move your subscriptions to get your first issue.
-- **Cut the noise.** When ten newsletters cover one launch, you read one story. Choose how deep to go: **Brief** for a 90-second scan, **Editorial** for the full story, or **In-Depth** for original papers, filings, competing views, and Story Arc history.
+- **Cut the noise.** When ten newsletters cover one launch, you read one story. Start with a calm two-sentence summary and *Why it matters:*. Tap **Keep reading** for the numbers, quote, and reporting—or **Go deeper** for live web updates, original docs, and Story Arc history.
 - **Show the source.** Each story separates original work, such as papers, filings, and official posts, from commentary. Broadsheet removes tracking links and leaves out any number that it can't trace to a source.
 - **Remember the whole story.** Broadsheet keeps track of what you've seen and links follow-up news into **Story Arcs**. You see what shifted over the past month instead of reading the same background again.
 
@@ -37,7 +37,7 @@ Maya skips her morning reading during a busy launch week. On Friday she has 38 u
 
 **Checking what really happened**
 
-A new model test sets off six conflicting newsletter takes. Devon opens the story in In-Depth view and goes straight to the original paper at the top. Below it, Devon sees where two trusted analysts agree and disagree.
+A new model test sets off six conflicting newsletter takes. Devon taps **Keep reading** and then **Go deeper** to check the original paper and where two trusted analysts agree and disagree.
 
 **Following a story over two months**
 
@@ -67,7 +67,7 @@ It sends readers to the original work. Each story numbers its sources, puts orig
 
 ### Can I change how it looks?
 
-Broadsheet uses one calm magazine design for every issue, with light or warm paper, Focus Mode, Compact view, and keyboard shortcuts built in. Instead of picking a theme, you choose how deep each issue goes: **Brief**, **Editorial**, or **In-Depth**.
+Broadsheet uses one calm single-column reader for every issue, with light or dark mode, text-size controls, `Expand all`, `Saved`, and `Search`. Instead of switching modes and re-reading, each story unpacks in place: **Summary** → **Keep reading** → **Go deeper**.
 
 ### Who sees what I follow and save?
 

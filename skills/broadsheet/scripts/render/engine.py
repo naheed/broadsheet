@@ -56,9 +56,34 @@ def scan_external_resource_urls(html_text: str) -> list[str]:
     return sorted(found)
 
 
+THEME_ALIASES = {
+    "brief": "editorial",
+    "in-depth": "editorial",
+}
+
+INITIAL_DEPTH_BY_MODE = {
+    "brief": 0,
+    "editorial": 0,
+    "in-depth": 1,
+}
+
+_ALIAS_METADATA = {
+    "brief": {
+        "displayName": "Brief (Starts Compact)",
+        "description": "Starts stories at headline, summary, and Why it matters on the unified layered reader.",
+    },
+    "in-depth": {
+        "displayName": "In-Depth (Starts Expanded)",
+        "description": "Starts stories open to Keep reading with Go deeper ready on the unified layered reader.",
+    },
+}
+
+
 def list_themes(themes_root: Path = THEMES_ROOT) -> list[dict[str, Any]]:
-    """Discover all valid themes under `assets/themes/`."""
+    """Discover all valid themes under `assets/themes/`, plus compatibility aliases."""
     found: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    unified_dir: Path | None = None
     if not themes_root.exists():
         return found
     for child in sorted(themes_root.iterdir()):
@@ -68,18 +93,39 @@ def list_themes(themes_root: Path = THEMES_ROOT) -> list[dict[str, Any]]:
             meta.setdefault("id", child.name)
             meta["path"] = str(child)
             found.append(meta)
+            seen_ids.add(meta["id"])
+            if meta["id"] == "editorial":
+                unified_dir = child
+
+    if unified_dir is not None:
+        unified_meta = next(t for t in found if t["id"] == "editorial")
+        for alias_id, target_id in THEME_ALIASES.items():
+            if target_id == "editorial" and alias_id not in seen_ids:
+                info = _ALIAS_METADATA.get(alias_id, {})
+                found.append(
+                    {
+                        "id": alias_id,
+                        "displayName": info.get("displayName", alias_id.title()),
+                        "version": unified_meta.get("version", "2.0.0"),
+                        "description": info.get("description", unified_meta.get("description", "")),
+                        "unified_theme": target_id,
+                        "path": str(unified_dir),
+                    }
+                )
+        found.sort(key=lambda item: item["id"])
     return found
 
 
 def resolve_theme_dir(theme_name: str = "editorial", theme_dir: str | None = None) -> Path:
-    """Resolve a theme directory from an explicit path or built-in theme name."""
+    """Resolve a theme directory from an explicit path or built-in theme name (including aliases)."""
     if theme_dir:
         p = Path(theme_dir).expanduser().resolve()
         if not p.is_dir():
             raise FileNotFoundError(f"Custom theme directory not found: {p}")
         return p
 
-    p = THEMES_ROOT / theme_name
+    resolved_name = THEME_ALIASES.get(theme_name, theme_name)
+    p = THEMES_ROOT / resolved_name
     if not p.is_dir():
         available = [t["id"] for t in list_themes()]
         raise FileNotFoundError(
@@ -176,6 +222,7 @@ def render_bundle(
     spots = json.loads(spots_path.read_text(encoding="utf-8")) if spots_path.exists() else {}
 
     payload = sanitize_bundle_for_render(compact_bundle_for_render(bundle))
+    payload["initial_depth"] = INITIAL_DEPTH_BY_MODE.get(theme_name, 0)
     if publication_override:
         payload["publication"] = publication_override
     if subtitle_override:

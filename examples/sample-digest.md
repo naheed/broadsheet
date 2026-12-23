@@ -1,4 +1,4 @@
-> **Editor's Note:** Open-weight efficiency, disciplined cloud capex, and grid-scale storage converged today to reshape software unit economics and infrastructure timelines.
+> **Editor's Note:** Cheaper open models, disciplined cloud spending, and grid batteries are changing software and power budgets at the same time.
 
 ## 1. Open-Weight Inference Models Reach Single-GPU Production Parity
 
@@ -12,45 +12,56 @@
 - `68%` — Routine inference spend cut
 
 **What's the TL;DR**
-A new wave of hybrid-attention open-weight models now runs at over 350 tok/s on a single datacenter GPU while holding a 1M-token context window at $0.15/$0.45 per million tokens. Enterprise teams report cutting routine classification and document-triage inference spend by 68% compared with frontier closed APIs.
+Update: Hybrid open-weight models now run past 350 tok/s on one datacenter GPU with a 1M-token window at $0.15/$0.45 per million tokens. Teams report 68% lower inference bills on routine classification and triage work.
 
 **Why It Matters**
-Unit economics are splitting cleanly into two tiers: high-volume routing and retrieval work belongs on compact self-hosted or Flash-tier models, while premium frontier APIs should be reserved strictly for complex reasoning steps that move user conversion or retention. Architecture teams that introduce an explicit model-routing layer now capture immediate gross-margin expansion without locking into a single vendor.
+Route high-volume classification and lookup jobs to compact models. Save top closed APIs for harder reasoning steps that move revenue or retention.
 
 **Pull Quote**
 Evaluation discipline—not raw parameter count—has become the deciding factor in production reliability.
 
-**More Details**
-Across three independent benchmarks published by [OpenBench Research](https://www.google.com/url?sa=E&source=gmail&q=https://example.org/openbench-2026?utm_source=newsletter&utm_medium=email) and [Systems Weekly](https://example.org/systems-weekly/single-gpu-inference?utm_campaign=digest), sparse mixture-of-experts architectures with 8B active parameters matched last year's 70B dense baselines on structured extraction and tool-calling accuracy.
+**Keep Reading Hint**: Active parameters, latency & VPC setup
 
-Latency dropped to 180ms time-to-first-token under quantized FP8 serving, enabling VPC-isolated deployments for regulated healthcare and financial workflows. Engineers note that evaluation discipline—not raw parameter count—has become the deciding factor in production reliability.
+**More Details**
+**Small active cores match older giants.** Three benchmarks from [OpenBench Research](https://example.org/openbench-2026) and [Systems Weekly](https://example.org/systems-weekly/single-gpu-inference) put 8B active parameters on par with last year's 70B dense models. They held up on structured extraction and tool calling.
+
+**Faster first tokens unlock private hosting.** Quantized FP8 serving cut time-to-first-token to 180ms. Regulated health and finance teams can now run these jobs inside a private VPC.
+
+**Go Deeper Hint**: Where parity breaks & past arc context
+
+**Go Deeper**
+**Watch long-context error rates.** Benchmark scores stayed tight on short prompts, while complex multi-step tool chains still drifted more often than top closed models. Test your longest real prompts before switching unattended jobs.
+
+**How we got here:** Earlier milestones in this arc tracked sparse routing research as an experimental cost trick. This round puts verified prices and single-GPU speeds into production reach.
 
 **Sources**
 1. [OpenBench 2026 Evaluation Report](https://example.org/openbench-2026) — Paper
 2. [Systems Weekly Single-GPU Deep Dive](https://example.org/systems-weekly/single-gpu-inference) — Analysis
 
-## 2. Central Banks Signal Gradual Rate Normalization as Cloud Capex Tops $320B
+## 2. Cloud Capex Tops $320B as Central Banks Slow Rate Cuts
 
 **Beat**: MARKETS & FINANCE
 
 **By the Numbers**
 - `$320B` — Annual hyperscaler capex
 - `+28%` — Infrastructure spend YoY
-- `42%` — Buyers consolidating point tools
+- `2x` — Longer grid hookup waits
 
 **What's the TL;DR**
-Global hyperscalers guided combined annual infrastructure capital expenditure past $320B—up 28% year-over-year—even as central bankers hinted at a slower pace of rate cuts heading into Q2. Software valuations diverged sharply between usage-priced platforms and legacy seat-based vendors.
+Major cloud providers pushed annual infrastructure spending past $320B, up 28% from last year. Central bankers also pointed to slower rate cuts heading into the second quarter.
 
 **Why It Matters**
-Capital discipline is returning to software procurement: CFOs are scrutinizing overlapping SaaS renewals while shifting budgets toward measurable automation and data-infrastructure consolidation. Product teams pricing solely per human seat face shrinking expansion loops unless they tie billing to verified workflow throughput or outcomes.
+Tie software pricing to measured workflow results, not seats alone. CFOs are funding fewer overlapping subscriptions when capital stays expensive.
 
 **Pull Quote**
 Power-grid interconnects and transformer lead times remain the primary physical bottleneck on datacenter buildouts.
 
-**More Details**
-According to [Global Markets Review](https://example.com/markets/cloud-capex-320b) and [The Ledger Dispatch](https://example.com/ledger/saas-pricing-shift?fbclid=12345), power-grid interconnects and transformer lead times remain the primary physical bottleneck on datacenter buildouts.
+**Keep Reading Hint**: Usage pricing vs. seat software & grid limits
 
-Meanwhile, mid-market enterprise surveys indicate 42% of IT buyers consolidated at least three point tools over the past two quarters in favor of extensible platform suites.
+**More Details**
+**Investors split software into two camps.** Coverage from [Global Markets Review](https://example.com/markets/cloud-capex-320b) and [The Ledger Dispatch](https://example.com/ledger/saas-pricing-shift) notes usage-priced platforms held firmer valuations than seat-based peers.
+
+**Hardware waits cap fast expansion.** Even with bigger budgets, utilities still quote long queues for new substation hookups. Datacenter timelines now depend as much on transformers as on chips.
 
 **Sources**
 1. [Global Markets Review Capex Filing](https://example.com/markets/cloud-capex-320b) — Reporting
@@ -66,21 +77,26 @@ Meanwhile, mid-market enterprise surveys indicate 42% of IT buyers consolidated 
 - `<3%` — Degradation after 18 months
 
 **What's the TL;DR**
-A consortium of regional utilities completed an 18-month commercial trial of modular solid-state grid batteries delivering 94% round-trip efficiency across 4,200 charge cycles with zero thermal events. Commercial manufacturing commitments now exceed 14 GWh for 2027 delivery.
+Regional utilities finished an 18-month test of modular solid-state grid batteries with 94% efficiency and zero thermal events. Makers now hold over 14 GWh in 2027 orders.
 
 **Why It Matters**
-Reliable multi-hour storage directly addresses the mismatch between renewable generation peaks and round-the-clock industrial and datacenter power demand. Lower siting risk and simplified fire-code permitting could shorten urban substation deployment timelines by 12 to 18 months.
+Safer chemistry shortens urban fire-code reviews by 12 to 18 months. Power planners can pair solar and wind sites with storage closer to datacenters and cities.
 
 **Pull Quote**
 Degradation remained under 3% across 4,200 daily peak-shaving cycles with zero thermal events.
 
-**More Details**
-Data released by the [Energy Systems Institute](https://example.edu/energy/solid-state-grid-trial) shows degradation remained under 3% after 18 months of daily peak-shaving operation across temperatures ranging from -15°C to 45°C.
+**Keep Reading Hint**: Temperature range & 2027 regional rollouts
 
-Regional grid operators in the Nordic countries and the U.S. Southwest plan phased rollouts paired with offshore wind and solar microgrids next year.
+**More Details**
+**Cold and heat held steady.** Field data from the [Energy Systems Institute](https://example.edu/energy/solid-state-grid-trial) tracked daily cycling from -15°C to 45°C with minimal capacity loss.
+
+**Rollouts start in two grids.** Nordic operators and U.S. Southwest utilities plan phased builds next year alongside offshore wind and solar microgrids.
 
 **Sources**
 1. [Energy Systems Institute Utility Trial Data](https://example.edu/energy/solid-state-grid-trial) — Primary
 
+**In Brief**
+- **Point-tool consolidation continues:** 42% of mid-market IT buyers dropped three or more overlapping tools over the past two quarters ([The Ledger Dispatch](https://example.com/ledger/saas-pricing-shift)).
+
 **Housekeeping**
-This synthetic edition is bundled in `examples/sample-digest.md` to showcase Broadsheet's v1.2.0 structured editorial contract (`Beat`, `By the Numbers`, `Pull Quote`, and role-badged `Sources`).
+Synthetic sample edition showcasing Broadsheet's v2.0 layered Markdown contract (`Beat`, `Arc`, optional `By the Numbers` and `Pull Quote`, preview hints, `Go Deeper`, `In Brief`, and role-badged `Sources`).

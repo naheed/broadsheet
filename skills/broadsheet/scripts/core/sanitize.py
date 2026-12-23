@@ -176,8 +176,11 @@ def _sanitize_link_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]
         if "index" in item:
             item["index"] = _safe_int(item["index"], default=len(cleaned) + 1)
         if "story_number" in item:
-            sn = _safe_int(item["story_number"], default=0)
-            item["story_number"] = str(sn) if sn > 0 else ""
+            if item["story_number"] == "In Brief":
+                item["story_number"] = "In Brief"
+            else:
+                sn = _safe_int(item["story_number"], default=0)
+                item["story_number"] = str(sn) if sn > 0 else ""
         if "short_name" in item and item["short_name"] is not None:
             item["short_name"] = _re.sub(r"<[^>]+>", "", str(item["short_name"])).strip()[:48]
         if "is_deeper" in item:
@@ -204,6 +207,17 @@ def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
         for html_field in ("intro_html", "housekeeping_html"):
             if html_field in ed and isinstance(ed[html_field], str):
                 ed[html_field] = sanitize_html_fragment(ed[html_field])
+        if isinstance(ed.get("in_brief"), list):
+            clean_brief: list[dict[str, Any]] = []
+            for entry in ed["in_brief"]:
+                if not isinstance(entry, dict):
+                    continue
+                text_html = sanitize_html_fragment(str(entry.get("text_html") or ""))
+                links = _sanitize_link_entries(entry.get("links") or []) if isinstance(entry.get("links"), list) else []
+                if text_html.strip():
+                    item: dict[str, Any] = {"text_html": text_html, "links": links}
+                    clean_brief.append(item)
+            ed["in_brief"] = clean_brief
         if isinstance(ed.get("sources"), list):
             ed["sources"] = _sanitize_link_entries(ed["sources"])
             ed["source_count"] = len(ed["sources"])

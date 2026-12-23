@@ -5,7 +5,7 @@
   <p>
     <a href="#quickstart">Quickstart</a> &middot;
     <a href="#install-broadsheet">Install</a> &middot;
-    <a href="#reading-modes">Reading modes</a> &middot;
+    <a href="#one-calm-layered-reader">Reader</a> &middot;
     <a href="#privacy-and-security">Privacy</a> &middot;
     <a href="#documentation">Documentation</a>
   </p>
@@ -31,14 +31,14 @@ Build a sample issue on your computer. You need Git and Python 3.10 or later, an
      --theme editorial --target browser -o broadsheet.html
    ```
 
-2. Open `broadsheet.html` in your browser. You see a three-story issue in Editorial mode.
+2. Open `broadsheet.html` in your browser. You see a calm single-column issue where each story unfolds in place (**Summary** → **Keep reading** → **Go deeper**), plus an optional **In brief** rail below the main stories.
 
 To build an issue from a live feed, replace the source:
 
 ```bash
 python3 skills/broadsheet/scripts/cli.py build \
   --from rss https://blog.python.org/feeds/posts/default \
-  --theme brief --target browser -o broadsheet.html
+  --theme editorial --target browser -o broadsheet.html
 ```
 
 ## Install Broadsheet
@@ -97,40 +97,27 @@ After you install Broadsheet, ask your assistant for what you need:
 | To do this | Ask |
 | --- | --- |
 | Catch up after a few days away | "Catch me up on what changed in my unread newsletters since my last Broadsheet check-in." |
-| Read feeds with original sources first | "Build a Broadsheet issue from these RSS feeds in in-depth mode." |
-| Change the reading mode | "Re-render today's Broadsheet in brief mode." |
+| Read feeds in one calm issue | "Build a Broadsheet issue from these RSS feeds." |
+| Start with stories expanded | "Re-render today's Broadsheet in in-depth mode." |
 | Find a story you saved | "Find my saved Broadsheet stories and Story Arcs about open-weight inference pricing." |
 
 A **Story Arc** links related updates over weeks, so you can see how a story developed. Story Arcs and saved stories are kept on your computer and need the plugin or the local MCP server.
 
-## Reading modes
+## One calm layered reader
 
-Every issue is available in three modes. You can switch between them without fetching the news again.
+Broadsheet uses one calm single-column reader for every issue. Every story unpacks in place, so nothing above your eye ever rewrites itself:
 
-| Mode | Use it to | What you see |
-| --- | --- | --- |
-| `brief` | Scan the news in about 90 seconds | The main fact, why it matters, and key numbers. Select **Go deeper** for the rest. |
-| `editorial` (default) | Read each story in full | A magazine layout with sources and numbers in the margin. Press `F` for Focus Mode or `B` for the compact view. |
-| `in-depth` | Go to the original work | A calm serif layout with a numbered story index, Story Arc prominence, and `Primary` and `Paper` links first. Press `j` or `k` to move and `Enter` to open a story. |
+| Layer | What you see |
+| --- | --- |
+| **Summary** *(default)* | The beat (plus `Ongoing · <Arc>` when active), headline, two-sentence lead, inline *Why it matters:*, and a one-line **Sources:** strip. |
+| **Keep reading** | Key numbers (as a slim horizontal bar when present), a word-for-word quote (when real), and the full reporting from your gathered sources. |
+| **Go deeper** | Primary documents, recent live web updates, and past Story Arc history. When a story has not been searched yet, the button reads **Go deeper with live search** and gives you a ready prompt noting it can take up to a minute. |
+
+Minor one-line updates go into a quiet **In brief** rail at the bottom instead of cluttering main stories. The top bar gives you `Expand all` / `Collapse all`, `Saved`, `Search`, and `Aa` (text size and light/dark mode).
+
+Passing `--theme brief` starts stories collapsed at the summary, and `--theme in-depth` starts stories expanded to **Keep reading**—both render through the single unified reader with zero duplicate theme folders.
 
 ![A Broadsheet story in Editorial mode, with a summary, a "Why it matters" note, three key numbers, and two numbered sources](assets/hero-zero-overlap.png)
-
-<details>
-<summary>See a screenshot of each mode</summary>
-
-**Brief**
-
-![The sample issue in Brief mode](assets/preview-brief.png)
-
-**Editorial**
-
-![The sample issue in Editorial mode](assets/preview-editorial.png)
-
-**In-Depth**
-
-![The sample issue in In-Depth mode](assets/preview-in-depth.png)
-
-</details>
 
 ## What your assistant does
 

@@ -65,6 +65,7 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.0`. Otherwise,
 | `stories` | [Story](#story)[] | Yes | One or more stories. |
 | `intro_html` | string | No | An editor's note, as HTML. |
 | `sources` | [Source link](#source-link)[] | No | Every source in the edition, without repeats. |
+| `in_brief` | object[] | No | Optional short one-line items shown in the `In brief` rail below the main stories. Each has `text_html` and `links`. |
 | `housekeeping_html` | string | No | A closing note, as HTML. |
 | `story_count` | integer | No | The number of stories. |
 | `source_count` | integer | No | The number of sources. |

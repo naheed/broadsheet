@@ -55,17 +55,17 @@ Daily summaries will soon be built into every assistant. On their own, they give
 - **Day one: a short catch-up.** Broadsheet merges repeat sources into one issue about what changed since the last visit.
 - **Day 30 and later: memory.** Broadsheet links related stories into timelines that show turning points, reversals, and where writers changed their minds. A new chat can't recreate two months of someone's reading.
 
-### One design, three levels of depth
+### One design, three additive layers
 
-Form follows function. Instead of visual themes, Broadsheet uses **one** calm magazine design for everyone, with light or warm paper, Focus Mode, Compact view, and keyboard navigation built in.
+Form follows function. Instead of visual themes or separate reading modes that force you to re-read, Broadsheet uses **one** calm single-column reader with `Expand all`, `Saved`, `Search`, and `Aa` (text size and light/dark mode).
 
-Principles 3 and 4 lead to three levels of depth. Each choice changes how much information is gathered and written, not just how the page looks:
+Every story unpacks in place—nothing above your eye ever rewrites itself:
 
-1. **Brief** is for a 90-second scan. It shows the main fact, why it matters, and checked numbers.
-2. **Editorial** is for a full read. It adds background context, writer takeaways, optional word-for-word pull quotes, and numbered sources in the margin.
-3. **In-Depth** is for evidence and full history. Original sources (papers, filings, official posts, and reports) sit at the top, backed by word-for-word quotes, where named writers agree or disagree, and past milestones from Story Arc memory.
+1. **Summary (default):** The headline, two-sentence lead, inline *Why it matters:*, and a one-line **Sources:** strip.
+2. **Keep reading:** Unpacks key numbers (only when earned), a word-for-word pull quote (only when real), and the full reporting from your gathered newsletters.
+3. **Go deeper:** Checks primary documents, recent live web updates, and past Story Arc history. To keep morning issues fast, Broadsheet pre-builds this for the top 1–2 lead stories or active arcs and offers an honest on-demand live-search option (up to 1 minute) for the rest.
 
-We don't add decorative themes or developer-only styles. A reader following finance, law, health, or AI gets the same calm craft at every depth.
+We don't add decorative themes or developer-only styles. Minor one-line updates go into a quiet **In brief** rail at the bottom instead of cluttering main stories.
 
 ## Strategy
 

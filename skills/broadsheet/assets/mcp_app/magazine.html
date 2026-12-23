@@ -709,6 +709,71 @@
       border: 1px solid var(--border);
       overflow-wrap: break-word;
     }
+    .bs-deeper-wrap {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .bs-deeper-kicker {
+      margin: 0 0 8px;
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .bs-deeper-toggle {
+      margin-top: 12px;
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--accent);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+    }
+    .bs-deeper-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .bs-deeper-hint {
+      color: var(--muted);
+      font-weight: 400;
+    }
+    .bs-in-brief {
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .bs-in-brief-lbl {
+      display: block;
+      margin-bottom: 8px;
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .bs-in-brief-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .bs-in-brief-list li {
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--fg);
+    }
+    .bs-in-brief-list li:last-child { border-bottom: 0; }
+    .bs-in-brief-list a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
   </style>
 </head>
 <body>
@@ -782,6 +847,7 @@
         modeExplicit: false,
         filter: "all", // all | saved
         expanded: new Set(),
+        deeperExpanded: new Set(),
         saved: new Set()
       };
 
@@ -951,12 +1017,15 @@
         const isBriefMode = state.theme === "brief";
         const arcTitle = st && st.arc ? String(st.arc).trim() : "";
         const arcBadgeHtml = arcTitle
-          ? `<span class="bs-arc-badge">ARC &middot; ${esc(arcTitle)}</span>`
+          ? `<span class="bs-arc-badge">Ongoing &middot; ${esc(arcTitle)}</span>`
           : "";
 
         const rawTldr = sanitizeHtml(st && st.tldr_html);
         const rawWhy = sanitizeHtml(st && st.why_html);
         const rawDetails = sanitizeHtml(st && st.details_html);
+        const rawDeeper = sanitizeHtml(st && st.deeper_html);
+        const keepHint = st && st.keep_reading_hint ? String(st.keep_reading_hint).trim() : "";
+        const deeperHint = st && st.go_deeper_hint ? String(st.go_deeper_hint).trim() : "";
         const pullQuote = st && st.pull_quote ? String(st.pull_quote).trim() : "";
 
         // Zero-overlap client guard: suppress TL;DR echoing headline & details echoing TL;DR/headline
@@ -975,14 +1044,18 @@
           (!showTldr || (normDetails !== normTldr && !normTldr.includes(normDetails)))
         );
         const detailsHtml = showDetails ? rawDetails : "";
-        const isOpen = showDetails && state.expanded.has(key);
+        const hasDeeper = Boolean(rawDeeper && plainText(rawDeeper).trim());
+        const isOpen = (showDetails || hasDeeper) && state.expanded.has(key);
+        const isDeeperOpen = hasDeeper && state.deeperExpanded.has(key);
 
         const stats = Array.isArray(st && st.stats)
           ? st.stats.filter(item => item && item.value != null && String(item.value).trim())
           : [];
-        const links = Array.isArray(st && st.links)
+        const allLinks = Array.isArray(st && st.links)
           ? st.links.filter(l => l && safeHref(l.url))
           : [];
+        const links = allLinks.filter(l => !l.is_deeper);
+        const deeperLinks = allLinks.filter(l => l.is_deeper);
 
         const primaryFirst = state.theme === "in-depth"
           ? [...links].sort((a, b) => {
@@ -992,7 +1065,7 @@
             })
           : links;
 
-        const isFeedOnlyStub = !showTldr && !rawWhy && !pullQuote && !showDetails;
+        const isFeedOnlyStub = !showTldr && !rawWhy && !pullQuote && !showDetails && !hasDeeper;
         const primaryUrl = primaryFirst[0] ? safeHref(primaryFirst[0].url) : "";
 
         const statsHtml = stats.length ? `
@@ -1017,7 +1090,7 @@
             ? `<div class="bs-why"><div class="bs-why-body"><span class="bs-sb-lead">Why it matters:</span>${rawWhy}</div></div>`
             : `
               <div class="bs-why">
-                <div class="bs-why-lbl">Why It Matters &middot; ${esc(lens)}</div>
+                <div class="bs-why-lbl">Why it matters</div>
                 <div class="bs-why-body">${rawWhy}</div>
               </div>
             `
@@ -1027,12 +1100,25 @@
           ? `<blockquote class="bs-quote">&ldquo;${esc(pullQuote)}&rdquo;</blockquote>`
           : "";
 
-        const detailsId = `details-${key}`;
-        const detailsBlock = showDetails ? `
-          <button class="bs-details-toggle" data-toggle="${esc(key)}" type="button" aria-expanded="${isOpen ? "true" : "false"}" aria-controls="${esc(detailsId)}">
-            ${isOpen ? "Hide details &#9652;" : "Go deeper (" + esc((st && st.read_minutes) || 1) + " min) &#9662;"}
+        const deeperInnerHtml = hasDeeper ? `
+          <button class="bs-deeper-toggle" data-deeper-toggle="${esc(key)}" type="button" aria-expanded="${isDeeperOpen ? "true" : "false"}">
+            <span>${isDeeperOpen ? "Hide web check &#9652;" : "Go deeper"}</span>${!isDeeperOpen && deeperHint ? `<span class="bs-deeper-hint">&middot; From the web: ${esc(deeperHint)} &#9662;</span>` : (!isDeeperOpen ? `<span>&#9662;</span>` : "")}
           </button>
-          ${isOpen ? `<div id="${esc(detailsId)}" class="bs-prose bs-details">${detailsHtml}</div>` : ""}
+          ${isDeeperOpen ? `
+            <div class="bs-deeper-wrap">
+              <p class="bs-deeper-kicker">${arcTitle ? "From the web &amp; past issues" : "From the web"}</p>
+              <div class="bs-prose">${rawDeeper}</div>
+              ${deeperLinks.length ? renderSourcesBar(deeperLinks, issueNum, num, headline) : ""}
+            </div>
+          ` : ""}
+        ` : "";
+
+        const detailsId = `details-${key}`;
+        const detailsBlock = (showDetails || hasDeeper) ? `
+          <button class="bs-details-toggle" data-toggle="${esc(key)}" type="button" aria-expanded="${isOpen ? "true" : "false"}" aria-controls="${esc(detailsId)}">
+            ${isOpen ? "Show less &#9652;" : ("Keep reading" + (keepHint ? " &middot; " + esc(keepHint) : "") + " &#9662;")}
+          </button>
+          ${isOpen ? `<div id="${esc(detailsId)}" class="bs-prose bs-details">${detailsHtml}${deeperInnerHtml}</div>` : ""}
         ` : "";
 
         const numLabel = String(num).padStart(2, "0");
@@ -1144,6 +1230,19 @@
 
         const safeIntro = sanitizeHtml(ed.intro_html);
         const safeHousekeeping = sanitizeHtml(ed.housekeeping_html);
+        const briefItems = Array.isArray(ed.in_brief)
+          ? ed.in_brief
+              .map(it => sanitizeHtml(it && it.text_html))
+              .filter(h => h && plainText(h).trim())
+          : [];
+        const inBriefHtml = briefItems.length
+          ? `<section class="bs-in-brief" aria-label="In brief">
+               <span class="bs-in-brief-lbl">In brief</span>
+               <ul class="bs-in-brief-list">
+                 ${briefItems.map(h => `<li>${h}</li>`).join("")}
+               </ul>
+             </section>`
+          : "";
 
         const bodyHtml = stories.length
           ? stories.map(st => renderStory(st, lens, issueNum)).join("")
@@ -1160,6 +1259,7 @@
           ${filterHtml}
           ${devIndexHtml}
           <section>${bodyHtml}</section>
+          ${inBriefHtml}
           ${safeHousekeeping ? `<footer class="bs-footer"><div class="bs-housekeeping"><strong>Note:</strong> ${safeHousekeeping}</div></footer>` : ""}
         `;
 
@@ -1182,8 +1282,21 @@
         root.querySelectorAll("[data-toggle]").forEach(btn => {
           btn.addEventListener("click", () => {
             const k = btn.dataset.toggle;
-            if (state.expanded.has(k)) state.expanded.delete(k);
-            else state.expanded.add(k);
+            if (state.expanded.has(k)) {
+              state.expanded.delete(k);
+              state.deeperExpanded.delete(k);
+            } else {
+              state.expanded.add(k);
+            }
+            render();
+          });
+        });
+
+        root.querySelectorAll("[data-deeper-toggle]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const k = btn.dataset.deeperToggle;
+            if (state.deeperExpanded.has(k)) state.deeperExpanded.delete(k);
+            else state.deeperExpanded.add(k);
             render();
           });
         });

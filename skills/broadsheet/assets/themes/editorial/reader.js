@@ -178,9 +178,20 @@ function renderIssueNav(editions) {
   `;
 }
 
+function depthFor(k, story) {
+  if (Object.prototype.hasOwnProperty.call(state.depth, k)) {
+    return state.depth[k];
+  }
+  const init = Number(MAGAZINE_DATA.initial_depth || 0);
+  if (init >= 1 && hasExpandableContent(story)) {
+    return 1;
+  }
+  return 0;
+}
+
 function renderStory(edition, st) {
   const k = keyFor(edition, st);
-  const lvl = state.depth[k] || 0;
+  const lvl = depthFor(k, st);
   const isSaved = state.saved.has(k);
   const links = Array.isArray(st.links) ? st.links : [];
   const baseLinks = links.filter(lk => !lk.is_deeper);
@@ -312,7 +323,7 @@ function render() {
   document.getElementById("pubDateline").textContent = currentEdition ? (currentEdition.date_short || currentEdition.date_display || "") : "";
 
   const expandableEntries = entries.filter(({ story }) => hasExpandableContent(story));
-  const anyExpanded = expandableEntries.some(({ edition, story }) => (state.depth[keyFor(edition, story)] || 0) > 0);
+  const anyExpanded = expandableEntries.some(({ edition, story }) => depthFor(keyFor(edition, story), story) > 0);
   const expandAllBtn = document.getElementById("expandAllBtn");
   expandAllBtn.textContent = anyExpanded ? "Collapse all" : "Expand all";
   expandAllBtn.disabled = expandableEntries.length === 0;
@@ -340,6 +351,7 @@ function render() {
 
   const introHost = document.getElementById("introHost");
   const viewHeadingHost = document.getElementById("viewHeadingHost");
+  const inBriefHost = document.getElementById("inBriefHost");
   const notesHost = document.getElementById("notesHost");
 
   if (showIssueChrome) {
@@ -347,11 +359,23 @@ function render() {
       ? `<div class="editors-note"><span class="note-label">Editor&rsquo;s note</span><div class="note-text">${currentEdition.intro_html}</div></div>`
       : "";
     viewHeadingHost.innerHTML = "";
+    const briefItems = (currentEdition && Array.isArray(currentEdition.in_brief))
+      ? currentEdition.in_brief.filter(it => it && it.text_html)
+      : [];
+    inBriefHost.innerHTML = briefItems.length
+      ? `<section class="in-brief-section" aria-label="In brief">
+           <span class="in-brief-label">In brief</span>
+           <ul class="in-brief-list">
+             ${briefItems.map(it => `<li>${it.text_html}</li>`).join("")}
+           </ul>
+         </section>`
+      : "";
     notesHost.innerHTML = (currentEdition && currentEdition.housekeeping_html)
       ? `<div class="notes-section"><span class="notes-label">Notes:</span>${currentEdition.housekeeping_html}</div>`
       : "";
   } else if (state.view === "saved") {
     introHost.innerHTML = "";
+    inBriefHost.innerHTML = "";
     notesHost.innerHTML = "";
     viewHeadingHost.innerHTML = `
       <div class="view-heading">
@@ -360,6 +384,7 @@ function render() {
       </div>`;
   } else {
     introHost.innerHTML = "";
+    inBriefHost.innerHTML = "";
     notesHost.innerHTML = "";
     viewHeadingHost.innerHTML = `
       <div class="view-heading">

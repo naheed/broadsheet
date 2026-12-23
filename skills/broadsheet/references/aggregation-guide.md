@@ -75,11 +75,14 @@ Optional — include only for the top 1–2 lead stories, active Story Arcs, sch
 3. [Industry Coverage](https://example.com/article) — Reporting
 4. [Pricing FAQ](https://example.com/faq) — Primary (Go Deeper)
 
+**In Brief**
+- Short one-line update that does not need a full story ([Publisher](https://example.com/note)).
+
 **Housekeeping**
 Optional short note or count of merged repeat emails.
 ```
 
-Allowed `**Sources**` role tags: `Primary`, `Paper`, `Reporting`, `Analysis`. Both `— Primary` and `(Primary)` are accepted by the parser, with `— Primary` preferred. Adding `(Go Deeper)` places a source under `More sources` inside the expanded `Go deeper` section (links that only appear inside `**Go Deeper**` are also tagged automatically). Allowed `**Beat**` labels: `TECHNOLOGY & AI`, `AGENTS & WORKFLOWS`, `SECURITY & TRUST`, `POLICY & WORLD`, `MARKETS & FINANCE`, `SCIENCE & HEALTH`, `ENGINEERING & CRAFT`, `MEDIA & CULTURE`.
+Allowed `**Sources**` role tags: `Primary`, `Paper`, `Reporting`, `Analysis`. Both `— Primary` and `(Primary)` are accepted by the parser, with `— Primary` preferred. Adding `(Go Deeper)` places a source under `More sources` inside the expanded `Go deeper` section (links that only appear inside `**Go Deeper**` are also tagged automatically). Put minor side news in `**In Brief**` and subscription or schedule notes in `**Housekeeping**`. Allowed `**Beat**` labels: `TECHNOLOGY & AI`, `AGENTS & WORKFLOWS`, `SECURITY & TRUST`, `POLICY & WORLD`, `MARKETS & FINANCE`, `SCIENCE & HEALTH`, `ENGINEERING & CRAFT`, `MEDIA & CULTURE`.
 
 ## 5. Do Not Repeat the Same Point Twice & Adaptive Blocks
 

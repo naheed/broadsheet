@@ -111,14 +111,14 @@ Every story in the default `editorial` reader unfolds in place so you never re-r
 
 ## Switching Reading Modes
 
-List built-in modes with `python3 <skill_dir>/scripts/cli.py themes`:
+Broadsheet ships **one** unified calm single-column layered reader (`editorial`) with zero duplicate theme folders. List the available presets with `python3 <skill_dir>/scripts/cli.py themes`:
 
-- `editorial` *(default)* — **Calm single-column layered reader:** opens cleanly to headline, summary, inline *Why it matters:*, and a 1-line source strip; unfolds in place into **Keep reading** (key numbers, quote, and full reporting) and **Go deeper** (ready web/history check or a live-search prompt), with `Expand all`, `Saved`, `Search`, and `Aa` text-size / light-dark preferences.
-- `brief` — **90-second scan:** core fact, why it matters to you, checked numbers, and extra details hidden until you click.
-- `in-depth` — **Original sources first:** Story Index, `PRIMARY` and `PAPER` links pinned first, Story Arc history, and keyboard (`j`/`k`/`Enter`) navigation.
+- `editorial` *(default)* — **Starts at the summary:** opens cleanly to headline, summary, inline *Why it matters:*, and a 1-line source strip; unfolds in place into **Keep reading** (key numbers, quote, and full reporting) and **Go deeper** (ready web/history check or a live-search prompt), with an optional **In brief** rail, `Expand all`, `Saved`, `Search`, and `Aa` text-size / light-dark preferences.
+- `brief` — Compatibility alias on the unified layered reader (starts collapsed at the summary).
+- `in-depth` — Compatibility alias on the unified layered reader (starts expanded to **Keep reading** with **Go deeper** ready).
 - Custom theme folder — Pass `--theme-dir /path/to/my-theme` (see [references/theme-authoring.md](./references/theme-authoring.md)).
 
-Because reading and rendering are separated by `issue.json`, switching modes only requires re-running `cli.py render`.
+Because reading and rendering are separated by `issue.json`, switching presets only requires re-running `cli.py render`.
 
 ## Host-Aware Delivery
 

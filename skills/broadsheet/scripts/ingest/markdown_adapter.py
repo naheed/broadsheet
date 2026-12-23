@@ -317,6 +317,32 @@ def _format_date(timestamp_iso: str | None) -> tuple[str, str, str, str]:
     return date_iso, date_display, date_short, parsed.isoformat()
 
 
+def parse_in_brief_block(block: str, *, issue_number: int = 1) -> list[dict[str, Any]]:
+    """Parse an optional `**In Brief**` / `## In Brief` block into structured one-liner items."""
+    items: list[dict[str, Any]] = []
+    raw_lines: list[str] = []
+    for raw_line in block.splitlines():
+        line = unescape_md(raw_line).strip()
+        if not line:
+            continue
+        cleaned = re.sub(r"^(?:[-*•]\s+|\d+[.)]\s+)", "", line).strip()
+        if cleaned:
+            raw_lines.append(cleaned)
+
+    for item_md in raw_lines:
+        item_links = extract_links(item_md)
+        for lk in item_links:
+            lk["is_deeper"] = False
+        items.append(
+            {
+                "text_md": item_md,
+                "text_html": md_inline_to_html(item_md),
+                "links": item_links,
+            }
+        )
+    return items
+
+
 def parse_markdown_edition(
     markdown_text: str,
     *,
@@ -333,6 +359,7 @@ def parse_markdown_edition(
 
     intro = ""
     stories: list[dict[str, Any]] = []
+    in_brief_items: list[dict[str, Any]] = []
     housekeeping_parts: list[str] = []
 
     if matches:
@@ -346,14 +373,29 @@ def parse_markdown_edition(
             block = raw[start:end].strip()
 
             if idx == len(matches) - 1:
-                hk_re = re.compile(
-                    r"(?ms)\n+(?:\*\*Housekeeping:?\*\*|\*Housekeeping note:\*|Housekeeping note:|"
-                    r"All \d+ processed threads|Both processed threads|Processed threads).+$"
+                tail_sec_re = re.compile(
+                    r"(?im)^(?:#{1,3}\s+(In Brief|Housekeeping(?:\s+note)?)\s*:?\s*$"
+                    r"|\*\*\s*(In Brief|Housekeeping(?:\s+note)?)\s*:?\s*\*\*\s*:?\s*"
+                    r"|\*Housekeeping note:\*|Housekeeping note:|"
+                    r"(?:All \d+ processed threads|Both processed threads|Processed threads).+$)"
                 )
-                hk_m = hk_re.search(block)
-                if hk_m:
-                    housekeeping_parts.append(_clean_housekeeping(hk_m.group(0)))
-                    block = block[: hk_m.start()].strip()
+                tail_matches = list(tail_sec_re.finditer(block))
+                if tail_matches:
+                    first_tail_start = tail_matches[0].start()
+                    for t_i, tm in enumerate(tail_matches):
+                        t_end = tail_matches[t_i + 1].start() if t_i + 1 < len(tail_matches) else len(block)
+                        heading_name = (tm.group(1) or tm.group(2) or "").lower()
+                        raw_seg = block[tm.end() : t_end].strip()
+                        if heading_name == "in brief":
+                            in_brief_items.extend(parse_in_brief_block(raw_seg, issue_number=issue_number))
+                        elif heading_name.startswith("housekeeping"):
+                            if raw_seg:
+                                housekeeping_parts.append(_clean_housekeeping(raw_seg))
+                        else:
+                            full_seg = block[tm.start() : t_end].strip()
+                            if full_seg:
+                                housekeeping_parts.append(_clean_housekeeping(full_seg))
+                    block = block[:first_tail_start].strip()
 
             section_re = re.compile(
                 r"(?im)^\s*\*\*\s*(Beat|Arc|By the Numbers|What'?s the TL;?DR|TL;?DR|The Brief|"
@@ -534,6 +576,11 @@ def parse_markdown_edition(
             if lk["url"] not in seen_urls:
                 seen_urls.add(lk["url"])
                 all_links.append({**lk, "story_number": str(st["number"])})
+    for ib in in_brief_items:
+        for lk in ib.get("links") or []:
+            if lk["url"] not in seen_urls:
+                seen_urls.add(lk["url"])
+                all_links.append({**lk, "story_number": "In Brief"})
     for hk in housekeeping_parts:
         for lk in extract_links(hk):
             if lk["url"] not in seen_urls:
@@ -555,6 +602,7 @@ def parse_markdown_edition(
         "total_read_minutes": max(1, sum(s["read_minutes"] for s in stories)),
         "sources": all_links,
         "source_count": len(all_links),
+        "in_brief": in_brief_items,
         "housekeeping_md": housekeeping_md,
         "housekeeping_html": md_inline_to_html(housekeeping_md) if housekeeping_md else "",
     }
