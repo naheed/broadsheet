@@ -546,8 +546,12 @@ class TestIngestionAndRendering(unittest.TestCase):
             self._assert_valid_html_and_js(rendered_browser, target="browser")
 
             if tid == "editorial":
-                self.assertIn('data-mode="focus"', rendered_agy)
-                self.assertIn("renderFocusStory", rendered_agy)
+                self.assertIn("Keep reading", rendered_agy)
+                self.assertIn("Go deeper", rendered_agy)
+                self.assertIn("Show less", rendered_agy)
+                self.assertIn('id="expandAllBtn"', rendered_agy)
+                self.assertNotIn("The Brief — What", rendered_agy)
+                self.assertNotIn("Layer 1", rendered_agy)
             elif tid == "in-depth":
                 self.assertIn("indexTableWrap", rendered_agy)
                 self.assertIn("Original Sources (Pinned First)", rendered_agy)
@@ -608,6 +612,7 @@ class TestIngestionAndRendering(unittest.TestCase):
 
     def test_go_deeper_layer_ingests_and_sanitizes(self) -> None:
         from core.sanitize import sanitize_bundle_for_render
+        from render.engine import scan_external_resource_urls
 
         md = (
             "## 1. Layered Story Test\n\n"
@@ -616,29 +621,72 @@ class TestIngestionAndRendering(unittest.TestCase):
             "Meridian shifted $1.1B from buybacks into two U.S. factories.\n\n"
             "**Why It Matters**\n"
             "Holders wait 18 months for payback.\n\n"
+            "**Keep Reading Hint**: Order growth & payback lag\n\n"
             "**More Details**\n"
             "Orders rose 22% from North American warehouses.\n\n"
+            "**Go Deeper Hint**: Customer mix & debt cushion\n\n"
             "**Go Deeper**\n"
-            "What the deeper check adds: The call revealed 42% of backlog sits with two auto customers.\n\n"
+            "What the deeper check adds: the call revealed 42% of backlog sits with two auto customers.\n\n"
             "Credit notes from [Crest Credit](https://example.org/crest/note) show net debt at 1.2x EBITDA.\n\n"
             "**Sources**\n"
-            "1. [Meridian Release](https://example.org/meridian/release) — Primary\n"
+            "1. [Meridian Release — Q3 Earnings](https://example.org/meridian/release) — Primary\n"
+            "2. [Q3 Call Transcript — Full Text](https://example.org/meridian/call) — Primary (Go Deeper)\n\n"
+            "## 2. Auto-Derived Hint Story\n\n"
+            "**Beat**: Technology & AI\n\n"
+            "**What's the TL;DR**\n"
+            "Kestrel cut hosted batch prices by 55%.\n\n"
+            "**More Details**\n"
+            "**Price a real batch.** Monthly invoice jobs drop to $288.\n\n"
+            "**Open is not light.** Full serving needs an 80GB GPU.\n\n"
+            "**Sources**\n"
+            "1. [Kestrel Lab — Release Notes](https://example.org/kestrel/release) — Primary\n"
         )
         bundle = ingest_markdown(md, timestamp_iso="2026-12-23T08:00:00Z")
         self.assertEqual(validate_bundle(bundle), [])
-        st = bundle["editions"][0]["stories"][0]
-        self.assertIn("42% of backlog", st["deeper_md"])
-        self.assertIn("data-cite-ref", st["deeper_html"])
-        self.assertIn("https://example.org/crest/note", [lk["url"] for lk in st["links"]])
+        st, st_auto = bundle["editions"][0]["stories"]
 
-        # Confirm sanitize_bundle_for_render strips unsafe tags/links inside deeper_html
-        bundle["editions"][0]["stories"][0]["deeper_html"] += (
-            '<script>alert(1)</script><a href="javascript:evil()">bad</a>'
-        )
+        self.assertIn("42% of backlog", st["deeper_md"])
+        self.assertNotIn("What the deeper check adds", st["deeper_md"])
+        self.assertTrue(st["deeper_md"].startswith("The call revealed"))
+        self.assertEqual(st["keep_reading_hint"], "Order growth & payback lag")
+        self.assertEqual(st["go_deeper_hint"], "Customer mix & debt cushion")
+        self.assertIn("data-cite-ref", st["deeper_html"])
+
+        by_url = {lk["url"]: lk for lk in st["links"]}
+        self.assertEqual(by_url["https://example.org/meridian/release"]["short_name"], "Meridian Release")
+        self.assertFalse(by_url["https://example.org/meridian/release"]["is_deeper"])
+        self.assertTrue(by_url["https://example.org/meridian/call"]["is_deeper"])
+        self.assertEqual(by_url["https://example.org/meridian/call"]["role"], "Primary")
+        self.assertTrue(by_url["https://example.org/crest/note"]["is_deeper"])
+
+        self.assertEqual(st_auto["keep_reading_hint"], "Price a real batch · Open is not light")
+        self.assertEqual(st_auto["go_deeper_hint"], "")
+        self.assertEqual(st_auto["deeper_html"], "")
+
+        # Confirm editorial theme renders cleanly across antigravity, browser, and offline targets
+        agy_html = render_bundle(bundle, theme_name="editorial", target="antigravity")
+        self._assert_valid_html_and_js(agy_html, target="antigravity")
+        self.assertIn("Go deeper with live search", agy_html)
+        self.assertIn("From the web", agy_html)
+        self.assertIn("Order growth & payback lag", agy_html)
+
+        browser_html = render_bundle(bundle, theme_name="editorial", target="browser", offline=False)
+        self._assert_valid_html_and_js(browser_html, target="browser")
+        offline_html = render_bundle(bundle, theme_name="editorial", target="browser", offline=True)
+        self.assertEqual(scan_external_resource_urls(offline_html), [])
+
+        # Confirm sanitize_bundle_for_render strips unsafe tags/links inside deeper_html, hints, and short_name
+        st["deeper_html"] += '<script>alert(1)</script><a href="javascript:evil()">bad</a>'
+        st["keep_reading_hint"] = '<b>Hint</b> <script>x</script>'
+        st["go_deeper_hint"] = '<img src=x>Deeper'
+        st["links"][0]["short_name"] = '<i>Pub</i>'
         cleaned = sanitize_bundle_for_render(bundle)
-        deeper_safe = cleaned["editions"][0]["stories"][0]["deeper_html"]
-        self.assertNotIn("<script", deeper_safe)
-        self.assertNotIn("javascript:", deeper_safe)
+        cst = cleaned["editions"][0]["stories"][0]
+        self.assertNotIn("<script", cst["deeper_html"])
+        self.assertNotIn("javascript:", cst["deeper_html"])
+        self.assertNotIn("<", cst["keep_reading_hint"])
+        self.assertNotIn("<", cst["go_deeper_hint"])
+        self.assertNotIn("<", cst["links"][0]["short_name"])
 
     def test_rss_ingest_and_render(self) -> None:
         feed_path = str(REPO_ROOT / "examples" / "sample-feed.xml")

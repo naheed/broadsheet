@@ -1,6 +1,6 @@
 {
   "id": "editorial",
-  "displayName": "Editorial (Full Context)",
+  "displayName": "Editorial (Layered Reader)",
   "version": "2.0.0",
-  "description": "Narrative depth with serif masthead, asymmetric reading column and Margin Rail, By-the-Numbers stat cards, synced numbered citations, Focus Mode, and paper palette toggle."
+  "description": "Calm single-column layered reader that opens cleanly to headline, summary, and Why it matters, unpacking into Keep reading and Go deeper (or a live-search prompt) without shifting what you already read."
 }

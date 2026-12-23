@@ -162,6 +162,8 @@ def _safe_int(value: Any, default: int = 0) -> int:
 
 
 def _sanitize_link_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    import re as _re
+
     cleaned: list[dict[str, Any]] = []
     for entry in entries or []:
         if not isinstance(entry, dict):
@@ -176,12 +178,18 @@ def _sanitize_link_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]
         if "story_number" in item:
             sn = _safe_int(item["story_number"], default=0)
             item["story_number"] = str(sn) if sn > 0 else ""
+        if "short_name" in item and item["short_name"] is not None:
+            item["short_name"] = _re.sub(r"<[^>]+>", "", str(item["short_name"])).strip()[:48]
+        if "is_deeper" in item:
+            item["is_deeper"] = bool(item["is_deeper"])
         cleaned.append(item)
     return cleaned
 
 
 def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
     """Return a copy of `bundle` with all HTML fragments, URLs, and numeric fields sanitized."""
+    import re as _re
+
     safe = copy.deepcopy(bundle)
     if isinstance(safe.get("source"), dict):
         src_url = safe["source"].get("url", "")
@@ -209,9 +217,10 @@ def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
                 if html_field in st and isinstance(st[html_field], str):
                     st[html_field] = sanitize_html_fragment(st[html_field])
             if "arc" in st and st["arc"] is not None:
-                import re as _re
-
                 st["arc"] = _re.sub(r"<[^>]+>", "", str(st["arc"])).strip()[:140]
+            for hint_field in ("keep_reading_hint", "go_deeper_hint"):
+                if hint_field in st and st[hint_field] is not None:
+                    st[hint_field] = _re.sub(r"<[^>]+>", "", str(st[hint_field])).strip()[:90]
             if isinstance(st.get("links"), list):
                 st["links"] = _sanitize_link_entries(st["links"])
     return safe

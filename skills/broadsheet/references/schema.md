@@ -81,6 +81,9 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.0`. Otherwise,
 | `tldr_html` | string | Yes | What changed, as inline HTML. |
 | `why_html` | string | No | Why it matters to the reader, as inline HTML. |
 | `details_html` | string | No | More details, as HTML paragraphs. |
+| `deeper_html` | string | No | Optional extra web and past-issue reporting revealed under `Go deeper`, as HTML paragraphs. |
+| `keep_reading_hint` | string | No | Short 4–6 word preview shown on the `Keep reading` button. |
+| `go_deeper_hint` | string | No | Short 4–6 word preview shown on the `Go deeper` button when `deeper_html` is ready. |
 | `arc` | string | No | The title of the Story Arc that this story belongs to. |
 | `stats` | object[] | No | Up to 3 key numbers. Each has a `value` and a `label`. |
 | `key_figures` | string[] | No | Up to 4 numbers without labels. Themes use them when `stats` is empty. |
@@ -94,8 +97,10 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.0`. Otherwise,
 | --- | --- | --- |
 | `index` | integer | The source's number, starting at 1. It matches citations such as `[1]` in the text. |
 | `label` | string | The title of the source. |
+| `short_name` | string | Concise publisher name for single-line source strips. |
 | `url` | string | The address, without tracking parameters. |
 | `domain` | string | The publisher's domain, such as `example.org`. |
 | `role` | string | `Primary`, `Paper`, `Reporting`, or `Analysis`. In-Depth mode shows `Primary` and `Paper` links first. RSS stories don't have a role. |
+| `is_deeper` | boolean | When `true`, the link was added for `Go deeper` and appears in `More sources` once that layer opens. |
 
 Broadsheet sanitizes every HTML field before it renders an issue. For what it allows, see the [security model](https://github.com/naheed/broadsheet/blob/main/docs/SECURITY.md#untrusted-content).

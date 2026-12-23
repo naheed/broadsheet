@@ -81,6 +81,61 @@ def parse_by_the_numbers(block: str) -> list[dict[str, str]]:
     return stats[:4]
 
 
+def _clean_deeper_lead(text: str) -> str:
+    """Strip robotic 'What the deeper check adds:' lead-in and capitalize cleanly."""
+    cleaned = re.sub(r"(?i)^\s*what\s+the\s+deeper\s+check\s+adds\s*:\s*", "", text.strip())
+    if cleaned and cleaned[0].islower():
+        cleaned = cleaned[0].upper() + cleaned[1:]
+    return cleaned
+
+
+def _short_source_name(label: str, domain: str) -> str:
+    """Produce a concise publisher display name for the single-line source strip."""
+    raw = re.sub(r"[*_`]", "", (label or "")).strip()
+    if raw:
+        parts = re.split(r"\s+[—–]\s+|:\s+", raw, maxsplit=1)
+        candidate = parts[0].strip() if parts else raw
+        if len(candidate) > 34:
+            cut = candidate[:33].rsplit(" ", 1)[0].rstrip(" ,;-–—")
+            candidate = cut if len(cut) >= 10 else candidate[:33].rstrip(" ,;-–—")
+            candidate = f"{candidate}…"
+        if candidate:
+            return candidate
+    return (domain or "").strip()[:34]
+
+
+def _derive_hint_from_html(section_html: str) -> str:
+    """Derive a concise preview hint from up to 2-3 short bold micro-paragraph lead-ins."""
+    if not section_html:
+        return ""
+    items: list[str] = []
+    seen: set[str] = set()
+    for match in re.finditer(r"<strong\b[^>]*>(.*?)</strong>", section_html, re.I | re.S):
+        txt = html.unescape(re.sub(r"<[^>]+>", "", match.group(1))).strip()
+        txt = re.sub(r"\s+", " ", txt).rstrip(".:;,—– ")
+        if not txt or len(txt) > 38:
+            continue
+        key = txt.lower()
+        if key in seen:
+            continue
+        candidate = " · ".join(items + [txt])
+        if len(candidate) > 72:
+            break
+        seen.add(key)
+        items.append(txt)
+        if len(items) >= 3:
+            break
+    return " · ".join(items)
+
+
+def _clean_plain_hint(text: str) -> str:
+    """Normalize an explicit Keep Reading / Go Deeper hint string."""
+    cleaned = re.sub(r"<[^>]+>", "", unescape_md(text or ""))
+    cleaned = re.sub(r"[*_`]", "", cleaned)
+    first_line = cleaned.strip().splitlines()[0] if cleaned.strip() else ""
+    return re.sub(r"\s+", " ", first_line).strip(" ·—–:.")[:90]
+
+
 def parse_sources_block(block: str) -> list[dict[str, Any]]:
     """Parse explicit `**Sources**` list with optional role tags (`— Primary | Paper | Reporting | Analysis`)."""
     sources: list[dict[str, Any]] = []
@@ -106,20 +161,29 @@ def parse_sources_block(block: str) -> list[dict[str, Any]]:
 
         # Extract trailing role after `—`, `–`, `·`, `|`, ` - `, or wrapped in `(...)` / `[...]`
         tail = line[m.end() :].strip()
+        explicit_deeper = bool(re.search(r"\bgo\s+deeper\b", tail, re.I))
+        role_tail = re.sub(
+            r"(?i)(?:[\(\[]\s*go\s+deeper\s*[\)\]]|(?:[—–·|:]|\s*-\s+)\s*go\s+deeper\b)",
+            "",
+            tail,
+        ).strip()
         role = ""
-        role_m = re.match(r"^(?:(?:[—–·|:]|\s*-\s+)\s*(.+?)|[\(\[]\s*([^\)\]]+?)\s*[\)\]])$", tail)
+        role_m = re.match(r"^(?:(?:[—–·|:]|\s*-\s+)\s*(.+?)|[\(\[]\s*([^\)\]]+?)\s*[\)\]])$", role_tail)
         if role_m:
             role = normalize_source_role(role_m.group(1) or role_m.group(2) or "")
 
-        sources.append(
-            {
-                "index": explicit_idx,
-                "label": label or publisher_from_url(url),
-                "url": url,
-                "domain": publisher_from_url(url),
-                "role": role,
-            }
-        )
+        domain = publisher_from_url(url)
+        item: dict[str, Any] = {
+            "index": explicit_idx,
+            "label": label or domain,
+            "short_name": _short_source_name(label or domain, domain),
+            "url": url,
+            "domain": domain,
+            "role": role,
+        }
+        if explicit_deeper:
+            item["is_deeper"] = True
+        sources.append(item)
 
     # Ensure sequential 1..N indices if duplicates/gaps occurred
     if sources and len({s["index"] for s in sources}) != len(sources):
@@ -148,12 +212,14 @@ def extract_links(
         url = unwrap_url(match.group(2))
         if url and url not in seen and "invalid URL" not in label:
             seen.add(url)
+            domain = publisher_from_url(url)
             links.append(
                 {
                     "index": next_idx,
-                    "label": label or publisher_from_url(url),
+                    "label": label or domain,
+                    "short_name": _short_source_name(label or domain, domain),
                     "url": url,
-                    "domain": publisher_from_url(url),
+                    "domain": domain,
                     "role": "",
                 }
             )
@@ -291,7 +357,8 @@ def parse_markdown_edition(
 
             section_re = re.compile(
                 r"(?im)^\s*\*\*\s*(Beat|Arc|By the Numbers|What'?s the TL;?DR|TL;?DR|The Brief|"
-                r"Why It Matters|Pull Quote|More Details|In Depth|Go Deeper|Sources)\s*:?\s*\*\*\s*:?\s*"
+                r"Why It Matters|Pull Quote|Keep Reading Hint|Details Hint|More Details|In Depth|"
+                r"Go Deeper Hint|Go Deeper|Sources)\s*:?\s*\*\*\s*:?\s*"
             )
             sec_matches = list(section_re.finditer(block))
 
@@ -301,6 +368,8 @@ def parse_markdown_edition(
             tldr = ""
             why = ""
             explicit_quote = ""
+            explicit_keep_hint = ""
+            explicit_deeper_hint = ""
             details = ""
             deeper = ""
             sources_block = ""
@@ -323,6 +392,10 @@ def parse_markdown_edition(
                         why = val
                     elif "quote" in label:
                         explicit_quote = re.sub(r"^>\s*", "", val).strip('"“”* \n')
+                    elif label in ("keep reading hint", "details hint"):
+                        explicit_keep_hint = _clean_plain_hint(val)
+                    elif label == "go deeper hint":
+                        explicit_deeper_hint = _clean_plain_hint(val)
                     elif "go deeper" in label:
                         deeper = val
                     elif "detail" in label or "depth" in label:
@@ -341,8 +414,15 @@ def parse_markdown_edition(
             else:
                 rubric, motif = classify_rubric(headline, f"{tldr} {details} {deeper}")
 
+            deeper = _clean_deeper_lead(deeper) if deeper else ""
             explicit_sources = parse_sources_block(sources_block) if sources_block else []
             story_links = extract_links(f"{tldr}\n{why}\n{details}\n{deeper}", explicit_sources=explicit_sources)
+            base_urls = {lk["url"] for lk in extract_links(f"{tldr}\n{why}\n{details}")}
+            deeper_urls = {lk["url"] for lk in extract_links(deeper)} if deeper else set()
+            for lk in story_links:
+                lk["is_deeper"] = bool(
+                    lk.get("is_deeper") or (deeper and lk["url"] in deeper_urls and lk["url"] not in base_urls)
+                )
             cite_map = {lk["url"]: lk["index"] for lk in story_links}
             story_key = f"{issue_number}:{story_num}"
 
@@ -379,6 +459,12 @@ def parse_markdown_edition(
                 f"<p>{md_inline_to_html(p, cite_map=cite_map, story_key=story_key)}</p>"
                 for p in deeper_paras
             )
+            keep_reading_hint = explicit_keep_hint or _derive_hint_from_html(details_html)
+            go_deeper_hint = (
+                (explicit_deeper_hint or _derive_hint_from_html(deeper_html))
+                if deeper_html
+                else ""
+            )
 
             full_text = f"{tldr} {why} {details} {deeper}"
 
@@ -397,6 +483,8 @@ def parse_markdown_edition(
                     "why_html": md_inline_to_html(why, cite_map=cite_map, story_key=story_key) if why else "",
                     "details_html": details_html,
                     "deeper_html": deeper_html,
+                    "keep_reading_hint": keep_reading_hint,
+                    "go_deeper_hint": go_deeper_hint,
                     "links": story_links,
                     "key_figures": key_figures,
                     "stats": stats,
@@ -407,6 +495,8 @@ def parse_markdown_edition(
     else:
         rubric, motif = classify_rubric(edition_title or "Morning Dispatch", raw)
         story_links = extract_links(raw)
+        for lk in story_links:
+            lk["is_deeper"] = False
         cite_map = {lk["url"]: lk["index"] for lk in story_links}
         story_key = f"{issue_number}:1"
         enrichment = build_story_enrichment(raw[:420], "", raw, edition_title or "Morning Dispatch")
@@ -419,12 +509,16 @@ def parse_markdown_edition(
                 "tldr_md": raw[:420],
                 "why_md": "",
                 "details_md": raw,
+                "deeper_md": "",
                 "tldr_html": md_inline_to_html(raw[:420], cite_map=cite_map, story_key=story_key),
                 "why_html": "",
                 "details_html": "\n".join(
                     f"<p>{md_inline_to_html(p, cite_map=cite_map, story_key=story_key)}</p>"
                     for p in chunk_paragraphs(raw, max_words=75)
                 ),
+                "deeper_html": "",
+                "keep_reading_hint": "",
+                "go_deeper_hint": "",
                 "links": story_links,
                 "key_figures": enrichment["key_figures"],
                 "stats": enrichment["stats"],
