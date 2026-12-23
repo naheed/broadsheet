@@ -1,0 +1,173 @@
+{
+  "pack_id": "rich-4story-calibration-v1",
+  "title": "Rich 4-Story Editorial Calibration Pack (100% Synthetic)",
+  "description": "Public calibration pack with realistic newsletter density, overlapping sources, one active Story Arc, earned vs. unearned optional blocks (numbers vs. pull quotes), primary vs. relay attribution, counter-arguments, two minor In Brief notes, and one promo blast.",
+  "user_query": "Catch me up on what changed across AI, cloud, and tech policy over the past 4 days.",
+  "depth": "editorial",
+  "memory_pack": {
+    "active_arcs": [
+      {
+        "title": "Enterprise Agent Economics",
+        "last_updated": "2026-12-10",
+        "last_summary": "Two legacy CRM vendors proposed per-action fees for outside AI agents, prompting early tests of read-only database mirrors.",
+        "keywords": ["agent", "fees", "database", "mirror"]
+      }
+    ],
+    "seen_urls": []
+  },
+  "source_pack": {
+    "expected_lead_keywords": ["Northstar", "18:1"],
+    "expected_arcs": ["Enterprise Agent Economics"],
+    "expected_counter_markers": ["Keller", "margin"],
+    "promo_markers": ["CLOUDCONF27", "EARLYBIRD"],
+    "primary_items": [
+      {
+        "source": "Enterprise Wire",
+        "url": "https://example.org/enterprise/vanguard-agent-tolls",
+        "role": "Reporting",
+        "date": "2026-12-22",
+        "facts": [
+          "Legacy CRM vendor Vanguard Cloud finalized a 4¢ per-action fee for autonomous outside AI agents starting February 2027, after dropping a separate fee on human-driven assistants in November.",
+          "Analyst estimates show mid-market teams are copying CRM tables into usage-priced analytical database Northstar DB so agents can query across sales, billing, and support records without paying per-call tolls.",
+          "Northstar DB reached $480M in annualized revenue this quarter, growing 58% year over year."
+        ],
+        "quotes": [
+          {
+            "text": "We are not paying four cents every time an agent checks an invoice status.",
+            "speaker": "Priya Nair, CTO of LedgerFlow"
+          }
+        ]
+      },
+      {
+        "source": "LedgerFlow Engineering Blog",
+        "url": "https://example.org/ledgerflow/mirroring-crm-to-northstar",
+        "role": "Primary",
+        "date": "2026-12-21",
+        "facts": [
+          "LedgerFlow, a 40-person fintech startup, mirrored its Vanguard Cloud CRM into Northstar DB to power internal refund and invoice agents.",
+          "Over 60 days of live traffic, LedgerFlow's customer agents ran 18 read queries for every single write back to the CRM (an 18:1 read-to-write ratio).",
+          "Monthly agent query bills fell by roughly two-thirds compared with projected Vanguard Cloud per-action pricing."
+        ]
+      },
+      {
+        "source": "Cloud Margins Weekly",
+        "url": "https://example.org/cloud-margins/northstar-vs-saas",
+        "role": "Analysis",
+        "date": "2026-12-22",
+        "facts": [
+          "Vanguard Cloud SVP Marcus Keller pushed back on rip-and-replace talk, noting that enterprise teams have synced CRM data into warehouses for over a decade without dropping their core systems of record.",
+          "Northstar DB carries 62% gross margins compared with 78% for traditional SaaS CRM leaders, because usage-priced compute and storage scale directly with customer workloads.",
+          "Much of Northstar DB's near-term surge still comes from short-term server log and observability storage rather than CRM agent mirrors."
+        ]
+      },
+      {
+        "source": "SaaS Briefing",
+        "url": "https://example.org/saas-briefing/crm-agent-fees-roundup",
+        "role": "Reporting",
+        "date": "2026-12-23",
+        "facts": [
+          "Repeat roundup covering Vanguard Cloud's 4¢ autonomous agent fee and growing adoption of Northstar DB mirrors at mid-market software teams."
+        ]
+      },
+      {
+        "source": "Kestrel AI",
+        "url": "https://example.org/kestrel/kestrel-32b-fast-release",
+        "role": "Primary",
+        "date": "2026-12-21",
+        "facts": [
+          "Open-weight lab Kestrel AI released Kestrel-32B-Fast under an Apache 2.0 license.",
+          "Hosted batch pricing dropped 55% to $0.18 input / $0.54 output per 1M tokens.",
+          "On SQL generation and structured extraction tests, Kestrel-32B-Fast scored 91.4%, just behind a leading closed frontier model at 92.1%."
+        ]
+      },
+      {
+        "source": "Inference Notes",
+        "url": "https://example.org/inference/kestrel-32b-benchmarks",
+        "role": "Analysis",
+        "date": "2026-12-22",
+        "facts": [
+          "Independent runs show Kestrel-32B-Fast trails closed frontier models by 14 points on multi-step repository coding tasks.",
+          "Self-hosting at full throughput requires an 80GB GPU, limiting deployment on smaller 24GB office workstations."
+        ]
+      },
+      {
+        "source": "Model Dispatch",
+        "url": "https://example.org/model-dispatch/kestrel-price-cut",
+        "role": "Reporting",
+        "date": "2026-12-22",
+        "facts": [
+          "Repeat coverage of Kestrel-32B-Fast cutting batch costs by 55% while matching frontier accuracy on SQL and extraction."
+        ]
+      },
+      {
+        "source": "Open Agent Interop Consortium",
+        "url": "https://example.org/consortium/voluntary-manifests-update",
+        "role": "Primary",
+        "date": "2026-12-20",
+        "facts": [
+          "The Open Agent Interop Consortium—backed by three major cloud providers and two browser makers—dropped its proposed mandatory runtime signing scheme.",
+          "Open-source maintainers had argued mandatory signing would lock out self-hosted tools and independent plugin authors.",
+          "The consortium will publish a voluntary signed manifest spec instead, with no enforcement date or central registry gatekeeper."
+        ]
+      },
+      {
+        "source": "Protocol Watch",
+        "url": "https://example.org/protocol/signing-reversal",
+        "role": "Analysis",
+        "date": "2026-12-22",
+        "facts": [
+          "Enterprise security buyers still wanted cryptographic proof of tool identity, leaving vendors to ship optional signing plugins on their own."
+        ],
+        "quotes": [
+          {
+            "text": "Mandatory signing would have turned an open protocol into an app store overnight.",
+            "speaker": "Tomas Lindqvist, Chair of the Open Tooling Working Group"
+          }
+        ]
+      },
+      {
+        "source": "Infra Daily",
+        "url": "https://example.org/infra/cinder-grid-texas-deal",
+        "role": "Reporting",
+        "date": "2026-12-21",
+        "facts": [
+          "Battery-backed datacenter developer Cinder Grid signed a 120 MW co-located storage deal in West Texas.",
+          "Operators expect the battery array to cut routine backup diesel generator testing by 70%."
+        ]
+      },
+      {
+        "source": "Energy Ledger",
+        "url": "https://example.org/energy/west-texas-permitting-lag",
+        "role": "Analysis",
+        "date": "2026-12-22",
+        "facts": [
+          "County permitting rules still delay Cinder Grid's grid-export hookup until late 2027, meaning the batteries only offset on-site spikes in the near term."
+        ]
+      },
+      {
+        "source": "Market Brief Newsletter",
+        "url": "https://example.org/market-brief/november-consumer-ai-note",
+        "role": "Reporting",
+        "date": "2026-12-22",
+        "facts": [
+          "Minor side note: Market Brief Newsletter relayed a ClearPath Bank household card-spend survey showing 7.4% of U.S. households paid for a consumer AI subscription in November."
+        ]
+      },
+      {
+        "source": "SearchWire",
+        "url": "https://example.org/searchwire/horizon-ai-summary-ads",
+        "role": "Reporting",
+        "date": "2026-12-23",
+        "facts": [
+          "Minor side note: Search engine Horizon Search began testing sponsored links inside AI-generated summary boxes."
+        ]
+      }
+    ],
+    "promo_items": [
+      {
+        "title": "Sponsored: CLOUDCONF27 passes — use code EARLYBIRD for 30% off",
+        "text": "Register for CLOUDCONF27 before Friday with code EARLYBIRD."
+      }
+    ]
+  }
+}

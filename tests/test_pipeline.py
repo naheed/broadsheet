@@ -358,6 +358,57 @@ class TestIngestionAndRendering(unittest.TestCase):
                 self.assertIn("wordTimerBadge", rendered_agy)
                 self.assertIn("The big picture:", rendered_agy)
 
+    def test_structured_markdown_respects_omitted_optional_blocks(self) -> None:
+        md = (
+            "> **Editor's Note:** Two shifts tested whether optional boxes are earned.\n\n"
+            "## 1. Consortium Drops Mandatory Signing Rule\n\n"
+            "**Beat**: POLICY & WORLD\n\n"
+            "**What's the TL;DR**\n"
+            "The consortium dropped mandatory signing after pushback from 40 maintainers.\n\n"
+            "**Why It Matters**\n"
+            "Self-hosted teams avoid gatekeepers and keep shipping standard manifests.\n\n"
+            "**Pull Quote**\n"
+            "\"Mandatory signing would have turned an open protocol into an app store overnight.\" — Tomas Lindqvist\n\n"
+            "**More Details**\n"
+            "Members moved to voluntary signed manifests without an enforcement date.\n\n"
+            "**Sources**\n"
+            "1. [Consortium Notice](https://example.org/consortium/signing-update) — Primary\n\n"
+            "## 2. Kestrel Cuts Batch Cost by 55%\n\n"
+            "**Beat**: ENGINEERING & CRAFT\n\n"
+            "**By the Numbers**\n"
+            "- `55%` — Lower batch inference cost\n"
+            "- `$0.18 / $0.54` — Input and output per 1M tokens\n\n"
+            "**What's the TL;DR**\n"
+            "Kestrel AI launched Kestrel-32B-Fast, cutting batch inference prices by 55%.\n\n"
+            "**Why It Matters**\n"
+            "Extraction pipelines can shift overnight jobs off larger frontier endpoints.\n\n"
+            "**More Details**\n"
+            "Lab tests show \"consistent accuracy matters far more than headline speed in daily production work.\" "
+            "Multi-step coding still trails larger systems by 14 points.\n\n"
+            "**Sources**\n"
+            "1. [Kestrel Lab](https://example.org/kestrel/32b-fast) — Primary\n"
+        )
+        bundle = ingest_markdown(md, timestamp_iso="2026-12-23T08:00:00Z")
+        self.assertEqual(validate_bundle(bundle), [])
+        st1, st2 = bundle["editions"][0]["stories"]
+
+        # Story 1 omitted By the Numbers -> must stay empty even though TL;DR mentions "40"
+        self.assertEqual(st1["stats"], [])
+        self.assertEqual(st1["key_figures"], [])
+        self.assertIn("Mandatory signing", st1["pull_quote"])
+
+        # Story 2 omitted Pull Quote -> must stay empty even though body contains a quoted sentence
+        self.assertEqual(len(st2["stats"]), 2)
+        self.assertEqual(st2["pull_quote"], "")
+
+        rendered = render_bundle(bundle, theme_name="editorial", target="browser", offline=False)
+        self._assert_valid_html_and_js(rendered, target="browser")
+        self.assertIn("Consortium Drops Mandatory Signing Rule", rendered)
+        self.assertIn("Kestrel Cuts Batch Cost by 55%", rendered)
+        offline_html = render_bundle(bundle, theme_name="editorial", target="browser", offline=True)
+        from render.engine import scan_external_resource_urls
+        self.assertEqual(scan_external_resource_urls(offline_html), [])
+
     def test_rss_ingest_and_render(self) -> None:
         feed_path = str(REPO_ROOT / "examples" / "sample-feed.xml")
         bundle = ingest_rss([feed_path], max_stories=5)

@@ -70,13 +70,26 @@ In December 2026 Round 3 testing, all four tested frontier models (`claude-opus-
 
 On real 15-email, 4-day inbox packs (`Two-Stage Split`), scores dropped to `61–72/100`. Cross-family judging caught real failures that deterministic `20/20` checks missed: bundling unrelated events without using words like "Meanwhile," crediting a newsletter relay instead of the original survey, mismatching a link title and URL, and dropping a top story when URL cleanup removed its link.
 
-Next five rubric dimensions to add:
+Zero mistakes is still not great journalism. Going forward, the rubric evolves on **two separate tracks**:
+
+### Track 1 — Accuracy & Trust Hygiene (Stages 1–4)
 
 1. **Semantic single-event clustering (Stage 1):** Detect unrelated events bundled into one story even without literal splice words like `Meanwhile,` or `Separately,`.
 2. **Primary vs. secondary relay attribution (Stage 4):** Check that stats credit the original survey, filing, or study rather than the newsletter that summarized it.
 3. **Link-title-to-URL match (Stage 4):** Flag when a citation's Markdown title describes a different article than its URL points to.
 4. **Stage 1 → Stage 2 fact retention and drop audit (Stages 1 & 2):** Flag when a top inbox story is dropped because URL cleanup or truncation lost its link, or when a checked fact in `facts.md` disappears in `digest.md`.
-5. **Blind pairwise A/B sharpness tests for `Why It Matters` (Stage 3):** Move from 1/3/5 single-digest rubrics to blind pairwise win-rates once single-digest scores pass 90.
+
+### Track 2 — Layer C: Holistic Editorial Taste (Whole-Issue Quality)
+
+Calibrated against human ratings on [`evals/corpus/calibration/rich_4story_pack.json`](corpus/calibration/rich_4story_pack.json) (using [`bakeoff.py`](bakeoff.py)) before hill-climbing. The north star is *The Economist* / *Stratechery* for `Editorial` (tight, dry clarity, incentive-first) plus calmer *Atlantic*-style narrative flow on `In-Depth` leads.
+
+1. **The Angle (Insight over recap):** Does each story name the real tension, incentive, or shift instead of neatly restating a release note?
+2. **Whole-Story Flow & Adaptive Blocks:** Do headline, stats, TL;DR, `Why It Matters`, pull quote, and `More Details` build one clear argument — and skip optional boxes when they aren't earned?
+3. **Whole-Issue Cohesion:** Does Story 1 earn the lead, does `Editor's Note` connect the issue, and do the stories read like one editor curated them?
+4. **Voice & Restraint:** Plain English, sharp judgment, calm tone, varied pacing, and zero filler.
+5. **The Forward Test:** Would a busy product leader finish the issue in 4 minutes, feel smarter, and want to forward it or click a primary source?
+
+**Calibration gate:** Before using an automated Layer C judge to hill-climb prompts or models, verify it agrees with human pairwise rankings at least **85%** of the time on the calibration pack.
 
 ## Privacy rule
 

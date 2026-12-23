@@ -344,14 +344,26 @@ def parse_markdown_edition(
             story_key = f"{issue_number}:{story_num}"
 
             details = trim_tldr_echo(details, tldr)
-            enrichment = build_story_enrichment(tldr, why, details, headline)
             explicit_stats = dedupe_stats(parse_by_the_numbers(numbers_block), limit=3) if numbers_block else []
-            stats = explicit_stats if explicit_stats else enrichment["stats"]
-            key_figures = [s["value"] for s in stats] if explicit_stats else enrichment["key_figures"]
-            if explicit_quote:
-                pull_quote = filter_redundant_pull_quote(explicit_quote, tldr, why, max_overlap=0.72) or enrichment["pull_quote"]
+            if sec_matches:
+                # Structured Broadsheet Markdown: respect the editor's decision to omit optional blocks.
+                stats = explicit_stats
+                key_figures = [s["value"] for s in stats]
+                pull_quote = (
+                    filter_redundant_pull_quote(explicit_quote, tldr, why, max_overlap=0.72)
+                    if explicit_quote
+                    else ""
+                )
             else:
-                pull_quote = enrichment["pull_quote"]
+                # Plain unstructured Markdown pasted by a user: derive light enrichment automatically.
+                enrichment = build_story_enrichment(tldr, why, details, headline)
+                stats = explicit_stats if explicit_stats else enrichment["stats"]
+                key_figures = [s["value"] for s in stats] if explicit_stats else enrichment["key_figures"]
+                pull_quote = (
+                    filter_redundant_pull_quote(explicit_quote, tldr, why, max_overlap=0.72) or enrichment["pull_quote"]
+                    if explicit_quote
+                    else enrichment["pull_quote"]
+                )
 
             detail_paras = chunk_paragraphs(details, max_words=75) if details else []
             details_html = "\n".join(
