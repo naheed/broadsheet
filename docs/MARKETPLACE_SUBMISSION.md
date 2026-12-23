@@ -10,7 +10,7 @@ This playbook is the maintainer dossier for validating, packaging, and submittin
 | --- | --- | --- | --- | --- |
 | **Google Antigravity** | GitHub repo + root [`plugin.json`](../plugin.json) | Antigravity Marketplace | `agy plugin validate --strict .` | **Submitted &amp; validated** (`--target antigravity` CSP-pure verified in CI). |
 | **Google Connected Apps** | Hosted Streamable HTTP MCP (`/mcp/v1`) + [`assets/icon-512.png`](../assets/icon-512.png) + `ui://broadsheet/magazine` | Gemini App &amp; Search AI Mode | `python3 -m unittest discover -s tests -v` + `gemini.google.com/devmode` | **Dev Mode ready** (`initialize.instructions`, `TextContent` UI fallback, inline pills, `/.well-known/google-connected-apps`). Remaining: redeploy Cloud Run → test in `gemini.google.com/devmode` → apply for preview (and ship v2 OAuth/Firestore backend before production review). |
-| **Anthropic Directory** | Subfolder [`claude-directory-plugin/`](../claude-directory-plugin/) *(zero local code; paired with remote MCP connector)* | Claude Code, Cowork, `claude.ai` | `claude plugin validate ./claude-directory-plugin --strict` | **Ready to submit** at `claude.ai/directory/manage` (`Plugin path: claude-directory-plugin` + `MCP connector: https://broadsheet-mcp.cloud.run/mcp`). |
+| **Anthropic Directory** | Subfolder [`claude-directory-plugin/`](../claude-directory-plugin/) *(zero local code; paired with remote MCP connector)* | Claude Code, Cowork, `claude.ai` | `claude plugin validate ./claude-directory-plugin --strict` | **MCP connector live; plugin bundle in review** (submitted, waiting for approval). Remaining: plugin reaches **Published**. Tracked in [#6](https://github.com/naheed/broadsheet/issues/6); see [section 2](#2-anthropic-plugin-directory-claudeaidirectorymanage). |
 | **OpenAI Plugin Directory** | Remote-MCP ZIP via [`tools/build_openai_zip.py`](../tools/build_openai_zip.py) + [`.codex-plugin/plugin.json`](../.codex-plugin/plugin.json) + generated `.mcp.json` | ChatGPT Web + Codex Directory | `python3 -m zipfile -t dist/...zip` + MCP Inspector | **Hosted MCP live** (`https://broadsheet-mcp.cloud.run/mcp`). Remaining: record 60s demo video → build ZIP → verify domain token → submit. |
 
 ---
@@ -35,7 +35,28 @@ Covers **Claude Code**, **Cowork**, and **`claude.ai`**.
 
 > **Why a subfolder?** Anthropic's public directory restricts local scripts (`.py`, `.js`, `.html`, `Dockerfile`, `.gcloudignore`, `tests/`) to Verified organizations. `claude-directory-plugin/` contains **only allowed Markdown, JSON, and a clean 256×256 PNG icon**, paired with the live stateless remote MCP server (`https://broadsheet-mcp.cloud.run/mcp`). *(Users installing directly via `claude plugin marketplace add naheed/broadsheet` still receive the full local Python engine from the repo root.)*
 
-### Pre-Submission Checks
+### Current Status (2026-12-23)
+
+Broadsheet has two separate submissions in the Claude directory:
+
+| Submission | What it carries | Status |
+| --- | --- | --- |
+| **MCP connector** | The hosted server at `https://broadsheet-mcp.cloud.run/mcp` | **Live** in the directory |
+| **Plugin bundle** | The skill, from `claude-directory-plugin/` | **Submitted**, waiting for approval |
+
+[Issue #6](https://github.com/naheed/broadsheet/issues/6) tracks the plugin until people can install it. Only the signed-in submitter can see its exact status, at [claude.ai/directory/manage](https://claude.ai/directory/manage). Anthropic does not promise a review time.
+
+Watch for these plugin statuses ([full list](https://claude.com/docs/directory/submission-status)):
+
+| Status | What it means | What to do |
+| --- | --- | --- |
+| **Needs changes** | The newest version did not pass, or the directory could not read the plugin. | Read the findings on the plugin's page. Open one issue per finding and link it from #6. Push the fix, then select **Resubmit for review** if the submission was rejected, or **Check for new commits** if it was not. |
+| **Approved** | The version passed, but nobody can install it yet. | Follow the card on the plugin's page. It says who publishes: you, an Anthropic reviewer, or the directory itself. |
+| **Published** | The plugin is live and people can install it. | Run the "Done when" checks in #6, then update this section and the summary table. |
+
+While the plugin is in review, never make unrelated edits to `claude-directory-plugin/`. The directory scans new commits to that folder as new versions.
+
+### Checks Before Each New Plugin Version
 1. Run local strict validation against the subfolder:
    ```bash
    claude plugin validate ./claude-directory-plugin --strict
@@ -43,21 +64,21 @@ Covers **Claude Code**, **Cowork**, and **`claude.ai`**.
 2. Confirm automated Anthropic directory lint tests pass in CI (`test_anthropic_directory_subfolder_lint_compliance` in `tests/test_mcp_and_security.py`).
 3. Confirm [`claude-directory-plugin/.claude-plugin/plugin.json`](../claude-directory-plugin/.claude-plugin/plugin.json) version matches root [`plugin.json`](../plugin.json).
 
-### Portal Submission Steps (`https://claude.ai/directory/manage`)
-Submit two paired listings per Anthropic's guidance:
-1. **Remote MCP Connector (`Submit new` → `MCP connector`):**
+### Submission Details
+
+These are the details prepared for the two submissions. Use them for reviewer questions and for any resubmission.
+
+1. **MCP connector (live):**
    - Server URL: **`https://broadsheet-mcp.cloud.run/mcp`** (Streamable HTTP, unauthenticated, stateless zero-retention).
-2. **Plugin Bundle (`Submit new` → `Plugin bundle`):**
+2. **Plugin bundle (waiting for approval):**
    - Repository: **`naheed/broadsheet`**
    - **Plugin path:** **`claude-directory-plugin`**
-   - Click **Validate** and confirm zero blocking findings and zero refusal findings.
 3. **Data Handling &amp; Compliance Answers** *(canonical source: [`PRIVACY.md`](../PRIVACY.md))*
    - *Reads or stores personal data?* **Yes (opt-in via Claude's Gmail connector):** Gmail content is read only when explicitly requested through Claude's Gmail connector and treated strictly as untrusted data. Display preferences (`default_theme`, `reader_lens`, `publication`) are stored in Claude's plugin settings. Broadsheet stores zero credentials or email bodies.
    - *Sends data to external services?* **Declared Broadsheet remote MCP + user-specified public RSS URLs + optional canonical link verification:** Synthesized digests, Issue Bundle JSON, and user-provided public RSS/Atom URLs are sent over HTTPS to the declared stateless Broadsheet MCP server (`https://broadsheet-mcp.cloud.run/mcp`). RSS fetching is DNS-pinned and blocks private/metadata networks. In Gmail mode, Claude may optionally verify 3–5 canonical primary publisher links.
    - *Performs write actions?* **Confirmation-gated Gmail labels only:** The skill instructs Claude to ask for explicit user confirmation before changing any Gmail labels or read state. All five Broadsheet MCP tools are stateless and read-only.
    - *Data retention:* **Zero developer retention.** The hosted Broadsheet MCP server runs 100% statelessly on Cloud Run and discards request data immediately after each response completes.
    - *Intended for users under 18?* **No.** General-purpose productivity and newsletter-reading tool for adult professionals.
-4. Accept compliance attestations, **Submit for review**, and click **Publish** once approved.
 
 ---
 
