@@ -30,7 +30,7 @@
 
       <div class="flex items-center gap-2 flex-wrap">
         <select id="issueSelect" aria-label="Select issue" class="text-xs bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2.5 py-1.5 cursor-pointer"></select>
-        <input id="searchInput" type="search" placeholder="Filter brief..." class="text-xs bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2.5 py-1.5 w-36 sm:w-48 focus:outline-none" />
+        <input id="searchInput" type="search" aria-label="Filter dispatches" placeholder="Filter brief..." class="text-xs bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2.5 py-1.5 w-36 sm:w-48 focus-visible:ring-2 focus-visible:ring-current" />
         <button id="toggleAllDetails" aria-pressed="false" class="text-xs px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] hover:opacity-80 cursor-pointer">Expand All</button>
         <button id="savedOnlyBtn" aria-pressed="false" class="text-xs px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] hover:opacity-80 cursor-pointer">Saved (<span id="savedBadge">0</span>)</button>
       </div>

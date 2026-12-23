@@ -76,6 +76,7 @@ def _run_ingest(args: argparse.Namespace, profile: dict) -> dict:
             publication=publication,
             subtitle=subtitle,
             reader_lens=reader_lens,
+            timezone=args.timezone,
         )
 
     raise SystemExit(f"Unsupported source type: {args.source_type}")
@@ -99,6 +100,7 @@ def _add_ingest_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--count", type=int, help="Number of editions to extract (gemini-share).")
     p.add_argument("--max-stories", type=int, default=8, help="Max items for RSS ingestion (default: 8).")
     p.add_argument("--since-hours", type=int, help="Filter RSS items newer than N hours.")
+    p.add_argument("--timezone", help="Optional IANA publication timezone for RSS edition dates (e.g. America/Los_Angeles).")
     p.add_argument("--source-kind", help="Optional source_kind tag (e.g., gmail, markdown).")
 
 
@@ -130,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ren.add_argument(
         "--offline",
         action="store_true",
-        help="Omit external Google Fonts links in --target browser mode (uses local system font stacks).",
+        help="Produce 100% self-contained HTML with zero external scripts, fonts, or stylesheets.",
     )
     p_ren.add_argument("--title", help="Override publication masthead title at render time.")
     p_ren.add_argument("--subtitle", help="Override publication subtitle at render time.")
@@ -151,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
     p_bld.add_argument(
         "--offline",
         action="store_true",
-        help="Omit external Google Fonts links in --target browser mode (uses local system font stacks).",
+        help="Produce 100% self-contained HTML with zero external scripts, fonts, or stylesheets.",
     )
     p_bld.add_argument("--save-json", help="Optionally save intermediate Issue Bundle JSON.")
 

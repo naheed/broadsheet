@@ -49,10 +49,10 @@ from core.schema import compact_bundle_for_render, validate_bundle  # noqa: E402
 from ingest.gemini_share_adapter import ALLOWED_SHARE_HOSTS  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
 from ingest.rss_adapter import ingest_rss  # noqa: E402
-from render.engine import list_themes, render_bundle  # noqa: E402
+from render.engine import list_themes, render_bundle, scan_external_resource_urls  # noqa: E402
 
 SERVER_NAME = "broadsheet"
-SERVER_VERSION = "1.7.5"
+SERVER_VERSION = "1.7.6"
 SUPPORTED_PROTOCOL_VERSIONS = {
     "2025-11-25",
     "2025-06-18",
@@ -71,7 +71,8 @@ MAX_RATE_LIMIT_IPS = 4096
 DEFAULT_MAX_CONCURRENT_REQUESTS = 20
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 15.0
 
-MCP_APP_URI = "ui://broadsheet/magazine"
+MCP_APP_URI = "ui://broadsheet/magazine-v2"
+LEGACY_MCP_APP_URI = "ui://broadsheet/magazine"
 MCP_APP_MIME = "text/html;profile=mcp-app"
 MCP_APP_HTML_PATH = SKILL_ROOT / "assets" / "mcp_app" / "magazine.html"
 
@@ -474,6 +475,10 @@ class BroadsheetMCPServer:
                         },
                         "max_stories": {"type": "integer", "minimum": 1, "maximum": 25, "default": 8},
                         "since_hours": {"type": "integer", "minimum": 1, "maximum": 720},
+                        "timezone": {
+                            "type": "string",
+                            "description": "Optional IANA publication timezone for edition date (e.g. 'America/Los_Angeles', default 'UTC').",
+                        },
                         "publication": {"type": "string"},
                         "subtitle": {"type": "string"},
                         "reader_lens": {"type": "string"},
@@ -520,7 +525,7 @@ class BroadsheetMCPServer:
                         "offline": {
                             "type": "boolean",
                             "default": False,
-                            "description": "Omit external Google Fonts links in browser target mode.",
+                            "description": "Produce 100% self-contained HTML with zero external scripts, fonts, or stylesheets.",
                         },
                         "publication": {"type": "string"},
                         "subtitle": {"type": "string"},
@@ -542,12 +547,13 @@ class BroadsheetMCPServer:
                         "offline": {"type": "boolean"},
                         "html_bytes": {"type": "integer"},
                         "external_font_urls": {"type": "array", "items": {"type": "string"}},
+                        "external_resource_urls": {"type": "array", "items": {"type": "string"}},
                         "output_path": {"type": "string"},
                         "summary": {"type": "object"},
                         "bundle": {"type": "object"},
                         "html": {"type": "string"},
                     },
-                    "required": ["issue_id", "theme", "target", "offline", "html_bytes", "external_font_urls", "summary"],
+                    "required": ["issue_id", "theme", "target", "offline", "html_bytes", "external_font_urls", "external_resource_urls", "summary"],
                 },
             },
             {
@@ -594,9 +600,17 @@ class BroadsheetMCPServer:
                         },
                         "theme": {"type": "string", "enum": theme_ids, "default": "editorial"},
                         "target": {"type": "string", "enum": ["browser", "antigravity"], "default": "browser"},
-                        "offline": {"type": "boolean", "default": False},
+                        "offline": {
+                            "type": "boolean",
+                            "default": False,
+                            "description": "Produce 100% self-contained HTML with zero external scripts, fonts, or stylesheets.",
+                        },
                         "max_stories": {"type": "integer", "minimum": 1, "maximum": 25, "default": 8},
                         "since_hours": {"type": "integer", "minimum": 1, "maximum": 720},
+                        "timezone": {
+                            "type": "string",
+                            "description": "Optional IANA publication timezone for RSS edition date (e.g. 'America/Los_Angeles', default 'UTC').",
+                        },
                         "publication": {"type": "string"},
                         "subtitle": {"type": "string"},
                         "reader_lens": {"type": "string"},
@@ -626,12 +640,13 @@ class BroadsheetMCPServer:
                         "offline": {"type": "boolean"},
                         "html_bytes": {"type": "integer"},
                         "external_font_urls": {"type": "array", "items": {"type": "string"}},
+                        "external_resource_urls": {"type": "array", "items": {"type": "string"}},
                         "output_path": {"type": "string"},
                         "summary": {"type": "object"},
                         "bundle": {"type": "object"},
                         "html": {"type": "string"},
                     },
-                    "required": ["issue_id", "cached", "theme", "target", "offline", "html_bytes", "external_font_urls", "summary"],
+                    "required": ["issue_id", "cached", "theme", "target", "offline", "html_bytes", "external_font_urls", "external_resource_urls", "summary"],
                 },
             },
         ]
@@ -928,6 +943,7 @@ class BroadsheetMCPServer:
                     subtitle=args.get("subtitle") or defaults["subtitle"],
                     reader_lens=args.get("reader_lens") or defaults["reader_lens"],
                     allow_local_files=False,
+                    timezone=args.get("timezone"),
                 )
             )
             issue_id, cached = self._store_issue(bundle, session_id=session_id)
@@ -996,6 +1012,7 @@ class BroadsheetMCPServer:
                 "offline": offline,
                 "html_bytes": len(html_out.encode("utf-8")),
                 "external_font_urls": self._extract_external_font_urls(html_out),
+                "external_resource_urls": scan_external_resource_urls(html_out),
                 "summary": self._summarize_bundle(compact_ui_bundle),
                 "bundle": compact_ui_bundle,
             }
@@ -1033,6 +1050,7 @@ class BroadsheetMCPServer:
                     subtitle=args.get("subtitle") or defaults["subtitle"],
                     reader_lens=args.get("reader_lens") or defaults["reader_lens"],
                     allow_local_files=False,
+                    timezone=args.get("timezone"),
                 )
 
             safe_bundle = sanitize_bundle_for_render(compact_bundle_for_render(bundle))
@@ -1053,6 +1071,7 @@ class BroadsheetMCPServer:
                 "offline": offline,
                 "html_bytes": len(html_out.encode("utf-8")),
                 "external_font_urls": self._extract_external_font_urls(html_out),
+                "external_resource_urls": scan_external_resource_urls(html_out),
                 "summary": self._summarize_bundle(safe_bundle),
                 "bundle": safe_bundle,
             }
@@ -1180,10 +1199,10 @@ class BroadsheetMCPServer:
         return resources
 
     def read_resource(self, uri: str, *, session_id: str | None = None) -> list[dict[str, Any]]:
-        if uri == MCP_APP_URI:
+        if uri in (MCP_APP_URI, LEGACY_MCP_APP_URI):
             return [
                 {
-                    "uri": MCP_APP_URI,
+                    "uri": uri,
                     "mimeType": MCP_APP_MIME,
                     "text": self._load_mcp_app_html(),
                     "_meta": {

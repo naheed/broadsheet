@@ -221,6 +221,8 @@ class TestSecurityAndSanitization(unittest.TestCase):
         html_offline = render_bundle(bundle, theme_name="editorial", target="browser", offline=True)
         self.assertNotIn("fonts.googleapis.com", html_offline)
         self.assertNotIn("fonts.gstatic.com", html_offline)
+        self.assertNotIn("tailwindcss.min.js", html_offline)
+        self.assertIn('data-broadsheet-offline-css="true"', html_offline)
         self.assertIn('data-broadsheet-target="browser"', html_offline)
 
         sanitized = sanitize_bundle_for_render(bundle)
@@ -432,11 +434,14 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
             self.assertFalse(render_resp["result"]["isError"])
             self.assertEqual(render_resp["result"]["structuredContent"]["theme"], "dev-digest")
             self.assertEqual(render_resp["result"]["structuredContent"]["external_font_urls"], [])
+            self.assertEqual(render_resp["result"]["structuredContent"]["external_resource_urls"], [])
             explicit_text_obj = json.loads(render_resp["result"]["content"][0]["text"])
             self.assertEqual(explicit_text_obj["external_font_urls"], [])
+            self.assertEqual(explicit_text_obj["external_resource_urls"], [])
             self.assertIn("Multi-Instance Safe", explicit_text_obj["html"])
             self.assertNotIn("fonts.googleapis.com", explicit_text_obj["html"])
             self.assertNotIn("fonts.gstatic.com", explicit_text_obj["html"])
+            self.assertNotIn("tailwindcss.min.js", explicit_text_obj["html"])
 
             # 6) GET /mcp returns 405 Method Not Allowed with Allow: POST, DELETE per MCP Streamable HTTP spec
             try:

@@ -21,7 +21,7 @@
 
       <div class="flex items-center gap-2">
         <div class="relative flex items-center">
-          <input id="searchInput" type="search" placeholder="Filter ( / )..." class="dd-mono text-xs bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2.5 py-1 w-32 sm:w-52 focus:outline-none" />
+          <input id="searchInput" type="search" aria-label="Filter dispatches" placeholder="Filter ( / )..." class="dd-mono text-xs bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2.5 py-1 w-32 sm:w-52 focus-visible:ring-2 focus-visible:ring-current" />
         </div>
         <button id="expandAllBtn" class="hidden sm:inline-flex items-center px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs cursor-pointer hover:opacity-80">Expand All</button>
         <button id="savedBtn" aria-pressed="false" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs cursor-pointer">Saved <span id="savedBadge" class="dd-mono opacity-75">0</span></button>

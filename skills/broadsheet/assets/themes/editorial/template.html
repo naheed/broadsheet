@@ -82,7 +82,7 @@
     <div id="searchBar" class="hidden border-t border-[var(--border)] paper-hairline">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-3">
         <span class="font-kicker uppercase tracking-widest text-[11px] text-[var(--muted-foreground)] paper-muted">Archive Search</span>
-        <input id="searchInput" type="search" placeholder="Search headlines, topics, numbers, or companies across loaded issues..." class="flex-1 bg-transparent text-sm focus:outline-none placeholder:opacity-50" />
+        <input id="searchInput" type="search" aria-label="Search dispatches" placeholder="Search headlines, topics, numbers, or companies across loaded issues..." class="flex-1 bg-transparent text-sm focus-visible:ring-2 focus-visible:ring-current rounded placeholder:opacity-50" />
         <span id="searchStatus" class="font-mono-meta text-[11px] text-[var(--muted-foreground)] paper-muted"></span>
         <button id="searchClearBtn" class="text-xs px-2 py-0.5 rounded border border-[var(--border)] paper-hairline cursor-pointer">Close</button>
       </div>

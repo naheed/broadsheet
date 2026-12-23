@@ -158,6 +158,22 @@ def _fetch_xml(source: str, timeout: int = 20, *, allow_local_files: bool = True
     return Path(source).read_text(encoding="utf-8", errors="replace")
 
 
+def _resolve_timezone(tz_name: str | None) -> tuple[dt.tzinfo, str]:
+    if not tz_name or not str(tz_name).strip():
+        return dt.timezone.utc, "UTC"
+    cleaned = str(tz_name).strip()
+    if cleaned.upper() in ("UTC", "Z", "GMT"):
+        return dt.timezone.utc, "UTC"
+    try:
+        from zoneinfo import ZoneInfo
+
+        return ZoneInfo(cleaned), cleaned
+    except Exception as exc:
+        raise ValueError(
+            f"Unknown IANA timezone '{cleaned}'. Example valid values: 'America/Los_Angeles', 'America/New_York', 'Europe/London', 'UTC'."
+        ) from exc
+
+
 def ingest_rss(
     sources: list[str],
     *,
@@ -168,12 +184,15 @@ def ingest_rss(
     subtitle: str = DEFAULT_SUBTITLE,
     reader_lens: str = DEFAULT_READER_LENS,
     allow_local_files: bool = True,
+    timezone: str | None = None,
 ) -> dict[str, Any]:
     """Ingest one or more RSS/Atom feed URLs or local XML files into an Issue Bundle."""
+    tzinfo, tz_label = _resolve_timezone(timezone)
     per_feed_buckets: list[list[dict[str, Any]]] = []
     seen_urls: set[str] = set()
-    now = dt.datetime.now(dt.timezone.utc)
-    cutoff = now - dt.timedelta(hours=since_hours) if since_hours else None
+    now_utc = dt.datetime.now(dt.timezone.utc)
+    now = now_utc.astimezone(tzinfo)
+    cutoff = now_utc - dt.timedelta(hours=since_hours) if since_hours else None
     epoch = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
 
     for src in sources:
@@ -286,6 +305,7 @@ def ingest_rss(
         "date_display": f"{now.strftime('%A, %B')} {day}, {now.year}".upper(),
         "date_short": f"{now.strftime('%b')} {day}, {now.year}",
         "timestamp": now.isoformat(),
+        "timezone": tz_label,
         "intro_html": "",
         "feed_count": len(sources),
         "stories": stories,

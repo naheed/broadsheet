@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,37 @@ from core.schema import compact_bundle_for_render
 
 SKILL_ROOT = Path(__file__).resolve().parents[2]
 THEMES_ROOT = SKILL_ROOT / "assets" / "themes"
+OFFLINE_UTILITIES_CSS_PATH = THEMES_ROOT / "offline_utilities.css"
+
+_TAILWIND_CDN_SCRIPT_RE = re.compile(
+    r'\s*<script\s+[^>]*src=["\']https?://[^"\']*tailwindcss[^"\']*["\'][^>]*>\s*</script>',
+    re.I,
+)
+_INLINE_SCRIPT_BODY_RE = re.compile(r"(?is)(<script(?![^>]*\bsrc=)[^>]*>).*?(</script>)")
+_EXTERNAL_TAG_URL_RE = re.compile(
+    r"""<(?:script|img|iframe|source|embed)\b[^>]*\bsrc\s*=\s*["'](https?://[^"']+)["']"""
+    r"""|<link\b[^>]*\bhref\s*=\s*["'](https?://[^"']+)["']""",
+    re.I,
+)
+_CSS_EXTERNAL_URL_RE = re.compile(r"""(?i)url\(\s*["']?(https?://[^"')]+)["']?\s*\)""")
+
+
+def scan_external_resource_urls(html_text: str) -> list[str]:
+    """Scan HTML for external resource-loading URLs (scripts, stylesheets, fonts, images, iframes).
+
+    Ignores ordinary outbound hyperlinks (``<a href>``) and inline JSON data payloads inside
+    ``<script>...</script>`` blocks.
+    """
+    scrubbed = _INLINE_SCRIPT_BODY_RE.sub(r"\1\2", html_text)
+    found: set[str] = set()
+    for m in _EXTERNAL_TAG_URL_RE.finditer(scrubbed):
+        url = m.group(1) or m.group(2)
+        if url:
+            found.add(url.strip())
+    for style_body in re.findall(r"(?is)<style[^>]*>(.*?)</style>", scrubbed):
+        for m in _CSS_EXTERNAL_URL_RE.finditer(style_body):
+            found.add(m.group(1).strip())
+    return sorted(found)
 
 
 def list_themes(themes_root: Path = THEMES_ROOT) -> list[dict[str, Any]]:
@@ -128,9 +160,9 @@ def render_bundle(
             no fallback overrides) or ``"browser"`` (injects standalone OS Light/Dark
             semantic CSS tokens for direct viewing in Chrome, Safari, or Firefox, e.g.
             from Claude Code, OpenAI Codex, or local CLI usage).
-        offline: When True with ``target="browser"``, omits external Google Fonts links so
-            rendered pages use pure local system editorial font stacks with zero external
-            font requests.
+        offline: When True, strips all external CDN scripts (including Tailwind runtime)
+            and Google Fonts links, inlines precompiled static utility CSS, and enforces
+            zero remaining external resource dependencies.
     """
     if target not in ("antigravity", "browser"):
         raise ValueError(f"Unsupported render target '{target}'. Expected 'antigravity' or 'browser'.")
@@ -160,6 +192,11 @@ def render_bundle(
     safe_spots_json = json.dumps(spots, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 
     out = template
+    if offline:
+        offline_css = OFFLINE_UTILITIES_CSS_PATH.read_text(encoding="utf-8")
+        offline_style_tag = f'\n  <style data-broadsheet-offline-css="true">\n{offline_css}\n  </style>'
+        out = _TAILWIND_CDN_SCRIPT_RE.sub(lambda _m: offline_style_tag, out)
+
     out = out.replace("{{PAGE_TITLE}}", html.escape(page_title))
     out = out.replace("{{STYLES}}", styles)
     out = out.replace("{{MAGAZINE_DATA_JSON}}", safe_data_json)
@@ -168,4 +205,10 @@ def render_bundle(
     if target == "browser":
         snippet = STANDALONE_BROWSER_TOKENS_SNIPPET if offline else STANDALONE_BROWSER_HEAD_SNIPPET
         out = out.replace("</head>", f"{snippet}\n</head>", 1)
+
+    if offline:
+        leaked = scan_external_resource_urls(out)
+        if leaked:
+            raise RuntimeError(f"Offline render still contains external resource dependencies: {', '.join(leaked)}")
+
     return out

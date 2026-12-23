@@ -41,10 +41,11 @@ jobs:
             python3 skills/broadsheet/scripts/cli.py build \
               --from markdown examples/sample-digest.md \
               --theme "$theme" --target browser -o "/tmp/ci-${theme}-browser.html"
+            python3 skills/broadsheet/scripts/cli.py build \
+              --from markdown examples/sample-digest.md \
+              --theme "$theme" --target browser --offline -o "/tmp/ci-${theme}-offline.html"
           done
           python3 skills/broadsheet/scripts/cli.py build \
-            --from markdown examples/sample-digest.md \
-            --theme editorial --target browser --offline -o /tmp/ci-offline.html
-          python3 skills/broadsheet/scripts/cli.py build \
             --from rss examples/sample-feed.xml \
-            --theme editorial --target browser -o /tmp/ci-rss.html
+            --timezone America/Los_Angeles \
+            --theme editorial --target browser --offline -o /tmp/ci-rss-offline.html

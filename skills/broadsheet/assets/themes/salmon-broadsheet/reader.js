@@ -139,12 +139,22 @@ function renderStorySources(st) {
   `;
 }
 
+function normText(s) {
+  return stripTags(s).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
 function renderLeadArticle(ed, st, lens) {
   const id = sid(ed, st);
+  const detailsId = `ft-details-${ed.issue_number}-${st.number}`;
   const isSaved = state.bookmarks.has(id);
   const isBrief = state.mode === "brief";
   const isOpen = !isBrief || state.expanded.has(id);
   const icon = SPOT_SVGS[st.motif] || "";
+  const nHead = normText(st.headline);
+  const nTldr = normText(st.tldr_html);
+  const nDet = normText(st.details_html);
+  const hasTldr = Boolean(nTldr && nTldr !== nHead);
+  const hasDetails = Boolean(nDet && nDet !== nHead && (!hasTldr || (nDet !== nTldr && !nTldr.includes(nDet))));
 
   return `
     <article id="ft-${ed.issue_number}-${st.number}" class="scroll-mt-14 pb-7 mb-7 border-b-2 border-current ft-rule">
@@ -155,7 +165,7 @@ function renderLeadArticle(ed, st, lens) {
         </div>
         <div class="flex items-center gap-3 text-[var(--muted-foreground)] ft-muted">
           <span class="ft-mono">${st.read_minutes} min</span>
-          <button data-bookmark="${id}" class="cursor-pointer ${isSaved ? "ft-claret font-bold" : ""}">${isSaved ? "★ Saved" : "☆ Save"}</button>
+          <button data-bookmark="${id}" type="button" aria-pressed="${isSaved}" aria-label="${isSaved ? "Remove bookmark" : "Save dispatch"}" class="cursor-pointer ${isSaved ? "ft-claret font-bold" : ""}">${isSaved ? "★ Saved" : "☆ Save"}</button>
         </div>
       </div>
 
@@ -163,18 +173,20 @@ function renderLeadArticle(ed, st, lens) {
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div class="lg:col-span-8 ft-serif">
-          <p class="text-[17px] leading-relaxed font-medium mb-4">${st.tldr_html}</p>
+          ${hasTldr
+            ? `<p class="text-[17px] leading-relaxed font-medium mb-4">${st.tldr_html}</p>`
+            : `<p class="text-sm italic text-[var(--muted-foreground)] ft-muted mb-4">Feed-only entry — open source below for the full article.</p>`}
           ${renderStatsStrip(st)}
           ${st.pull_quote ? `
             <blockquote class="my-4 pl-4 border-l-2 ft-claret-border ft-masthead italic text-lg sm:text-xl leading-snug">
               &ldquo;${esc(st.pull_quote)}&rdquo;
             </blockquote>
           ` : ""}
-          ${st.details_html ? (isOpen ? `
-            <div class="ft-prose text-[15px] leading-relaxed mt-3">${st.details_html}</div>
-            ${isBrief ? `<button data-toggle="${id}" class="mt-3 ft-sans text-[11px] uppercase tracking-wider font-bold ft-claret cursor-pointer">Collapse dispatch ▲</button>` : ""}
+          ${hasDetails ? (isOpen ? `
+            <div id="${detailsId}" class="ft-prose text-[15px] leading-relaxed mt-3">${st.details_html}</div>
+            ${isBrief ? `<button data-toggle="${id}" type="button" aria-expanded="true" aria-controls="${detailsId}" class="mt-3 ft-sans text-[11px] uppercase tracking-wider font-bold ft-claret cursor-pointer">Collapse dispatch ▲</button>` : ""}
           ` : `
-            <button data-toggle="${id}" class="mt-2 ft-sans text-[11px] uppercase tracking-wider font-bold ft-claret cursor-pointer hover:underline">Read full dispatch &amp; ${(st.links || []).length} sources →</button>
+            <button data-toggle="${id}" type="button" aria-expanded="false" aria-controls="${detailsId}" class="mt-2 ft-sans text-[11px] uppercase tracking-wider font-bold ft-claret cursor-pointer hover:underline">Read full dispatch &amp; ${(st.links || []).length} sources →</button>
           `) : ""}
         </div>
 
@@ -194,9 +206,15 @@ function renderLeadArticle(ed, st, lens) {
 
 function renderSecondaryArticle(ed, st, lens) {
   const id = sid(ed, st);
+  const detailsId = `ft-details-${ed.issue_number}-${st.number}`;
   const isSaved = state.bookmarks.has(id);
   const isBrief = state.mode === "brief";
   const isOpen = !isBrief || state.expanded.has(id);
+  const nHead = normText(st.headline);
+  const nTldr = normText(st.tldr_html);
+  const nDet = normText(st.details_html);
+  const hasTldr = Boolean(nTldr && nTldr !== nHead);
+  const hasDetails = Boolean(nDet && nDet !== nHead && (!hasTldr || (nDet !== nTldr && !nTldr.includes(nDet))));
 
   return `
     <article id="ft-${ed.issue_number}-${st.number}" class="scroll-mt-14 flex flex-col justify-between p-5 border border-[var(--border)] ft-card bg-[var(--card)]">
@@ -205,12 +223,14 @@ function renderSecondaryArticle(ed, st, lens) {
           <span class="ft-claret font-bold">${st.number} · ${esc(st.rubric)}</span>
           <div class="flex items-center gap-2 text-[var(--muted-foreground)] ft-muted">
             <span class="ft-mono">${st.read_minutes}m</span>
-            <button data-bookmark="${id}" class="cursor-pointer ${isSaved ? "ft-claret font-bold" : ""}">${isSaved ? "★" : "☆"}</button>
+            <button data-bookmark="${id}" type="button" aria-pressed="${isSaved}" aria-label="${isSaved ? "Remove bookmark" : "Save dispatch"}" class="cursor-pointer ${isSaved ? "ft-claret font-bold" : ""}">${isSaved ? "★" : "☆"}</button>
           </div>
         </div>
 
         <h3 class="ft-masthead font-bold text-xl leading-snug mb-2.5">${esc(st.headline)}</h3>
-        <p class="ft-serif text-sm leading-relaxed mb-3">${st.tldr_html}</p>
+        ${hasTldr
+          ? `<p class="ft-serif text-sm leading-relaxed mb-3">${st.tldr_html}</p>`
+          : `<p class="ft-serif italic text-xs text-[var(--muted-foreground)] ft-muted mb-3">Feed-only entry — open source below for the full article.</p>`}
 
         ${(st.stats && st.stats.length) ? `
           <div class="flex flex-wrap gap-1.5 mb-3">
@@ -230,14 +250,14 @@ function renderSecondaryArticle(ed, st, lens) {
           </div>
         ` : ""}
 
-        ${st.details_html ? (isOpen ? `
-          <div class="mt-3 pt-3 border-t border-[var(--border)] ft-hairline ft-prose ft-serif text-sm leading-relaxed">
+        ${hasDetails ? (isOpen ? `
+          <div id="${detailsId}" class="mt-3 pt-3 border-t border-[var(--border)] ft-hairline ft-prose ft-serif text-sm leading-relaxed">
             ${st.pull_quote ? `<blockquote class="mb-2.5 italic font-medium ft-masthead">&ldquo;${esc(st.pull_quote)}&rdquo;</blockquote>` : ""}
             ${st.details_html}
           </div>
-          ${isBrief ? `<button data-toggle="${id}" class="mt-2 ft-sans text-[10px] uppercase tracking-wider font-bold ft-claret cursor-pointer">Hide details ▲</button>` : ""}
+          ${isBrief ? `<button data-toggle="${id}" type="button" aria-expanded="true" aria-controls="${detailsId}" class="mt-2 ft-sans text-[10px] uppercase tracking-wider font-bold ft-claret cursor-pointer">Hide details ▲</button>` : ""}
         ` : `
-          <button data-toggle="${id}" class="mt-2 ft-sans text-[10px] uppercase tracking-wider font-bold ft-claret cursor-pointer hover:underline">Read full dispatch →</button>
+          <button data-toggle="${id}" type="button" aria-expanded="false" aria-controls="${detailsId}" class="mt-2 ft-sans text-[10px] uppercase tracking-wider font-bold ft-claret cursor-pointer hover:underline">Read full dispatch →</button>
         `) : ""}
       </div>
 
@@ -284,11 +304,21 @@ function render() {
     return true;
   });
 
+  const liveEl = document.getElementById("liveStatus");
+  if (liveEl) {
+    liveEl.textContent = `Showing ${visible.length} of ${ed.stories.length} dispatches${q ? ` matching ${state.query.trim()}` : ""}.`;
+  }
+
   buildTickerPills(ed, visible);
 
   const root = document.getElementById("frontPageRoot");
   if (!visible.length) {
-    root.innerHTML = `<div class="p-10 text-center border border-[var(--border)] ft-card bg-[var(--card)] ft-serif italic text-sm text-[var(--muted-foreground)] ft-muted">No dispatches match your current view.</div>`;
+    const emptyMsg = state.mode === "saved" && !q
+      ? "No saved dispatches yet — click ☆ Save on any story to bookmark it."
+      : q
+        ? `No dispatches match "${esc(state.query.trim())}" — try a different keyword.`
+        : "No dispatches match your current view.";
+    root.innerHTML = `<div class="p-10 text-center border border-[var(--border)] ft-card bg-[var(--card)] ft-serif italic text-sm text-[var(--muted-foreground)] ft-muted">${emptyMsg}</div>`;
   } else {
     const lead = visible[0];
     const rest = visible.slice(1);

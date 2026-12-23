@@ -25,7 +25,7 @@
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
-        <input id="searchInput" type="search" placeholder="Filter..." class="text-xs bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 w-20 sm:w-40 focus:outline-none" />
+        <input id="searchInput" type="search" aria-label="Filter dispatches" placeholder="Filter..." class="text-xs bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 w-20 sm:w-40 focus-visible:ring-2 focus-visible:ring-current" />
         <button id="savedBtn" aria-pressed="false" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] cursor-pointer whitespace-nowrap shrink-0">Saved <span id="savedBadge" class="opacity-75">0</span></button>
       </div>
     </div>

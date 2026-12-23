@@ -14,35 +14,33 @@
       overflow-x: hidden;
     }
 
-    /* Semantic surface variables per theme (zero external network calls) */
+    /* Five semantic theme surfaces — zero external network requests */
     html[data-theme="editorial"] {
       --bg: #faf7f0; --surface: #f2ede1; --surface-hover: #eae3d4;
       --fg: #141413; --muted: #5c5b55; --border: #e2dcd0;
       --accent: #b91c1c; --link: #141413;
-      --measure: 960px;
       --font-display: "Charter", "Iowan Old Style", "Georgia", "Times New Roman", serif;
       --font-body: "Charter", "Iowan Old Style", "Georgia", serif;
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
       --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
     }
     html[data-theme="editorial"][data-mode="dark"] {
-      --bg: #121210; --surface: #1b1b18; --surface-hover: #242420;
+      --bg: #121210; --surface: #1c1c19; --surface-hover: #252521;
       --fg: #eceae2; --muted: #9c9a90; --border: #2c2b26;
       --accent: #f87171; --link: #eceae2;
     }
 
     html[data-theme="smart-brevity"] {
-      --bg: #ffffff; --surface: #f6f7f9; --surface-hover: #eceef2;
+      --bg: #ffffff; --surface: #f5f7fa; --surface-hover: #eaedf2;
       --fg: #111318; --muted: #596070; --border: #e4e7ec;
       --accent: #1d4ed8; --link: #1d4ed8;
-      --measure: 740px;
       --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
       --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
       --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
     }
     html[data-theme="smart-brevity"][data-mode="dark"] {
-      --bg: #101216; --surface: #181b21; --surface-hover: #21252e;
+      --bg: #101216; --surface: #181b21; --surface-hover: #222630;
       --fg: #edf0f5; --muted: #949ba8; --border: #282c36;
       --accent: #60a5fa; --link: #93c5fd;
     }
@@ -51,7 +49,6 @@
       --bg: #fff1e5; --surface: #f6e4d4; --surface-hover: #eed7c3;
       --fg: #1a1816; --muted: #5f564e; --border: #dec8b4;
       --accent: #0d7680; --link: #0d7680;
-      --measure: 980px;
       --font-display: "Georgia", "Charter", "Times New Roman", serif;
       --font-body: "Georgia", "Charter", serif;
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
@@ -67,14 +64,13 @@
       --bg: #ffffff; --surface: #f7f7f6; --surface-hover: #ededeb;
       --fg: #141413; --muted: #666560; --border: #e6e4de;
       --accent: #141413; --link: #1d4ed8;
-      --measure: 740px;
       --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
       --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
       --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
     }
     html[data-theme="minimal-brief"][data-mode="dark"] {
-      --bg: #0f1012; --surface: #17181c; --surface-hover: #202228;
+      --bg: #0f1012; --surface: #17181c; --surface-hover: #212329;
       --fg: #eceef2; --muted: #8c909c; --border: #262830;
       --accent: #eceef2; --link: #8ab4f8;
     }
@@ -83,7 +79,6 @@
       --bg: #0e0f12; --surface: #16171d; --surface-hover: #1f212a;
       --fg: #eceef2; --muted: #8e929f; --border: #272a34;
       --accent: #a5b4fc; --link: #a5b4fc;
-      --measure: 980px;
       --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
       --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
@@ -103,88 +98,63 @@
       min-height: 100vh;
     }
 
-    /* Calm 3-Zone Sticky Header */
+    /* Accessible keyboard focus indicator */
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+
+    /* Ultra-quiet 42px sticky bar — just 2 controls (Theme + Light/Dark) */
     .bs-header {
       position: sticky;
       top: 0;
       z-index: 30;
-      background: color-mix(in srgb, var(--bg) 94%, transparent);
+      background: color-mix(in srgb, var(--bg) 95%, transparent);
       backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
     }
     .bs-header-inner {
-      max-width: var(--measure);
+      max-width: 680px;
       margin: 0 auto;
-      padding: 0 20px;
-      min-height: 50px;
+      padding: 0 18px;
+      height: 44px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      font-size: 12px;
     }
     .bs-brand {
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 8px;
       min-width: 0;
-      flex: 0 1 auto;
+      flex: 1 1 auto;
     }
     .bs-brand-label {
+      font-size: 12.5px;
       font-weight: 600;
       letter-spacing: -0.01em;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 220px;
     }
-    .bs-tabs {
+    .bs-controls {
       display: flex;
       align-items: center;
-      gap: 2px;
+      gap: 6px;
       flex-shrink: 0;
     }
-    .bs-tab, .bs-btn, .bs-select, .bs-icon-btn {
+    .bs-select {
       font-family: var(--font-sans);
       font-size: 12px;
-      color: var(--muted);
-      background: transparent;
-      border: 1px solid transparent;
-      border-radius: 6px;
-      padding: 5px 9px;
-      cursor: pointer;
-      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-    }
-    .bs-tab:hover, .bs-btn:hover, .bs-icon-btn:hover {
-      color: var(--fg);
-      background: var(--surface);
-    }
-    .bs-tab.active {
-      color: var(--fg);
-      background: var(--surface);
-      border-color: var(--border);
-      font-weight: 600;
-    }
-    .bs-tab-badge {
-      display: inline-block;
-      margin-left: 4px;
-      padding: 0 5px;
-      border-radius: 999px;
-      background: var(--accent);
-      color: var(--bg);
-      font-family: var(--font-mono);
-      font-size: 10px;
-      font-weight: 600;
-      line-height: 16px;
-      vertical-align: 1px;
-    }
-    .bs-tab-badge[hidden] { display: none; }
-    .bs-select {
       color: var(--fg);
       border: 1px solid var(--border);
       background: var(--surface);
-      padding: 4px 8px;
+      border-radius: 6px;
+      padding: 0 8px;
       height: 28px;
+      cursor: pointer;
     }
     .bs-icon-btn {
       display: inline-flex;
@@ -193,72 +163,62 @@
       width: 28px;
       height: 28px;
       padding: 0;
+      border-radius: 6px;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--fg);
+      cursor: pointer;
+      transition: background 120ms ease;
     }
     .bs-icon-btn:hover { background: var(--surface-hover); }
-    .bs-controls {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-    }
 
-    @media (max-width: 640px) {
-      .bs-header-inner { padding: 6px 12px; gap: 6px; flex-wrap: wrap; }
-      .bs-brand-label { display: none; }
-      .bs-tab { padding: 4px 7px; font-size: 11.5px; }
-    }
-
-    /* Container & Masthead */
+    /* Single-column mobile-first editorial container */
     .bs-main {
-      max-width: var(--measure);
+      max-width: 680px;
       margin: 0 auto;
-      padding: 26px 20px 52px;
+      padding: 22px 18px 44px;
     }
-    @media (max-width: 640px) {
-      .bs-main { padding: 18px 14px 40px; }
+    @media (max-width: 480px) {
+      .bs-header-inner { padding: 0 14px; }
+      .bs-main { padding: 18px 14px 36px; }
     }
+
+    /* Calm Masthead */
     .bs-masthead {
-      padding-bottom: 18px;
-      margin-bottom: 24px;
+      padding-bottom: 16px;
+      margin-bottom: 20px;
       border-bottom: 1px solid var(--fg);
     }
     html[data-theme="salmon-broadsheet"] .bs-masthead {
       border-top: 3px double var(--fg);
       border-bottom: 1px solid var(--fg);
-      padding-top: 14px;
+      padding-top: 12px;
     }
     html[data-theme="minimal-brief"] .bs-masthead {
       border-bottom: 1px solid var(--border);
       padding-bottom: 14px;
     }
     .bs-masthead-meta {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
       font-family: var(--font-mono);
       font-size: 10.5px;
       text-transform: uppercase;
-      letter-spacing: 0.13em;
+      letter-spacing: 0.12em;
       color: var(--muted);
-      margin-bottom: 9px;
+      margin-bottom: 7px;
+      line-height: 1.45;
     }
     .bs-masthead-title {
       font-family: var(--font-display);
-      font-size: clamp(26px, 4.2vw, 40px);
+      font-size: clamp(24px, 5vw, 34px);
       font-weight: 700;
       letter-spacing: -0.02em;
-      line-height: 1.08;
+      line-height: 1.1;
       margin: 0;
       text-wrap: balance;
       overflow-wrap: break-word;
     }
     .bs-masthead-sub {
-      margin: 7px 0 0;
+      margin: 6px 0 0;
       font-family: var(--font-body);
       font-style: italic;
       font-size: 14.5px;
@@ -271,34 +231,49 @@
       font-style: normal;
     }
     .bs-intro {
-      margin: 12px 0 0;
+      margin: 11px 0 0;
       font-size: 14px;
+      line-height: 1.55;
       color: var(--fg);
       opacity: 0.9;
       overflow-wrap: break-word;
     }
 
-    /* Key Figures Ribbon / KPI Ticker */
+    /* Progressive-disclosure filter bar (only rendered when >=1 story is saved) */
+    .bs-filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+    .bs-filter-pill {
+      font-family: var(--font-sans);
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .bs-filter-pill.active {
+      background: var(--surface);
+      color: var(--fg);
+      border-color: var(--fg);
+      font-weight: 600;
+    }
+
+    /* KPI Ticker Ribbon (shown only when stories have verified stats) */
     .bs-ribbon {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 22px;
-      padding: 10px 12px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
+      gap: 6px;
+      margin-bottom: 18px;
     }
     html[data-theme="salmon-broadsheet"] .bs-ribbon {
-      border-radius: 0;
-      border-left: 0;
-      border-right: 0;
-      border-top: 0;
-      border-bottom: 1px solid var(--fg);
-      margin-top: -14px;
+      margin-top: -12px;
       padding: 10px 0 12px;
-      background: transparent;
-      gap: 10px;
+      border-bottom: 1px solid var(--fg);
     }
     .bs-chip {
       display: inline-flex;
@@ -306,7 +281,7 @@
       gap: 6px;
       padding: 4px 9px;
       border-radius: 6px;
-      background: var(--bg);
+      background: var(--surface);
       border: 1px solid var(--border);
       font-size: 11.5px;
       cursor: pointer;
@@ -324,24 +299,24 @@
     .bs-chip-lbl {
       font-size: 10px;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.05em;
       color: var(--muted);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      max-width: 200px;
+      max-width: 180px;
     }
 
     /* Dev Digest Monospace Dispatch Index */
     .bs-index {
-      margin-bottom: 24px;
+      margin-bottom: 20px;
       border: 1px solid var(--border);
       border-radius: 8px;
       background: var(--surface);
       overflow: hidden;
     }
     .bs-index-hdr {
-      padding: 8px 12px;
+      padding: 7px 12px;
       border-bottom: 1px solid var(--border);
       font-family: var(--font-mono);
       font-size: 10px;
@@ -354,8 +329,8 @@
     .bs-index-row {
       width: 100%;
       display: grid;
-      grid-template-columns: 28px minmax(0, 1fr) auto;
-      gap: 10px;
+      grid-template-columns: 24px minmax(0, 1fr) auto;
+      gap: 8px;
       align-items: baseline;
       padding: 8px 12px;
       border: 0;
@@ -373,24 +348,24 @@
     .bs-index-title { font-weight: 500; overflow-wrap: break-word; }
     .bs-index-meta { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
 
-    /* Story Layout */
+    /* Single-Column Story Flow */
     .bs-story {
-      padding: 24px 0 28px;
+      padding: 20px 0 22px;
       border-bottom: 1px solid var(--border);
+      scroll-margin-top: 56px;
     }
-    .bs-story:first-child { padding-top: 6px; }
+    .bs-story:first-child { padding-top: 2px; }
     .bs-story:last-child { border-bottom: 0; }
-    .bs-story-compact { padding: 18px 0 20px; }
 
     .bs-story-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      margin-bottom: 8px;
+      gap: 8px;
+      margin-bottom: 7px;
       font-family: var(--font-mono);
       font-size: 10.5px;
-      letter-spacing: 0.13em;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
     }
     .bs-kicker { color: var(--accent); font-weight: 600; min-width: 0; overflow-wrap: break-word; }
@@ -398,7 +373,7 @@
       color: var(--muted);
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       flex-shrink: 0;
     }
     .bs-save-btn {
@@ -421,108 +396,108 @@
     .bs-save-btn.is-saved {
       border-color: var(--accent);
       color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 8%, transparent);
+      background: color-mix(in srgb, var(--accent) 9%, transparent);
       font-weight: 600;
     }
 
     .bs-headline {
       font-family: var(--font-display);
-      font-size: clamp(20px, 2.8vw, 28px);
+      font-size: clamp(19px, 3.6vw, 24px);
       font-weight: 700;
       letter-spacing: -0.015em;
-      line-height: 1.2;
-      margin: 0 0 14px;
+      line-height: 1.22;
+      margin: 0 0 10px;
       text-wrap: balance;
       overflow-wrap: break-word;
-    }
-    .bs-story-compact .bs-headline {
-      font-size: clamp(18px, 2.4vw, 22px);
-      margin-bottom: 10px;
     }
     .bs-headline-link {
       color: inherit;
       text-decoration: none;
     }
-    .bs-headline-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+    .bs-headline-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-    /* Asymmetric 8/4 Grid for Editorial, Salmon, Dev Digest; Single-column for Smart Brevity & Minimal Brief */
-    .bs-grid {
+    /* Inline Horizontal Stats Strip (replaces right-hand rail) */
+    .bs-stats-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.75fr) minmax(220px, 1fr);
-      gap: 28px;
-      align-items: start;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 8px;
+      margin: 12px 0 14px;
     }
-    html[data-theme="smart-brevity"] .bs-grid,
-    html[data-theme="minimal-brief"] .bs-grid {
-      grid-template-columns: 1fr;
-      gap: 14px;
+    .bs-stat-card {
+      padding: 9px 11px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 2px solid var(--accent);
     }
-    @media (max-width: 700px) {
-      .bs-grid { grid-template-columns: 1fr; gap: 18px; }
+    .bs-stat-val {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: break-word;
+    }
+    .bs-stat-lbl {
+      margin-top: 2px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--muted);
+      overflow-wrap: break-word;
     }
 
-    .bs-section-lbl {
-      font-family: var(--font-mono);
-      font-size: 10px;
-      text-transform: uppercase;
-      letter-spacing: 0.14em;
-      color: var(--muted);
-      margin-bottom: 7px;
-    }
+    /* Calm Editorial Prose (no drop caps in compact chat widget) */
     .bs-prose {
       font-family: var(--font-body);
       font-size: 15.5px;
-      line-height: 1.66;
+      line-height: 1.65;
       color: var(--fg);
       overflow-wrap: break-word;
       word-break: break-word;
     }
-    .bs-prose p { margin: 0 0 11px; }
+    .bs-prose p { margin: 0 0 10px; }
     .bs-prose p:last-child { margin-bottom: 0; }
-    .bs-tldr { display: flow-root; }
 
-    /* Drop cap ONLY for Editorial theme AND only when prose is long enough to anchor (>=140 chars) */
-    html[data-theme="editorial"] .bs-tldr.bs-has-dropcap::first-letter {
-      float: left;
-      font-family: var(--font-display);
-      font-size: 3.05em;
-      line-height: 0.84;
-      padding: 4px 8px 0 0;
-      color: var(--accent);
-      font-weight: 600;
-    }
-
-    /* Smart Brevity inline bold lead-in */
     .bs-sb-lead {
       font-weight: 700;
       color: var(--fg);
       margin-right: 4px;
     }
 
+    .bs-stub-note {
+      margin: 0 0 10px;
+      font-size: 13px;
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    /* Why It Matters Inset */
     .bs-why {
-      margin-top: 15px;
-      padding: 2px 0 2px 14px;
+      margin-top: 13px;
+      padding: 2px 0 2px 13px;
       border-left: 2px solid var(--accent);
     }
     html[data-theme="smart-brevity"] .bs-why {
       border-left: 0;
       padding: 0;
-      margin-top: 12px;
+      margin-top: 11px;
     }
     .bs-why-lbl {
       font-family: var(--font-mono);
       font-size: 10px;
       text-transform: uppercase;
-      letter-spacing: 0.13em;
+      letter-spacing: 0.12em;
       color: var(--accent);
       font-weight: 600;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
     }
     .bs-why-body {
       font-family: var(--font-body);
       font-style: italic;
       font-size: 14.5px;
-      line-height: 1.62;
+      line-height: 1.6;
       overflow-wrap: break-word;
     }
     html[data-theme="smart-brevity"] .bs-why-body,
@@ -532,184 +507,103 @@
     }
 
     .bs-quote {
-      margin: 18px 0 0;
-      padding: 12px 0 0;
-      border-top: 1px solid var(--fg);
+      margin: 14px 0 0;
+      padding: 10px 0 0;
+      border-top: 1px solid var(--border);
       font-family: var(--font-display);
       font-style: italic;
-      font-size: 16.5px;
+      font-size: 16px;
       line-height: 1.44;
       overflow-wrap: break-word;
     }
+
+    /* Progressive Disclosure Details */
     .bs-details-toggle {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      margin-top: 13px;
-      padding: 0;
+      gap: 5px;
+      margin-top: 12px;
+      padding: 4px 0;
       border: 0;
       background: transparent;
       color: var(--accent);
       font-family: var(--font-mono);
       font-size: 11px;
-      letter-spacing: 0.06em;
+      font-weight: 600;
+      letter-spacing: 0.05em;
       text-transform: uppercase;
       cursor: pointer;
     }
     .bs-details-toggle:hover { text-decoration: underline; }
     .bs-details {
-      margin-top: 12px;
-      padding-top: 12px;
+      margin-top: 10px;
+      padding-top: 10px;
       border-top: 1px solid var(--border);
       font-size: 14.5px;
     }
 
-    /* Compact source CTA for headline-only RSS stubs */
-    .bs-stub-cta {
+    /* Compact Bottom Source Pills (replaces awkward right-hand reference rail!) */
+    .bs-sources-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      margin-top: 14px;
+    }
+    .bs-source-pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      min-height: 32px;
       padding: 5px 10px;
-      border-radius: 6px;
+      border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--fg);
       text-decoration: none;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      transition: border-color 120ms ease, background 120ms ease;
+      font-size: 12px;
+      line-height: 1.25;
+      max-width: 100%;
+      transition: border-color 120ms ease, background 120ms ease, box-shadow 180ms ease;
     }
-    .bs-stub-cta:hover {
+    .bs-source-pill:hover {
       border-color: var(--accent);
       background: var(--surface-hover);
     }
-
-    /* De-boxed Margin Rail (no empty gaps, no double rules) */
-    .bs-rail {
-      border-top: 1.5px solid var(--fg);
-      padding-top: 12px;
-      min-width: 0;
+    .bs-source-pill.is-highlighted {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
     }
-    html[data-theme="smart-brevity"] .bs-rail,
-    html[data-theme="minimal-brief"] .bs-rail {
-      border-top: 1px solid var(--border);
-      padding-top: 12px;
-    }
-    .bs-stats-block {
-      margin: 0;
-    }
-    html[data-theme="smart-brevity"] .bs-stats-grid,
-    html[data-theme="minimal-brief"] .bs-stats-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 10px;
-      margin-top: 6px;
-    }
-    .bs-stat-row {
-      padding: 8px 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .bs-stat-row:last-child { border-bottom: 0; }
-    html[data-theme="smart-brevity"] .bs-stat-row,
-    html[data-theme="minimal-brief"] .bs-stat-row {
-      padding: 8px 10px;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      background: var(--surface);
-    }
-    .bs-stat-val {
-      font-family: var(--font-display);
-      font-size: 20px;
-      font-weight: 600;
-      line-height: 1.2;
-      font-variant-numeric: tabular-nums;
-      overflow-wrap: break-word;
-    }
-    .bs-stat-lbl {
-      margin-top: 2px;
-      font-family: var(--font-mono);
-      font-size: 9.5px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--muted);
-      overflow-wrap: break-word;
-    }
-
-    /* Sources block: flush at top when standalone, separated ONLY when preceded by stats */
-    .bs-sources {
-      margin-top: 0;
-      padding-top: 0;
-      border-top: 0;
-    }
-    .bs-stats-block + .bs-sources {
-      margin-top: 14px;
-      padding-top: 14px;
-      border-top: 1px solid var(--border);
-    }
-    .bs-source-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-      padding: 7px 6px;
-      margin: 0 -6px;
-      border-radius: 6px;
-      border-bottom: 1px solid var(--border);
-      text-decoration: none;
-      color: var(--fg);
-      font-size: 12.5px;
-      transition: background 120ms ease, box-shadow 180ms ease;
-    }
-    .bs-source-item:last-child { border-bottom: 0; }
-    .bs-source-item:hover { background: var(--surface); }
-    .bs-source-item:hover .bs-source-title { text-decoration: underline; text-underline-offset: 2px; }
-    .bs-source-item.is-highlighted {
-      background: color-mix(in srgb, var(--accent) 11%, transparent);
-      box-shadow: inset 2px 0 0 var(--accent);
-    }
-    .bs-source-main { min-width: 0; flex: 1; }
     .bs-source-num {
       font-family: var(--font-mono);
       font-size: 10.5px;
+      font-weight: 700;
       color: var(--accent);
-      margin-right: 4px;
-      font-weight: 600;
+      flex-shrink: 0;
     }
-    .bs-source-title {
-      overflow-wrap: anywhere;
+    .bs-source-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 280px;
+    }
+    @media (max-width: 480px) {
+      .bs-source-label { max-width: 190px; }
     }
     .bs-source-dom {
-      display: block;
       font-family: var(--font-mono);
-      font-size: 10px;
+      font-size: 10.5px;
       color: var(--muted);
-      margin-top: 2px;
       overflow-wrap: anywhere;
-    }
-    .bs-source-right {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-      padding-top: 1px;
-    }
-    .bs-source-arrow {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--muted);
-      transition: color 120ms ease, transform 120ms ease;
-    }
-    .bs-source-item:hover .bs-source-arrow {
-      color: var(--accent);
-      transform: translate(1px, -1px);
     }
     .bs-role-tag {
       font-family: var(--font-mono);
       font-size: 9.5px;
       text-transform: uppercase;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.06em;
       color: var(--accent);
-      white-space: nowrap;
+      flex-shrink: 0;
     }
     .bs-role-dot::before {
       content: "";
@@ -721,8 +615,14 @@
       margin-right: 4px;
       vertical-align: 1px;
     }
+    .bs-source-arrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
 
-    /* Inline links & interactive superscripts */
+    /* Inline links & interactive citation superscripts */
     .bs-link {
       color: var(--link);
       text-decoration: underline;
@@ -733,7 +633,7 @@
     .bs-cite {
       font-family: var(--font-mono);
       font-size: 0.7em;
-      font-weight: 600;
+      font-weight: 700;
       color: var(--accent);
       vertical-align: super;
       line-height: 0;
@@ -742,9 +642,7 @@
       cursor: pointer;
       border-radius: 3px;
     }
-    .bs-cite:hover {
-      background: color-mix(in srgb, var(--accent) 14%, transparent);
-    }
+    .bs-cite:hover { background: color-mix(in srgb, var(--accent) 15%, transparent); }
     .bs-code {
       font-family: var(--font-mono);
       font-size: 0.85em;
@@ -754,45 +652,21 @@
       overflow-wrap: anywhere;
     }
 
-    /* Focus mode navigator */
-    .bs-focus-nav {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 9px 14px;
-      margin-bottom: 16px;
-      border-radius: 8px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--muted);
-    }
-
-    /* Empty / waiting state */
+    /* Empty / loading state */
     .bs-empty {
-      max-width: 480px;
-      margin: 56px auto;
+      max-width: 440px;
+      margin: 48px auto;
       text-align: center;
-      padding: 28px 20px;
+      padding: 26px 20px;
       border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--surface);
     }
-    .bs-empty h2 {
-      font-family: var(--font-display);
-      font-size: 21px;
-      margin: 12px 0 6px;
-    }
-    .bs-empty p {
-      font-size: 13.5px;
-      color: var(--muted);
-      margin: 0;
-    }
+    .bs-empty h2 { font-family: var(--font-display); font-size: 20px; margin: 10px 0 6px; }
+    .bs-empty p { font-size: 13.5px; color: var(--muted); margin: 0; }
 
     .bs-footer {
-      margin-top: 24px;
+      margin-top: 22px;
       padding-top: 14px;
       border-top: 1px solid var(--border);
       font-size: 12.5px;
@@ -811,7 +685,7 @@
   <header class="bs-header">
     <div class="bs-header-inner">
       <div class="bs-brand">
-        <svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true" style="flex-shrink:0">
+        <svg width="22" height="22" viewBox="0 0 256 256" aria-hidden="true" style="flex-shrink:0">
           <rect x="8" y="8" width="240" height="240" rx="52" fill="#161618"/>
           <rect x="20" y="20" width="216" height="216" rx="40" fill="none" stroke="#FAF7F0" stroke-opacity="0.2" stroke-width="2.5"/>
           <path d="M92.8 125.3Q119.6 130.9 119.6 149.8Q119.6 161.6 108.9 168.7Q98.3 175.9 80.6 175.9L36.0 175.9L36.0 172.4Q43.6 171.6 45.9 169.7Q48.2 167.8 48.2 162.6L48.2 95.4Q48.2 90.2 45.7 88.1Q43.2 86.0 36.0 85.6L36.0 82.1L78.8 82.1Q96.2 82.1 105.5 87.9Q114.9 93.6 114.9 104.3Q114.9 112.2 109.9 117.0Q104.9 121.8 92.8 125.3ZM70.4 128.3L70.4 163.0Q70.4 167.6 72.3 169.5Q74.3 171.5 78.8 171.5Q95.8 171.5 95.8 151.1Q95.8 128.3 74.5 128.3ZM70.4 93.1L70.4 124.1Q83.1 123.9 87.6 120.1Q92.0 116.2 92.0 105.3Q92.0 95.4 88.5 90.8Q85.1 86.3 77.9 86.3Q73.8 86.3 72.1 87.8Q70.4 89.3 70.4 93.1Z" fill="#FAF7F0"/>
@@ -819,13 +693,6 @@
           <circle cx="208.5" cy="165.4" r="11.5" fill="#D93829"/>
         </svg>
         <span id="headerIssue" class="bs-brand-label">Broadsheet</span>
-      </div>
-
-      <div class="bs-tabs" role="tablist" aria-label="Reading view">
-        <button class="bs-tab active" data-view="full" type="button" role="tab" aria-selected="true">Full</button>
-        <button class="bs-tab" data-view="brief" type="button" role="tab" aria-selected="false">Brief</button>
-        <button class="bs-tab" data-view="focus" type="button" role="tab" aria-selected="false">Focus</button>
-        <button class="bs-tab" data-view="saved" type="button" role="tab" aria-selected="false">Saved<span id="savedCount" class="bs-tab-badge" hidden>0</span></button>
       </div>
 
       <div class="bs-controls">
@@ -843,7 +710,7 @@
 
   <main id="appRoot" class="bs-main">
     <div class="bs-empty">
-      <svg width="40" height="40" viewBox="0 0 256 256" aria-hidden="true">
+      <svg width="36" height="36" viewBox="0 0 256 256" aria-hidden="true">
         <rect x="8" y="8" width="240" height="240" rx="52" fill="#161618"/>
         <path d="M92.8 125.3Q119.6 130.9 119.6 149.8Q119.6 161.6 108.9 168.7Q98.3 175.9 80.6 175.9L36.0 175.9L36.0 172.4Q43.6 171.6 45.9 169.7Q48.2 167.8 48.2 162.6L48.2 95.4Q48.2 90.2 45.7 88.1Q43.2 86.0 36.0 85.6L36.0 82.1L78.8 82.1Q96.2 82.1 105.5 87.9Q114.9 93.6 114.9 104.3Q114.9 112.2 109.9 117.0Q104.9 121.8 92.8 125.3ZM70.4 128.3L70.4 163.0Q70.4 167.6 72.3 169.5Q74.3 171.5 78.8 171.5Q95.8 171.5 95.8 151.1Q95.8 128.3 74.5 128.3ZM70.4 93.1L70.4 124.1Q83.1 123.9 87.6 120.1Q92.0 116.2 92.0 105.3Q92.0 95.4 88.5 90.8Q85.1 86.3 77.9 86.3Q73.8 86.3 72.1 87.8Q70.4 89.3 70.4 93.1Z" fill="#FAF7F0"/>
         <path d="M159.3 80.0Q166.0 80.0 173.2 82.3Q180.4 84.6 181.4 84.6Q183.2 84.6 184.2 83.6Q185.2 82.5 185.8 79.9L190.0 79.9L190.0 110.0L186.1 110.0Q182.1 96.8 175.0 90.6Q167.8 84.3 159.3 84.3Q152.3 84.3 148.2 88.1Q144.1 91.8 144.1 98.2Q144.1 103.2 147.1 106.5Q150.1 109.7 158.4 113.9L178.8 124.0Q185.4 127.3 189.7 134.4Q194.0 141.5 194.0 149.3Q194.0 162.3 184.5 170.4Q175.0 178.5 159.6 178.5Q152.1 178.5 144.7 176.2Q137.3 173.8 135.9 173.8Q132.9 173.8 131.7 178.5L127.7 178.5L127.7 144.3L131.7 144.3Q139.0 173.9 160.0 173.9Q168.1 173.9 172.8 169.6Q177.5 165.3 177.5 158.1Q177.5 152.7 174.3 149.3Q171.1 145.8 162.0 141.5L152.7 137.0Q140.3 131.1 134.7 124.2Q129.0 117.3 129.0 108.2Q129.0 95.0 137.1 87.5Q145.2 80.0 159.3 80.0Z" fill="#FAF7F0"/>
@@ -880,9 +747,8 @@
         theme: "editorial",
         mode: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
         modeExplicit: false,
-        view: "full", // full | brief | focus | saved
-        focusIdx: 0,
-        toggled: new Map(), // explicit per-story details open/closed overrides
+        filter: "all", // all | saved
+        expanded: new Set(),
         saved: new Set()
       };
 
@@ -917,8 +783,7 @@
         tpl.innerHTML = String(raw);
 
         function cleanNode(node) {
-          const children = Array.from(node.childNodes);
-          for (const child of children) {
+          for (const child of Array.from(node.childNodes)) {
             if (child.nodeType === Node.TEXT_NODE) continue;
             if (child.nodeType !== Node.ELEMENT_NODE) {
               child.remove();
@@ -936,7 +801,6 @@
               child.replaceWith(frag);
               continue;
             }
-            // Strip all attributes except allowlisted safe ones
             for (const attr of Array.from(child.attributes)) {
               const name = attr.name.toLowerCase();
               if (tag === "A" && name === "href") {
@@ -996,15 +860,41 @@
         }
       }
 
-      function isDetailsDefaultOpen() {
-        if (state.view === "brief") return false;
-        if (state.view === "focus") return true;
-        return state.theme === "editorial" || state.theme === "salmon-broadsheet";
-      }
+      function renderSourcesBar(primaryFirst, issueNum, storyNum, headline) {
+        if (!primaryFirst.length) return "";
+        const normHead = normCompare(headline);
 
-      function isStoryExpanded(key) {
-        if (state.toggled.has(key)) return state.toggled.get(key);
-        return isDetailsDefaultOpen();
+        return `
+          <div class="bs-sources-bar" aria-label="Sources">
+            ${primaryFirst.map((lk, idx) => {
+              const srcIdx = lk.index || idx + 1;
+              const role = lk.role || "";
+              const isPrimary = /^(primary|paper)$/i.test(role);
+              const citeKey = `${issueNum}:${storyNum}:${srcIdx}`;
+              const label = String(lk.label || "").trim();
+              const domain = String(lk.domain || "").trim();
+              const isSingleEcho = primaryFirst.length === 1 && (!label || normCompare(label) === normHead);
+
+              if (isSingleEcho) {
+                return `
+                  <a class="bs-source-pill" data-source-key="${esc(citeKey)}" data-story-src="${esc(storyNum)}:${esc(srcIdx)}" href="${esc(safeHref(lk.url))}" target="_blank" rel="noopener noreferrer">
+                    <span class="bs-source-dom">${esc(domain || "Read original")}</span>
+                    <span class="bs-source-arrow" aria-hidden="true">&#8599;</span>
+                  </a>
+                `;
+              }
+
+              return `
+                <a class="bs-source-pill" data-source-key="${esc(citeKey)}" data-story-src="${esc(storyNum)}:${esc(srcIdx)}" href="${esc(safeHref(lk.url))}" target="_blank" rel="noopener noreferrer">
+                  <span class="bs-source-num">${esc(srcIdx)}</span>
+                  <span class="bs-source-label">${esc(label || domain || "Source")}</span>
+                  ${role ? `<span class="bs-role-tag ${isPrimary ? "bs-role-dot" : ""}">${esc(role)}</span>` : ""}
+                  <span class="bs-source-arrow" aria-hidden="true">&#8599;</span>
+                </a>
+              `;
+            }).join("")}
+          </div>
+        `;
       }
 
       function renderStory(st, lens, issueNum) {
@@ -1012,7 +902,6 @@
         const key = String(num);
         const headline = String((st && st.headline) || "Untitled Dispatch");
         const isSaved = state.saved.has(key);
-        const isBriefView = state.view === "brief";
         const isSB = state.theme === "smart-brevity";
         const isMinimal = state.theme === "minimal-brief";
 
@@ -1021,7 +910,7 @@
         const rawDetails = sanitizeHtml(st && st.details_html);
         const pullQuote = st && st.pull_quote ? String(st.pull_quote).trim() : "";
 
-        // Client-side zero-overlap guard: suppress TL;DR echoing headline, and details echoing TL;DR/headline
+        // Zero-overlap client guard: suppress TL;DR echoing headline & details echoing TL;DR/headline
         const normHead = normCompare(headline);
         const tldrPlain = plainText(rawTldr);
         const normTldr = normCompare(tldrPlain);
@@ -1037,8 +926,7 @@
           (!showTldr || (normDetails !== normTldr && !normTldr.includes(normDetails)))
         );
         const detailsHtml = showDetails ? rawDetails : "";
-
-        const isOpen = showDetails && isStoryExpanded(key);
+        const isOpen = showDetails && state.expanded.has(key);
 
         const stats = Array.isArray(st && st.stats)
           ? st.stats.filter(item => item && item.value != null && String(item.value).trim())
@@ -1055,91 +943,25 @@
             })
           : links;
 
-        // Compact headline-only link stub (e.g., RSS feed entry with no body/summary)
-        const isCompactStub = !showTldr && !rawWhy && !pullQuote && !showDetails;
-        if (isCompactStub) {
-          const primaryLink = primaryFirst[0];
-          return `
-            <article class="bs-story bs-story-compact" id="story-${esc(key)}">
-              <div class="bs-story-top">
-                <span class="bs-kicker">${esc(num)} &middot; ${esc((st && st.rubric) || "DISPATCH")}</span>
-                <span class="bs-meta-right">
-                  <button class="bs-save-btn ${isSaved ? "is-saved" : ""}" data-save="${esc(key)}" type="button" aria-pressed="${isSaved ? "true" : "false"}">
-                    ${bookmarkIcon(isSaved)}<span>${isSaved ? "Saved" : "Save"}</span>
-                  </button>
-                </span>
-              </div>
-              <h2 class="bs-headline">
-                ${primaryLink
-                  ? `<a class="bs-headline-link" href="${esc(safeHref(primaryLink.url))}" target="_blank" rel="noopener noreferrer">${esc(headline)}</a>`
-                  : esc(headline)}
-              </h2>
-              ${primaryLink ? `
-                <a class="bs-stub-cta" href="${esc(safeHref(primaryLink.url))}" target="_blank" rel="noopener noreferrer">
-                  <span>Read on ${esc(primaryLink.domain || "source")}</span>
-                  <span aria-hidden="true">&#8599;</span>
-                </a>
-              ` : ""}
-            </article>
-          `;
-        }
-
-        // Editorial drop cap ONLY when prose has >= 140 chars, starts with a letter, and does not open with an acronym (e.g. "AI", "US")
-        const allowDropCap =
-          state.theme === "editorial" &&
-          tldrPlain.length >= 140 &&
-          /^[A-Za-z]/.test(tldrPlain) &&
-          !/^[A-Z]{2}/.test(tldrPlain);
+        const isFeedOnlyStub = !showTldr && !rawWhy && !pullQuote && !showDetails;
+        const primaryUrl = primaryFirst[0] ? safeHref(primaryFirst[0].url) : "";
 
         const statsHtml = stats.length ? `
-          <div class="bs-stats-block">
-            <div class="bs-section-lbl" style="color:var(--accent)">By the Numbers</div>
-            <div class="bs-stats-grid">
-              ${stats.map(item => `
-                <div class="bs-stat-row">
-                  <div class="bs-stat-val">${esc(item.value)}</div>
-                  ${item.label ? `<div class="bs-stat-lbl">${esc(item.label)}</div>` : ""}
-                </div>
-              `).join("")}
-            </div>
+          <div class="bs-stats-grid" aria-label="By the numbers">
+            ${stats.map(item => `
+              <div class="bs-stat-card">
+                <div class="bs-stat-val">${esc(item.value)}</div>
+                ${item.label ? `<div class="bs-stat-lbl">${esc(item.label)}</div>` : ""}
+              </div>
+            `).join("")}
           </div>
         ` : "";
-
-        const sourcesHtml = primaryFirst.length ? `
-          <div class="bs-sources">
-            <div class="bs-section-lbl">Sources (${primaryFirst.length})</div>
-            ${primaryFirst.map((lk, idx) => {
-              const srcIdx = lk.index || idx + 1;
-              const role = lk.role || "";
-              const isPrimary = /^(primary|paper)$/i.test(role);
-              const citeKey = `${issueNum}:${num}:${srcIdx}`;
-              return `
-                <a class="bs-source-item" data-source-key="${esc(citeKey)}" data-story-src="${esc(num)}:${esc(srcIdx)}" href="${esc(safeHref(lk.url))}" target="_blank" rel="noopener noreferrer">
-                  <div class="bs-source-main">
-                    <span class="bs-source-num">${esc(srcIdx)}.</span>
-                    <span class="bs-source-title">${esc(lk.label || lk.domain || "Source")}</span>
-                    ${lk.domain ? `<span class="bs-source-dom">${esc(lk.domain)}</span>` : ""}
-                  </div>
-                  <div class="bs-source-right">
-                    ${role ? `<span class="bs-role-tag ${isPrimary ? "bs-role-dot" : ""}">${esc(role)}</span>` : ""}
-                    <span class="bs-source-arrow" aria-hidden="true">&#8599;</span>
-                  </div>
-                </a>
-              `;
-            }).join("")}
-          </div>
-        ` : "";
-
-        const hasRail = Boolean(statsHtml || sourcesHtml);
 
         const tldrBlock = showTldr ? (
           isSB
-            ? `<div class="bs-prose bs-tldr"><span class="bs-sb-lead">The big picture:</span>${tldrHtml}</div>`
-            : `
-              <div class="bs-section-lbl">${isMinimal ? "Summary" : "The Brief"}</div>
-              <div class="bs-prose bs-tldr ${allowDropCap ? "bs-has-dropcap" : ""}">${tldrHtml}</div>
-            `
-        ) : "";
+            ? `<div class="bs-prose"><span class="bs-sb-lead">The big picture:</span>${tldrHtml}</div>`
+            : `<div class="bs-prose">${tldrHtml}</div>`
+        ) : (isFeedOnlyStub ? `<p class="bs-stub-note">Feed-only entry — open source for full article.</p>` : "");
 
         const whyBlock = rawWhy ? (
           isSB
@@ -1152,55 +974,48 @@
             `
         ) : "";
 
-        const quoteBlock = (pullQuote && !isBriefView && !isSB && !isMinimal)
+        const quoteBlock = (pullQuote && !isSB && !isMinimal)
           ? `<blockquote class="bs-quote">&ldquo;${esc(pullQuote)}&rdquo;</blockquote>`
           : "";
 
+        const detailsId = `details-${key}`;
         const detailsBlock = showDetails ? `
-          <button class="bs-details-toggle" data-toggle="${esc(key)}" type="button" aria-expanded="${isOpen ? "true" : "false"}">
-            ${isOpen ? "Hide details &uarr;" : "Go deeper (" + esc((st && st.read_minutes) || 1) + " min) &rarr;"}
+          <button class="bs-details-toggle" data-toggle="${esc(key)}" type="button" aria-expanded="${isOpen ? "true" : "false"}" aria-controls="${esc(detailsId)}">
+            ${isOpen ? "Hide details &#9652;" : "Go deeper (" + esc((st && st.read_minutes) || 1) + " min) &#9662;"}
           </button>
-          ${isOpen ? `<div class="bs-prose bs-details">${detailsHtml}</div>` : ""}
+          ${isOpen ? `<div id="${esc(detailsId)}" class="bs-prose bs-details">${detailsHtml}</div>` : ""}
         ` : "";
+
+        const numLabel = String(num).padStart(2, "0");
 
         return `
           <article class="bs-story" id="story-${esc(key)}">
             <div class="bs-story-top">
-              <span class="bs-kicker">${esc(num)} &middot; ${esc((st && st.rubric) || "DISPATCH")}</span>
+              <span class="bs-kicker">${esc(numLabel)} &middot; ${esc((st && st.rubric) || "DISPATCH")}</span>
               <span class="bs-meta-right">
-                <span>${esc((st && st.read_minutes) || 1)} MIN READ</span>
+                ${isFeedOnlyStub ? "" : `<span>${esc((st && st.read_minutes) || 1)} MIN</span>`}
                 <button class="bs-save-btn ${isSaved ? "is-saved" : ""}" data-save="${esc(key)}" type="button" aria-pressed="${isSaved ? "true" : "false"}">
                   ${bookmarkIcon(isSaved)}<span>${isSaved ? "Saved" : "Save"}</span>
                 </button>
               </span>
             </div>
-            <h2 class="bs-headline">${esc(headline)}</h2>
-            <div class="${hasRail ? "bs-grid" : ""}">
-              <div>
-                ${tldrBlock}
-                ${whyBlock}
-                ${quoteBlock}
-                ${detailsBlock}
-              </div>
-              ${hasRail ? `<aside class="bs-rail">${statsHtml}${sourcesHtml}</aside>` : ""}
-            </div>
+            <h2 class="bs-headline">
+              ${primaryUrl
+                ? `<a class="bs-headline-link" href="${esc(primaryUrl)}" target="_blank" rel="noopener noreferrer">${esc(headline)}</a>`
+                : esc(headline)}
+            </h2>
+            ${statsHtml}
+            ${tldrBlock}
+            ${whyBlock}
+            ${quoteBlock}
+            ${detailsBlock}
+            ${renderSourcesBar(primaryFirst, issueNum, num, headline)}
           </article>
         `;
       }
 
       function render() {
         applySurface();
-
-        const savedBadge = document.getElementById("savedCount");
-        if (savedBadge) {
-          savedBadge.textContent = String(state.saved.size);
-          savedBadge.hidden = state.saved.size === 0;
-        }
-        document.querySelectorAll(".bs-tab").forEach(btn => {
-          const active = btn.dataset.view === state.view;
-          btn.classList.toggle("active", active);
-          btn.setAttribute("aria-selected", active ? "true" : "false");
-        });
 
         const root = document.getElementById("appRoot");
         if (!state.bundle || !Array.isArray(state.bundle.editions) || !state.bundle.editions.length) {
@@ -1214,29 +1029,24 @@
         const lens = String(state.bundle.reader_lens || "Strategic Lens");
         const allStories = Array.isArray(ed.stories) ? ed.stories : [];
 
-        // Keep sticky header anchored to publication name (avoid duplicating issue date right above masthead)
         document.getElementById("headerIssue").textContent = pub;
 
-        let stories = allStories;
-        if (state.view === "saved") {
-          stories = allStories.filter(s => s && state.saved.has(String(s.number)));
+        if (state.filter === "saved" && state.saved.size === 0) {
+          state.filter = "all";
         }
+        const stories = state.filter === "saved"
+          ? allStories.filter(s => s && state.saved.has(String(s.number)))
+          : allStories;
 
-        let focusNav = "";
-        if (state.view === "focus" && stories.length) {
-          if (state.focusIdx >= stories.length) state.focusIdx = 0;
-          if (state.focusIdx < 0) state.focusIdx = stories.length - 1;
-          focusNav = `
-            <div class="bs-focus-nav">
-              <button class="bs-btn" id="focusPrev" type="button">&larr; Previous</button>
-              <span>FOCUS MODE &middot; STORY ${state.focusIdx + 1} OF ${stories.length}</span>
-              <button class="bs-btn" id="focusNext" type="button">Next &rarr;</button>
-            </div>
-          `;
-          stories = [stories[state.focusIdx]];
-        }
+        // Progressive-disclosure Saved filter pills (only shown once user saves a story)
+        const filterHtml = state.saved.size > 0 ? `
+          <div class="bs-filter-bar" role="tablist" aria-label="Filter stories">
+            <button class="bs-filter-pill ${state.filter === "all" ? "active" : ""}" data-filter="all" type="button" role="tab" aria-selected="${state.filter === "all"}">All (${allStories.length})</button>
+            <button class="bs-filter-pill ${state.filter === "saved" ? "active" : ""}" data-filter="saved" type="button" role="tab" aria-selected="${state.filter === "saved"}">Saved (${state.saved.size})</button>
+          </div>
+        ` : "";
 
-        // Front-page Key Figures ribbon (top 1 stat per story)
+        // Top KPI Ribbon (only when stats exist)
         const ribbonItems = allStories
           .map(s => (s && Array.isArray(s.stats) && s.stats[0] && s.stats[0].value
             ? { num: s.number, val: s.stats[0].value, lbl: s.stats[0].label || "" }
@@ -1256,11 +1066,11 @@
         ` : "";
 
         // Dev Digest compact index table
-        const devIndexHtml = (state.theme === "dev-digest" && state.view !== "saved" && allStories.length > 1) ? `
+        const devIndexHtml = (state.theme === "dev-digest" && state.filter === "all" && allStories.length > 1) ? `
           <nav class="bs-index" aria-label="Dispatch index">
             <div class="bs-index-hdr">
               <span>DISPATCH INDEX (${allStories.length})</span>
-              <span>JUMP TO STORY</span>
+              <span>JUMP</span>
             </div>
             ${allStories.map(s => `
               <button class="bs-index-row" data-jump="${esc(s.number)}" type="button">
@@ -1273,8 +1083,10 @@
         ` : "";
 
         const metaParts = [
-          `${allStories.length} ${allStories.length === 1 ? "DISPATCH" : "DISPATCHES"}`
-        ];
+          `NO. ${issueNum}`,
+          ed.date_display || ed.date_short || "",
+          `${allStories.length} ${allStories.length === 1 ? "DISPATCH" : "DISPATCHES"}`,
+        ].filter(Boolean);
         if (ed.feed_count && Number(ed.feed_count) > 0) {
           metaParts.push(`${ed.feed_count} ${Number(ed.feed_count) === 1 ? "FEED" : "FEEDS"}`);
         }
@@ -1285,28 +1097,23 @@
 
         const bodyHtml = stories.length
           ? stories.map(st => renderStory(st, lens, issueNum)).join("")
-          : state.view === "saved"
-            ? `<div class="bs-empty"><h2>No saved dispatches yet</h2><p>Click Save on any story to keep it in your reading list.</p></div>`
-            : `<div class="bs-empty"><h2>No dispatches in this edition</h2><p>Provide Markdown notes or RSS feed URLs to build an issue.</p></div>`;
+          : `<div class="bs-empty"><h2>No dispatches in this edition</h2><p>Provide Markdown notes or RSS feed URLs to build an issue.</p></div>`;
 
         root.innerHTML = `
           <section class="bs-masthead">
-            <div class="bs-masthead-meta">
-              <span>NO. ${esc(issueNum)} &middot; ${esc(ed.date_display || ed.date_short || "")}</span>
-              <span>${esc(metaParts.join(" · "))}</span>
-            </div>
+            <div class="bs-masthead-meta">${esc(metaParts.join(" · "))}</div>
             <h1 class="bs-masthead-title">${esc(pub)}</h1>
             ${sub ? `<p class="bs-masthead-sub">${esc(sub)}</p>` : ""}
             ${safeIntro ? `<div class="bs-intro">${safeIntro}</div>` : ""}
           </section>
           ${ribbonHtml}
+          ${filterHtml}
           ${devIndexHtml}
-          ${focusNav}
           <section>${bodyHtml}</section>
           ${safeHousekeeping ? `<footer class="bs-footer"><div class="bs-housekeeping"><strong>Note:</strong> ${safeHousekeeping}</div></footer>` : ""}
         `;
 
-        // Wire dynamic controls
+        // Wire interactive handlers
         root.querySelectorAll("[data-save]").forEach(btn => {
           btn.addEventListener("click", () => {
             const k = btn.dataset.save;
@@ -1316,29 +1123,30 @@
           });
         });
 
+        root.querySelectorAll("[data-filter]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            state.filter = btn.dataset.filter === "saved" ? "saved" : "all";
+            render();
+          });
+        });
+
         root.querySelectorAll("[data-toggle]").forEach(btn => {
           btn.addEventListener("click", () => {
             const k = btn.dataset.toggle;
-            const currentlyOpen = isStoryExpanded(k);
-            state.toggled.set(k, !currentlyOpen);
+            if (state.expanded.has(k)) state.expanded.delete(k);
+            else state.expanded.add(k);
             render();
           });
         });
 
         root.querySelectorAll("[data-jump]").forEach(btn => {
           btn.addEventListener("click", () => {
-            const num = btn.dataset.jump;
-            if (state.view === "focus") {
-              const idx = allStories.findIndex(s => String(s.number) === num);
-              if (idx >= 0) { state.focusIdx = idx; render(); }
-            } else {
-              const el = document.getElementById("story-" + num);
-              if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-            }
+            const el = document.getElementById("story-" + btn.dataset.jump);
+            if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
           });
         });
 
-        // Wire interactive citation superscripts -> highlight matching source in rail
+        // Wire clickable citation superscripts -> highlight matching source pill
         root.querySelectorAll(".bs-cite").forEach(sup => {
           sup.addEventListener("click", () => {
             const ref = sup.getAttribute("data-cite-ref") || "";
@@ -1352,51 +1160,41 @@
               }
             }
             if (target) {
-              root.querySelectorAll(".bs-source-item.is-highlighted").forEach(el => el.classList.remove("is-highlighted"));
+              root.querySelectorAll(".bs-source-pill.is-highlighted").forEach(el => el.classList.remove("is-highlighted"));
               target.classList.add("is-highlighted");
               target.scrollIntoView({ behavior: "smooth", block: "nearest" });
               setTimeout(() => target.classList.remove("is-highlighted"), 2200);
             }
           });
         });
-
-        const prev = document.getElementById("focusPrev");
-        const next = document.getElementById("focusNext");
-        if (prev) prev.addEventListener("click", () => { state.focusIdx -= 1; render(); });
-        if (next) next.addEventListener("click", () => { state.focusIdx += 1; render(); });
       }
 
       function ingestPayload(payload) {
         if (!payload || typeof payload !== "object") return;
         const sc = payload.structuredContent || payload;
-        if (sc.theme && VALID_THEMES.has(sc.theme)) {
-          state.theme = sc.theme;
+        const incomingTheme = sc.theme || (sc.bundle && sc.bundle.theme);
+        if (incomingTheme && VALID_THEMES.has(incomingTheme)) {
+          state.theme = incomingTheme;
         }
         if (sc.bundle && Array.isArray(sc.bundle.editions)) {
           state.bundle = sc.bundle;
-          state.focusIdx = 0;
-          state.toggled.clear();
+          state.expanded.clear();
+          state.filter = "all";
           render();
         } else if (Array.isArray(sc.editions)) {
           state.bundle = sc;
-          state.focusIdx = 0;
-          state.toggled.clear();
+          state.expanded.clear();
+          state.filter = "all";
+          render();
+        } else if (incomingTheme && VALID_THEMES.has(incomingTheme)) {
           render();
         }
       }
 
       // Header controls
-      document.querySelectorAll(".bs-tab").forEach(btn => {
-        btn.addEventListener("click", () => {
-          state.view = btn.dataset.view;
-          state.toggled.clear();
-          render();
-        });
-      });
       document.getElementById("themeSelect").addEventListener("change", e => {
         if (VALID_THEMES.has(e.target.value)) {
           state.theme = e.target.value;
-          state.toggled.clear();
           render();
         }
       });
@@ -1407,16 +1205,7 @@
         render();
       });
 
-      // Keyboard shortcuts (B = Brief, F = Focus, j/k in Focus)
-      document.addEventListener("keydown", e => {
-        if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
-        if (e.key === "b" || e.key === "B") { state.view = state.view === "brief" ? "full" : "brief"; state.toggled.clear(); render(); }
-        else if (e.key === "f" || e.key === "F") { state.view = state.view === "focus" ? "full" : "focus"; state.toggled.clear(); render(); }
-        else if (state.view === "focus" && (e.key === "j" || e.key === "ArrowRight")) { state.focusIdx += 1; render(); }
-        else if (state.view === "focus" && (e.key === "k" || e.key === "ArrowLeft")) { state.focusIdx -= 1; render(); }
-      });
-
-      // MCP Apps JSON-RPC over window.postMessage bridge (io.modelcontextprotocol/ui)
+      // MCP Apps JSON-RPC bridge (io.modelcontextprotocol/ui)
       window.addEventListener("message", event => {
         const data = event.data;
         if (!data || typeof data !== "object") return;
@@ -1443,7 +1232,7 @@
         }
       });
 
-      // ChatGPT Apps SDK compatibility bridge (window.openai)
+      // ChatGPT Apps SDK bridge (window.openai)
       if (window.openai && window.openai.toolOutput) {
         ingestPayload(window.openai.toolOutput);
       }
@@ -1466,7 +1255,7 @@
           method: "ui/initialize",
           params: {
             protocolVersion: "2026-01-26",
-            appInfo: { name: "Broadsheet", version: "1.7.5" },
+            appInfo: { name: "Broadsheet", version: "1.7.6" },
             appCapabilities: {}
           }
         }, "*");
