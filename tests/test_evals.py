@@ -235,6 +235,37 @@ class TestFiveStageWaterfallEvals(unittest.TestCase):
         self.assertIn("under minimum", issues_i)
         self.assertLessEqual(rep_i["stages"]["3"]["score"], 15)
 
+    def test_readability_and_recall_analyzer(self) -> None:
+        from evals.readability_recall import analyze_readability_and_recall
+
+        scannable = (
+            "## 1. Meridian Shifts $1.1B to Factories\n\n"
+            "**Beat**: Equities\n\n"
+            "**What's the TL;DR**\n"
+            "Meridian beat Q3 sales at $3.4B, yet shares fell 9% after it moved $1.1B from buybacks into new factories.\n\n"
+            "**Why It Matters**\n"
+            "Investors must weigh slower cash returns today against higher output in 2028.\n\n"
+            "**More Details**\n"
+            "- **The risk:** Analyst David Osei warns ROIC could drop from 19% to 14% if buildouts slip.\n"
+            "- **The demand signal:** Order intake rose 22%, so management sees real warehouse demand.\n"
+        )
+        dense = (
+            "## 1. Capital Allocation Reorientation\n\n"
+            "**Beat**: Equities\n\n"
+            "**What's the TL;DR**\n"
+            "The industrial automation corporation announced an extensive strategic reallocation of corporate capital expenditures toward manufacturing expansion initiatives during the latest quarterly earnings release period.\n\n"
+            "**Why It Matters**\n"
+            "Shareholders are being encouraged to evaluate long-term operational trajectories carefully in light of evolving macroeconomic manufacturing dynamics and potential return adjustments.\n\n"
+            "**More Details**\n"
+            "Corporate leadership indicated that the facility investments were contemplated over an extended evaluation period and are expected to be implemented gradually as permitting approvals are finalized and contractor schedules are established across regional jurisdictions where industrial workforce availability has been previously assessed by external consultants.\n"
+        )
+        m_scan = analyze_readability_and_recall(scannable)
+        m_dense = analyze_readability_and_recall(dense)
+        self.assertGreater(m_scan["ease_score"], m_dense["ease_score"])
+        self.assertGreater(m_scan["recall_structure_score"], m_dense["recall_structure_score"])
+        self.assertEqual(m_scan["labeled_signposts"], 2)
+        self.assertEqual(m_dense["labeled_signposts"], 0)
+
     def test_stage5_presentation_and_md_leak_detector(self) -> None:
         clean = evaluate_pipeline(self.good_md, stages=["5"])
         self.assertEqual(clean["status"], "PASS")

@@ -1,0 +1,185 @@
+{
+  "pack_id": "finance-investing-3depth-v1",
+  "title": "Finance & Investing 3-Depth Editorial Calibration Pack (100% Synthetic)",
+  "description": "Public synthetic Finance & Investing calibration pack covering Equity Valuation & Capital Allocation and Fixed Income & Portfolio Strategy, split cleanly into newsletter_items and In-Depth web_enrichment_items.",
+  "user_query": "Catch me up on the top shifts in investing, equities, and rates.",
+  "reader_lens": "Investor & Executive Lens",
+  "expected_lead_keywords": ["Meridian", "1.1B"],
+  "expected_arcs": ["Industrial Capex vs. Buybacks"],
+  "expected_counter_markers": ["Osei", "14%"],
+  "promo_markers": ["ALPHASUMMIT27", "VIP40"],
+  "memory_pack": {
+    "active_arcs": [
+      {
+        "title": "Industrial Capex vs. Buybacks",
+        "last_updated": "2026-12-08",
+        "last_summary": "Industrial automation suppliers signaled rising U.S. factory spend, sparking debate over whether buyback-heavy leaders would cut shareholder payouts to build capacity.",
+        "keywords": ["factory", "capex", "buybacks", "capacity"]
+      }
+    ],
+    "seen_urls": []
+  },
+  "promo_items": [
+    {
+      "title": "Sponsored: ALPHASUMMIT27 — use code VIP40 for discounted hedge-fund passes",
+      "text": "Register for ALPHASUMMIT27 before Friday with code VIP40."
+    }
+  ],
+  "archetypes": [
+    {
+      "id": "equity_capital_allocation",
+      "story_number": 1,
+      "label": "Equity Valuation & Capital Allocation",
+      "beat": "Equities & Capital Allocation",
+      "adaptive_rule": "Earn ALL blocks: Arc, By the Numbers, Pull Quote.",
+      "expected_arc": "Industrial Capex vs. Buybacks",
+      "has_numbers": true,
+      "has_quote": true,
+      "newsletter_items": [
+        {
+          "source": "Markets Wire",
+          "url": "https://example.org/markets/meridian-capex-shift",
+          "role": "Reporting",
+          "date": "2026-12-22",
+          "facts": [
+            "Meridian Robotics beat Q3 revenue expectations at $3.4B (up 14% year over year) and raised full-year free-cash-flow guidance to $620M.",
+            "Shares still fell 9% after management shifted $1.1B from planned share buybacks into two new U.S. factories with an 18-month payback lag."
+          ]
+        },
+        {
+          "source": "Meridian Robotics Q3 Release",
+          "url": "https://example.org/meridian/q3-2026-release",
+          "role": "Primary",
+          "date": "2026-12-21",
+          "facts": [
+            "Management said new order intake rose 22% from domestic warehouse operators across North America."
+          ],
+          "quotes": [
+            {
+              "text": "We are trading two quarters of buybacks for five years of factory capacity.",
+              "speaker": "Elena Vasquez, CFO of Meridian Robotics"
+            }
+          ]
+        },
+        {
+          "source": "Harbor Capital Research",
+          "url": "https://example.org/harbor/meridian-roic-risk",
+          "role": "Analysis",
+          "date": "2026-12-22",
+          "facts": [
+            "Analyst David Osei pushed back on the expansion pitch, warning that factory buildouts rarely finish on budget.",
+            "Harbor Capital estimates Meridian's return on invested capital (ROIC) could slip from 19% to 14% before both lines reach full utilization."
+          ]
+        },
+        {
+          "source": "Daily Street Brief",
+          "url": "https://example.org/street/meridian-buyback-roundup",
+          "role": "Reporting",
+          "date": "2026-12-23",
+          "facts": [
+            "Repeat roundup covering Meridian Robotics redirecting $1.1B from buybacks to factory capex and the 9% share drop."
+          ]
+        }
+      ],
+      "web_enrichment_items": [
+        {
+          "source": "Meridian Q3 Earnings Call Transcript",
+          "url": "https://example.org/meridian/q3-2026-call-transcript",
+          "role": "Primary",
+          "origin": "web_search",
+          "date": "2026-12-21",
+          "facts": [
+            "During Q&A, management disclosed that 42% of the new factory backlog comes from two large auto-tier customers with flexible delivery windows allowing up to two-quarter delays."
+          ]
+        },
+        {
+          "source": "Crest Credit Ratings",
+          "url": "https://example.org/crest/meridian-balance-sheet-note",
+          "role": "Analysis",
+          "origin": "web_search",
+          "date": "2026-12-22",
+          "facts": [
+            "Crest Credit Ratings kept its investment-grade outlook, noting net debt remains conservative at 1.2x EBITDA—giving Meridian room to weather a temporary auto slowdown without cutting R&D."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fixed_income_macro",
+      "story_number": 2,
+      "label": "Fixed Income, Yields & Portfolio Strategy",
+      "beat": "Rates & Fixed Income",
+      "adaptive_rule": "Keep By the Numbers. OMIT Pull Quote across ALL 3 depths (no quote in sources).",
+      "expected_arc": "",
+      "has_numbers": true,
+      "has_quote": false,
+      "newsletter_items": [
+        {
+          "source": "Bond Desk Daily",
+          "url": "https://example.org/bonds/ten-year-yield-jump",
+          "role": "Reporting",
+          "date": "2026-12-22",
+          "facts": [
+            "Ten-year Treasury yields climbed 35 bps to 4.85% even as the central bank held policy rates steady, widening the gap over money-market funds at 4.3%.",
+            "Retail bond ETFs recorded $6.2B in weekly outflows as investors hesitated to lock in longer maturities."
+          ]
+        },
+        {
+          "source": "Alder Wealth Fixed Income Note",
+          "url": "https://example.org/alder/duration-vs-cash",
+          "role": "Analysis",
+          "date": "2026-12-22",
+          "facts": [
+            "Alder Wealth countered the outflow trend, arguing that locking in 4.85% nominal yields (roughly 2.3% real) beats holding short-term cash if policy rates fall next year.",
+            "Cash-heavy portfolios face reinvestment risk when short-term money-market rates reset lower."
+          ]
+        },
+        {
+          "source": "Investor Morning",
+          "url": "https://example.org/investor/bond-outflows-recap",
+          "role": "Reporting",
+          "date": "2026-12-23",
+          "facts": [
+            "Repeat coverage of the 10-year Treasury yield hitting 4.85% alongside $6.2B in weekly retail bond ETF outflows."
+          ]
+        }
+      ],
+      "web_enrichment_items": [
+        {
+          "source": "Treasury Auction Summary",
+          "url": "https://example.org/treasury/dec-2026-ten-year-auction",
+          "role": "Primary",
+          "origin": "web_search",
+          "date": "2026-12-21",
+          "facts": [
+            "Official auction results show indirect (foreign central-bank) bids dropped to 58%, below the 68% 12-month average, forcing domestic asset managers to absorb extra supply."
+          ]
+        },
+        {
+          "source": "YieldMap Research",
+          "url": "https://example.org/yieldmap/duration-rate-pause-study",
+          "role": "Analysis",
+          "origin": "web_search",
+          "date": "2026-12-22",
+          "facts": [
+            "A historical study since 1995 finds that extending bond duration after a 30+ bps term-premium spike outperformed money-market cash in 4 of 5 rate-pause cycles over the following 18 months."
+          ]
+        }
+      ]
+    }
+  ],
+  "eval_contracts": {
+    "brief": {
+      "max_story_words": 120,
+      "forbid_web_markers": ["42%", "1.2x", "58%", "1995"]
+    },
+    "editorial": {
+      "max_story_words": 360,
+      "forbid_web_markers": ["42%", "1.2x", "58%", "1995"]
+    },
+    "in_depth": {
+      "min_story_words": 200,
+      "expected_indepth_markers": ["42%", "1.2x", "58%", "1995"]
+    }
+  }
+}
