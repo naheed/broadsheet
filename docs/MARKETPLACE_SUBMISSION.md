@@ -59,6 +59,8 @@ The plugin bundle is in its own folder because the directory accepts local scrip
 
 Every commit to `claude-directory-plugin/` starts a new scan, so don't make unrelated edits there.
 
+Don't add web addresses to that folder, and don't write file names such as `README.md` in its Markdown. The scan can refuse a version with "Names a new web address", and `.md` is also a real domain ending.
+
 1. Raise `version` in [`claude-directory-plugin/.claude-plugin/plugin.json`](../claude-directory-plugin/.claude-plugin/plugin.json) to match the root [`plugin.json`](../plugin.json).
 2. Validate the folder:
 

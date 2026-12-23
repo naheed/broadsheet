@@ -994,6 +994,20 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         self.assertNotIn("mcpServers", manifest)
         self.assertNotIn("userConfig", manifest)
         self.assertEqual(manifest["icon"], "./.claude-plugin/icon.png")
+        # The same addresses as the approved 1.7.6. Adding one can get a new version refused.
+        repo_url = "https://github.com/naheed/broadsheet"
+        self.assertEqual(
+            set(re.findall(r"https?://[^\"\s]+", json.dumps(manifest))),
+            {
+                "https://github.com/naheed",
+                repo_url,
+                f"{repo_url}/issues",
+                f"{repo_url}/tree/main/claude-directory-plugin",
+                f"{repo_url}/blob/main/claude-directory-plugin/README.md",
+                f"{repo_url}/blob/main/PRIVACY.md",
+                f"{repo_url}/blob/main/TERMS.md",
+            },
+        )
         self.assertTrue((plugin_dir / ".claude-plugin" / "icon.png").is_file())
 
         allowed_suffixes = {".md", ".json", ".png"}
@@ -1046,6 +1060,10 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 self.assertIsNone(
                     re.search(r"(?i)\b(window|document|location)\.", text),
                     f"Property-like dotted word found in {p}",
+                )
+                # The directory scan can read a dotted name, such as a .md file name, as a new web address.
+                self.assertEqual(
+                    re.findall(r"[\w-]+\.[A-Za-z][\w-]*", text), [], f"Address-like dotted name found in {p}"
                 )
             if "skills" in p.relative_to(plugin_dir).parts:
                 self.assertNotIn("http://", lower, f"URL scheme in skill file {p}")
