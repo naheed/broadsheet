@@ -22,7 +22,14 @@ jobs:
           node-version: "22"
 
       - name: Run full Broadsheet unit, security, session & MCP test suite
-        run: python3 -m unittest discover -s tests -v
+        shell: bash # turns on pipefail, so a test failure is not hidden by tee
+        run: |
+          python3 -m unittest discover -s tests -v 2>&1 | tee /tmp/unittest.log
+          # unittest exits 0 when tests are skipped, so check its summary line.
+          if grep -E '^OK \(.*skipped=[0-9]+' /tmp/unittest.log; then
+            echo "::error::Some tests were skipped. CI must run every test, including the Playwright browser tests."
+            exit 1
+          fi
 
       - name: Validate OpenAI Plugin ZIP packaging (local + remote MCP modes)
         run: |
