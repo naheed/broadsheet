@@ -23,27 +23,30 @@ Use this reference when turning raw emails, feeds, or reading notes into a struc
 ## 3. Merge Repeat Stories & Compare Writers
 
 - Merge repeat coverage of the same event from multiple newsletters into **3–6 distinct stories**.
-- **Single-Event Rule**: Keep one distinct event per numbered story. Never bundle two unrelated events into one story (even without words like "Meanwhile" or "Separately"). Move minor side items into `**Housekeeping**`.
+- **Single-Event Rule**: Keep one distinct event per numbered story. Never bundle two unrelated events into one story (even without words like "Meanwhile" or "Separately"). Move minor one-line side items into optional `**In Brief**`.
 - Put the most important story first as **Story 1**.
 - **Compare Writers Rule**: When multiple sources cover the same event, separate original proof (`Primary` or `Paper`) from outside opinions (`Reporting` or `Analysis`). Inside `More Details`, clearly note where trusted writers **agree or disagree** instead of blending everything into one flat voice.
 - **Counter-Argument Rule**: When any source notes a drawback, cost, delay, or opposing view, give it its own clear sentence inside `**More Details**`.
 
 ## 4. Structured Editorial Markdown Contract
 
-Write the issue using these exact Markdown sections in order so Broadsheet fills every box, Arc badge, stat card, and source label cleanly:
+Write the issue using these exact Markdown sections in order so Broadsheet fills every block, Arc badge, stat card, and source label cleanly:
 
 - **Editor's Note** *(optional, top of issue)*: Start with a blockquote `> **Editor's Note:**` followed by a one-sentence summary of what actually changed during this catch-up period.
 - **Story Heading**: Numbered level-2 heading `## 1. Short, Specific Headline` (numbered `1.`, `2.`, `3.`, and so on).
 - **Beat**: `**Beat**: TECHNOLOGY & AI` (pick one allowed Beat label listed below).
 - **Arc** *(optional)*: `**Arc**: Ongoing Story Arc Title` (include when updating a story from an earlier issue).
-- **By the Numbers**: Bold label `**By the Numbers**` followed by 2–3 bullets formatted as `- value — Short description` (with the value wrapped in backticks, for example, `4 USD / 20 USD` — Input and output API pricing per million units, `1M context` — Maximum context length across flagship tiers, or `2x` — Temporary paid throughput boost).
+- **By the Numbers** *(optional)*: Bold label `**By the Numbers**` followed by 2–3 bullets formatted as `- value — Short description` (with the value wrapped in backticks, for example, `4 USD / 20 USD` — Input and output API pricing per million units, `1M context` — Maximum context length across flagship tiers, or `2x` — Temporary paid throughput boost). Omit on qualitative stories with no checked figures.
 - **What's the TL;DR**: Bold label `**What's the TL;DR**` followed by a 2–3 sentence summary of what changed and the checked headline numbers.
 - **Why It Matters**: Bold label `**Why It Matters**` followed by a 2–3 sentence takeaway tailored to the user's reader lens (for example, product choices, engineering tradeoffs, budget impact, or policy changes).
 - **Pull Quote** *(strictly optional)*: Bold label `**Pull Quote**` followed by a real, word-for-word quote from a source (12–22 words, no links). Leave this out unless there is a real quote; never make one up.
+- **Keep Reading Hint** *(optional)*: One-line 4–6 word preview (`**Keep Reading Hint**: Active parameters, latency & VPC setup`) telling readers what opens under **Keep reading**.
 - **More Details**: Bold label `**More Details**` followed by 2–3 short paragraphs (2–3 sentences each) sharing new facts, where writers agree or disagree, and clean original Markdown source links.
-- **Go Deeper** *(optional, Layer 3)*: Bold label `**Go Deeper**` followed by structured deep-dive notes, benchmarks, or primary-source mechanics for readers who expand Layer 3 on a single story—keep it free of overlap with `TL;DR` and `More Details`.
+- **Go Deeper Hint** *(optional)*: One-line 4–6 word preview (`**Go Deeper Hint**: Where parity breaks & past arc context`) paired with `**Go Deeper**`.
+- **Go Deeper** *(optional — hybrid rule)*: Pre-generate only for the top 1–2 lead stories or active Story Arcs (or when the user asks for deep coverage). Share new web updates, original documents, or Story Arc history with zero overlap with `TL;DR` or `More Details`. Never open with `"What the deeper check adds:"`, and mark added source lines `(Go Deeper)`.
 - **Sources**: Bold label `**Sources**` followed by a numbered list (`1.`, `2.`, `3.`) of Markdown links tagged with `— Primary`, `— Paper`, `— Reporting`, or `— Analysis`.
-- **Housekeeping** *(optional)*: Bold label `**Housekeeping**` followed by a short note or count of merged repeat emails.
+- **In Brief** *(optional, end of issue)*: Bold label `**In Brief**` followed by short one-line bullets (`- **Topic:** one sentence with clean source link.`) for minor unrelated updates that do not deserve a full story.
+- **Housekeeping** *(optional)*: Bold label `**Housekeeping**` followed by a short note or count of merged repeat emails or skipped feeds.
 
 Allowed `**Sources**` role tags: `Primary`, `Paper`, `Reporting`, `Analysis`. Both `— Primary` and `(Primary)` are accepted, with `— Primary` preferred. Allowed `**Beat**` labels: `TECHNOLOGY & AI`, `AGENTS & WORKFLOWS`, `SECURITY & TRUST`, `POLICY & WORLD`, `MARKETS & FINANCE`, `SCIENCE & HEALTH`, `ENGINEERING & CRAFT`, `MEDIA & CULTURE`.
 

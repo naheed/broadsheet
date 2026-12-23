@@ -8,13 +8,15 @@ Instead of summarizing each email one by one and repeating the same headline acr
 
 ---
 
-## Three Reading Modes
+## One Calm Layered Reader (Three Modes)
 
-Switch modes anytime from the same issue without fetching your news again:
+Switch modes anytime from the same issue without fetching your news again. Every mode uses the same calm single-column layered reader (`Summary` → **Keep reading** → **Go deeper**, plus an optional **In brief** rail below the main stories):
 
-- **`brief`** — **90-second scan:** core fact, why it matters to you, checked numbers, and extra details hidden until you click.
-- **`editorial`** — **Full read:** serif masthead, calm reading column and side Margin Rail, numbered citations, **Compact** view, **Focus Mode**, and light and warm paper toggle.
-- **`in-depth`** — **Original sources first:** numbered Story Index with `PRIMARY` and `PAPER` links pinned at the top and keyboard navigation.
+- **`brief`** — Starts collapsed at the summary (`The big picture:` and `Why it matters:`).
+- **`editorial`** *(default)* — Opens cleanly to headline, summary, inline *Why it matters:*, and clean sources; unfolds in place into **Keep reading** and **Go deeper**.
+- **`in-depth`** — Shows a numbered Story Index with `PRIMARY` and `PAPER` links pinned first.
+
+When you name a role or focus (such as *Product Leader Lens*, *Staff Engineer Lens*, or *Investor Lens*), every **Why it matters** note is written for that role and the lens appears once in the masthead.
 
 ---
 
@@ -31,10 +33,10 @@ Switch modes anytime from the same issue without fetching your news again:
 
 Use this plugin alongside the **Broadsheet** connector in the Claude Directory to access all five stateless read-only rendering tools and the interactive magazine viewer:
 
-- **`broadsheet_list_themes`** — Returns all three built-in reading modes (`brief`, `editorial`, `in-depth`) and descriptions.
-- **`broadsheet_build`** — Parses structured Markdown or fetches public RSS/Atom feed URLs and renders a clean Broadsheet magazine issue.
+- **`broadsheet_list_themes`** — Lists all three reading modes (`brief`, `editorial`, `in-depth`) and descriptions.
+- **`broadsheet_build`** — Formats structured Markdown or combines the public RSS/Atom feeds you choose into one Broadsheet issue, with short previews, repeated links dropped, and links to the original sources.
 - **`broadsheet_render`** — Re-renders an existing Issue Bundle JSON in any reading mode, including offline mode without external web fonts.
-- **`broadsheet_ingest_rss`** — Fetches user-provided public RSS 2.0 or Atom feeds with private-network blocking and returns a structured Issue Bundle JSON.
+- **`broadsheet_ingest_rss`** — Combines public RSS 2.0 or Atom feeds you choose into an Issue Bundle JSON (parallel fetching under one time limit, 100-word preview cap, private-network blocking).
 - **`broadsheet_ingest_markdown`** — Parses structured Markdown digests into a validated Issue Bundle JSON.
 
 ---
