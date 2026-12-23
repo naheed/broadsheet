@@ -53,7 +53,10 @@ python3 evals/run_eval.py score evals/fixtures/good_candidate.md \
 
 # Hybrid hill-climbing (export prompts with zero keys, or call API directly)
 python3 evals/run_eval.py hill-climb --label baseline --mode export --suite journey --limit 3
-python3 evals/run_eval.py hill-climb --label neon-test --mode api --provider gemini --model gemini-2.5-flash --suite journey --limit 3
+python3 evals/run_eval.py hill-climb --label gemini-neon --mode api --provider gemini --model gemini-4-neon --suite journey --limit 3
+python3 evals/run_eval.py hill-climb --label gemini-helium --mode api --provider gemini --model gemini-helium --suite journey --limit 3
+python3 evals/run_eval.py hill-climb --label claude-sonnet --mode api --provider anthropic --model claude-sonnet-5-6 --suite journey --limit 3
+python3 evals/run_eval.py hill-climb --label gpt-sol --mode api --provider openai --model gpt-6.2-sol --suite journey --limit 3
 python3 evals/run_eval.py leaderboard
 
 # Build your local PII-scrubbed private corpus (gitignored)
