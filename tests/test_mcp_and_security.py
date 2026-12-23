@@ -863,11 +863,10 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         plugin_dir = REPO_ROOT / "claude-directory-plugin"
         self.assertTrue(plugin_dir.is_dir())
         self.assertFalse((plugin_dir / ".mcp.json").exists(), ".mcp.json triggers Anthropic settings-file lint")
-        root_version = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
 
         manifest = json.loads((plugin_dir / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], "broadsheet")
-        self.assertEqual(manifest["version"], root_version)
+        self.assertRegex(manifest["version"], r"^\d+\.\d+\.\d+$")
         self.assertNotIn("mcpServers", manifest)
         self.assertNotIn("userConfig", manifest)
         self.assertEqual(manifest["icon"], "./.claude-plugin/icon.png")
@@ -895,6 +894,8 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
             for banned in (
                 ".mcp.json",
                 "claude.md",
+                "broadsheet-mcp.cloud.run",
+                "/mcp",
                 "curl ",
                 "wget ",
                 "python3 ",

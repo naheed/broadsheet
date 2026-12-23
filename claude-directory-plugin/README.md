@@ -31,7 +31,7 @@ Switch themes anytime from the exact same compiled edition without re-fetching y
 
 ## The Server's Tools
 
-Connect the paired **Broadsheet** MCP connector (`https://broadsheet-mcp.cloud.run/mcp`) in Claude to use all five stateless read-only rendering tools and the interactive magazine viewer:
+Use this plugin alongside the **Broadsheet** connector in the Claude Directory to access all five stateless read-only rendering tools and the interactive magazine viewer:
 
 - **`broadsheet_list_themes`** — Returns all five built-in magazine themes and descriptions.
 - **`broadsheet_build`** — Parses synthesized Markdown or fetches public RSS/Atom feed URLs and renders a complete sanitized Broadsheet magazine issue.
