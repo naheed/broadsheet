@@ -4,7 +4,9 @@ This document describes the security controls in Broadsheet, where each one is i
 
 ## Report a vulnerability
 
-Open an issue at [github.com/naheed/broadsheet/issues](https://github.com/naheed/broadsheet/issues) that asks for a private way to share details. Issues are public, so don't include the vulnerability, a working exploit, or anyone's personal data.
+[Report it privately on GitHub](https://github.com/naheed/broadsheet/security/advisories/new). You need a GitHub account, and only you and the maintainers can see the report.
+
+Include the steps to reproduce the problem and what an attacker could do with it. Don't report vulnerabilities in a public issue.
 
 ## Where Broadsheet runs
 
