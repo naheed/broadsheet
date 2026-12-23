@@ -228,6 +228,71 @@ class TestIngestionAndRendering(unittest.TestCase):
         self._assert_valid_html_and_js(rendered)
         self.assertIn("Zero-Trust Provenance Standards", rendered)
 
+    def test_rss_round_robin_balance_and_no_garbled_stats(self) -> None:
+        feed_a = """<?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <title>High-Frequency Microblog</title>
+          <entry>
+            <title>Microblog Release Note 1</title>
+            <link href="https://micro.example.com/1"/>
+            <updated>2026-12-22T12:00:00Z</updated>
+            <summary>96% high latency 4.2 ms two peers benchmark snippet.</summary>
+          </entry>
+          <entry>
+            <title>Microblog Release Note 2</title>
+            <link href="https://micro.example.com/2"/>
+            <updated>2026-12-22T11:00:00Z</updated>
+            <summary>Cut memory overhead by 40% across 3 nodes.</summary>
+          </entry>
+          <entry>
+            <title>Microblog Release Note 3</title>
+            <link href="https://micro.example.com/3"/>
+            <updated>2026-12-22T10:00:00Z</updated>
+            <summary>Another quick release stub with $5M number.</summary>
+          </entry>
+        </feed>
+        """
+        feed_b = """<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel>
+          <title>Deep Engineering Blog</title>
+          <item>
+            <title>Deep Post 1</title>
+            <link>https://eng.example.org/deep-1</link>
+            <pubDate>Mon, 21 Dec 2026 12:00:00 GMT</pubDate>
+            <description>BGP RPKI propagation drops 98% invalid routes in 15 ms across 335 cities.</description>
+          </item>
+          <item>
+            <title>Deep Post 2</title>
+            <link>https://eng.example.org/deep-2</link>
+            <pubDate>Sun, 20 Dec 2026 12:00:00 GMT</pubDate>
+            <description>QUIC packet pacing reduces tail latency by 25% under congestion.</description>
+          </item>
+        </channel></rss>
+        """
+        with tempfile.TemporaryDirectory() as td:
+            pa = Path(td) / "a.xml"
+            pb = Path(td) / "b.xml"
+            pa.write_text(feed_a, encoding="utf-8")
+            pb.write_text(feed_b, encoding="utf-8")
+            bundle = ingest_rss([str(pa), str(pb)], max_stories=4)
+
+        self.assertEqual(validate_bundle(bundle), [])
+        stories = bundle["editions"][0]["stories"]
+        self.assertEqual(
+            [s["headline"] for s in stories],
+            [
+                "Microblog Release Note 1",
+                "Deep Post 1",
+                "Microblog Release Note 2",
+                "Deep Post 2",
+            ],
+        )
+        for st in stories:
+            self.assertEqual(st["stats"], [])
+            self.assertEqual(st["key_figures"], [])
+            self.assertEqual(st["pull_quote"], "")
+            self.assertEqual(st["why_html"], "")
+
     def test_gemini_share_adapter_mock(self) -> None:
         sample_md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
         inner = [

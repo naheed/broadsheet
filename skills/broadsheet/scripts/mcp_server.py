@@ -448,9 +448,12 @@ class BroadsheetMCPServer:
             {
                 "name": "broadsheet_ingest_rss",
                 "description": (
-                    "Fetch and parse one or more public HTTP(S) RSS 2.0 or Atom feed URLs into a "
-                    "validated Issue Bundle JSON v1.0 in the caller's isolated session. Enforces "
-                    "DNS-pinned SSRF protection, redirect caps, streaming byte caps, and XXE filtering."
+                    "Fetch and parse one or more public HTTP(S) RSS 2.0 or Atom feed URLs (balanced "
+                    "round-robin across feeds) into raw structured entries (headlines, excerpts, links) "
+                    "as a validated Issue Bundle JSON v1.0 in the caller's isolated session—ideal for "
+                    "synthesizing role-tailored Why It Matters takeaways, verified stats, and pull quotes "
+                    "before rendering. Enforces DNS-pinned SSRF protection, redirect caps, streaming byte "
+                    "caps, and XXE filtering."
                 ),
                 "annotations": {
                     "title": "Ingest Public RSS/Atom Feeds",
@@ -550,9 +553,11 @@ class BroadsheetMCPServer:
             {
                 "name": "broadsheet_build",
                 "description": (
-                    "One-shot ingest and render: pass either structured `markdown` OR public `rss_urls` "
-                    "to build a zero-overlap Issue Bundle, cache it in the caller's isolated session, "
-                    "and display the interactive magazine in the MCP Apps viewer."
+                    "One-shot ingest and render: pass structured `markdown` for a full editorial magazine "
+                    "(Why It Matters, By the Numbers, Pull Quotes, Sources), OR pass public `rss_urls` "
+                    "for a direct raw feed pass-through (balanced round-robin headlines, excerpts, and links "
+                    "without editorial synthesis). Caches in the caller's isolated session and displays in "
+                    "the MCP Apps viewer."
                 ),
                 "annotations": {
                     "title": "Build Broadsheet Magazine Issue",
@@ -582,7 +587,10 @@ class BroadsheetMCPServer:
                             "items": {"type": "string"},
                             "minItems": 1,
                             "maxItems": 20,
-                            "description": "Public RSS/Atom feed URLs (used if markdown is not provided).",
+                            "description": (
+                                "Public RSS/Atom feed URLs for direct raw feed pass-through (balanced "
+                                "round-robin across feeds without editorial synthesis; used if markdown is omitted)."
+                            ),
                         },
                         "theme": {"type": "string", "enum": theme_ids, "default": "editorial"},
                         "target": {"type": "string", "enum": ["browser", "antigravity"], "default": "browser"},
@@ -636,9 +644,11 @@ class BroadsheetMCPServer:
                     "Issue Bundle JSON v1.0 with zero-overlap guardrails and zero server retention."
                 ),
                 "broadsheet_ingest_rss": (
-                    "Statelessly fetch one or more public http(s) RSS 2.0 or Atom feeds with "
-                    "DNS-pinned SSRF protection and return a validated Issue Bundle JSON v1.0 "
-                    "with zero server retention."
+                    "Statelessly fetch one or more public http(s) RSS 2.0 or Atom feeds (balanced "
+                    "round-robin across feeds, with DNS-pinned SSRF protection) and return raw "
+                    "structured entries (headlines, excerpts, links) as Issue Bundle JSON v1.0—ideal "
+                    "for synthesizing role-tailored Why It Matters takeaways, verified stats, and "
+                    "pull quotes before rendering with broadsheet_build(markdown=...) or broadsheet_render."
                 ),
                 "broadsheet_render": (
                     "Statelessly render a supplied Issue Bundle JSON into a sanitized interactive "
@@ -646,9 +656,10 @@ class BroadsheetMCPServer:
                     "viewer with zero server retention. Pass include_html=true to also inspect raw HTML."
                 ),
                 "broadsheet_build": (
-                    "Stateless one-shot ingest and render: pass either structured markdown OR public "
-                    "rss_urls to build a zero-overlap Issue Bundle and display the interactive magazine "
-                    "in the MCP Apps viewer with zero server retention. Pass include_html=true to also inspect raw HTML."
+                    "Stateless ingest and render with zero server retention: pass structured markdown "
+                    "for a full editorial magazine (Why It Matters, By the Numbers, Pull Quotes, Sources), "
+                    "or pass public rss_urls for a direct raw feed pass-through (balanced headlines, "
+                    "excerpts, and links without editorial synthesis). Pass include_html=true to also inspect raw HTML."
                 ),
             }
             for t in tools:

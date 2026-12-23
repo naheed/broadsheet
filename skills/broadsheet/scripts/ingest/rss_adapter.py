@@ -6,12 +6,11 @@ import datetime as dt
 import email.utils
 import html
 import re
-import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-from core.metrics import build_story_enrichment, chunk_paragraphs, estimate_read_minutes
+from core.metrics import chunk_paragraphs, estimate_read_minutes
 from core.net import DEFAULT_MAX_BYTES, DEFAULT_MAX_REDIRECTS, safe_fetch_text
 from core.rubrics import classify_rubric
 from core.schema import (
@@ -170,13 +169,15 @@ def ingest_rss(
     allow_local_files: bool = True,
 ) -> dict[str, Any]:
     """Ingest one or more RSS/Atom feed URLs or local XML files into an Issue Bundle."""
-    all_items: list[dict[str, Any]] = []
+    per_feed_buckets: list[list[dict[str, Any]]] = []
     seen_urls: set[str] = set()
     now = dt.datetime.now(dt.timezone.utc)
     cutoff = now - dt.timedelta(hours=since_hours) if since_hours else None
+    epoch = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
 
     for src in sources:
         xml_text = _fetch_xml(src, allow_local_files=allow_local_files)
+        bucket: list[dict[str, Any]] = []
         for it in parse_feed_xml(xml_text, source_hint=src):
             key = it["url"] or it["title"].lower()
             if key in seen_urls:
@@ -184,13 +185,26 @@ def ingest_rss(
             if cutoff and it["published"] and it["published"] < cutoff:
                 continue
             seen_urls.add(key)
-            all_items.append(it)
+            bucket.append(it)
+        bucket.sort(key=lambda x: x["published"] or epoch, reverse=True)
+        if bucket:
+            per_feed_buckets.append(bucket)
 
-    all_items.sort(
-        key=lambda x: x["published"] or dt.datetime.min.replace(tzinfo=dt.timezone.utc),
-        reverse=True,
-    )
-    selected = all_items[:max_stories]
+    # Round-robin interleave across feeds so high-frequency micro-blogs never crowd out deeper blogs
+    selected: list[dict[str, Any]] = []
+    round_idx = 0
+    while len(selected) < max_stories:
+        added_this_round = False
+        for bucket in per_feed_buckets:
+            if round_idx < len(bucket):
+                selected.append(bucket[round_idx])
+                added_this_round = True
+                if len(selected) >= max_stories:
+                    break
+        if not added_this_round:
+            break
+        round_idx += 1
+
     if not selected:
         raise RuntimeError("No RSS/Atom items matched the provided feeds and time window.")
 
@@ -204,7 +218,6 @@ def ingest_rss(
         url = it["url"]
         domain = publisher_from_url(url) if url else it["feed"]
         rubric, motif = classify_rubric(title, f"{summary} {body}")
-        enrichment = build_story_enrichment(summary, "", body, title)
         story_key = f"{issue_number}:{idx}"
 
         paras = chunk_paragraphs(body, max_words=75)
@@ -233,9 +246,10 @@ def ingest_rss(
                 "why_html": "",
                 "details_html": details_html,
                 "links": links,
-                "key_figures": enrichment["key_figures"],
-                "stats": enrichment["stats"],
-                "pull_quote": enrichment["pull_quote"],
+                # Omit regex-guessed stats/pull quotes on raw uncurated RSS blurbs to avoid garbled captions
+                "key_figures": [],
+                "stats": [],
+                "pull_quote": "",
                 "read_minutes": estimate_read_minutes(f"{summary} {body}"),
             }
         )
