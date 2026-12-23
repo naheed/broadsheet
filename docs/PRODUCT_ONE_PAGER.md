@@ -55,15 +55,17 @@ Daily summaries will soon be built into every assistant. On their own, they give
 - **Day one: a short catch-up.** Broadsheet merges repeat sources into one issue about what changed since the last visit.
 - **Day 30 and later: memory.** Broadsheet links related stories into timelines that show turning points, reversals, and where writers changed their minds. A new chat can't recreate two months of someone's reading.
 
-### Reading modes
+### One design, three levels of depth
 
-Principles 3 and 4 lead to three reading modes. Each one serves a different way of reading:
+Form follows function. Instead of visual themes, Broadsheet uses **one** calm magazine design for everyone, with light or warm paper, Focus Mode, Compact view, and keyboard navigation built in.
 
-1. **Brief** is for a 90-second scan. It shows the main fact, why it matters, and key numbers. Details stay hidden until you ask.
-2. **Editorial** is for a full read. It adds background, numbered sources in the margin, and Focus Mode.
-3. **Technical** puts original sources first. Papers, official posts, and releases are at the top, with keyboard shortcuts.
+Principles 3 and 4 lead to three levels of depth. Each choice changes how much information is gathered and written, not just how the page looks:
 
-We don't add decorative themes. Editorial mode offers a light or warm paper color for comfort.
+1. **Brief** is for a 90-second scan. It shows the main fact, why it matters, and checked numbers.
+2. **Editorial** is for a full read. It adds background context, writer takeaways, optional word-for-word pull quotes, and numbered sources in the margin.
+3. **In-Depth** is for evidence and full history. Original sources (papers, filings, official posts, and reports) sit at the top, backed by word-for-word quotes, where named writers agree or disagree, and past milestones from Story Arc memory.
+
+We don't add decorative themes or developer-only styles. A reader following finance, law, health, or AI gets the same calm craft at every depth.
 
 ## Strategy
 
@@ -84,7 +86,7 @@ We don't add decorative themes. Editorial mode offers a light or warm paper colo
 
 | Phase | What it adds |
 | --- | --- |
-| **1. Clean catch-up and source checking** | Merge repeat stories, put original links first, remove tracking links, and offer three reading modes inside existing assistants. |
+| **1. Clean catch-up and source checking** | Merge repeat stories, put original links first, remove tracking links, and offer three levels of depth inside existing assistants. |
 | **2. Personal desk and multi-day catch-up** | Save sources, keep memory across devices, catch up since the last visit, and search saved stories. |
 | **3. Automatic Story Arcs** | Group updates into timelines without manual work, highlight reversals, and let people bring past timelines into their work. |
 

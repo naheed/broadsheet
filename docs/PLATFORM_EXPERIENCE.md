@@ -28,6 +28,20 @@ The local options need Python 3.10 or later. They have no other dependencies.
 
 Broadsheet never connects to Gmail itself. If you connect Gmail to your assistant, the assistant reads your mail and passes a digest to Broadsheet. Without Gmail, you can use RSS feeds or paste text.
 
+## Which AI model works best
+
+Don't switch models just because you picked **Brief**, **Editorial**, or **In-Depth**. Every issue needs both accurate gathering and clear writing, so split by **stage of work** instead:
+
+| Stage | What the model does | Best picks |
+| --- | --- | --- |
+| **1. Gather and check facts** | Reads 20 to 40 emails or feeds, skips promos, groups repeat stories, opens original links, and saves checked facts and quotes into `facts.md`. | **Gemini Helium** (`high` effort), **Gemini 4 Hydrogen**, or **Claude Sonnet 5.6** (`low` effort). Skip **Gemini Helium** on `minimal` or `low` effort, where made-up facts jump sharply. |
+| **2. Synthesize and write** | Reads the short `facts.md` file and writes crisp, plain-English stories at the depth you asked for into `digest.md`. | **Claude Opus 5.6** or **Claude Sonnet 5.6** (`medium` effort), or **Gemini 4 Neon** (`high` effort). |
+
+Quick pick:
+
+- **Google Antigravity (best automatic split):** Pick **Orchestrator** — it reads fast with Helium and writes cleanly with Neon.
+- **Single model in chat:** Pick **one** strong writer for every issue (**Gemini 4 Neon**, **Claude Sonnet 5.6**, **Claude Opus 5.6**, or **Gemini Helium** at `high` effort for speed).
+
 ## Google Antigravity
 
 1. Install the plugin:
@@ -52,7 +66,7 @@ The issue opens in the artifact pane and follows your light or dark theme.
    claude plugin install broadsheet@naheed-broadsheet
    ```
 
-2. Optional: In the plugin's settings, choose a default reading mode, a reader lens, and a masthead title.
+2. Optional: In the plugin's settings, choose a default depth level, a reader lens, and a masthead title.
 3. Ask Claude to catch you up, or to build an issue from a feed.
 
 Claude saves the issue as an HTML file and offers to open it in your browser.
@@ -108,7 +122,7 @@ Start from the example in [`openai-agents-sdk.py`](mcp-configs/openai-agents-sdk
 
 2. Ask ChatGPT to build an issue from pasted notes, public RSS feeds, or your connected Gmail app.
 
-The issue opens as a magazine inside the chat. You can switch reading modes, turn on Focus Mode, and open the original sources there.
+The issue opens as a magazine inside the chat. You can switch depth levels, turn on Focus Mode, and open the original sources there.
 
 ## Cursor and Windsurf
 
