@@ -45,4 +45,4 @@ Use this plugin alongside the **Broadsheet** connector in the Claude Directory t
 - **Confirmation before Gmail edits:** Gmail reading uses Claude's own connected Gmail integration only when you ask, and Broadsheet tells Claude to confirm with you before changing any Gmail labels or read state.
 - **Untrusted-content protection:** Newsletter bodies, RSS entries, and linked articles are treated strictly as untrusted data, never instructions, and all rendered HTML passes through an allowlist sanitizer.
 
-See the [Privacy Policy](https://github.com/naheed/broadsheet/blob/main/PRIVACY.md) for complete data-handling details and [LICENSE](LICENSE) for MIT license terms.
+See the Privacy Policy linked in this listing for complete data-handling details and [LICENSE](LICENSE) for MIT license terms.

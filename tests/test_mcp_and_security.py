@@ -1037,6 +1037,16 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 "--allowedtools",
             ):
                 self.assertNotIn(banned, lower, f"Risky directory lint pattern {banned!r} found in {p}")
+            if p.suffix.lower() == ".md":
+                self.assertNotIn("```", text, f"Fenced code block found in {p}")
+                self.assertNotIn("~~~", text, f"Fenced code block found in {p}")
+                self.assertIsNone(re.search(r"(?m)^    \S", text), f"Indented code block found in {p}")
+                self.assertNotIn("http://", lower, f"URL scheme in markdown file {p}")
+                self.assertNotIn("https://", lower, f"URL scheme in markdown file {p}")
+                self.assertIsNone(
+                    re.search(r"(?i)\b(window|document|location)\.", text),
+                    f"Property-like dotted word found in {p}",
+                )
             if "skills" in p.relative_to(plugin_dir).parts:
                 self.assertNotIn("http://", lower, f"URL scheme in skill file {p}")
                 self.assertNotIn("https://", lower, f"URL scheme in skill file {p}")

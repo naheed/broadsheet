@@ -25,49 +25,26 @@ Use this reference when turning raw emails, feeds, or reading notes into a struc
 
 ## 4. Structured Editorial Markdown Contract
 
-Write the issue in this exact Markdown format so Broadsheet fills every box, Arc badge, stat card, and source label cleanly:
+Write the issue using these exact Markdown sections in order so Broadsheet fills every box, Arc badge, stat card, and source label cleanly:
 
-```markdown
-> **Editor's Note:** One-sentence summary of what actually changed in this window.
-
-## 1. Short, Specific Headline
-
-**Beat**: TECHNOLOGY & AI
-
-**Arc**: Optional Ongoing Story Arc Title
-
-**By the Numbers**
-- `4 USD / 20 USD` — Input and output API pricing per million units
-- `1M context` — Maximum context window across flagship tiers
-- `2x` — Temporary paid throughput boost
-
-**What's the TL;DR**
-2–3 sentence summary of what changed and the checked headline numbers.
-
-**Why It Matters**
-2–3 sentence takeaway tailored to the user's reader lens (e.g., product choices, engineering tradeoffs, budget impact, or policy changes).
-
-**Pull Quote**
-Leave this out unless there is a real, word-for-word quote from a source (12–22 words, no links). Never make one up.
-
-**More Details**
-2–3 short paragraphs (2–3 sentences each) sharing new facts, where writers agree or disagree, and clean original Markdown source links.
-
-**Sources**
-1. Official Announcement (link to primary announcement) — Primary
-2. Benchmark Paper (link to research paper) — Paper
-3. Industry Coverage (link to reporting article) — Reporting
-
-**Housekeeping**
-Optional short note or count of merged repeat emails.
-```
+- **Editor's Note** *(optional, top of issue)*: Start with a blockquote `> **Editor's Note:**` followed by a one-sentence summary of what actually changed during this catch-up period.
+- **Story Heading**: Numbered level-2 heading `## 1. Short, Specific Headline` (numbered `1.`, `2.`, `3.`, and so on).
+- **Beat**: `**Beat**: TECHNOLOGY & AI` (pick one allowed Beat label listed below).
+- **Arc** *(optional)*: `**Arc**: Ongoing Story Arc Title` (include when updating a story from an earlier issue).
+- **By the Numbers**: Bold label `**By the Numbers**` followed by 2–3 bullets formatted as `- value — Short description` (with the value wrapped in backticks, for example, `4 USD / 20 USD` — Input and output API pricing per million units, `1M context` — Maximum context length across flagship tiers, or `2x` — Temporary paid throughput boost).
+- **What's the TL;DR**: Bold label `**What's the TL;DR**` followed by a 2–3 sentence summary of what changed and the checked headline numbers.
+- **Why It Matters**: Bold label `**Why It Matters**` followed by a 2–3 sentence takeaway tailored to the user's reader lens (for example, product choices, engineering tradeoffs, budget impact, or policy changes).
+- **Pull Quote** *(strictly optional)*: Bold label `**Pull Quote**` followed by a real, word-for-word quote from a source (12–22 words, no links). Leave this out unless there is a real quote; never make one up.
+- **More Details**: Bold label `**More Details**` followed by 2–3 short paragraphs (2–3 sentences each) sharing new facts, where writers agree or disagree, and clean original Markdown source links.
+- **Sources**: Bold label `**Sources**` followed by a numbered list (`1.`, `2.`, `3.`) of Markdown links tagged with `— Primary`, `— Paper`, `— Reporting`, or `— Analysis`.
+- **Housekeeping** *(optional)*: Bold label `**Housekeeping**` followed by a short note or count of merged repeat emails.
 
 Allowed `**Sources**` role tags: `Primary`, `Paper`, `Reporting`, `Analysis`. Allowed `**Beat**` labels: `TECHNOLOGY & AI`, `AGENTS & WORKFLOWS`, `SECURITY & TRUST`, `POLICY & WORLD`, `MARKETS & FINANCE`, `SCIENCE & HEALTH`, `ENGINEERING & CRAFT`, `MEDIA & CULTURE`.
 
 ## 5. Do Not Repeat the Same Point Twice
 
 Every section has **one job**—never echo facts across boxes right next to each other:
-- **`What's the TL;DR` (≤ 45 words, 2 sentences max)**: Only what changed during this catch-up window. No background or opinions.
+- **`What's the TL;DR` (≤ 45 words, 2 sentences max)**: Only what changed during this catch-up period. No background or opinions.
 - **`Why It Matters` (≤ 50 words, 2 sentences max)**: Only what it means or what to do for the reader's role. Do not repeat facts from TL;DR.
 - **`By the Numbers` (2–3 distinct, checked figures)**: Each number measures something *different* (for example, Price, Speed, or Timeline)—never the same stat written two ways, and never unchecked numbers.
 - **`Pull Quote` (strictly optional, 12–22 words)**: Leave this out unless there is a real, word-for-word quote from a source (12–22 words, no links). Never make one up, and never copy from `TL;DR` or `Why It Matters`.
