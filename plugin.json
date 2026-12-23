@@ -3,12 +3,12 @@
   "name": "broadsheet",
   "displayName": "Broadsheet",
   "version": "1.8.0",
-  "description": "Understand what actually changed in the domains you care about. Turns overlapping newsletters and RSS feeds into a calm catch-up edition with three reading modes (Brief, Editorial, Technical), clean primary sources, saved evidence recall, and living Story Arcs.",
+  "description": "Understand what actually changed in the topics you care about. Merges repeat newsletters and RSS feeds into one calm catch-up with three reading modes (Brief, Editorial, Technical), original sources first, saved stories, and Story Arcs.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Catch me up on what changed in my Gmail newsletters since my last Broadsheet check-in",
-    "Build a Broadsheet issue from these RSS feeds in technical mode with primary sources pinned first",
-    "Recall my saved Broadsheet dispatches and active Story Arcs about open-weight models"
+    "Build a Broadsheet issue from these RSS feeds in technical mode with original sources pinned first",
+    "Find my saved Broadsheet stories and Story Arcs about open-weight models"
   ],
   "author": {
     "name": "Naheed",

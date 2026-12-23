@@ -9,7 +9,7 @@
     {
       "name": "broadsheet",
       "source": "./",
-      "description": "Understand what actually changed in the domains you care about. Turns overlapping newsletters and RSS feeds into a calm catch-up edition with three reading modes (Brief, Editorial, Technical), clean primary sources, saved evidence recall, and living Story Arcs.",
+      "description": "Understand what actually changed in the topics you care about. Merges repeat newsletters and RSS feeds into one calm catch-up with three reading modes (Brief, Editorial, Technical), original sources first, saved stories, and Story Arcs.",
       "version": "1.8.0",
       "author": {
         "name": "Naheed",

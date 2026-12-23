@@ -8,11 +8,11 @@ Commands:
   themes          List available built-in reading modes/themes.
   validate        Validate an Issue Bundle JSON file against v1.0 schema.
   init-profile    Create or update a local personalization profile (~/.config/broadsheet/profile.json).
-  catchup-window  Compute the lean-in catch-up window since your last check-in.
-  mark-seen       Record canonical URL hashes from an Issue Bundle and sync Story Arc milestones.
-  save            Save a dispatch from an Issue Bundle to local reading memory for recall.
-  recall          Search saved dispatches and living Story Arcs in local memory.
-  arcs            List or add milestones to living Story Arcs in local memory.
+  catchup-window  Figure out the catch-up window since your last check-in.
+  mark-seen       Record URL hashes from an Issue Bundle and save Story Arc updates.
+  save            Save a story from an Issue Bundle into local reading memory.
+  recall          Search saved stories and Story Arcs in local memory.
+  arcs            List or add updates to Story Arcs in local memory.
   memory-clear    Delete local reading memory (~/.config/broadsheet/memory.json).
 """
 
@@ -213,20 +213,20 @@ def main(argv: list[str] | None = None) -> int:
     p_prof.add_argument("--rss-feed", action="append", dest="rss_feeds", help="RSS/Atom feed URL (repeatable).")
 
     # catchup-window
-    p_cw = sub.add_parser("catchup-window", help="Compute dynamic lean-in catch-up window since last check-in.")
+    p_cw = sub.add_parser("catchup-window", help="Figure out the catch-up window since your last check-in.")
     p_cw.add_argument("--profile", help="Optional personalization profile JSON path.")
     p_cw.add_argument("--memory", help="Optional local memory JSON path.")
     p_cw.add_argument("--json", action="store_true", help="Output structured JSON.")
 
     # mark-seen
-    p_ms = sub.add_parser("mark-seen", help="Mark Issue Bundle URLs seen and sync Story Arc milestones.")
+    p_ms = sub.add_parser("mark-seen", help="Mark Issue Bundle URLs seen and save Story Arc updates.")
     p_ms.add_argument("input", help="Path to Issue Bundle JSON file.")
     p_ms.add_argument("--profile", help="Optional personalization profile JSON path.")
     p_ms.add_argument("--memory", help="Optional local memory JSON path.")
     p_ms.add_argument("--timestamp", help="Optional ISO-8601 timestamp override.")
 
     # save
-    p_save = sub.add_parser("save", help="Save a dispatch from an Issue Bundle into local reading memory.")
+    p_save = sub.add_parser("save", help="Save a story from an Issue Bundle into local reading memory.")
     p_save.add_argument("input", help="Path to Issue Bundle JSON file.")
     p_save.add_argument("--story", type=int, required=True, help="Story number to save.")
     p_save.add_argument("--tag", action="append", dest="tags", help="Optional tag (repeatable).")

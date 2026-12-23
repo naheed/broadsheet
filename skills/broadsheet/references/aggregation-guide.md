@@ -1,44 +1,44 @@
-# Content Aggregation & Editorial Synthesis Guide
+# Content Gathering & Writing Guide
 
-Use this reference when synthesizing raw emails, feeds, or web links into a structured Broadsheet digest before passing it to `scripts/cli.py`.
+Use this reference when turning raw emails, feeds, or web links into a structured Broadsheet digest before passing it to `scripts/cli.py`.
 
-## 1. Lean-In Catch-Up & Noise Filtering
+## 1. Catch-Up Window & Skipping Noise
 
-1. **Dynamic Window (No Unread Guilt)**: Before scanning Gmail or RSS, compute the reader's catch-up window since their last check-in:
+1. **Dynamic Window (No Unread Guilt)**: Before scanning Gmail or RSS, compute how long it has been since the reader last checked in:
    ```bash
    python3 <skill_dir>/scripts/cli.py catchup-window --json
    ```
-   Use the returned `gmail_query` (clamped between 24 hours and 14 days) and note any `active_arcs` so ongoing coverage threads cleanly. Never nag the user about unread counts or missed days.
-2. **Quiet-Window Honesty**: If nothing material changed since `last_seen_at`, say so plainly in 1–2 sentences rather than padding a digest with low-signal filler.
-3. **Signal Selection**:
-   - Prioritize newsletters listed in `priority_sources` (if configured) and high-signal editorial publications.
+   Use the returned `gmail_query` (clamped between 24 hours and 14 days) and note any `active_arcs` so ongoing stories connect cleanly. Never nag the user about unread counts or missed days.
+2. **Quiet-Window Honesty**: If the window only has repeats, promos, or minor chatter with no real news, say so plainly in 1–2 sentences instead of padding an issue.
+3. **Pick What Matters**:
+   - Prioritize newsletters listed in `priority_sources` (if configured) and trusted publications.
    - Skip marketing blasts, billing receipts, social notifications, and automated alerts.
-   - Non-news editorial housekeeping (e.g., subscription or schedule updates) belongs in a brief `*Housekeeping note:*` at the end rather than a full story.
+   - Non-news housekeeping (e.g., subscription or schedule updates) belongs in a short `*Housekeeping note:*` at the end rather than a full story.
 
-## 2. Outbound Link Enrichment & Strict Provenance
+## 2. Check Original Sources & Numbers
 
-1. Identify the **3–5 highest-impact primary links** across the collected newsletters (official announcements, research papers, earnings releases, legislation, or primary reporting).
-2. Fetch/browse those canonical links (unwrapping tracking redirects first) to verify concrete numbers—pricing, benchmarks, dates, funding figures, or vote tallies.
-3. **Strict Provenance Rule**: Every figure in `By the Numbers` or prose MUST be directly verifiable in a cited source. Drop any unverified or extrapolated number rather than guessing.
+1. Pick the **3–5 most important original links** across the collected newsletters (official posts, research papers, earnings releases, laws, or first-hand reporting).
+2. Open the publisher's direct URL after following redirects and removing tracking parameters like `utm_*` to double-check concrete numbers—prices, test scores, dates, funding amounts, or vote counts.
+3. **Strict Source Rule**: Every number in `By the Numbers` or body text MUST be directly verifiable in a cited source. Drop any unchecked or guessed number instead of making it up.
 
-## 3. Semantic Clustering & Multi-Source Triangulation
+## 3. Merge Repeat Stories & Compare Writers
 
-- Merge overlapping coverage of the same event from multiple newsletters into **3–6 cohesive dispatches**.
-- Order dispatches by strategic significance so **Story 1** serves as the Lead Cover Dispatch.
-- **Triangulation Rule**: When multiple sources cover the same development, separate primary proof (`Primary` or `Paper`) from secondary commentary (`Reporting` or `Analysis`). Inside `More Details`, explicitly note where trusted writers **agree or diverge** instead of flattening takes into one bland voice.
+- Merge repeat coverage of the same event from multiple newsletters into **3–6 distinct stories**.
+- Put the most important story first as **Story 1**.
+- **Compare Writers Rule**: When multiple sources cover the same event, separate original proof (`Primary` or `Paper`) from outside opinions (`Reporting` or `Analysis`). Inside `More Details`, clearly note where trusted writers **agree or disagree** instead of blending everything into one flat voice.
 
 ## 4. Structured Editorial Markdown Contract (`v1.3`)
 
-Emit the synthesized edition in this exact Markdown structure so `ingest/markdown_adapter.py` populates every callout, Arc badge, stat card, and source role badge with zero regex guesswork:
+Write the issue in this exact Markdown format so `ingest/markdown_adapter.py` fills every box, Arc badge, stat card, and source label cleanly:
 
 ```markdown
-> **Editor's Note:** One-sentence synthesis of what materially changed in this window.
+> **Editor's Note:** One-sentence summary of what actually changed in this window.
 
-## 1. Crisp, Specific Editorial Headline
+## 1. Short, Specific Headline
 
 **Beat**: TECHNOLOGY & AI
 
-**Arc**: Optional Living Story Arc Title
+**Arc**: Optional Ongoing Story Arc Title
 
 **By the Numbers**
 - `$4 / $20` — Opus API pricing per 1M tokens
@@ -46,16 +46,16 @@ Emit the synthesized edition in this exact Markdown structure so `ingest/markdow
 - `2x` — Temporary paid usage boost
 
 **What's the TL;DR**
-2–3 sentence executive summary capturing what changed and the verified headline numbers.
+2–3 sentence summary of what changed and the checked headline numbers.
 
 **Why It Matters**
-2–3 sentence strategic takeaway tailored to the user's `reader_lens` (e.g., product architecture, engineering tradeoffs, capital allocation, or policy impact).
+2–3 sentence takeaway tailored to the user's `reader_lens` (e.g., product choices, engineering tradeoffs, budget impact, or policy changes).
 
 **Pull Quote**
-Optional sharp verbatim quote from a primary source or standalone thesis (12–22 words, no links). Omit cleanly if nothing stands out.
+Leave this out unless there is a real, word-for-word quote from a source (12–22 words, no links). Never make one up.
 
 **More Details**
-2–3 short paragraphs (2–3 sentences each) combining primary facts with writer triangulation (where sources agree or diverge) and direct canonical Markdown links like [Publisher](https://example.com/article).
+2–3 short paragraphs (2–3 sentences each) sharing new facts, where writers agree or disagree, and clean original Markdown links like [Publisher](https://example.com/article).
 
 **Sources**
 1. [Official Announcement](https://example.com/announcement) — Primary
@@ -63,26 +63,26 @@ Optional sharp verbatim quote from a primary source or standalone thesis (12–2
 3. [Industry Coverage](https://example.com/article) — Reporting
 
 **Housekeeping**
-Optional brief editorial note or deduplication summary.
+Optional short note or count of merged repeat emails.
 ```
 
 Allowed `**Sources**` role tags: `Primary`, `Paper`, `Reporting`, `Analysis`. Allowed `**Beat**` labels: `TECHNOLOGY & AI`, `AGENTS & WORKFLOWS`, `SECURITY & TRUST`, `POLICY & WORLD`, `MARKETS & FINANCE`, `SCIENCE & HEALTH`, `ENGINEERING & CRAFT`, `MEDIA & CULTURE`.
 
-## 5. Zero-Overlap Editorial Discipline (Anti-Repetition Rules)
+## 5. Do Not Repeat the Same Point Twice
 
-Every section has an **exclusive job**—never echo facts across adjacent blocks:
-- **`What's the TL;DR` (≤ 45 words, 2 sentences max)**: Only what changed in this catch-up window. No background or commentary.
-- **`Why It Matters` (≤ 50 words, 2 sentences max)**: Only the strategic implication or action for the reader's lens. Never restate facts from TL;DR.
-- **`By the Numbers` (2–3 orthogonal, verified figures)**: Each stat measures a *different* dimension (e.g., Price, Benchmark/Speed, Scale/Timeline)—never two encodings of the same number, and never unverified numbers.
-- **`Pull Quote` (strictly optional, 12–22 words)**: Only a verbatim quote from a primary person/source or a distinct thesis. Never copy from `TL;DR` or `Why It Matters`; omit cleanly if none earns the space.
-- **`More Details` (strictly NEW facts + triangulation)**: Open directly with new benchmarks, technical mechanics, writer agreement/divergence, or timelines—never re-introduce the headline announcement already stated in `TL;DR`.
-- **Ongoing Story Arc Rule**: If a topic matches an active Story Arc from `cli.py catchup-window` (or earlier in the week), include `**Arc**: <Exact Arc Title>`, lead with `Update:`, and report only what changed since the prior milestone.
+Every section has **one job**—never echo facts across boxes right next to each other:
+- **`What's the TL;DR` (≤ 45 words, 2 sentences max)**: Only what changed during this catch-up window. No background or opinions.
+- **`Why It Matters` (≤ 50 words, 2 sentences max)**: Only what it means or what to do for the reader's role. Do not repeat facts from TL;DR.
+- **`By the Numbers` (2–3 distinct, checked figures)**: Each number measures something *different* (for example, Price, Speed, or Timeline)—never the same stat written two ways, and never unchecked numbers.
+- **`Pull Quote` (strictly optional, 12–22 words)**: Leave this out unless there is a real, word-for-word quote from a source (12–22 words, no links). Never make one up, and never copy from `TL;DR` or `Why It Matters`.
+- **`More Details` (strictly NEW facts + writer views)**: Start directly with new test results, technical details, where writers agree or disagree, or dates—never re-introduce the headline already stated in `TL;DR`.
+- **Ongoing Story Arc Rule**: If a topic matches an active Story Arc from `cli.py catchup-window` (or earlier in the week), include `**Arc**: <Exact Arc Title>`, start with `Update:`, and report only what changed since the last step.
 
-## 6. Deduplication, Seen State & Living Story Arcs
+## 6. Seen State & Story Arcs
 
 1. After rendering `issue.json`, run:
    ```bash
    python3 <skill_dir>/scripts/cli.py mark-seen issue.json
    ```
-   This stores canonical URL hashes (never email bodies), advances `last_seen_at` for the next lean-in window, and idempotently appends any `**Arc**:` milestones into `~/.config/broadsheet/memory.json`.
+   This saves URL hashes (never email bodies), updates `last_seen_at` for the next catch-up window, and adds any `**Arc**:` milestones into `~/.config/broadsheet/memory.json` (safe to run more than once—it will not create duplicates).
 2. If the user's profile defines `digested_label` (for example, `_Broadsheet/Read`), **ask for confirmation before applying Gmail labels** unless the user already requested it in this turn, then note the labeled count in the closing housekeeping line.

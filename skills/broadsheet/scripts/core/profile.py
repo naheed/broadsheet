@@ -101,7 +101,7 @@ def compute_catchup_window(
     min_hours: int = 24,
     max_days: int = 14,
 ) -> dict[str, Any]:
-    """Compute a guilt-free lean-in catch-up window since the reader's last check-in."""
+    """Compute a guilt-free catch-up window since the reader's last check-in."""
     now_utc = (now or dt.datetime.now(dt.timezone.utc))
     if now_utc.tzinfo is None:
         now_utc = now_utc.replace(tzinfo=dt.timezone.utc)

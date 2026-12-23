@@ -2,7 +2,7 @@
   "name": "broadsheet",
   "displayName": "Broadsheet",
   "version": "1.8.0",
-  "description": "Understand what actually changed in the domains you care about. Turns overlapping newsletters and RSS feeds into a calm catch-up edition with three reading modes (Brief, Editorial, Technical), clean primary sources, and Story Arc framing.",
+  "description": "Understand what actually changed in the topics you care about. Merges repeat newsletters and RSS feeds into one calm catch-up with three reading modes (Brief, Editorial, Technical), original sources first, and Story Arcs.",
   "author": {
     "name": "Naheed",
     "url": "https://github.com/naheed"

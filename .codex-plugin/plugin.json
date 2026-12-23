@@ -1,7 +1,7 @@
 {
   "name": "broadsheet",
   "version": "1.8.0",
-  "description": "Understand what actually changed in the domains you care about. Turns overlapping newsletters and RSS feeds into a calm catch-up edition with three reading modes (Brief, Editorial, Technical), clean primary sources, and living Story Arcs.",
+  "description": "Understand what actually changed in the topics you care about. Merges repeat newsletters and RSS feeds into one calm catch-up with three reading modes (Brief, Editorial, Technical), original sources first, and Story Arcs.",
   "author": {
     "name": "Naheed",
     "url": "https://github.com/naheed"
@@ -10,7 +10,7 @@
   "interface": {
     "displayName": "Broadsheet",
     "shortDescription": "Newsletter-to-magazine reader",
-    "longDescription": "Understand what actually changed without clearing your inbox. Broadsheet is an open-source personal editorial desk that turns overlapping newsletters, RSS/Atom feeds, public shared digest links, and pasted notes into one calm catch-up edition with three functional reading modes (Brief for 90-second scans, Editorial for full context, Technical with primary sources pinned first), zero-overlap editorial guardrails, Story Arc badges, and clean primary links.",
+    "longDescription": "Understand what actually changed without clearing your inbox. Broadsheet is an open-source reading desk that merges repeat newsletters, RSS/Atom feeds, public shared digest links, and pasted notes into one calm catch-up with three reading modes (Brief for 90-second scans, Editorial for the full read, Technical with original sources pinned first), no duplicate stories, Story Arc badges, and clean source links.",
     "developerName": "Naheed",
     "category": "Productivity",
     "capabilities": [

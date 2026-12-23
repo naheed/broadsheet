@@ -75,12 +75,12 @@ SUPPORTED_PROTOCOL_VERSIONS = {
 }
 DEFAULT_PROTOCOL_VERSION = "2025-06-18"
 SERVER_INSTRUCTIONS = (
-    "Broadsheet is a personal editorial reader and magazine publisher that compresses "
-    "subscribed news digests, reading notes, and public RSS/Atom feeds into calm, "
-    "zero-duplication catch-up editions with verified key figures, role-tailored takeaways, "
-    "canonical primary-source citations, and an interactive magazine viewer with three "
-    "comprehension modes (Brief, Editorial, and Technical). Use it when the user wants to "
-    "catch up on news briefings, feeds, or editorial summaries, or switch between Brief, "
+    "Broadsheet is a personal reading desk and magazine publisher that merges "
+    "subscribed news digests, reading notes, and public RSS/Atom feeds into calm "
+    "catch-up issues with no duplicate stories, checked key numbers, role-tailored takeaways, "
+    "clean original source links, and an interactive magazine viewer with three "
+    "reading modes (Brief, Editorial, and Technical). Use it when the user wants to "
+    "catch up on news briefings, feeds, or summaries, or switch between Brief, "
     "Editorial, and Technical reading modes."
 )
 
@@ -844,8 +844,8 @@ class BroadsheetMCPServer:
                 {
                     "name": "broadsheet_memory",
                     "description": (
-                        "Manage local-only reading memory, lean-in catch-up window, saved dispatches, "
-                        "and living Story Arcs in ~/.config/broadsheet/memory.json (never stores email "
+                        "Manage local-only reading memory, catch-up window since your last check-in, saved stories, "
+                        "and Story Arcs in ~/.config/broadsheet/memory.json (never stores email "
                         "bodies or credentials; local stdio mode only)."
                     ),
                     "annotations": {
@@ -1388,7 +1388,7 @@ class BroadsheetMCPServer:
             {
                 "name": "morning-briefing",
                 "description": (
-                    "Zero-overlap MECE editorial workflow for turning unread newsletters, RSS feeds, "
+                    "No-repeat workflow for turning unread newsletters, RSS feeds, "
                     "or notes into a Broadsheet interactive magazine issue."
                 ),
                 "arguments": [
@@ -1414,17 +1414,17 @@ class BroadsheetMCPServer:
         lens = args.get("reader_lens") or "Strategic Lens"
         instructions = (
             f"Build today's Broadsheet morning briefing using the '{theme}' theme and '{lens}' perspective.\n\n"
-            "Editorial rules:\n"
-            "1. Cluster overlapping newsletters/feeds into 3-6 mutually exclusive (MECE) stories.\n"
-            "2. Zero repetition: What's the TL;DR states facts; Why It Matters states role-specific impact; "
-            "By the Numbers lists unique metrics; More Details adds technical/market depth without recapping TL;DR.\n"
-            "3. Attach direct primary source URLs tagged as Primary, Paper, Reporting, or Analysis.\n"
+            "Writing rules:\n"
+            "1. Merge repeat coverage from newsletters and feeds into 3-6 distinct stories with no duplicates.\n"
+            "2. Do not repeat points across sections: What's the TL;DR states facts; Why It Matters states role-specific impact; "
+            "By the Numbers lists unique checked numbers; More Details adds technical/market depth without recapping TL;DR.\n"
+            "3. Attach clean original source URLs tagged as Primary, Paper, Reporting, or Analysis.\n"
             "4. If reading from a connected Gmail tool, ask for explicit confirmation before modifying Gmail "
             "labels or marking threads as read, and never store email bodies or credentials in profile.json.\n"
             "5. Call `broadsheet_build` with the structured Markdown (or `rss_urls`) to render the interactive magazine."
         )
         return {
-            "description": "Broadsheet zero-overlap morning magazine workflow",
+            "description": "Broadsheet morning magazine workflow with no duplicate stories",
             "messages": [{"role": "user", "content": {"type": "text", "text": instructions}}],
         }
 
