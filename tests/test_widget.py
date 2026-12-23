@@ -339,7 +339,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         finally:
             page.close()
 
-    def test_v2_rich_editorial_inline_stats_pills_citations_and_progressive_saved_filter(self) -> None:
+    def test_v2_rich_editorial_inline_stats_pills_citations_and_no_ephemeral_save(self) -> None:
         page, errors = self._open_widget(
             {"structuredContent": {"theme": "editorial", "bundle": self._rich_bundle()}},
             width=700,
@@ -353,17 +353,10 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             self.assertEqual(s1.locator(".bs-source-pill").count(), 2)
             self.assertEqual(page.locator(".bs-rail").count(), 0)
 
-            # Progressive-disclosure Saved filter bar is hidden when 0 stories saved
+            # Hosted v1 viewer omits non-persistent Save and Saved filter controls (#46)
+            self.assertEqual(page.locator("[data-save]").count(), 0)
+            self.assertEqual(page.locator(".bs-save-btn").count(), 0)
             self.assertEqual(page.locator(".bs-filter-bar").count(), 0)
-            s1.locator("[data-save]").click()
-            self.assertEqual(page.locator(".bs-filter-bar").count(), 1)
-            self.assertIn("Saved (1)", page.locator(".bs-filter-bar").inner_text())
-
-            page.locator('[data-filter="saved"]').click()
-            self.assertEqual(page.locator(".bs-story").count(), 1)
-            page.locator("#story-1 [data-save]").click()
-            self.assertEqual(page.locator(".bs-filter-bar").count(), 0)
-            self.assertEqual(page.locator(".bs-story").count(), 3)
 
             # Expand Story 1 details and click inline citation superscript -> highlights source pill
             s1.locator(".bs-details-toggle").click()

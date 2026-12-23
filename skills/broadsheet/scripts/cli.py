@@ -32,6 +32,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 from core.memory import (  # noqa: E402
     clear_memory,
     export_memory_json,
+    filter_unseen_urls,
     get_hot_arc_roster,
     get_issue_memory_context,
     get_story_go_deeper_context,
@@ -97,10 +98,17 @@ def _run_ingest(args: argparse.Namespace, profile: dict) -> dict:
         if not feeds:
             raise SystemExit("Error: provide one or more RSS/Atom URLs/files or set 'rss_feeds' in your profile.")
         since_hours = args.since_hours
-        if since_hours is None and getattr(args, "since_last_seen", False):
-            mem = load_memory(getattr(args, "memory", None))
+        since_last_seen = bool(getattr(args, "since_last_seen", False))
+        memory_path = getattr(args, "memory", None)
+        if since_hours is None and since_last_seen:
+            mem = load_memory(memory_path)
             window = compute_catchup_window(profile, memory_last_seen=mem.get("last_seen_at", ""))
             since_hours = int(window["since_hours"])
+        seen_url_filter = (
+            (lambda urls: set(filter_unseen_urls(urls, memory_path=memory_path)["unseen"]))
+            if since_last_seen
+            else None
+        )
         try:
             return ingest_rss(
                 feeds,
@@ -111,6 +119,7 @@ def _run_ingest(args: argparse.Namespace, profile: dict) -> dict:
                 subtitle=subtitle,
                 reader_lens=reader_lens,
                 timezone=args.timezone,
+                seen_url_filter=seen_url_filter,
             )
         except NothingNewError as quiet:
             # A quiet period is a normal result: exit 0, and keep stdout clean for JSON.
@@ -145,7 +154,7 @@ def _add_ingest_args(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--since-last-seen",
         action="store_true",
-        help="For RSS ingestion, auto-compute since-hours from local last_seen_at (1-14 days).",
+        help="For RSS ingestion, auto-compute since-hours from local last_seen_at (1-14 days) and skip already-seen URLs.",
     )
     p.add_argument("--source-kind", help="Optional source_kind tag (e.g., gmail, markdown).")
 

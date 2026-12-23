@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import datetime as dt
 import email.utils
 import html
 import http.client
 import re
+import time
 import xml.etree.ElementTree as ET
 import zlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +29,9 @@ from core.urls import publisher_from_url, unwrap_url
 DEFAULT_UA = "BroadsheetReader/1.6 (+https://github.com/naheed/broadsheet)"
 MAX_FEED_BYTES = DEFAULT_MAX_BYTES  # 5 MiB
 MAX_FEED_ITEMS = 200
+MAX_RSS_EXCERPT_WORDS = 100
+MAX_RSS_SUMMARY_WORDS = 45
+DEFAULT_TOTAL_RSS_TIMEOUT = 10.0
 _UNSAFE_XML_DECL_RE = re.compile(r"(?i)<!\s*(DOCTYPE|ENTITY)\b")
 
 
@@ -157,11 +163,11 @@ def parse_feed_xml(xml_text: str, source_hint: str = "") -> list[dict[str, Any]]
     return items
 
 
-def _fetch_xml(source: str, timeout: int = 20, *, allow_local_files: bool = True) -> str:
+def _fetch_xml(source: str, timeout: float = 10.0, *, allow_local_files: bool = True) -> str:
     if source.startswith(("http://", "https://")) or "://" in source:
         return safe_fetch_text(
             source,
-            timeout=timeout,
+            timeout=max(0.2, float(timeout)),
             max_bytes=MAX_FEED_BYTES,
             max_redirects=DEFAULT_MAX_REDIRECTS,
             headers={"User-Agent": DEFAULT_UA},
@@ -169,6 +175,23 @@ def _fetch_xml(source: str, timeout: int = 20, *, allow_local_files: bool = True
     if not allow_local_files:
         raise ValueError("Only public http:// and https:// feed URLs are allowed in this mode.")
     return Path(source).read_text(encoding="utf-8", errors="replace")
+
+
+def _trim_words(text: str, max_words: int) -> tuple[str, int]:
+    """Trim plain text to at most max_words words (and a defensive char cap for unbroken tokens)."""
+    cleaned = re.sub(r"\s+", " ", (text or "")).strip()
+    if not cleaned or max_words <= 0:
+        return "", 0
+    max_chars = max(24, max_words * 14)
+    words = cleaned.split(" ")
+    if len(words) <= max_words:
+        if len(cleaned) > max_chars:
+            return cleaned[:max_chars].rstrip(" ,;:-–—") + "…", len(words)
+        return cleaned, len(words)
+    trimmed = " ".join(words[:max_words]).rstrip(" ,;:-–—")
+    if len(trimmed) > max_chars:
+        trimmed = trimmed[:max_chars].rstrip(" ,;:-–—")
+    return trimmed + "…", max_words
 
 
 def _resolve_timezone(tz_name: str | None) -> tuple[dt.tzinfo, str]:
@@ -198,39 +221,98 @@ def ingest_rss(
     reader_lens: str = DEFAULT_READER_LENS,
     allow_local_files: bool = True,
     timezone: str | None = None,
+    total_timeout: float = DEFAULT_TOTAL_RSS_TIMEOUT,
+    seen_url_filter: Callable[[list[str]], set[str]] | None = None,
 ) -> dict[str, Any]:
     """Ingest one or more RSS/Atom feed URLs or local XML files into an Issue Bundle.
 
-    Raises NothingNewError when every feed was read but none has a story to show, and
-    FeedError when a feed cannot be fetched or parsed. URLSecurityError, TimeoutError and
-    ConnectionError pass through unchanged because the MCP server reports them by type.
+    Fetches feeds concurrently under a single total_timeout budget. When some feeds
+    fail but at least one working feed produces stories, returns those stories and
+    records the failed feeds in edition['failed_feeds'] and edition['housekeeping_html'].
+    Raises URLSecurityError immediately for blocked URLs, FeedError when no stories
+    can be shown and at least one feed failed, and NothingNewError when every feed was
+    read cleanly but none has a new story to show.
     """
     if max_stories < 1:
         raise ValueError("max_stories must be at least 1.")
     tzinfo, tz_label = _resolve_timezone(timezone)
-    per_feed_buckets: list[list[dict[str, Any]]] = []
-    seen_urls: set[str] = set()
+    per_feed_items: list[tuple[str, list[dict[str, Any]]]] = []
+    failed_feeds: list[tuple[str, str]] = []
+    first_net_error: TimeoutError | ConnectionError | None = None
     found_items = False
     now_utc = dt.datetime.now(dt.timezone.utc)
     now = now_utc.astimezone(tzinfo)
     cutoff = now_utc - dt.timedelta(hours=since_hours) if since_hours else None
     epoch = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
 
-    for src in sources:
+    budget = max(0.2, float(total_timeout))
+    deadline = time.monotonic() + budget
+
+    def _fetch_one(src: str) -> list[dict[str, Any]]:
+        remaining = max(0.2, deadline - time.monotonic())
+        xml_text = _fetch_xml(src, timeout=remaining, allow_local_files=allow_local_files)
+        return parse_feed_xml(xml_text, source_hint=src)
+
+    if sources:
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(8, max(1, len(sources))))
         try:
-            xml_text = _fetch_xml(src, allow_local_files=allow_local_files)
-            items = parse_feed_xml(xml_text, source_hint=src)
-        except (URLSecurityError, TimeoutError, ConnectionError):
-            raise
-        except (OSError, ValueError, ET.ParseError, http.client.HTTPException, zlib.error) as exc:
-            raise FeedError(f"Could not read the feed '{src}': {exc}") from exc
-        found_items = found_items or bool(items)
+            future_by_src: list[tuple[str, concurrent.futures.Future[list[dict[str, Any]]]]] = [
+                (src, executor.submit(_fetch_one, src)) for src in sources
+            ]
+            remaining_wait = max(0.05, deadline - time.monotonic())
+            concurrent.futures.wait(
+                [fut for _, fut in future_by_src],
+                timeout=remaining_wait,
+            )
+            for src, fut in future_by_src:
+                if not fut.done():
+                    failed_feeds.append((src, "timed out"))
+                    fut.cancel()
+                    continue
+                try:
+                    items = fut.result()
+                except URLSecurityError:
+                    raise
+                except (TimeoutError, ConnectionError) as exc:
+                    if first_net_error is None:
+                        first_net_error = exc
+                    failed_feeds.append((src, str(exc)))
+                    continue
+                except (OSError, ValueError, ET.ParseError, http.client.HTTPException, zlib.error) as exc:
+                    failed_feeds.append((src, str(exc)))
+                    continue
+                found_items = found_items or bool(items)
+                per_feed_items.append((src, items))
+        finally:
+            # Never block returning past total_timeout on a slow or hung socket thread.
+            executor.shutdown(wait=False, cancel_futures=True)
+
+    # Filter out already-seen URLs before round-robin selection and max_stories truncation.
+    unseen_urls: set[str] | None = None
+    if seen_url_filter is not None:
+        candidate_urls = list(
+            dict.fromkeys(
+                it["url"]
+                for _, items in per_feed_items
+                for it in items
+                if it.get("url") and not (cutoff and it["published"] and it["published"] < cutoff)
+            )
+        )
+        unseen_urls = set(seen_url_filter(candidate_urls)) if candidate_urls else set()
+
+    per_feed_buckets: list[list[dict[str, Any]]] = []
+    seen_urls: set[str] = set()
+    skipped_seen_count = 0
+    for _, items in per_feed_items:
         bucket: list[dict[str, Any]] = []
         for it in items:
             key = it["url"] or it["title"].lower()
             if key in seen_urls:
                 continue
             if cutoff and it["published"] and it["published"] < cutoff:
+                continue
+            if unseen_urls is not None and it.get("url") and it["url"] not in unseen_urls:
+                skipped_seen_count += 1
                 continue
             seen_urls.add(key)
             bucket.append(it)
@@ -254,6 +336,20 @@ def ingest_rss(
         round_idx += 1
 
     if not selected:
+        if failed_feeds:
+            if len(failed_feeds) == 1:
+                bad_src, bad_err = failed_feeds[0]
+                if first_net_error is not None and len(sources) == 1:
+                    raise first_net_error
+                raise FeedError(f"Could not read the feed '{bad_src}': {bad_err}")
+            failed_list = ", ".join(src for src, _ in failed_feeds[:5])
+            extra = f" and {len(failed_feeds) - 5} more" if len(failed_feeds) > 5 else ""
+            raise FeedError(f"Could not read feeds: {failed_list}{extra}.")
+        if skipped_seen_count > 0:
+            raise NothingNewError(
+                "Little has changed: you have already seen every recent story in your feeds, "
+                "so there is no new issue to read."
+            )
         if found_items:
             window = "hour" if since_hours == 1 else f"{since_hours} hours"
             raise NothingNewError(
@@ -279,34 +375,44 @@ def ingest_rss(
         rubric, motif = classify_rubric(title, f"{raw_summary} {raw_body}")
 
         norm_title = _norm(title)
-        norm_summary = _norm(raw_summary)
+        norm_raw_summary = _norm(raw_summary)
         norm_body = _norm(raw_body)
 
         # Avoid echoing the headline verbatim into TL;DR when the feed provides no blurb
-        if not norm_summary or norm_summary == norm_title:
+        used_body_for_summary = False
+        if not norm_raw_summary or norm_raw_summary == norm_title:
             if norm_body and norm_body != norm_title:
-                summary = raw_body[:420].rsplit(" ", 1)[0] if len(raw_body) > 420 else raw_body
+                summary_src = raw_body
+                used_body_for_summary = True
             else:
-                summary = ""
+                summary_src = ""
         else:
-            summary = raw_summary
+            summary_src = raw_summary
 
+        summary, summary_words = _trim_words(summary_src, MAX_RSS_SUMMARY_WORDS)
         norm_summary = _norm(summary)
+        remaining_words = max(0, MAX_RSS_EXCERPT_WORDS - summary_words)
 
-        # Only populate details_html when body adds genuinely new content beyond summary/title
+        # Only populate details_html when body adds genuinely new content within the 100-word total cap
         extra_body = ""
-        if raw_body and norm_body not in ("", norm_title, norm_summary):
-            if norm_summary and norm_body.startswith(norm_summary):
+        if remaining_words > 0 and raw_body and norm_body not in ("", norm_title, norm_summary):
+            if used_body_for_summary:
+                body_words = re.sub(r"\s+", " ", raw_body).strip().split(" ")
+                if len(body_words) > summary_words:
+                    extra_body = " ".join(body_words[summary_words:])
+            elif norm_summary and norm_body.startswith(norm_summary):
                 # Strip duplicated leading summary paragraph/excerpt from full body
-                remainder = raw_body[len(summary) :].lstrip(" \t\r\n—-–:.")
+                summary_plain = summary.rstrip("…")
+                remainder = raw_body[len(summary_plain) :].lstrip(" \t\r\n—-–:.")
                 if len(_norm(remainder)) >= 24:
                     extra_body = remainder
             elif not (norm_summary and norm_body in norm_summary):
                 extra_body = raw_body
 
+        extra_body, _ = _trim_words(extra_body, remaining_words)
         if extra_body:
-            paras = chunk_paragraphs(extra_body, max_words=75)
-            details_html = "\n".join(f"<p>{html.escape(p)}</p>" for p in paras[:6])
+            paras = chunk_paragraphs(extra_body, max_words=max(1, remaining_words))
+            details_html = "\n".join(f"<p>{html.escape(p)}</p>" for p in paras[:3])
         else:
             details_html = ""
 
@@ -334,8 +440,17 @@ def ingest_rss(
             }
         )
 
+    housekeeping_html = ""
+    if failed_feeds:
+        shown = [html.escape(src) for src, _ in failed_feeds[:5]]
+        extra_note = f" and {len(failed_feeds) - 5} more" if len(failed_feeds) > 5 else ""
+        label = "feed" if len(failed_feeds) == 1 else "feeds"
+        housekeeping_html = (
+            f"Could not read {len(failed_feeds)} {label} (skipped): {', '.join(shown)}{extra_note}."
+        )
+
     day = now.day
-    edition = {
+    edition: dict[str, Any] = {
         "issue_number": issue_number,
         "date_iso": now.strftime("%Y-%m-%d"),
         "date_display": f"{now.strftime('%A, %B')} {day}, {now.year}".upper(),
@@ -343,14 +458,16 @@ def ingest_rss(
         "timestamp": now.isoformat(),
         "timezone": tz_label,
         "intro_html": "",
-        "feed_count": len(sources),
+        "feed_count": max(0, len(sources) - len(failed_feeds)),
         "stories": stories,
         "story_count": len(stories),
         "total_read_minutes": max(1, sum(s["read_minutes"] for s in stories)),
         "sources": issue_sources,
         "source_count": len(issue_sources),
-        "housekeeping_html": "",
+        "housekeeping_html": housekeeping_html,
     }
+    if failed_feeds:
+        edition["failed_feeds"] = [src for src, _ in failed_feeds]
 
     return build_bundle(
         [edition],

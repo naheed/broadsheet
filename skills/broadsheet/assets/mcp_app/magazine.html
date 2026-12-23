@@ -254,30 +254,6 @@
       overflow-wrap: break-word;
     }
 
-    /* Progressive-disclosure filter bar (only rendered when >=1 story is saved) */
-    .bs-filter-bar {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-bottom: 16px;
-    }
-    .bs-filter-pill {
-      font-family: var(--font-sans);
-      font-size: 12px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: transparent;
-      color: var(--muted);
-      cursor: pointer;
-    }
-    .bs-filter-pill.active {
-      background: var(--surface);
-      color: var(--fg);
-      border-color: var(--fg);
-      font-weight: 600;
-    }
-
     /* KPI Ticker Ribbon (shown only when stories have verified stats) */
     .bs-ribbon {
       display: flex;
@@ -407,29 +383,6 @@
       align-items: center;
       gap: 8px;
       flex-shrink: 0;
-    }
-    .bs-save-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 3px 8px;
-      border-radius: 5px;
-      border: 1px solid var(--border);
-      background: transparent;
-      color: var(--muted);
-      font-family: var(--font-sans);
-      font-size: 11px;
-      letter-spacing: 0;
-      text-transform: none;
-      cursor: pointer;
-      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-    }
-    .bs-save-btn:hover { background: var(--surface); color: var(--fg); }
-    .bs-save-btn.is-saved {
-      border-color: var(--accent);
-      color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 9%, transparent);
-      font-weight: 600;
     }
 
     .bs-headline {
@@ -836,19 +789,13 @@
       const SUN_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
       const MOON_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
-      function bookmarkIcon(filled) {
-        return `<svg width="11" height="11" viewBox="0 0 24 24" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`;
-      }
-
       const state = {
         bundle: null,
         theme: "editorial",
         mode: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
         modeExplicit: false,
-        filter: "all", // all | saved
         expanded: new Set(),
-        deeperExpanded: new Set(),
-        saved: new Set()
+        deeperExpanded: new Set()
       };
 
       function esc(str) {
@@ -1013,7 +960,6 @@
         const num = st && st.number != null ? st.number : 1;
         const key = String(num);
         const headline = String((st && st.headline) || "Untitled Dispatch");
-        const isSaved = state.saved.has(key);
         const isBriefMode = state.theme === "brief";
         const arcTitle = st && st.arc ? String(st.arc).trim() : "";
         const arcBadgeHtml = arcTitle
@@ -1132,9 +1078,6 @@
               </div>
               <span class="bs-meta-right">
                 ${isFeedOnlyStub ? "" : `<span>${esc((st && st.read_minutes) || 1)} MIN</span>`}
-                <button class="bs-save-btn ${isSaved ? "is-saved" : ""}" data-save="${esc(key)}" type="button" aria-pressed="${isSaved ? "true" : "false"}">
-                  ${bookmarkIcon(isSaved)}<span>${isSaved ? "Saved" : "Save"}</span>
-                </button>
               </span>
             </div>
             <h2 class="bs-headline">
@@ -1170,19 +1113,7 @@
 
         document.getElementById("headerIssue").textContent = pub;
 
-        if (state.filter === "saved" && state.saved.size === 0) {
-          state.filter = "all";
-        }
-        const stories = state.filter === "saved"
-          ? allStories.filter(s => s && state.saved.has(String(s.number)))
-          : allStories;
-
-        const filterHtml = state.saved.size > 0 ? `
-          <div class="bs-filter-bar" role="tablist" aria-label="Filter stories">
-            <button class="bs-filter-pill ${state.filter === "all" ? "active" : ""}" data-filter="all" type="button" role="tab" aria-selected="${state.filter === "all"}">All (${allStories.length})</button>
-            <button class="bs-filter-pill ${state.filter === "saved" ? "active" : ""}" data-filter="saved" type="button" role="tab" aria-selected="${state.filter === "saved"}">Saved (${state.saved.size})</button>
-          </div>
-        ` : "";
+        const stories = allStories;
 
         const ribbonItems = allStories
           .map(s => (s && Array.isArray(s.stats) && s.stats[0] && s.stats[0].value
@@ -1202,7 +1133,7 @@
           </div>
         ` : "";
 
-        const devIndexHtml = (state.theme === "in-depth" && state.filter === "all" && allStories.length > 1) ? `
+        const devIndexHtml = (state.theme === "in-depth" && allStories.length > 1) ? `
           <nav class="bs-index" aria-label="Story index">
             <div class="bs-index-hdr">
               <span>STORY INDEX (${allStories.length})</span>
@@ -1256,28 +1187,11 @@
             ${safeIntro ? `<div class="bs-intro">${safeIntro}</div>` : ""}
           </section>
           ${ribbonHtml}
-          ${filterHtml}
           ${devIndexHtml}
           <section>${bodyHtml}</section>
           ${inBriefHtml}
           ${safeHousekeeping ? `<footer class="bs-footer"><div class="bs-housekeeping"><strong>Note:</strong> ${safeHousekeeping}</div></footer>` : ""}
         `;
-
-        root.querySelectorAll("[data-save]").forEach(btn => {
-          btn.addEventListener("click", () => {
-            const k = btn.dataset.save;
-            if (state.saved.has(k)) state.saved.delete(k);
-            else state.saved.add(k);
-            render();
-          });
-        });
-
-        root.querySelectorAll("[data-filter]").forEach(btn => {
-          btn.addEventListener("click", () => {
-            state.filter = btn.dataset.filter === "saved" ? "saved" : "all";
-            render();
-          });
-        });
 
         root.querySelectorAll("[data-toggle]").forEach(btn => {
           btn.addEventListener("click", () => {
@@ -1387,12 +1301,12 @@
         if (sc.bundle && Array.isArray(sc.bundle.editions)) {
           state.bundle = sc.bundle;
           state.expanded.clear();
-          state.filter = "all";
+          state.deeperExpanded.clear();
           render();
         } else if (Array.isArray(sc.editions)) {
           state.bundle = sc;
           state.expanded.clear();
-          state.filter = "all";
+          state.deeperExpanded.clear();
           render();
         } else if (incomingTheme && VALID_THEMES.has(incomingTheme)) {
           render();

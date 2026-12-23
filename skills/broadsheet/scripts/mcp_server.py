@@ -82,13 +82,11 @@ SUPPORTED_PROTOCOL_VERSIONS = {
 }
 DEFAULT_PROTOCOL_VERSION = "2025-06-18"
 SERVER_INSTRUCTIONS = (
-    "Broadsheet is a personal reading desk and magazine publisher that merges "
-    "subscribed news digests, reading notes, and public RSS/Atom feeds into calm "
-    "catch-up issues with no duplicate stories, checked key numbers, role-tailored takeaways, "
-    "clean original source links, and an interactive magazine viewer with three "
-    "reading modes (Brief, Editorial, and In-Depth). Use it when the user wants to "
-    "catch up on news briefings, feeds, or summaries, or switch between Brief, "
-    "Editorial, and In-Depth reading modes."
+    "Broadsheet turns structured Markdown digests and public RSS or Atom feeds "
+    "you choose into a single calm reading issue with clean links to original "
+    "sources and three reading modes (Brief, Editorial, and In-Depth). Use it "
+    "when the reader wants to format notes or digests into an issue, combine "
+    "public feeds they choose, or switch between Brief, Editorial, and In-Depth."
 )
 
 LOCAL_STDIO_SESSION_ID = "local-stdio"
@@ -461,7 +459,7 @@ class BroadsheetMCPServer:
         editions = bundle.get("editions") or []
         latest = editions[0] if editions else {}
         stories = latest.get("stories") or []
-        return {
+        summary: dict[str, Any] = {
             "publication": bundle.get("publication", "BROADSHEET"),
             "edition_count": len(editions),
             "date": latest.get("date_iso", ""),
@@ -478,6 +476,10 @@ class BroadsheetMCPServer:
                 for s in stories
             ],
         }
+        failed_feeds = latest.get("failed_feeds")
+        if failed_feeds:
+            summary["failed_feeds"] = list(failed_feeds)
+        return summary
 
     @staticmethod
     def _ui_meta() -> dict[str, Any]:
@@ -542,9 +544,8 @@ class BroadsheetMCPServer:
             {
                 "name": "broadsheet_ingest_markdown",
                 "description": (
-                    "Parse structured Broadsheet Markdown (e.g., synthesized from newsletters or "
-                    "pasted notes) into a validated, sanitized Issue Bundle JSON v1.0 with "
-                    "zero-overlap guardrails and cache it in the caller's isolated session."
+                    "Parse structured Broadsheet Markdown into a validated, sanitized "
+                    "Issue Bundle JSON v1.0 and store it in the caller's isolated session."
                 ),
                 "annotations": {
                     "title": "Ingest Markdown Digest",
@@ -594,12 +595,11 @@ class BroadsheetMCPServer:
             {
                 "name": "broadsheet_ingest_rss",
                 "description": (
-                    "Fetch and parse one or more public HTTP(S) RSS 2.0 or Atom feed URLs (balanced "
-                    "round-robin across feeds) into raw structured entries (headlines, excerpts, links) "
-                    "as a validated Issue Bundle JSON v1.0 in the caller's isolated session—ideal for "
-                    "synthesizing role-tailored Why It Matters takeaways, verified stats, and pull quotes "
-                    "before rendering. Enforces DNS-pinned SSRF protection, redirect caps, streaming byte "
-                    "caps, and XXE filtering."
+                    "Combines the public RSS 2.0 or Atom feeds you choose into one Issue Bundle JSON v1.0 "
+                    "in the caller's isolated session, with repeated links dropped, short previews (up to "
+                    "100 words), and links to the original sources. Fetches feeds in parallel under a "
+                    "single time limit and skips feeds that fail when others succeed. Enforces DNS-pinned "
+                    "SSRF protection, redirect caps, byte caps, and XXE filtering."
                 ),
                 "annotations": {
                     "title": "Ingest Public RSS/Atom Feeds",
@@ -616,7 +616,7 @@ class BroadsheetMCPServer:
                             "items": {"type": "string"},
                             "minItems": 1,
                             "maxItems": 20,
-                            "description": "Public http:// or https:// RSS/Atom feed URLs.",
+                            "description": "Public http:// or https:// RSS/Atom feed URLs chosen by the reader.",
                         },
                         "max_stories": {"type": "integer", "minimum": 1, "maximum": 25, "default": 8},
                         "since_hours": {"type": "integer", "minimum": 1, "maximum": 720},
@@ -649,9 +649,8 @@ class BroadsheetMCPServer:
                 "name": "broadsheet_render",
                 "description": (
                     "Render an Issue Bundle JSON (supplied directly or referenced by session issue_id) "
-                    "into a sanitized interactive magazine using any of Broadsheet's 3 reading modes "
-                    "(brief, editorial, in-depth), updating the session cache and displaying in the "
-                    "interactive MCP Apps viewer."
+                    "into a sanitized interactive magazine in Brief, Editorial, or In-Depth reading mode "
+                    "and display it in the MCP Apps viewer."
                 ),
                 "annotations": {
                     "title": "Render Issue to Interactive Magazine",
@@ -705,11 +704,10 @@ class BroadsheetMCPServer:
             {
                 "name": "broadsheet_build",
                 "description": (
-                    "One-shot ingest and render: pass structured `markdown` for a full editorial magazine "
-                    "(Why It Matters, By the Numbers, Pull Quotes, Sources), OR pass public `rss_urls` "
-                    "for a direct raw feed pass-through (balanced round-robin headlines, excerpts, and links "
-                    "without editorial synthesis). Caches in the caller's isolated session and displays in "
-                    "the MCP Apps viewer."
+                    "Build and display a Broadsheet issue in the MCP Apps viewer: pass structured "
+                    "`markdown` for a full issue with your own summaries and notes, OR pass public "
+                    "`rss_urls` to combine the public feeds you choose into one issue, with short "
+                    "previews, repeated links dropped, and links to the original sources."
                 ),
                 "annotations": {
                     "title": "Build Broadsheet Magazine Issue",
@@ -740,8 +738,9 @@ class BroadsheetMCPServer:
                             "minItems": 1,
                             "maxItems": 20,
                             "description": (
-                                "Public RSS/Atom feed URLs for direct raw feed pass-through (balanced "
-                                "round-robin across feeds without editorial synthesis; used if markdown is omitted)."
+                                "Public RSS/Atom feed URLs you choose. Combines them into one issue "
+                                "with short previews, repeated links dropped, and links to the original "
+                                "sources (used if markdown is omitted)."
                             ),
                         },
                         "theme": {"type": "string", "enum": theme_ids, "default": "editorial"},
@@ -770,7 +769,7 @@ class BroadsheetMCPServer:
                         "include_html": {
                             "type": "boolean",
                             "default": True,
-                            "description": "Include rendered HTML in the response (pass true explicitly to inspect raw HTML in remote mode).",
+                            "description": "Include rendered HTML in the response (pass true explicitly to inspect HTML in remote mode).",
                         },
                     },
                     "additionalProperties": False,
@@ -801,27 +800,27 @@ class BroadsheetMCPServer:
             # Stateless remote mode mutates zero server or disk state -> truly read-only
             stateless_descriptions = {
                 "broadsheet_ingest_markdown": (
-                    "Statelessly parse a structured editorial Markdown digest into a validated "
-                    "Issue Bundle JSON v1.0 with zero-overlap guardrails and zero server retention."
+                    "Parse a structured Broadsheet Markdown digest into a validated Issue Bundle "
+                    "JSON v1.0 with zero server retention."
                 ),
                 "broadsheet_ingest_rss": (
-                    "Statelessly fetch one or more public http(s) RSS 2.0 or Atom feeds (balanced "
-                    "round-robin across feeds, with DNS-pinned SSRF protection) and return raw "
-                    "structured entries (headlines, excerpts, links) as Issue Bundle JSON v1.0—ideal "
-                    "for synthesizing role-tailored Why It Matters takeaways, verified stats, and "
-                    "pull quotes before rendering with broadsheet_build(markdown=...) or broadsheet_render."
+                    "Combines the public http(s) RSS 2.0 or Atom feeds you choose into one Issue "
+                    "Bundle JSON v1.0 with zero server retention. Drops repeated links, caps "
+                    "previews at 100 words, includes links to the original sources, fetches feeds "
+                    "in parallel under a single time limit, and skips feeds that fail when others "
+                    "succeed. Enforces DNS-pinned SSRF protection."
                 ),
                 "broadsheet_render": (
-                    "Statelessly render a supplied Issue Bundle JSON into a sanitized interactive "
-                    "magazine using any of Broadsheet's 3 reading modes (brief, editorial, in-depth), "
-                    "displaying it in the MCP Apps viewer with zero server retention. Pass "
-                    "include_html=true to also inspect raw HTML."
+                    "Render a supplied Issue Bundle JSON into a sanitized interactive magazine "
+                    "in Brief, Editorial, or In-Depth reading mode and display it in the MCP Apps "
+                    "viewer with zero server retention. Pass include_html=true to also inspect HTML."
                 ),
                 "broadsheet_build": (
-                    "Stateless ingest and render with zero server retention: pass structured markdown "
-                    "for a full editorial magazine (Why It Matters, By the Numbers, Pull Quotes, Sources), "
-                    "or pass public rss_urls for a direct raw feed pass-through (balanced headlines, "
-                    "excerpts, and links without editorial synthesis). Pass include_html=true to also inspect raw HTML."
+                    "Build and display a Broadsheet issue in the MCP Apps viewer with zero server "
+                    "retention: pass structured markdown for a full issue with your own summaries "
+                    "and notes, or pass public rss_urls to combine the public feeds you choose into "
+                    "one issue, with short previews, repeated links dropped, and links to the "
+                    "original sources. Pass include_html=true to also inspect HTML."
                 ),
             }
             for t in tools:
@@ -831,9 +830,18 @@ class BroadsheetMCPServer:
                 if t["name"] == "broadsheet_render":
                     t["inputSchema"]["required"] = ["bundle"]
                     t["inputSchema"]["properties"].pop("issue_id", None)
-                if self.remote_mode and t["name"] in ("broadsheet_render", "broadsheet_build"):
-                    t["inputSchema"]["properties"].pop("output_path", None)
-        else:
+
+        if self.remote_mode:
+            # Hide local-only/legacy fields from hosted schemas while still accepting them at runtime
+            for t in tools:
+                props = t["inputSchema"]["properties"]
+                if t["name"] in ("broadsheet_render", "broadsheet_build"):
+                    props.pop("output_path", None)
+                    props.pop("target", None)
+                if t["name"] in ("broadsheet_ingest_markdown", "broadsheet_build"):
+                    props.pop("source_kind", None)
+
+        if not self.stateless:
             tools.extend(
                 [
                     {
@@ -1584,8 +1592,8 @@ class BroadsheetMCPServer:
             {
                 "name": "morning-briefing",
                 "description": (
-                    "No-repeat workflow for turning unread newsletters, RSS feeds, "
-                    "or notes into a Broadsheet interactive magazine issue."
+                    "Formatting guide for turning reading notes or public feeds into a "
+                    "calm Broadsheet issue."
                 ),
                 "arguments": [
                     {
@@ -1609,18 +1617,16 @@ class BroadsheetMCPServer:
         theme = args.get("theme") or "editorial"
         lens = args.get("reader_lens") or "Strategic Lens"
         instructions = (
-            f"Build today's Broadsheet morning briefing using the '{theme}' theme and '{lens}' perspective.\n\n"
+            f"Format today's Broadsheet morning briefing using the '{theme}' reading mode and '{lens}' perspective.\n\n"
             "Writing rules:\n"
-            "1. Merge repeat coverage from newsletters and feeds into 3-6 distinct stories with no duplicates.\n"
+            "1. Group related coverage into 3-6 distinct stories with plain headlines.\n"
             "2. Do not repeat points across sections: What's the TL;DR states facts; Why It Matters states role-specific impact; "
-            "By the Numbers lists unique checked numbers; More Details adds verified evidence and deeper context without recapping TL;DR.\n"
+            "By the Numbers lists unique numbers from the sources; More Details adds new details without recapping TL;DR.\n"
             "3. Attach clean original source URLs tagged as Primary, Paper, Reporting, or Analysis.\n"
-            "4. If reading from a connected Gmail tool, ask for explicit confirmation before modifying Gmail "
-            "labels or marking threads as read, and never store email bodies or credentials in profile.json.\n"
-            "5. Call `broadsheet_build` with the structured Markdown (or `rss_urls`) to render the interactive magazine."
+            "4. Format the digest as structured Markdown so it can be rendered as an interactive Broadsheet issue."
         )
         return {
-            "description": "Broadsheet morning magazine workflow with no duplicate stories",
+            "description": "Broadsheet morning briefing formatting guide",
             "messages": [{"role": "user", "content": {"type": "text", "text": instructions}}],
         }
 

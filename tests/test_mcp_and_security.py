@@ -1158,6 +1158,57 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         h = int.from_bytes(raw[20:24], "big")
         self.assertEqual((w, h), (512, 512))
 
+    def test_hosted_policy_wording_and_legacy_arg_compat(self) -> None:
+        from mcp_server import SERVER_INSTRUCTIONS
+
+        server = BroadsheetMCPServer(stateless=True, remote_mode=True)
+        tools = server.list_tools()
+        all_names = {t["name"] for t in tools}
+
+        # SERVER_INSTRUCTIONS stays strictly factual
+        low_instr = SERVER_INSTRUCTIONS.lower()
+        for banned in ("pass-through", "raw feed", "checked key numbers", "no duplicate stories"):
+            self.assertNotIn(banned, low_instr)
+
+        # Tool & parameter descriptions do not reference other tools or banned phrasing
+        for t in tools:
+            texts = [t.get("description", "")]
+            props = t["inputSchema"]["properties"]
+            for p_meta in props.values():
+                if isinstance(p_meta, dict) and isinstance(p_meta.get("description"), str):
+                    texts.append(p_meta["description"])
+            combined = "\n".join(texts)
+            for other in all_names:
+                if other != t["name"]:
+                    self.assertNotIn(other, combined, f"{t['name']} references other tool {other}")
+            low = combined.lower()
+            for banned in ("pass-through", "raw feed", "aggregator"):
+                self.assertNotIn(banned, low, f"{t['name']} contains banned phrase '{banned}'")
+
+        # Hosted schemas omit local-only/legacy fields
+        by_name = {t["name"]: t for t in tools}
+        for name in ("broadsheet_build", "broadsheet_render"):
+            self.assertNotIn("target", by_name[name]["inputSchema"]["properties"])
+            self.assertNotIn("output_path", by_name[name]["inputSchema"]["properties"])
+        for name in ("broadsheet_build", "broadsheet_ingest_markdown"):
+            self.assertNotIn("source_kind", by_name[name]["inputSchema"]["properties"])
+
+        # morning-briefing prompt sets no rules for Gmail and does not name broadsheet_build
+        prompt_text = server.get_prompt("morning-briefing", {})["messages"][0]["content"]["text"]
+        self.assertNotIn("Gmail", prompt_text)
+        self.assertNotIn("broadsheet_build", prompt_text)
+
+        # Backward compatibility: live Claude Directory plugin passes source_kind='gmail' and target='browser'
+        res = server.call_tool(
+            "broadsheet_build",
+            {
+                "markdown": "## 1. Example Story\n\n**What's the TL;DR**: A concise factual summary.\n",
+                "source_kind": "gmail",
+                "target": "browser",
+            },
+        )
+        self.assertFalse(res["isError"], res)
+
 
 if __name__ == "__main__":
     unittest.main()

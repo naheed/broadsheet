@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import email.utils
 import json
 import os
 import re
@@ -15,6 +17,7 @@ from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = REPO_ROOT / "skills" / "broadsheet" / "scripts"
+CLI = SCRIPTS_DIR / "cli.py"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from core.metrics import (  # noqa: E402
@@ -882,6 +885,167 @@ class TestIngestionAndRendering(unittest.TestCase):
             "<item><title>RDF Story</title><link>https://example.org/rdf</link></item></rdf:RDF>"
         )
         self.assertEqual([(i["title"], i["feed"]) for i in items], [("RDF Story", "RDF Feed")])
+
+    def test_rss_excerpt_cap_handles_long_and_unbroken_entries(self) -> None:
+        now_rfc = email.utils.format_datetime(dt.datetime.now(dt.timezone.utc))
+        long_paras = " ".join(f"word{i}" for i in range(1, 2101))
+        long_multi = "\n\n".join(
+            " ".join(f"token{p}_{w}." for w in range(1, 51)) for p in range(1, 43)
+        )
+        feed_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>'
+            "<title>Long Feed</title>"
+            f"<item><title>Multi Para</title><link>https://example.org/multi</link><pubDate>{now_rfc}</pubDate>"
+            f"<description>{' '.join(f'sum{i}' for i in range(1, 81))}</description>"
+            f"<content:encoded>{long_multi}</content:encoded></item>"
+            f"<item><title>No Breaks</title><link>https://example.org/nobreaks</link><pubDate>{now_rfc}</pubDate>"
+            f"<description></description>"
+            f"<content:encoded>{long_paras}</content:encoded></item>"
+            "</channel></rss>"
+        )
+
+        def _plain_words(h: str) -> int:
+            txt = re.sub(r"<[^>]+>", " ", h or "")
+            return len(txt.split())
+
+        with tempfile.TemporaryDirectory() as td:
+            feed = Path(td) / "long.xml"
+            feed.write_text(feed_xml, encoding="utf-8")
+            bundle = ingest_rss([str(feed)], max_stories=5)
+            stories = {s["headline"]: s for s in bundle["editions"][0]["stories"]}
+            for name, url in (("Multi Para", "https://example.org/multi"), ("No Breaks", "https://example.org/nobreaks")):
+                st = stories[name]
+                total_words = _plain_words(st["tldr_html"]) + _plain_words(st["details_html"])
+                self.assertLessEqual(total_words, 100, f"{name} exceeded 100-word cap: {total_words}")
+                self.assertEqual(st["links"][0]["url"], url)
+
+    def test_rss_partial_failure_and_parallel_deadline(self) -> None:
+        now_rfc = email.utils.format_datetime(dt.datetime.now(dt.timezone.utc))
+        good_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<rss version="2.0"><channel><title>Good</title>'
+            f"<item><title>Fresh Story</title><link>https://example.org/fresh</link>"
+            f"<pubDate>{now_rfc}</pubDate><description>Short blurb.</description></item>"
+            "</channel></rss>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            good = Path(td) / "good.xml"
+            broken = Path(td) / "broken.xml"
+            good.write_text(good_xml, encoding="utf-8")
+            broken.write_text("<rss><unclosed", encoding="utf-8")
+
+            bundle = ingest_rss([str(good), str(broken)], max_stories=5)
+            ed = bundle["editions"][0]
+            self.assertEqual([s["headline"] for s in ed["stories"]], ["Fresh Story"])
+            self.assertEqual(ed["failed_feeds"], [str(broken)])
+            self.assertIn(str(broken), ed["housekeeping_html"])
+
+        # 20 slow feeds: 1 fast + 19 slow must finish well inside sequential budget
+        import time as _time
+
+        slow_urls = ["https://fast.example/rss.xml"] + [
+            f"https://slow{i}.example/rss.xml" for i in range(19)
+        ]
+
+        def _fake_fetch(src: str, timeout: float = 10.0, *, allow_local_files: bool = True) -> str:
+            if "fast.example" in src:
+                return good_xml
+            _time.sleep(0.8)
+            return good_xml
+
+        t0 = _time.monotonic()
+        with mock.patch("ingest.rss_adapter._fetch_xml", side_effect=_fake_fetch):
+            bundle = ingest_rss(slow_urls, max_stories=5, total_timeout=0.35)
+        elapsed = _time.monotonic() - t0
+        self.assertLess(elapsed, 1.2, f"Expected parallel deadline enforcement, took {elapsed:.2f}s")
+        ed = bundle["editions"][0]
+        self.assertEqual([s["headline"] for s in ed["stories"]], ["Fresh Story"])
+        self.assertEqual(len(ed["failed_feeds"]), 19)
+
+        # All 20 slow feeds must raise FeedError promptly
+        def _all_slow(src: str, timeout: float = 10.0, *, allow_local_files: bool = True) -> str:
+            _time.sleep(0.8)
+            return good_xml
+
+        t1 = _time.monotonic()
+        with mock.patch("ingest.rss_adapter._fetch_xml", side_effect=_all_slow):
+            with self.assertRaises(FeedError):
+                ingest_rss(slow_urls, max_stories=5, total_timeout=0.3)
+        self.assertLess(_time.monotonic() - t1, 1.2)
+
+    def test_rss_since_last_seen_filters_seen_urls_before_max_stories(self) -> None:
+        now_dt = dt.datetime.now(dt.timezone.utc)
+        newer_rfc = email.utils.format_datetime(now_dt - dt.timedelta(minutes=5))
+        older_rfc = email.utils.format_datetime(now_dt - dt.timedelta(minutes=20))
+        feed_one_item = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<rss version="2.0"><channel><title>Feed</title>'
+            f"<item><title>Seen Story</title><link>https://example.org/seen-1</link>"
+            f"<pubDate>{newer_rfc}</pubDate><description>First blurb.</description></item>"
+            "</channel></rss>"
+        )
+        feed_two_items = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<rss version="2.0"><channel><title>Feed</title>'
+            f"<item><title>Seen Story</title><link>https://example.org/seen-1</link>"
+            f"<pubDate>{newer_rfc}</pubDate><description>First blurb.</description></item>"
+            f"<item><title>New Story</title><link>https://example.org/new-2</link>"
+            f"<pubDate>{older_rfc}</pubDate><description>Second blurb.</description></item>"
+            "</channel></rss>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            feed = Path(td) / "feed.xml"
+            mem_db = Path(td) / "memory.db"
+            bundle_json = Path(td) / "issue1.json"
+            out1 = Path(td) / "issue1.html"
+            out2 = Path(td) / "issue2.html"
+            out3 = Path(td) / "issue3.html"
+            out_plain = Path(td) / "plain.html"
+            feed.write_text(feed_one_item, encoding="utf-8")
+
+            # Build issue 1 and ingest JSON to mark seen
+            r_ing = subprocess.run(
+                [sys.executable, str(CLI), "ingest", "--from", "rss", str(feed), "-o", str(bundle_json), "--memory", str(mem_db)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(r_ing.returncode, 0, r_ing.stderr)
+            r_mark = subprocess.run(
+                [sys.executable, str(CLI), "mark-seen", str(bundle_json), "--memory", str(mem_db)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(r_mark.returncode, 0, r_mark.stderr)
+
+            # Re-running with --since-last-seen on same feed prints quiet message and emits no file
+            r_quiet = subprocess.run(
+                [sys.executable, str(CLI), "build", "--from", "rss", str(feed), "-o", str(out2), "--since-last-seen", "--memory", str(mem_db)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(r_quiet.returncode, 0, r_quiet.stderr)
+            self.assertIn("already seen", r_quiet.stderr)
+            self.assertFalse(out2.exists())
+
+            # With 1 seen + 1 new item and --max-stories 1 --since-last-seen, ONLY the new item appears
+            feed.write_text(feed_two_items, encoding="utf-8")
+            r_new = subprocess.run(
+                [sys.executable, str(CLI), "build", "--from", "rss", str(feed), "-o", str(out3), "--max-stories", "1", "--since-last-seen", "--memory", str(mem_db)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(r_new.returncode, 0, r_new.stderr)
+            html_new = out3.read_text(encoding="utf-8")
+            self.assertIn("New Story", html_new)
+            self.assertNotIn("Seen Story", html_new)
+
+            # Plain build without --since-last-seen stays unchanged (returns newest seen story)
+            r_plain = subprocess.run(
+                [sys.executable, str(CLI), "build", "--from", "rss", str(feed), "-o", str(out_plain), "--max-stories", "1", "--memory", str(mem_db)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(r_plain.returncode, 0, r_plain.stderr)
+            html_plain = out_plain.read_text(encoding="utf-8")
+            self.assertIn("Seen Story", html_plain)
+            self.assertNotIn("New Story", html_plain)
+            self.assertFalse(out1.exists())
 
     def test_hosted_rss_tools_return_plain_quiet_message(self) -> None:
         server = BroadsheetMCPServer(remote_mode=True)
