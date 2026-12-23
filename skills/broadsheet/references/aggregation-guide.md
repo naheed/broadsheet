@@ -90,5 +90,5 @@ Every section has **one job**—never echo facts across boxes right next to each
    ```bash
    python3 <skill_dir>/scripts/cli.py mark-seen issue.json
    ```
-   This saves URL hashes (never email bodies), updates `last_seen_at` for the next catch-up window, and adds any `**Arc**:` milestones into `~/.config/broadsheet/memory.json` (safe to run more than once—it will not create duplicates).
+   This saves URL hashes and headline fingerprints (never email bodies), updates `last_seen_at` for the next catch-up window, records `**Arc**:` milestones into `~/.config/broadsheet/memory.db` (auto-migrated from `memory.json`), and runs lifecycle/non-destructive compaction automatically (safe to run more than once—it will not create duplicates).
 2. If the user's profile defines `digested_label` (for example, `_Broadsheet/Read`), **ask for confirmation before applying Gmail labels** unless the user already requested it in this turn, then note the labeled count in the closing housekeeping line.

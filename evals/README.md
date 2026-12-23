@@ -43,6 +43,9 @@ python3 evals/run_eval.py suite --suite journey --browser
 # Run the 4-checkpoint multi-week Story Arc + Save/Recall replay
 python3 evals/run_eval.py replay
 
+# Run the 60-day head-to-head memory benchmark (v1.9 JSON vs v2.0 SQLite FTS5)
+python3 evals/run_eval.py memory-eval --report evals/results/memory_eval_proof.md
+
 # Run built-in 5-stage fixture waterfall
 python3 evals/run_eval.py benchmark
 

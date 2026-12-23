@@ -151,7 +151,7 @@ AI assistants make mistakes. Before you rely on a number, open the source linked
 ## Privacy and security
 
 - **On your computer:** The scripts send no analytics and no content to the Broadsheet maintainer. Your AI provider still processes whatever you share in a conversation, under its own terms.
-- **Reading history:** Broadsheet keeps your saved stories, Story Arcs, and a record of the links and headlines you've seen in `~/.config/broadsheet/memory.json`. It never stores email bodies or passwords there. To delete the file, run `python3 skills/broadsheet/scripts/cli.py memory-clear`.
+- **Reading history:** Broadsheet keeps your saved stories, bi-temporal Story Arcs, and a 180-day record of seen links and headline fingerprints in `~/.config/broadsheet/memory.db` (SQLite FTS5; auto-migrates legacy `memory.json`). It never stores email bodies or passwords there. To delete the file, run `python3 skills/broadsheet/scripts/cli.py memory-clear`.
 - **Hosted server:** The server processes your content in memory and discards it after it responds.
 - **Gmail:** Broadsheet has no access to your Gmail account. Your assistant reads mail through its own connection, and Broadsheet instructs it to ask before it changes a label or marks a message as read.
 

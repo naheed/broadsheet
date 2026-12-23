@@ -94,13 +94,16 @@ python3 scripts/cli.py mark-seen issue.json
 
 ## Save and find stories
 
-Broadsheet keeps your reading history in `~/.config/broadsheet/memory.json`. To use a different file, pass `--memory` or set `BROADSHEET_MEMORY`.
+Broadsheet keeps your reading history in `~/.config/broadsheet/memory.db` (SQLite FTS5; auto-migrates legacy `memory.json`). To use a different file, pass `--memory` or set `BROADSHEET_MEMORY`.
 
 | To do this | Run |
 | --- | --- |
 | Save the first story in an issue | `python3 scripts/cli.py save issue.json --story 1 --tag pricing` |
-| Search saved stories and Story Arcs | `python3 scripts/cli.py recall "open-weight pricing"` |
-| List your Story Arcs | `python3 scripts/cli.py arcs list` |
+| Search saved stories and Story Arcs | `python3 scripts/cli.py recall "open-weight pricing"` *(add `--as-of YYYY-MM-DD` or `--mode reversal`)* |
+| Match a story against active/dormant arcs | `python3 scripts/cli.py arcs match --headline "..." --entity "..." --json` |
+| Fetch depth-adaptive memory context | `python3 scripts/cli.py memory-context --depth <brief\|editorial\|go-deeper> --arc <arc_id>` |
+| List your Story Arcs | `python3 scripts/cli.py arcs list --status active` *(or `dormant`, `resolved`, `archived`, `all`)* |
+| Export reading memory as JSON | `python3 scripts/cli.py memory-export -o backup.json` |
 | Delete your reading history | `python3 scripts/cli.py memory-clear` |
 
 The **Save** button on an issue page works separately. It remembers your choice in that browser and doesn't add the story to this file.

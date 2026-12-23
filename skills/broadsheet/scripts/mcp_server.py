@@ -46,9 +46,14 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from core.memory import (  # noqa: E402
     clear_memory,
+    export_memory_json,
+    get_hot_arc_roster,
+    get_issue_memory_context,
+    get_story_go_deeper_context,
     list_story_arcs,
     load_memory,
     mark_edition_seen,
+    match_story_arc,
     recall_memory,
     save_dispatch,
     upsert_story_arc,
@@ -962,8 +967,9 @@ class BroadsheetMCPServer:
                 {
                     "name": "broadsheet_memory",
                     "description": (
-                        "Manage local-only reading memory, catch-up window since your last check-in, saved stories, "
-                        "and Story Arcs in ~/.config/broadsheet/memory.json (never stores email "
+                        "Manage local-only tiered SQLite FTS5 reading memory, catch-up window since your last check-in, "
+                        "bi-temporal Story Arcs, saved stories, and depth-adaptive Go Deeper slices in "
+                        "~/.config/broadsheet/memory.db (auto-migrates legacy memory.json; never stores email "
                         "bodies or credentials; local stdio mode only)."
                     ),
                     "annotations": {
@@ -985,6 +991,10 @@ class BroadsheetMCPServer:
                                     "recall",
                                     "list_arcs",
                                     "update_arc",
+                                    "match_arc",
+                                    "issue_context",
+                                    "go_deeper_context",
+                                    "export",
                                     "clear",
                                 ],
                             },
@@ -993,10 +1003,19 @@ class BroadsheetMCPServer:
                             "issue_date": {"type": "string"},
                             "tags": {"type": "array", "items": {"type": "string"}},
                             "arc_title": {"type": "string"},
+                            "arc_id": {"type": "string"},
+                            "arc_ids": {"type": "array", "items": {"type": "string"}},
                             "query": {"type": "string"},
+                            "headline": {"type": "string"},
+                            "text": {"type": "string"},
+                            "entities": {"type": "array", "items": {"type": "string"}},
+                            "aliases": {"type": "array", "items": {"type": "string"}},
+                            "depth": {"type": "string", "enum": ["brief", "editorial", "go-deeper", "in-depth"]},
+                            "as_of_date": {"type": "string"},
+                            "mode": {"type": "string", "enum": ["auto", "current", "as_of", "reversal"], "default": "auto"},
                             "kind": {"type": "string", "enum": ["all", "saved", "arcs"], "default": "all"},
                             "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
-                            "status": {"type": "string", "enum": ["active", "archived", "all"], "default": "active"},
+                            "status": {"type": "string", "enum": ["active", "dormant", "resolved", "archived", "all"], "default": "active"},
                             "title": {"type": "string"},
                             "milestone_headline": {"type": "string"},
                             "delta": {"type": "string"},
@@ -1356,8 +1375,9 @@ class BroadsheetMCPServer:
                 profile = load_profile()
                 mem = load_memory()
                 window = compute_catchup_window(profile, memory_last_seen=mem.get("last_seen_at", ""))
-                active_arcs = [a["title"] for a in list_story_arcs(status="active")]
-                return {**window, "active_arcs": active_arcs}
+                hot_roster = get_hot_arc_roster()
+                active_arcs = [a["title"] for a in hot_roster]
+                return {**window, "active_arcs": active_arcs, "hot_roster": hot_roster}
             if action == "mark_seen":
                 bundle = args.get("bundle")
                 if not isinstance(bundle, dict):
@@ -1375,17 +1395,21 @@ class BroadsheetMCPServer:
                 if not isinstance(story, dict):
                     raise ValueError("'story' must be a story object.")
                 tags = args.get("tags") if isinstance(args.get("tags"), list) else None
+                entities = args.get("entities") if isinstance(args.get("entities"), list) else None
                 record = save_dispatch(
                     story,
                     issue_date=str(args.get("issue_date") or ""),
                     tags=tags,
                     arc_title=str(args.get("arc_title") or ""),
+                    entities=entities,
                 )
                 return {"saved": record}
             if action == "recall":
                 return recall_memory(
                     str(args.get("query") or ""),
                     kind=str(args.get("kind") or "all"),
+                    as_of_date=str(args.get("as_of_date") or "") or None,
+                    mode=str(args.get("mode") or "auto"),
                     limit=int(args.get("limit") or 10),
                 )
             if action == "list_arcs":
@@ -1395,6 +1419,8 @@ class BroadsheetMCPServer:
                 if not title:
                     raise ValueError("'title' is required for action='update_arc'.")
                 sources = args.get("sources") if isinstance(args.get("sources"), list) else None
+                entities = args.get("entities") if isinstance(args.get("entities"), list) else None
+                aliases = args.get("aliases") if isinstance(args.get("aliases"), list) else None
                 arc = upsert_story_arc(
                     title,
                     milestone_headline=str(args.get("milestone_headline") or ""),
@@ -1403,8 +1429,38 @@ class BroadsheetMCPServer:
                     rubric=str(args.get("rubric") or ""),
                     date_iso=str(args.get("date_iso") or ""),
                     status=str(args.get("status") or "active"),
+                    entities=entities,
+                    aliases=aliases,
                 )
                 return {"story_arc": arc}
+            if action == "match_arc":
+                hl = str(args.get("headline") or "").strip()
+                if not hl:
+                    raise ValueError("'headline' is required for action='match_arc'.")
+                entities = args.get("entities") if isinstance(args.get("entities"), list) else None
+                return match_story_arc(
+                    headline=hl,
+                    text=str(args.get("text") or ""),
+                    entities=entities,
+                    rubric=str(args.get("rubric") or ""),
+                    as_of_iso=str(args.get("date_iso") or "") or None,
+                )
+            if action == "issue_context":
+                arc_ids = args.get("arc_ids") if isinstance(args.get("arc_ids"), list) else []
+                return get_issue_memory_context(
+                    depth=str(args.get("depth") or "editorial"),
+                    matched_arc_ids=[str(x) for x in arc_ids if x],
+                )
+            if action == "go_deeper_context":
+                entities = args.get("entities") if isinstance(args.get("entities"), list) else None
+                return get_story_go_deeper_context(
+                    arc_id=str(args.get("arc_id") or "") or None,
+                    headline=str(args.get("headline") or ""),
+                    entities=entities,
+                    query=str(args.get("query") or ""),
+                )
+            if action == "export":
+                return export_memory_json()
             if action == "clear":
                 return {"cleared": clear_memory()}
             raise ValueError(f"Unsupported memory action '{action}'.")

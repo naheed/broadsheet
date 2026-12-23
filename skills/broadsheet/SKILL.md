@@ -12,7 +12,7 @@ license: MIT
 
 Understand what actually changed in the topics you care about—fast enough to use it—using a zero-dependency two-layer pipeline:
 
-1. **Content & Memory Layer** (`scripts/core/` + `scripts/ingest/`) → produces a versioned **Issue Bundle JSON v1.0** (`references/schema.md`) with no repeated points across sections, plus optional local-only reading memory (`~/.config/broadsheet/memory.json`).
+1. **Content & Memory Layer** (`scripts/core/` + `scripts/ingest/`) → produces a versioned **Issue Bundle JSON v1.0** (`references/schema.md`) with no repeated points across sections, plus optional local-only tiered SQLite FTS5 reading memory (`~/.config/broadsheet/memory.db`).
 2. **Visual & Layout Layer** (`scripts/render/engine.py` + `assets/themes/<mode>/`) → renders that JSON into a standalone HTML magazine for either Antigravity's artifact pane (`--target antigravity`) or any web browser (`--target browser`, with optional `--offline` to omit external fonts).
 
 > **Locating the CLI:** Run `python3 <skill_dir>/scripts/cli.py ...` where `<skill_dir>` is the folder containing this `SKILL.md`.
@@ -26,7 +26,7 @@ Understand what actually changed in the topics you care about—fast enough to u
 Resolve user preferences in this order (explicit user prompt overrides everything):
 
 1. **Host Plugin Config (Claude `userConfig`):** If running in a Claude host that supplies plugin configuration, pass `--theme "${user_config.default_theme}"`, `--lens "${user_config.reader_lens}"`, and `--title "${user_config.publication}"` (when non-empty) to `scripts/cli.py`.
-2. **Local Profile (`~/.config/broadsheet/profile.json` or `.broadsheet.json`):** `scripts/cli.py` automatically loads local preferences when present. If the user asks to personalize Broadsheet, run `scripts/cli.py init-profile` with their choices (see [references/personalization.md](./references/personalization.md)). *Note: in ephemeral cloud sandboxes (such as `claude.ai` or Cowork), `~/.config/broadsheet/profile.json` and `memory.json` may not persist across sessions—rely on host `userConfig` or prompt preferences instead.*
+2. **Local Profile (`~/.config/broadsheet/profile.json` or `.broadsheet.json`):** `scripts/cli.py` automatically loads local preferences when present. If the user asks to personalize Broadsheet, run `scripts/cli.py init-profile` with their choices (see [references/personalization.md](./references/personalization.md)). *Note: in ephemeral cloud sandboxes (such as `claude.ai` or Cowork), `~/.config/broadsheet/profile.json` and `memory.db` may not persist across sessions—rely on host `userConfig` or prompt preferences instead.*
 
 ## Source Independence & Graceful Fallback Order
 
@@ -46,7 +46,7 @@ Requires an active Gmail integration in the user's host environment. If none is 
 
 **Gmail Safety & Confirmation Contract:**
 - Detect whether a Gmail tool/connector is available before attempting any inbox queries.
-- **Never write email bodies, sender lists, OAuth tokens, or credentials** into `~/.config/broadsheet/profile.json` or `~/.config/broadsheet/memory.json`.
+- **Never write email bodies, sender lists, OAuth tokens, or credentials** into `~/.config/broadsheet/profile.json` or `~/.config/broadsheet/memory.db`.
 - **Always ask for explicit user confirmation before modifying Gmail labels or marking messages as read**, unless the user explicitly asked to label or mark threads read in the current prompt.
 
 1. Run `python3 <skill_dir>/scripts/cli.py catchup-window --json` to get the **catch-up window since the user's last visit** (`gmail_query`, `window_label`, `since_hours`, clamped 24h–14d) and any `active_arcs`. Never nag about unread counts or missed days.
@@ -91,12 +91,15 @@ python3 <skill_dir>/scripts/cli.py build --from markdown digest.md \
 
 ## Saved Stories & Story Arcs (Local Mode)
 
-When running locally, `~/.config/broadsheet/memory.json` stores only URL hashes, short plain-text story summaries, checked stat cards, clean original links, and Story Arc milestones (never email bodies or credentials):
+When running locally, `~/.config/broadsheet/memory.db` (SQLite FTS5; auto-migrates legacy `memory.json`) stores only canonical public URLs/hashes, headline fingerprints, concise verified summaries, checked stat cards, entities, writer stances, clean original links, and bi-temporal Story Arc milestones (never email bodies or credentials):
 
+- **Hot Arc Roster (Stage 1):** `python3 <skill_dir>/scripts/cli.py catchup-window --json` returns a compact, prompt-cacheable `hot_roster` of active arcs.
+- **Match a drifted story to an arc:** `python3 <skill_dir>/scripts/cli.py arcs match --headline "..." --entity "..." --json`
+- **Depth-adaptive memory slice (`Brief → Editorial → Go Deeper`):** `python3 <skill_dir>/scripts/cli.py memory-context --depth <brief|editorial|go-deeper> --arc <arc_id>`
 - **Save a story for later:** `python3 <skill_dir>/scripts/cli.py save issue.json --story 1 --tag pricing --arc "Model Economics"`
-- **Find saved stories or arcs later:** `python3 <skill_dir>/scripts/cli.py recall "open-weight pricing"` (add `--json` for structured output)
-- **List or update Story Arcs:** `python3 <skill_dir>/scripts/cli.py arcs list` or `arcs add --title "..." --headline "..." --delta "..." --url "https://..."`
-- **Clear local memory anytime:** `python3 <skill_dir>/scripts/cli.py memory-clear`
+- **Find saved stories or arcs later:** `python3 <skill_dir>/scripts/cli.py recall "open-weight pricing"` *(supports `--as-of YYYY-MM-DD`, `--mode current|as_of|reversal`, and `--json`)*
+- **List, alias, or update Story Arcs:** `python3 <skill_dir>/scripts/cli.py arcs list`, `arcs alias --arc-id "..." --alias "..."`, or `arcs add --title "..." --headline "..." --delta "..." --kind <origin|update|reversal|resolution> --url "https://..."`
+- **Export or clear local memory anytime:** `python3 <skill_dir>/scripts/cli.py memory-export -o backup.json` or `memory-clear`
 
 ## Switching Reading Modes
 
@@ -123,4 +126,4 @@ Choose the delivery path matching the agent runtime you are running in:
   3. Print a short 2–4 bullet summary of the top stories directly in the terminal.
 - **Cloud Sandboxes (`claude.ai`, Cowork, ChatGPT Web)**:
   1. Render with `--target browser` (or `--target browser --offline` if the sandbox restricts external fonts) and provide the HTML file for download/preview, or present the clean Markdown digest directly if file output is unavailable.
-  2. Note that `~/.config/broadsheet/profile.json` and `memory.json` may not persist between ephemeral sandbox sessions and outbound RSS fetches may be restricted by the host sandbox.
+  2. Note that `~/.config/broadsheet/profile.json` and `memory.db` may not persist between ephemeral sandbox sessions and outbound RSS fetches may be restricted by the host sandbox.

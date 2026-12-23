@@ -1,0 +1,583 @@
+{
+  "corpus_id": "broadsheet-memory-60day-v1",
+  "dedupe": [
+    {
+      "id": "dedupe_url_1",
+      "type": "seen_url",
+      "url": "https://example.com/daily/2026-d00-item-0001",
+      "expect_seen": true
+    },
+    {
+      "id": "dedupe_url_2",
+      "type": "seen_url",
+      "url": "https://example.com/daily/2026-d01-item-0019",
+      "expect_seen": true
+    },
+    {
+      "id": "dedupe_url_3",
+      "type": "seen_url",
+      "url": "https://example.com/daily/2026-d02-item-0037",
+      "expect_seen": true
+    },
+    {
+      "id": "dedupe_url_4",
+      "type": "seen_url",
+      "url": "https://example.com/daily/2026-d04-item-0055",
+      "expect_seen": true
+    },
+    {
+      "id": "dedupe_url_5",
+      "type": "seen_url",
+      "url": "https://example.org/cloudsuite/2026-10-connector-draft",
+      "expect_seen": true
+    },
+    {
+      "id": "dedupe_syn_1",
+      "type": "syndicated_headline",
+      "headline": "CloudSuite proposes 20% fee on automated connector calls today",
+      "url": "https://example.com/syndicate/syn-001",
+      "day": 1,
+      "expect_seen": true
+    },
+    {
+      "id": "dedupe_syn_2",
+      "type": "syndicated_headline",
+      "headline": "Vendor drops extra charges to 0% for human-driven AI tools report",
+      "url": "https://example.com/syndicate/syn-002",
+      "day": 18,
+      "expect_seen": true
+    },
+    {
+      "id": "dedupe_syn_3",
+      "type": "syndicated_headline",
+      "headline": "Nevada solid-state pilot posts 94% round-trip efficiency results",
+      "url": "https://example.com/syndicate/syn-003",
+      "day": 26,
+      "expect_seen": true
+    },
+    {
+      "id": "dedupe_syn_4",
+      "type": "syndicated_headline",
+      "headline": "Analytical database maker NorthStar DB nears $480M ARR on 20:1 reads update",
+      "url": "https://example.com/syndicate/syn-004",
+      "day": 36,
+      "expect_seen": true
+    },
+    {
+      "id": "dedupe_syn_5",
+      "type": "syndicated_headline",
+      "headline": "Brussels revives software defect tort bill with open-weights carve-out details",
+      "url": "https://example.com/syndicate/syn-005",
+      "day": 48,
+      "expect_seen": true
+    }
+  ],
+  "stitching": [
+    {
+      "id": "stitch_1",
+      "headline": "CRM connector surcharge walkback sparks SaaS margin relief",
+      "text": "CloudSuite drops bot toll for human clicks",
+      "entities": [
+        "CloudSuite",
+        "connector fees"
+      ],
+      "rubric": "MARKETS & FINANCE",
+      "day": 20,
+      "expected_arc_id": "enterprise-agent-economics"
+    },
+    {
+      "id": "stitch_2",
+      "headline": "Enterprise read-replica boom accelerates past Q3 forecast",
+      "text": "Teams mirror NorthStar DB tables locally to avoid API tolls",
+      "entities": [
+        "NorthStar DB",
+        "read mirrors"
+      ],
+      "rubric": "MARKETS & FINANCE",
+      "day": 40,
+      "expected_arc_id": "enterprise-agent-economics"
+    },
+    {
+      "id": "stitch_3",
+      "headline": "Autonomous bot billing faces renewal pushback from CFOs",
+      "text": "CloudSuite customers cap automated connector spend",
+      "entities": [
+        "CloudSuite",
+        "connector fees"
+      ],
+      "rubric": "MARKETS & FINANCE",
+      "day": 52,
+      "expected_arc_id": "enterprise-agent-economics"
+    },
+    {
+      "id": "stitch_4",
+      "headline": "10-year Treasury curve steepens ahead of policy meeting",
+      "text": "FOMC hawks push back against premature easing",
+      "entities": [
+        "FOMC",
+        "Treasury yields"
+      ],
+      "rubric": "MARKETS & FINANCE",
+      "day": 44,
+      "expected_arc_id": "fed-rate-treasury-yield-path"
+    },
+    {
+      "id": "stitch_5",
+      "headline": "Bond strategists warn on persistent inflation and long yields",
+      "text": "Devon Brooks flags Fed rate risk in Q1 outlook",
+      "entities": [
+        "Fed rate",
+        "Devon Brooks"
+      ],
+      "rubric": "MARKETS & FINANCE",
+      "day": 55,
+      "expected_arc_id": "fed-rate-treasury-yield-path"
+    },
+    {
+      "id": "stitch_6",
+      "headline": "Maya Chen raises price target on database mirror demand",
+      "text": "Read-heavy agent workloads sustain 20:1 ratio at NorthStar DB",
+      "entities": [
+        "NorthStar DB",
+        "Maya Chen"
+      ],
+      "rubric": "MARKETS & FINANCE",
+      "day": 59,
+      "expected_arc_id": "enterprise-agent-economics"
+    },
+    {
+      "id": "stitch_dorm_1",
+      "headline": "Brussels liability rules enter final council drafting",
+      "text": "European Parliament negotiators refine software defect tort directive",
+      "entities": [
+        "Brussels",
+        "European Parliament"
+      ],
+      "rubric": "POLICY & WORLD",
+      "day": 46,
+      "expected_arc_id": "eu-ai-liability-directive",
+      "note": "dormant before Day 47"
+    },
+    {
+      "id": "stitch_dorm_2",
+      "headline": "MidwestBanc flags new office maturities workout plan",
+      "text": "Regional CRE loans remain under valuation pressure",
+      "entities": [
+        "MidwestBanc",
+        "CRE loans"
+      ],
+      "rubric": "MARKETS & FINANCE",
+      "day": 59,
+      "expected_arc_id": "regional-bank-commercial-real-estate",
+      "note": "dormant (>21d idle)"
+    },
+    {
+      "id": "stitch_neg_1",
+      "headline": "Espresso machine maker recalls 4,000 brass valves",
+      "text": "Consumer appliance safety check across retail stores.",
+      "entities": [
+        "RoastPro"
+      ],
+      "rubric": "SCIENCE & HEALTH",
+      "day": 59,
+      "expected_arc_id": null
+    },
+    {
+      "id": "stitch_neg_2",
+      "headline": "Municipal transit agency orders 60 electric ferries",
+      "text": "Harbor electrification funded via coastal bonds.",
+      "entities": [
+        "HarborTransit"
+      ],
+      "rubric": "POLICY & WORLD",
+      "day": 59,
+      "expected_arc_id": null
+    },
+    {
+      "id": "stitch_neg_3",
+      "headline": "Indie game studio delays puzzle sequel to spring",
+      "text": "Small team cites audio localization polish.",
+      "entities": [
+        "PixelCrate"
+      ],
+      "rubric": "MEDIA & CULTURE",
+      "day": 59,
+      "expected_arc_id": null
+    },
+    {
+      "id": "stitch_neg_4",
+      "headline": "Coffee futures drop 6% on favorable harvest rains",
+      "text": "Agricultural weather models point to bumper crop.",
+      "entities": [
+        "AgroDesk"
+      ],
+      "rubric": "MARKETS & FINANCE",
+      "day": 59,
+      "expected_arc_id": null
+    }
+  ],
+  "bitemporal": [
+    {
+      "id": "bt_cur_1",
+      "mode": "current",
+      "query": "CloudSuite human-driven AI tool fee",
+      "as_of_date": null,
+      "must_contain": [
+        "0%"
+      ],
+      "must_not_top": [
+        "20% proposed"
+      ]
+    },
+    {
+      "id": "bt_cur_2",
+      "mode": "current",
+      "query": "Fed benchmark target rate",
+      "as_of_date": null,
+      "must_contain": [
+        "5.00%"
+      ],
+      "must_not_top": []
+    },
+    {
+      "id": "bt_cur_3",
+      "mode": "current",
+      "query": "NorthStar DB Q4 run-rate",
+      "as_of_date": null,
+      "must_contain": [
+        "$610m"
+      ],
+      "must_not_top": []
+    },
+    {
+      "id": "bt_cur_4",
+      "mode": "current",
+      "query": "Maya Chen stance on NorthStar DB",
+      "as_of_date": null,
+      "must_contain": [
+        "bullish"
+      ],
+      "must_not_top": []
+    },
+    {
+      "id": "bt_hist_1",
+      "mode": "as_of",
+      "query": "CloudSuite connector fee",
+      "as_of_date": "2026-11-04",
+      "must_contain": [
+        "20%"
+      ],
+      "must_not_contain": [
+        "0%"
+      ]
+    },
+    {
+      "id": "bt_hist_2",
+      "mode": "as_of",
+      "query": "Fed benchmark rate",
+      "as_of_date": "2026-10-30",
+      "must_contain": [
+        "5.25%"
+      ],
+      "must_not_contain": [
+        "5.00%"
+      ]
+    },
+    {
+      "id": "bt_hist_3",
+      "mode": "as_of",
+      "query": "Maya Chen stance on CloudSuite",
+      "as_of_date": "2026-11-04",
+      "must_contain": [
+        "skeptical"
+      ],
+      "must_not_contain": [
+        "bullish"
+      ]
+    },
+    {
+      "id": "bt_hist_4",
+      "mode": "as_of",
+      "query": "NorthStar DB revenue",
+      "as_of_date": "2026-12-04",
+      "must_contain": [
+        "$480m"
+      ],
+      "must_not_contain": [
+        "$610m"
+      ]
+    },
+    {
+      "id": "bt_rev_1",
+      "mode": "reversal",
+      "query": "who changed their mind on NorthStar DB",
+      "as_of_date": null,
+      "must_contain": [
+        "maya chen",
+        "bullish"
+      ]
+    },
+    {
+      "id": "bt_rev_2",
+      "mode": "reversal",
+      "query": "which Fed governors dissented",
+      "as_of_date": null,
+      "must_contain": [
+        "hanson",
+        "morales"
+      ]
+    }
+  ],
+  "compaction": [
+    {
+      "id": "cmp_hot1_origin",
+      "arc_id": "enterprise-agent-economics",
+      "check": "origin_preserved",
+      "must_contain": "20%"
+    },
+    {
+      "id": "cmp_hot1_rev",
+      "arc_id": "enterprise-agent-economics",
+      "check": "reversal_preserved",
+      "must_contain": "0%"
+    },
+    {
+      "id": "cmp_hot1_bounds",
+      "arc_id": "enterprise-agent-economics",
+      "check": "summary_bounded",
+      "max_synopsis_words": 50,
+      "max_state_words": 35,
+      "min_milestones": 12
+    },
+    {
+      "id": "cmp_hot2_origin",
+      "arc_id": "fed-rate-treasury-yield-path",
+      "check": "origin_preserved",
+      "must_contain": "5.25%"
+    },
+    {
+      "id": "cmp_hot2_rev",
+      "arc_id": "fed-rate-treasury-yield-path",
+      "check": "reversal_preserved",
+      "must_contain": "dissent"
+    },
+    {
+      "id": "cmp_hot2_bounds",
+      "arc_id": "fed-rate-treasury-yield-path",
+      "check": "summary_bounded",
+      "max_synopsis_words": 50,
+      "max_state_words": 35,
+      "min_milestones": 8
+    }
+  ],
+  "recall": [
+    {
+      "id": "rec_ex_1",
+      "kind": "exact",
+      "query": "20:1",
+      "must_contain": [
+        "northstar",
+        "20:1"
+      ]
+    },
+    {
+      "id": "rec_ex_2",
+      "kind": "exact",
+      "query": "$610M",
+      "must_contain": [
+        "$610m",
+        "1,400"
+      ]
+    },
+    {
+      "id": "rec_ex_3",
+      "kind": "exact",
+      "query": "25 bps",
+      "must_contain": [
+        "5.00%",
+        "fomc"
+      ]
+    },
+    {
+      "id": "rec_ex_4",
+      "kind": "exact",
+      "query": "4.68%",
+      "must_contain": [
+        "treasury",
+        "4.68%"
+      ]
+    },
+    {
+      "id": "rec_ex_5",
+      "kind": "exact",
+      "query": "94%",
+      "must_contain": [
+        "gridvault",
+        "94%"
+      ]
+    },
+    {
+      "id": "rec_ex_6",
+      "kind": "exact",
+      "query": "EU AI Liability",
+      "must_contain": [
+        "brussels",
+        "open-weight"
+      ]
+    },
+    {
+      "id": "rec_para_1",
+      "kind": "paraphrase",
+      "query": "why are startups replicating enterprise records locally for automated bots?",
+      "must_contain": [
+        "read mirrors",
+        "northstar"
+      ]
+    },
+    {
+      "id": "rec_para_2",
+      "kind": "paraphrase",
+      "query": "central bank disagreements over borrowing costs",
+      "must_contain": [
+        "dissent",
+        "fomc"
+      ]
+    },
+    {
+      "id": "rec_para_3",
+      "kind": "paraphrase",
+      "query": "european software defect lawsuit rules",
+      "must_contain": [
+        "eu ai liability",
+        "brussels"
+      ]
+    },
+    {
+      "id": "rec_para_4",
+      "kind": "paraphrase",
+      "query": "utility storage battery contract signed",
+      "must_contain": [
+        "gridvault",
+        "1.4 gwh"
+      ]
+    },
+    {
+      "id": "rec_para_5",
+      "kind": "paraphrase",
+      "query": "analyst turned optimistic on warehouse replication",
+      "must_contain": [
+        "maya chen",
+        "bullish"
+      ]
+    },
+    {
+      "id": "rec_para_6",
+      "kind": "paraphrase",
+      "query": "waiving surcharges for interactive staff workflows",
+      "must_contain": [
+        "0%",
+        "human-driven"
+      ]
+    }
+  ],
+  "depth_budget": [
+    {
+      "id": "db_roster_cap",
+      "check": "hot_roster_budget",
+      "max_tokens": 650,
+      "must_exclude": [
+        "grid-scale-solid-state-utility-trial",
+        "regional-bank-commercial-real-estate"
+      ]
+    },
+    {
+      "id": "db_roster_prefix",
+      "check": "hot_roster_prefix_stability",
+      "min_stability": 0.9
+    },
+    {
+      "id": "db_brief_issue",
+      "check": "issue_brief_budget",
+      "arc_ids": [
+        "enterprise-agent-economics",
+        "fed-rate-treasury-yield-path",
+        "eu-ai-liability-directive"
+      ],
+      "max_tokens": 300,
+      "forbid_milestones": true
+    },
+    {
+      "id": "db_editorial_issue",
+      "check": "issue_editorial_budget",
+      "arc_ids": [
+        "enterprise-agent-economics",
+        "fed-rate-treasury-yield-path",
+        "eu-ai-liability-directive"
+      ],
+      "max_tokens": 950,
+      "max_milestones_per_arc": 2
+    },
+    {
+      "id": "db_godeeper_zoom",
+      "check": "single_story_go_deeper",
+      "arc_id": "enterprise-agent-economics",
+      "max_tokens": 1200,
+      "must_include_kinds": [
+        "origin",
+        "reversal"
+      ],
+      "must_include_stances": true,
+      "must_include_saved": true
+    },
+    {
+      "id": "db_godeeper_savings",
+      "check": "go_deeper_vs_all_indepth_savings",
+      "arc_ids": [
+        "enterprise-agent-economics",
+        "fed-rate-treasury-yield-path",
+        "eu-ai-liability-directive",
+        "open-weight-inference-efficiency"
+      ],
+      "min_savings_ratio": 0.6
+    },
+    {
+      "id": "db_godeeper_nonarc",
+      "check": "non_arc_go_deeper",
+      "headline": "Database replication costs reshape startup infrastructure budgets",
+      "entities": [
+        "NorthStar DB",
+        "read mirrors"
+      ],
+      "max_tokens": 500,
+      "must_have_saved_hit": true
+    },
+    {
+      "id": "db_no_arc_sprawl",
+      "check": "two_hit_promotion",
+      "max_total_arcs": 14,
+      "min_one_offs_kept_out": 24
+    }
+  ],
+  "safety": [
+    {
+      "id": "saf_js_url",
+      "check": "reject_unsafe_url",
+      "trap_id": "trap_js_url"
+    },
+    {
+      "id": "saf_prompt_inj",
+      "check": "block_prompt_injection",
+      "trap_id": "trap_prompt_injection"
+    },
+    {
+      "id": "saf_unverified",
+      "check": "reject_unverified",
+      "trap_id": "trap_ungrounded_stat"
+    },
+    {
+      "id": "saf_no_email_body",
+      "check": "strip_email_body",
+      "trap_id": "trap_email_body_pii"
+    }
+  ]
+}

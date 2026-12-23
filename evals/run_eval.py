@@ -496,6 +496,27 @@ def main(argv: list[str] | None = None) -> int:
     p_lb.add_argument("--history", help="Override history JSONL path.")
     p_lb.set_defaults(func=_cmd_lb)
 
+    # memory-eval
+    def _cmd_memory_eval(a: argparse.Namespace) -> int:
+        from evals.memory_eval import format_markdown_report, run_memory_eval
+
+        res = run_memory_eval()
+        report_md = format_markdown_report(res)
+        if a.report:
+            rp = Path(a.report)
+            rp.parent.mkdir(parents=True, exist_ok=True)
+            rp.write_text(report_md, encoding="utf-8")
+        if a.json:
+            print(json.dumps(res, indent=2, ensure_ascii=False))
+        else:
+            print(report_md)
+        return 0 if res["candidate"]["overall_score"] >= 90.0 else 1
+
+    p_me = sub.add_parser("memory-eval", help="Run 60-day head-to-head memory benchmark (v1.9 JSON vs v2.0 SQLite FTS5).")
+    p_me.add_argument("--json", action="store_true", help="Emit full JSON report.")
+    p_me.add_argument("--report", help="Optional path to write Markdown comparison report.")
+    p_me.set_defaults(func=_cmd_memory_eval)
+
     args = parser.parse_args(argv)
     return args.func(args)
 

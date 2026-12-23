@@ -8,6 +8,10 @@
     "adversarial": "evals/corpus/suites/adversarial.json"
   },
   "replay_spec": "evals/corpus/arcs/multi_week_replay.json",
+  "memory_eval": {
+    "corpus": "evals/corpus/memory/longitudinal_60day.json",
+    "queries": "evals/corpus/memory/eval_queries.json"
+  },
   "scenario_ids": [
     "J1_morning_24h_brief",
     "J2_four_day_backlog_editorial",

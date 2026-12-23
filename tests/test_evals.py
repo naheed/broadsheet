@@ -487,5 +487,33 @@ class TestGoldenCorpusReplayAndPrivacy(unittest.TestCase):
         self.assertEqual(offenders, [], "PII audit failed:\n" + "\n".join(offenders))
 
 
+class TestMemoryEvalsBakeoff(unittest.TestCase):
+    def test_memory_eval_bakeoff_proves_v2_over_v1(self) -> None:
+        from evals.memory_eval import run_memory_eval
+
+        res = run_memory_eval()
+        base = res["baseline"]
+        cand = res["candidate"]
+
+        # Baseline reproduces real production v1.9 gaps
+        self.assertLess(base["categories"]["dedupe"]["accuracy"], 0.60)
+        self.assertLess(base["overall_score"], 65.0)
+
+        # Prototype beats baseline decisively and meets all UX/safety/compaction targets
+        self.assertGreaterEqual(cand["overall_score"], 95.0, f"Candidate below 95: {cand['categories']}")
+        self.assertGreaterEqual(res["delta"], 35.0)
+        self.assertEqual(cand["categories"]["safety"]["accuracy"], 1.0)
+        self.assertEqual(cand["categories"]["compaction"]["accuracy"], 1.0)
+        self.assertEqual(cand["categories"]["depth_budget"]["accuracy"], 1.0)
+
+        # Verify UX-aligned token ceilings (Brief -> Editorial -> Go Deeper)
+        tm = cand["token_metrics"]
+        self.assertLessEqual(tm["roster_tokens"], 650)
+        self.assertGreaterEqual(tm["roster_prefix_stability"], 0.90)
+        self.assertLessEqual(tm["brief_tokens"], 300)
+        self.assertLessEqual(tm["editorial_tokens"], 950)
+        self.assertLessEqual(tm["go_deeper_tokens"], 1200)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -29,9 +29,11 @@ from core.metrics import (  # noqa: E402
 from core.memory import (  # noqa: E402
     clear_memory,
     filter_unseen_urls,
+    is_seen_or_duplicate,
     list_story_arcs,
     mark_edition_seen,
     recall_memory,
+    record_memory_event,
     save_dispatch,
     upsert_story_arc,
 )
@@ -280,6 +282,201 @@ class TestCoreUtilities(unittest.TestCase):
             )
             self.assertFalse(mem_path.exists())
             self.assertFalse(clear_memory(mem_path))
+
+    def test_v2_memory_migration_dedupe_stitching_and_context(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            legacy_json = tmp_path / "memory.json"
+            db_path = tmp_path / "memory.db"
+
+            # 1. Seed a v1.9 legacy memory.json and verify lossless auto-migration to memory.db
+            legacy_payload = {
+                "schema_version": "1.0",
+                "last_seen_at": "2026-10-01T12:00:00Z",
+                "seen_urls": [
+                    {
+                        "url_hash": "hash-legacy-1",
+                        "url": "https://example.org/legacy/grid-battery",
+                        "domain": "example.org",
+                        "headline": "Utility unveils solid-state grid battery pilot in Texas",
+                        "seen_at": "2026-10-01T11:30:00Z",
+                    }
+                ],
+                "saved_dispatches": [
+                    {
+                        "id": "disp-legacy-1",
+                        "headline": "Grid Battery Economics Beat Peaker Plants",
+                        "tldr": "Four-hour LFP packs fell below gas peaker buildout cost.",
+                        "rubric": "Energy",
+                        "saved_at": "2026-10-01T12:00:00Z",
+                        "tags": ["storage", "capex"],
+                        "sources": [{"label": "Example Org", "url": "https://example.org/legacy/grid-battery"}],
+                    }
+                ],
+                "story_arcs": [
+                    {
+                        "arc_id": "grid-battery-pilot",
+                        "title": "Grid Battery Pilot",
+                        "status": "active",
+                        "rubric": "Energy",
+                        "updated_at": "2026-10-01T12:00:00Z",
+                        "milestones": [
+                            {
+                                "date": "2026-10-01",
+                                "headline": "Utility launches 400 MWh solid-state pilot",
+                                "delta": "Initial 400 MWh deployment announced in ERCOT.",
+                                "sources": [{"label": "Example Org", "url": "https://example.org/legacy/grid-battery"}],
+                            }
+                        ],
+                    }
+                ],
+            }
+            legacy_json.write_text(json.dumps(legacy_payload), encoding="utf-8")
+
+            migrated_arcs = list_story_arcs(memory_path=legacy_json)
+            self.assertTrue(db_path.exists())
+            self.assertEqual(len(migrated_arcs), 1)
+            self.assertEqual(migrated_arcs[0]["arc_id"], "grid-battery-pilot")
+            legacy_json.unlink()
+
+            migrated_recall = recall_memory("peaker", memory_path=db_path)
+            self.assertEqual(len(migrated_recall["saved_dispatches"]), 1)
+            self.assertEqual(migrated_recall["last_seen_at"], "2026-10-01T12:00:00Z")
+
+            # 2. Syndicated 48h near-duplicate headline check across different domains
+            dup = is_seen_or_duplicate(
+                "https://syndicate.example.com/wire/grid-battery-tx",
+                "Utility unveils solid-state grid battery pilot in Texas",
+                as_of_iso="2026-10-02T10:00:00Z",
+                memory_path=db_path,
+            )
+            self.assertTrue(dup["seen"])
+            self.assertEqual(dup["reason"], "syndicated_title")
+
+            fresh = is_seen_or_duplicate(
+                "https://example.edu/unrelated-observatory",
+                "New radio telescope array begins mapping deep space",
+                as_of_iso="2026-10-02T10:00:00Z",
+                memory_path=db_path,
+            )
+            self.assertFalse(fresh["seen"])
+
+            # 3. 2-hit auto-promotion for emerging topics (and non-promotion of unrelated one-off)
+            hit1 = record_memory_event(
+                {
+                    "headline": "OpenCore Labs cuts connector surcharge to 0%",
+                    "delta": "First fee reduction for managed data connectors.",
+                    "rubric": "Infrastructure",
+                    "entities": ["OpenCore Labs", "connector surcharge"],
+                    "sources": [{"label": "Example", "url": "https://example.com/opencore-1"}],
+                    "kind": "origin",
+                },
+                date_iso="2026-10-05T09:00:00Z",
+                memory_path=db_path,
+            )
+            self.assertTrue(hit1["accepted"])
+            self.assertFalse(hit1["promoted"])
+
+            unrelated = record_memory_event(
+                {
+                    "headline": "Indie studio ships pixel-art gardening sim",
+                    "delta": "Solo developer releases cozy farming game.",
+                    "rubric": "Culture",
+                    "entities": ["Moss Garden"],
+                    "sources": [{"label": "Example", "url": "https://example.com/moss-garden"}],
+                    "kind": "origin",
+                },
+                date_iso="2026-10-06T09:00:00Z",
+                memory_path=db_path,
+            )
+            self.assertTrue(unrelated["accepted"])
+            self.assertFalse(unrelated["promoted"])
+
+            hit2 = record_memory_event(
+                {
+                    "headline": "OpenCore Labs waives connector surcharge through Q4",
+                    "delta": "Update extends 0% surcharge across enterprise tiers.",
+                    "rubric": "Infrastructure",
+                    "entities": ["OpenCore Labs", "connector surcharge"],
+                    "sources": [{"label": "Example", "url": "https://example.com/opencore-2"}],
+                    "kind": "reversal",
+                    "stances": [{"source": "OpenCore Labs", "stance": "waived"}],
+                },
+                date_iso="2026-10-12T09:00:00Z",
+                memory_path=db_path,
+            )
+            self.assertTrue(hit2["accepted"])
+            self.assertTrue(hit2["promoted"])
+            promoted_arc_id = hit2["arc_id"]
+            self.assertIsNotNone(promoted_arc_id)
+
+            # 4. CLI round-trip: arcs alias, arcs match, memory-context, recall --as-of/--mode, memory-export
+            cli = [sys.executable, str(SCRIPTS_DIR / "cli.py")]
+
+            alias_res = subprocess.run(
+                cli + ["arcs", "alias", "--arc-id", promoted_arc_id, "--alias", "connector fees", "--alias", "OpenCore pricing", "--memory", str(db_path), "--json"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertTrue(json.loads(alias_res.stdout)["updated"])
+
+            match_res = subprocess.run(
+                cli + [
+                    "arcs", "match",
+                    "--headline", "OpenCore pricing backlash after connector fees change",
+                    "--entity", "OpenCore Labs",
+                    "--memory", str(db_path), "--json",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            match_data = json.loads(match_res.stdout)
+            self.assertEqual(match_data["arc_id"], promoted_arc_id)
+
+            for depth in ("brief", "editorial", "go-deeper"):
+                ctx_res = subprocess.run(
+                    cli + [
+                        "memory-context",
+                        "--depth", depth,
+                        "--arc", promoted_arc_id,
+                        "--headline", "OpenCore Labs connector surcharge",
+                        "--memory", str(db_path), "--json",
+                    ],
+                    capture_output=True, text=True, check=True,
+                )
+                ctx_data = json.loads(ctx_res.stdout)
+                self.assertIn(depth if depth != "go-deeper" else "go_deeper", json.dumps(ctx_data))
+
+            as_of_res = subprocess.run(
+                cli + [
+                    "recall", "OpenCore surcharge",
+                    "--as-of", "2026-10-08",
+                    "--mode", "as_of",
+                    "--memory", str(db_path), "--json",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            as_of_data = json.loads(as_of_res.stdout)
+            self.assertEqual(as_of_data["as_of_date"], "2026-10-08")
+            self.assertTrue(as_of_data["hits"])
+
+            rev_res = subprocess.run(
+                cli + [
+                    "recall", "OpenCore surcharge",
+                    "--mode", "reversal",
+                    "--memory", str(db_path), "--json",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            rev_data = json.loads(rev_res.stdout)
+            self.assertTrue(any(h.get("kind") == "reversal" for h in rev_data.get("hits", [])))
+
+            exp_res = subprocess.run(
+                cli + ["memory-export", "--memory", str(db_path)],
+                capture_output=True, text=True, check=True,
+            )
+            exp_data = json.loads(exp_res.stdout)
+            self.assertEqual(exp_data["schema_version"], "2.0")
+            self.assertGreaterEqual(len(exp_data["story_arcs"]), 2)
+
 
 
 class TestIngestionAndRendering(unittest.TestCase):

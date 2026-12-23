@@ -11,9 +11,11 @@ Commands:
   catchup-window  Figure out the catch-up window since your last check-in.
   mark-seen       Record URL hashes from an Issue Bundle and save Story Arc updates.
   save            Save a story from an Issue Bundle into local reading memory.
-  recall          Search saved stories and Story Arcs in local memory.
-  arcs            List or add updates to Story Arcs in local memory.
-  memory-clear    Delete local reading memory (~/.config/broadsheet/memory.json).
+  recall          Search saved stories and bi-temporal Story Arcs in local memory.
+  arcs            List, match, alias, or add updates to Story Arcs in local memory.
+  memory-context  Get depth-adaptive memory slice (brief, editorial, go-deeper, in-depth).
+  memory-export   Export local reading memory as JSON.
+  memory-clear    Delete local reading memory (~/.config/broadsheet/memory.db).
 """
 
 from __future__ import annotations
@@ -29,10 +31,16 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from core.memory import (  # noqa: E402
     clear_memory,
+    export_memory_json,
+    get_hot_arc_roster,
+    get_issue_memory_context,
+    get_story_go_deeper_context,
     list_story_arcs,
     load_memory,
     mark_edition_seen,
+    match_story_arc,
     recall_memory,
+    register_arc_aliases,
     save_dispatch,
     upsert_story_arc,
 )
@@ -241,20 +249,22 @@ def main(argv: list[str] | None = None) -> int:
     p_save.add_argument("--memory", help="Optional local memory JSON path.")
 
     # recall
-    p_rec = sub.add_parser("recall", help="Search saved dispatches and living Story Arcs.")
+    p_rec = sub.add_parser("recall", help="Search saved dispatches and bi-temporal Story Arcs.")
     p_rec.add_argument("query", nargs="*", help="Search query words.")
     p_rec.add_argument("--kind", choices=["all", "saved", "arcs"], default="all", help="Memory record type.")
+    p_rec.add_argument("--as-of", dest="as_of", default="", help="Optional YYYY-MM-DD bi-temporal cutoff date.")
+    p_rec.add_argument("--mode", choices=["auto", "current", "as_of", "reversal"], default="auto", help="Temporal ranking mode.")
     p_rec.add_argument("--limit", type=int, default=10, help="Max results per section.")
-    p_rec.add_argument("--memory", help="Optional local memory JSON path.")
+    p_rec.add_argument("--memory", help="Optional local memory DB/JSON path.")
     p_rec.add_argument("--json", action="store_true", help="Output structured JSON.")
 
     # arcs
-    p_arcs = sub.add_parser("arcs", help="List or update living Story Arcs.")
+    p_arcs = sub.add_parser("arcs", help="List, match, alias, or update living Story Arcs.")
     arcs_sub = p_arcs.add_subparsers(dest="arcs_command", required=True)
 
     p_arcs_list = arcs_sub.add_parser("list", help="List tracked Story Arcs.")
-    p_arcs_list.add_argument("--status", choices=["active", "archived", "all"], default="active")
-    p_arcs_list.add_argument("--memory", help="Optional local memory JSON path.")
+    p_arcs_list.add_argument("--status", choices=["active", "dormant", "resolved", "archived", "all"], default="active")
+    p_arcs_list.add_argument("--memory", help="Optional local memory DB/JSON path.")
     p_arcs_list.add_argument("--json", action="store_true", help="Output structured JSON.")
 
     p_arcs_add = arcs_sub.add_parser("add", help="Create or add a milestone to a Story Arc.")
@@ -264,13 +274,46 @@ def main(argv: list[str] | None = None) -> int:
     p_arcs_add.add_argument("--url", action="append", dest="urls", help="Canonical source URL (repeatable).")
     p_arcs_add.add_argument("--rubric", default="", help="Optional beat/rubric label.")
     p_arcs_add.add_argument("--date", default="", help="Milestone date (YYYY-MM-DD).")
-    p_arcs_add.add_argument("--status", choices=["active", "archived"], default="active")
-    p_arcs_add.add_argument("--memory", help="Optional local memory JSON path.")
+    p_arcs_add.add_argument("--kind", choices=["origin", "update", "reversal", "resolution"], default="update")
+    p_arcs_add.add_argument("--entity", action="append", dest="entities", help="Stakeholder/system entity (repeatable).")
+    p_arcs_add.add_argument("--alias", action="append", dest="aliases", help="Alternate arc title/phrase (repeatable).")
+    p_arcs_add.add_argument("--status", choices=["active", "dormant", "resolved", "archived"], default="active")
+    p_arcs_add.add_argument("--memory", help="Optional local memory DB/JSON path.")
     p_arcs_add.add_argument("--json", action="store_true", help="Output structured JSON.")
 
+    p_arcs_match = arcs_sub.add_parser("match", help="Match an incoming story against active & dormant Story Arcs.")
+    p_arcs_match.add_argument("--headline", required=True, help="Candidate story headline.")
+    p_arcs_match.add_argument("--text", default="", help="Candidate summary/delta text.")
+    p_arcs_match.add_argument("--entity", action="append", dest="entities", help="Entity/stakeholder (repeatable).")
+    p_arcs_match.add_argument("--rubric", default="", help="Optional beat/rubric label.")
+    p_arcs_match.add_argument("--date", default="", help="Optional ISO date/timestamp override.")
+    p_arcs_match.add_argument("--memory", help="Optional local memory DB/JSON path.")
+    p_arcs_match.add_argument("--json", action="store_true", help="Output structured JSON.")
+
+    p_arcs_alias = arcs_sub.add_parser("alias", help="Register alternate titles/phrases for an existing Story Arc.")
+    p_arcs_alias.add_argument("--arc-id", required=True, dest="arc_id", help="Target arc_id.")
+    p_arcs_alias.add_argument("--alias", action="append", dest="aliases", required=True, help="Alias phrase (repeatable).")
+    p_arcs_alias.add_argument("--memory", help="Optional local memory DB/JSON path.")
+    p_arcs_alias.add_argument("--json", action="store_true", help="Output structured JSON.")
+
+    # memory-context
+    p_mctx = sub.add_parser("memory-context", help="Fetch depth-adaptive memory slice (Brief -> Editorial -> Go Deeper).")
+    p_mctx.add_argument("--depth", choices=["brief", "editorial", "go-deeper", "in-depth"], default="editorial")
+    p_mctx.add_argument("--arc", action="append", dest="arcs", help="Matched arc_id (repeatable).")
+    p_mctx.add_argument("--headline", default="", help="Single-story headline for non-arc Go Deeper.")
+    p_mctx.add_argument("--entity", action="append", dest="entities", help="Entity for non-arc Go Deeper (repeatable).")
+    p_mctx.add_argument("--query", default="", help="Optional query hint for Go Deeper.")
+    p_mctx.add_argument("--memory", help="Optional local memory DB/JSON path.")
+    p_mctx.add_argument("--json", action="store_true", help="Output structured JSON.")
+
+    # memory-export
+    p_mexp = sub.add_parser("memory-export", help="Export local reading memory as JSON.")
+    p_mexp.add_argument("--memory", help="Optional local memory DB/JSON path.")
+    p_mexp.add_argument("-o", "--output", help="Optional file path to write JSON export.")
+
     # memory-clear
-    p_clr = sub.add_parser("memory-clear", help="Delete local reading memory JSON.")
-    p_clr.add_argument("--memory", help="Optional local memory JSON path.")
+    p_clr = sub.add_parser("memory-clear", help="Delete local reading memory DB (~/.config/broadsheet/memory.db).")
+    p_clr.add_argument("--memory", help="Optional local memory DB/JSON path.")
 
     args = parser.parse_args(argv)
 
@@ -308,8 +351,9 @@ def main(argv: list[str] | None = None) -> int:
         profile = load_profile(args.profile)
         mem = load_memory(args.memory)
         window = compute_catchup_window(profile, memory_last_seen=mem.get("last_seen_at", ""))
-        active_arcs = [a["title"] for a in list_story_arcs(status="active", memory_path=args.memory)]
-        payload = {**window, "active_arcs": active_arcs}
+        hot_roster = get_hot_arc_roster(memory_path=args.memory)
+        active_arcs = [a["title"] for a in hot_roster]
+        payload = {**window, "active_arcs": active_arcs, "hot_roster": hot_roster}
         if args.json:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
@@ -359,7 +403,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "recall":
         query = " ".join(args.query).strip()
-        hits = recall_memory(query, kind=args.kind, limit=args.limit, memory_path=args.memory)
+        hits = recall_memory(
+            query,
+            kind=args.kind,
+            as_of_date=args.as_of or None,
+            mode=args.mode,
+            limit=args.limit,
+            memory_path=args.memory,
+        )
         if args.json:
             print(json.dumps(hits, indent=2, ensure_ascii=False))
         else:
@@ -379,7 +430,7 @@ def main(argv: list[str] | None = None) -> int:
             if arcs:
                 print(f"Story Arcs ({len(arcs)}):")
                 for arc in arcs:
-                    print(f"- {arc.get('title', '')} ({len(arc.get('milestones') or [])} milestone(s))")
+                    print(f"- {arc.get('title', '')} [{arc.get('status', 'active')}] ({len(arc.get('milestones') or [])} milestone(s))")
                     for m in (arc.get("milestones") or [])[-3:]:
                         print(f"  * [{m.get('date', '')}] {m.get('headline', '')}")
         return 0
@@ -405,6 +456,9 @@ def main(argv: list[str] | None = None) -> int:
                 rubric=args.rubric,
                 date_iso=args.date,
                 status=args.status,
+                kind=args.kind,
+                entities=args.entities,
+                aliases=args.aliases,
                 memory_path=args.memory,
             )
             if args.json:
@@ -412,6 +466,55 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(f"Updated Story Arc '{arc['title']}' ({len(arc.get('milestones') or [])} milestone(s)).")
             return 0
+        if args.arcs_command == "match":
+            res = match_story_arc(
+                headline=args.headline,
+                text=args.text,
+                entities=args.entities,
+                rubric=args.rubric,
+                as_of_iso=args.date or None,
+                memory_path=args.memory,
+            )
+            print(json.dumps(res, indent=2, ensure_ascii=False))
+            return 0
+        if args.arcs_command == "alias":
+            ok = register_arc_aliases(args.arc_id, args.aliases, memory_path=args.memory)
+            if args.json:
+                print(json.dumps({"arc_id": args.arc_id, "updated": ok}))
+            else:
+                print(f"Updated aliases for '{args.arc_id}'." if ok else f"Arc '{args.arc_id}' not found.")
+            return 0 if ok else 1
+
+    if args.command == "memory-context":
+        if args.depth == "go-deeper":
+            arc_id = args.arcs[0] if args.arcs else None
+            ctx = get_story_go_deeper_context(
+                arc_id=arc_id,
+                headline=args.headline,
+                entities=args.entities,
+                query=args.query,
+                memory_path=args.memory,
+            )
+        else:
+            ctx = get_issue_memory_context(
+                depth=args.depth,
+                matched_arc_ids=args.arcs or [],
+                memory_path=args.memory,
+            )
+        print(json.dumps(ctx, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "memory-export":
+        data = export_memory_json(args.memory)
+        rendered = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        if args.output:
+            out_p = Path(args.output)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(rendered, encoding="utf-8")
+            print(f"Exported reading memory -> {out_p}")
+        else:
+            print(rendered, end="")
+        return 0
 
     if args.command == "memory-clear":
         removed = clear_memory(args.memory)
