@@ -19,7 +19,7 @@
     "digest",
     "gmail"
   ],
-  "icon": "./assets/logo.png",
+  "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://github.com/naheed/broadsheet/blob/main/claude-directory-plugin/README.md",
   "supportUrl": "https://github.com/naheed/broadsheet/issues",
   "privacyPolicyUrl": "https://github.com/naheed/broadsheet/blob/main/PRIVACY.md",

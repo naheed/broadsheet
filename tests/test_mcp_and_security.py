@@ -870,7 +870,8 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         self.assertEqual(manifest["version"], root_version)
         self.assertNotIn("mcpServers", manifest)
         self.assertNotIn("userConfig", manifest)
-        self.assertEqual(manifest["icon"], "./assets/logo.png")
+        self.assertEqual(manifest["icon"], "./.claude-plugin/icon.png")
+        self.assertTrue((plugin_dir / ".claude-plugin" / "icon.png").is_file())
 
         allowed_suffixes = {".md", ".json", ".png"}
         non_image_bytes = 0
