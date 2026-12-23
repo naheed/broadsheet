@@ -10,7 +10,8 @@ Security properties:
   - Per-session isolated issue caches keyed by cryptographically random `Mcp-Session-Id`
     with idle TTL expiration and explicit `DELETE /mcp` teardown (zero cross-user leakage).
   - Stateless fallback in HTTP mode when no session ID is present (never touches shared state).
-  - Sliding-window per-IP rate limiting in HTTP mode (`BROADSHEET_RATE_LIMIT_RPM`).
+  - Sliding-window per-IP rate limiting in HTTP mode (`BROADSHEET_RATE_LIMIT_RPM`), with a higher
+    limit for published assistant IP ranges (`BROADSHEET_TRUSTED_RATE_LIMIT_RPM`).
   - DNS-pinned SSRF protection, XXE rejection, and HTML/URL allowlist sanitization.
 
 Usage:
@@ -24,6 +25,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
 import secrets
@@ -35,7 +37,7 @@ from collections import OrderedDict, deque
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 SKILL_ROOT = SCRIPTS_DIR.parent
@@ -51,7 +53,7 @@ from core.memory import (  # noqa: E402
     save_dispatch,
     upsert_story_arc,
 )
-from core.net import URLSecurityError, validate_public_url  # noqa: E402
+from core.net import URLSecurityError, safe_fetch_text, validate_public_url  # noqa: E402
 from core.profile import (  # noqa: E402
     compute_catchup_window,
     load_profile,
@@ -90,6 +92,32 @@ MAX_ISSUES_PER_SESSION = 8
 MAX_ACTIVE_SESSIONS = 256
 MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB
 DEFAULT_RATE_LIMIT_RPM = 30
+# One catch-up makes about 5-8 POSTs, so 600 leaves room for roughly 75 readers a minute per shared IP.
+DEFAULT_TRUSTED_RATE_LIMIT_RPM = 600
+# Fixed ranges the providers document. Lists that change are fetched from PROVIDER_RANGE_URLS.
+BUILTIN_PROVIDER_CIDRS = (
+    # Anthropic outbound: https://platform.claude.com/docs/en/api/ip-addresses
+    "160.79.104.0/21",
+    "153.61.208.0/20",
+    # Google Connected Apps: https://developers.google.com/connected-apps/gpc/prerequisites
+    "108.177.64.0/20",
+    "142.250.88.0/22",
+    "172.217.80.0/20",
+    "192.178.20.0/22",
+    "192.179.0.0/20",
+    "74.125.232.0/24",
+    "136.121.40.0/21",
+)
+PROVIDER_RANGE_URLS = (
+    "https://openai.com/chatgpt-connectors.json",
+    "https://developers.google.com/static/crawling/ipranges/user-triggered-fetchers-google.json",
+    "https://developers.google.com/static/crawling/ipranges/user-triggered-agents.json",
+)
+PROVIDER_RANGE_REFRESH_SECONDS = 24 * 60 * 60
+PROVIDER_RANGE_RETRY_SECONDS = 5 * 60
+PROVIDER_RANGE_MAX_BYTES = 1024 * 1024
+# Refuse anything broader, so a typo or a bad list (such as 0.0.0.0/0) cannot trust everyone.
+MIN_TRUSTED_PREFIX_LENGTH = {4: 12, 6: 32}
 MAX_RATE_LIMIT_IPS = 4096
 DEFAULT_MAX_CONCURRENT_REQUESTS = 20
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 15.0
@@ -123,7 +151,9 @@ class SlidingWindowRateLimiter:
         self._lock = threading.Lock()
         self._hits: OrderedDict[str, deque[float]] = OrderedDict()
 
-    def allow(self, key: str, now: float | None = None) -> tuple[bool, int]:
+    def allow(self, key: str, now: float | None = None, *, max_requests: int | None = None) -> tuple[bool, int]:
+        """Record one request for `key`. `max_requests` overrides the default limit for this call."""
+        limit = self.max_requests if max_requests is None else max(1, max_requests)
         ts = time.monotonic() if now is None else now
         cutoff = ts - self.window_seconds
         with self._lock:
@@ -139,12 +169,100 @@ class SlidingWindowRateLimiter:
             while dq and dq[0] <= cutoff:
                 dq.popleft()
 
-            if len(dq) >= self.max_requests:
+            if len(dq) >= limit:
                 retry_after = max(1, int(self.window_seconds - (ts - dq[0])) + 1)
                 return False, retry_after
 
             dq.append(ts)
             return True, 0
+
+
+IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
+
+
+def parse_trusted_cidr(value: str) -> IPNetwork:
+    """Parse one CIDR, raising ValueError if it is malformed or too broad to trust."""
+    network = ipaddress.ip_network(value.strip())
+    if network.prefixlen < MIN_TRUSTED_PREFIX_LENGTH[network.version]:
+        raise ValueError(f"Trusted IP range '{network}' is too broad.")
+    return network
+
+
+def parse_provider_range_json(text: str) -> list[IPNetwork]:
+    """Parse the `{"prefixes": [{"ipv4Prefix": ...}, {"ipv6Prefix": ...}]}` format OpenAI and Google publish."""
+    networks = [
+        parse_trusted_cidr(entry[key])
+        for entry in json.loads(text)["prefixes"]
+        for key in ("ipv4Prefix", "ipv6Prefix")
+        if key in entry
+    ]
+    if not networks:
+        raise ValueError("Published IP range list is empty.")
+    return networks
+
+
+def _collapse_networks(networks: Iterable[IPNetwork]) -> list[IPNetwork]:
+    """Merge adjacent and duplicate ranges (IPv4 and IPv6 must be collapsed separately)."""
+    items = list(networks)
+    return [
+        merged
+        for version in (4, 6)
+        for merged in ipaddress.collapse_addresses(n for n in items if n.version == version)
+    ]
+
+
+class TrustedProviderRanges:
+    """IP ranges that assistants call from, where many readers share one address.
+
+    A match only raises the caller's rate limit. It is not authentication.
+    """
+
+    def __init__(self, cidrs: Iterable[str] = (), *, urls: Iterable[str] = ()) -> None:
+        self._fixed = [parse_trusted_cidr(c) for c in (*BUILTIN_PROVIDER_CIDRS, *cidrs)]
+        self._urls = tuple(urls)
+        self._fetched: dict[str, list[IPNetwork]] = {}
+        self._networks = _collapse_networks(self._fixed)
+        self._lock = threading.Lock()
+        self._refreshing = False
+        self._next_refresh = 0.0
+
+    def contains(self, ip: str) -> bool:
+        try:
+            addr = ipaddress.ip_address(ip)
+        except ValueError:
+            return False
+        if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+            addr = addr.ipv4_mapped
+        return any(addr in network for network in self._networks)
+
+    def refresh(self) -> None:
+        """Fetch every published list. A list that fails keeps its last good copy."""
+        failed = False
+        for url in self._urls:
+            try:
+                text = safe_fetch_text(url, timeout=10, max_bytes=PROVIDER_RANGE_MAX_BYTES, require_https=True)
+                self._fetched[url] = parse_provider_range_json(text)
+            except Exception as exc:  # noqa: BLE001 - a bad list must never stop the server
+                failed = True
+                sys.stderr.write(f"[broadsheet-mcp-http] Could not refresh IP ranges from {url}: {exc}\n")
+        self._networks = _collapse_networks([*self._fixed, *(n for nets in self._fetched.values() for n in nets)])
+        with self._lock:
+            delay = PROVIDER_RANGE_RETRY_SECONDS if failed else PROVIDER_RANGE_REFRESH_SECONDS
+            self._next_refresh = time.monotonic() + delay
+            self._refreshing = False
+
+    def refresh_if_due(self) -> None:
+        """Start a background refresh when one is due.
+
+        Requests call this, because Cloud Run may pause timers and threads between requests.
+        """
+        if not self._urls:
+            return
+        with self._lock:
+            if self._refreshing or time.monotonic() < self._next_refresh:
+                return
+            self._refreshing = True
+        threading.Thread(target=self.refresh, name="provider-ranges", daemon=True).start()
 
 
 def extract_client_ip(
@@ -1588,11 +1706,22 @@ def build_http_server(
     request_timeout: float | None = None,
     trust_proxy: bool | None = None,
     trusted_proxy_hops: int | None = None,
+    trusted_rate_limit_rpm: int | None = None,
+    fetch_provider_ranges: bool = False,
 ) -> ThreadingHTTPServer:
-    """Create a hardened Streamable HTTP ThreadingHTTPServer (for serving & testing)."""
+    """Create a hardened Streamable HTTP ThreadingHTTPServer (for serving & testing).
+
+    `fetch_provider_ranges` keeps the assistants' published IP lists up to date. It only applies
+    behind a trusted proxy, because a local server never sees assistant addresses.
+    """
     rpm = rate_limit_rpm if rate_limit_rpm is not None else int(
         os.environ.get("BROADSHEET_RATE_LIMIT_RPM", str(DEFAULT_RATE_LIMIT_RPM))
     )
+    trusted_rpm = trusted_rate_limit_rpm if trusted_rate_limit_rpm is not None else int(
+        os.environ.get("BROADSHEET_TRUSTED_RATE_LIMIT_RPM", str(DEFAULT_TRUSTED_RATE_LIMIT_RPM))
+    )
+    # A trusted address never gets less than an unknown one.
+    trusted_rpm = max(rpm, trusted_rpm)
     concurrency_limit = max(
         1,
         max_concurrent
@@ -1617,6 +1746,11 @@ def build_http_server(
         if trusted_proxy_hops is not None
         else int(os.environ.get("BROADSHEET_TRUSTED_PROXY_HOPS", "1")),
     )
+    provider_ranges = TrustedProviderRanges(
+        [c for c in os.environ.get("BROADSHEET_TRUSTED_RATE_LIMIT_CIDRS", "").split(",") if c.strip()],
+        urls=PROVIDER_RANGE_URLS if fetch_provider_ranges and use_proxy else (),
+    )
+    provider_ranges.refresh_if_due()
     verify_path = os.environ.get("BROADSHEET_VERIFY_PATH", "").strip()
     verify_token = os.environ.get("BROADSHEET_VERIFY_TOKEN", "")
     google_verify_tokens = [
@@ -1639,13 +1773,17 @@ def build_http_server(
             remote = self.client_address[0] if self.client_address else "unknown"
             return extract_client_ip(
                 remote,
-                self.headers.get("X-Forwarded-For"),
+                # Join repeated headers so a caller's own first header cannot hide the proxy's entry.
+                ", ".join(self.headers.get_all("X-Forwarded-For") or []),
                 trust_proxy=use_proxy,
                 trusted_proxy_hops=proxy_hops,
             )
 
         def _check_rate_limit(self) -> bool:
-            allowed, retry_after = limiter.allow(self._client_ip())
+            provider_ranges.refresh_if_due()
+            client_ip = self._client_ip()
+            limit = trusted_rpm if provider_ranges.contains(client_ip) else rpm
+            allowed, retry_after = limiter.allow(client_ip, max_requests=limit)
             if not allowed:
                 body = json.dumps({"error": "Rate limit exceeded. Please retry shortly."}).encode("utf-8")
                 self.send_response(HTTPStatus.TOO_MANY_REQUESTS)
@@ -1818,7 +1956,7 @@ def build_http_server(
 
 def serve_http(server: BroadsheetMCPServer, host: str, port: int) -> int:
     """Run optional MCP Streamable HTTP transport (POST/DELETE /mcp + GET /health)."""
-    httpd = build_http_server(server, host, port)
+    httpd = build_http_server(server, host, port, fetch_provider_ranges=True)
     mode_lbl = "stateless" if server.stateless else "stateful-sessions"
     sys.stderr.write(f"Broadsheet MCP Streamable HTTP server ({mode_lbl}) listening on http://{host}:{port}/mcp\n")
     try:
