@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = REPO_ROOT / "skills" / "broadsheet" / "scripts"
@@ -40,7 +41,8 @@ from core.schema import validate_bundle  # noqa: E402
 from core.urls import publisher_from_url, unwrap_url  # noqa: E402
 from ingest.gemini_share_adapter import ingest_gemini_share  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
-from ingest.rss_adapter import ingest_rss  # noqa: E402
+from ingest.rss_adapter import FeedError, NothingNewError, ingest_rss, parse_feed_xml  # noqa: E402
+from mcp_server import BroadsheetMCPServer  # noqa: E402
 from render.engine import list_themes, render_bundle  # noqa: E402
 
 
@@ -427,6 +429,90 @@ class TestIngestionAndRendering(unittest.TestCase):
             self.assertEqual(st["key_figures"], [])
             self.assertEqual(st["pull_quote"], "")
             self.assertEqual(st["why_html"], "")
+
+    # Dated years ago, so it is always outside the window whatever day the tests run
+    OLD_FEED = (
+        '<rss version="2.0"><channel><title>Old News</title><item><title>Old Story</title>'
+        "<link>https://example.org/old</link><pubDate>Wed, 01 Jan 2020 00:00:00 GMT</pubDate>"
+        "</item></channel></rss>"
+    )
+
+    def _build_rss(self, feed: Path, out: Path, *extra: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "cli.py"), "build", "--from", "rss", str(feed),
+             "--target", "browser", "-o", str(out), *extra],
+            capture_output=True, text=True,
+        )
+
+    def test_rss_empty_window_prints_plain_message(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            feed, out = Path(td) / "old.xml", Path(td) / "issue.html"
+            feed.write_text(self.OLD_FEED, encoding="utf-8")
+            res = self._build_rss(feed, out, "--since-hours", "1")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(
+                res.stderr.strip(),
+                "Little has changed: your feeds have no new stories from the last hour, "
+                "so there is no new issue to read.",
+            )
+            self.assertEqual(res.stdout, "")
+            self.assertFalse(out.exists())
+
+            # A valid feed that lists nothing is quiet too
+            feed.write_text('<rss version="2.0"><channel><title>Empty</title></channel></rss>', encoding="utf-8")
+            with self.assertRaisesRegex(NothingNewError, "list no stories right now"):
+                ingest_rss([str(feed)])
+
+            # Asking for zero stories is a mistake, not a quiet period
+            with self.assertRaisesRegex(ValueError, "max_stories"):
+                ingest_rss([str(feed)], max_stories=0)
+
+    def test_rss_failed_feed_is_not_reported_as_quiet(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "issue.html"
+            broken, page = Path(td) / "broken.xml", Path(td) / "page.xml"
+            broken.write_text("<rss><channel>", encoding="utf-8")
+            page.write_text("<html><body><p>Not found</p></body></html>", encoding="utf-8")
+            for feed in (Path(td) / "missing.xml", broken, page):
+                with self.subTest(feed=feed.name):
+                    res = self._build_rss(feed, out, "--since-hours", "1")
+                    self.assertEqual(res.returncode, 1)
+                    self.assertIn(f"Error: Could not read the feed '{feed}'", res.stderr)
+                    self.assertNotIn("Traceback", res.stderr)
+                    self.assertNotIn("Little has changed", res.stderr)
+                    self.assertFalse(out.exists())
+
+            # One quiet feed must not hide another feed's failure
+            old = Path(td) / "old.xml"
+            old.write_text(self.OLD_FEED, encoding="utf-8")
+            with self.assertRaises(FeedError):
+                ingest_rss([str(old), str(broken)], since_hours=1)
+
+    def test_rss_1_0_items_beside_channel_are_found(self) -> None:
+        items = parse_feed_xml(
+            '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/">'
+            "<channel><title>RDF Feed</title></channel>"
+            "<item><title>RDF Story</title><link>https://example.org/rdf</link></item></rdf:RDF>"
+        )
+        self.assertEqual([(i["title"], i["feed"]) for i in items], [("RDF Story", "RDF Feed")])
+
+    def test_hosted_rss_tools_return_plain_quiet_message(self) -> None:
+        server = BroadsheetMCPServer(remote_mode=True)
+        schemas = {t["name"]: t["outputSchema"] for t in server.list_tools() if "outputSchema" in t}
+        for tool, key in (("broadsheet_ingest_rss", "urls"), ("broadsheet_build", "rss_urls")):
+            args = {key: ["https://example.org/feed.xml"], "since_hours": 1}
+            with self.subTest(tool=tool):
+                with mock.patch("ingest.rss_adapter.safe_fetch_text", return_value=self.OLD_FEED):
+                    res = server.call_tool(tool, args)
+                self.assertFalse(res["isError"])
+                self.assertIn("Little has changed", res["structuredContent"]["message"])
+                self.assertIn("Little has changed", res["content"][0]["text"])
+                self.assertLessEqual(set(schemas[tool]["required"]), set(res["structuredContent"]))
+
+                with mock.patch("ingest.rss_adapter.safe_fetch_text", return_value="<rss>"):
+                    res = server.call_tool(tool, args)
+                self.assertTrue(res["isError"])
+                self.assertIn("Could not read the feed", res["content"][0]["text"])
 
     def test_gemini_share_adapter_mock(self) -> None:
         sample_md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")

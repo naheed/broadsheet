@@ -62,7 +62,7 @@ from core.sanitize import sanitize_bundle_for_render  # noqa: E402
 from core.schema import compact_bundle_for_render, validate_bundle  # noqa: E402
 from ingest.gemini_share_adapter import ALLOWED_SHARE_HOSTS  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
-from ingest.rss_adapter import ingest_rss  # noqa: E402
+from ingest.rss_adapter import NothingNewError, ingest_rss  # noqa: E402
 from render.engine import list_themes, render_bundle, scan_external_resource_urls  # noqa: E402
 
 SERVER_NAME = "broadsheet"
@@ -1010,19 +1010,27 @@ class BroadsheetMCPServer:
             urls = args.get("urls")
             if not isinstance(urls, list) or not urls or not all(isinstance(u, str) for u in urls):
                 raise ValueError("'urls' must be a non-empty list of public http(s) feed URLs.")
-            bundle = sanitize_bundle_for_render(
-                ingest_rss(
-                    urls,
-                    max_stories=int(args.get("max_stories") or 8),
-                    since_hours=int(args["since_hours"]) if args.get("since_hours") is not None else None,
-                    issue_number=int(args.get("issue_number") or 1),
-                    publication=args.get("publication") or defaults["publication"],
-                    subtitle=args.get("subtitle") or defaults["subtitle"],
-                    reader_lens=args.get("reader_lens") or defaults["reader_lens"],
-                    allow_local_files=False,
-                    timezone=args.get("timezone"),
+            try:
+                bundle = sanitize_bundle_for_render(
+                    ingest_rss(
+                        urls,
+                        max_stories=int(args.get("max_stories") or 8),
+                        since_hours=int(args["since_hours"]) if args.get("since_hours") is not None else None,
+                        issue_number=int(args.get("issue_number") or 1),
+                        publication=args.get("publication") or defaults["publication"],
+                        subtitle=args.get("subtitle") or defaults["subtitle"],
+                        reader_lens=args.get("reader_lens") or defaults["reader_lens"],
+                        allow_local_files=False,
+                        timezone=args.get("timezone"),
+                    )
                 )
-            )
+            except NothingNewError as quiet:
+                return {
+                    "issue_id": "",
+                    "cached": False,
+                    "message": str(quiet),
+                    "summary": {"story_count": 0, "headlines": []},
+                }
             issue_id, cached = self._store_issue(bundle, session_id=session_id)
             out = {
                 "issue_id": issue_id,
@@ -1118,17 +1126,31 @@ class BroadsheetMCPServer:
             else:
                 if not isinstance(rss_urls, list) or not all(isinstance(u, str) for u in rss_urls):
                     raise ValueError("'rss_urls' must be a list of public http(s) URLs.")
-                bundle = ingest_rss(
-                    rss_urls,
-                    max_stories=int(args.get("max_stories") or 8),
-                    since_hours=int(args["since_hours"]) if args.get("since_hours") is not None else None,
-                    issue_number=int(args.get("issue_number") or 1),
-                    publication=args.get("publication") or defaults["publication"],
-                    subtitle=args.get("subtitle") or defaults["subtitle"],
-                    reader_lens=args.get("reader_lens") or defaults["reader_lens"],
-                    allow_local_files=False,
-                    timezone=args.get("timezone"),
-                )
+                try:
+                    bundle = ingest_rss(
+                        rss_urls,
+                        max_stories=int(args.get("max_stories") or 8),
+                        since_hours=int(args["since_hours"]) if args.get("since_hours") is not None else None,
+                        issue_number=int(args.get("issue_number") or 1),
+                        publication=args.get("publication") or defaults["publication"],
+                        subtitle=args.get("subtitle") or defaults["subtitle"],
+                        reader_lens=args.get("reader_lens") or defaults["reader_lens"],
+                        allow_local_files=False,
+                        timezone=args.get("timezone"),
+                    )
+                except NothingNewError as quiet:
+                    return {
+                        "issue_id": "",
+                        "cached": False,
+                        "message": str(quiet),
+                        "theme": args.get("theme") or defaults.get("theme") or "editorial",
+                        "target": args.get("target") or "browser",
+                        "offline": bool(args.get("offline", False)),
+                        "html_bytes": 0,
+                        "external_font_urls": [],
+                        "external_resource_urls": [],
+                        "summary": {"story_count": 0, "headlines": []},
+                    }
 
             safe_bundle = sanitize_bundle_for_render(compact_bundle_for_render(bundle))
             theme = args.get("theme") or defaults.get("theme") or "editorial"
