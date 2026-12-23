@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Broadsheet CLI — decoupled content ingestion and pluggable magazine rendering.
+"""Broadsheet CLI — decoupled content ingestion, local reading memory, and magazine rendering.
 
 Commands:
-  ingest        Convert markdown, RSS/Atom, or Gemini share URLs into Issue Bundle JSON.
-  render        Render Issue Bundle JSON using any theme under assets/themes/.
-  build         One-shot ingest + render pipeline.
-  themes        List available visual themes.
-  validate      Validate an Issue Bundle JSON file against v1.0 schema.
-  init-profile  Create or update a local personalization profile (~/.config/broadsheet/profile.json).
+  ingest          Convert markdown, RSS/Atom, or Gemini share URLs into Issue Bundle JSON.
+  render          Render Issue Bundle JSON using any built-in mode ('brief', 'editorial', 'technical').
+  build           One-shot ingest + render pipeline.
+  themes          List available built-in reading modes/themes.
+  validate        Validate an Issue Bundle JSON file against v1.0 schema.
+  init-profile    Create or update a local personalization profile (~/.config/broadsheet/profile.json).
+  catchup-window  Compute the lean-in catch-up window since your last check-in.
+  mark-seen       Record canonical URL hashes from an Issue Bundle and sync Story Arc milestones.
+  save            Save a dispatch from an Issue Bundle to local reading memory for recall.
+  recall          Search saved dispatches and living Story Arcs in local memory.
+  arcs            List or add milestones to living Story Arcs in local memory.
+  memory-clear    Delete local reading memory (~/.config/broadsheet/memory.json).
 """
 
 from __future__ import annotations
@@ -21,7 +27,21 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from core.profile import load_profile, write_profile_template  # noqa: E402
+from core.memory import (  # noqa: E402
+    clear_memory,
+    list_story_arcs,
+    load_memory,
+    mark_edition_seen,
+    recall_memory,
+    save_dispatch,
+    upsert_story_arc,
+)
+from core.profile import (  # noqa: E402
+    compute_catchup_window,
+    load_profile,
+    update_last_seen,
+    write_profile_template,
+)
 from core.schema import validate_bundle  # noqa: E402
 from ingest.gemini_share_adapter import ingest_gemini_share  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
@@ -68,10 +88,15 @@ def _run_ingest(args: argparse.Namespace, profile: dict) -> dict:
         feeds = args.sources or list(profile.get("rss_feeds") or [])
         if not feeds:
             raise SystemExit("Error: provide one or more RSS/Atom URLs/files or set 'rss_feeds' in your profile.")
+        since_hours = args.since_hours
+        if since_hours is None and getattr(args, "since_last_seen", False):
+            mem = load_memory(getattr(args, "memory", None))
+            window = compute_catchup_window(profile, memory_last_seen=mem.get("last_seen_at", ""))
+            since_hours = int(window["since_hours"])
         return ingest_rss(
             feeds,
             max_stories=args.max_stories,
-            since_hours=args.since_hours,
+            since_hours=since_hours,
             issue_number=args.issue_number,
             publication=publication,
             subtitle=subtitle,
@@ -92,6 +117,7 @@ def _add_ingest_args(p: argparse.ArgumentParser) -> None:
     )
     p.add_argument("sources", nargs="*", help="Input path(s), URL(s), or '-' for stdin.")
     p.add_argument("--profile", help="Optional path to a personalization profile JSON.")
+    p.add_argument("--memory", help="Optional path to a local reading memory JSON.")
     p.add_argument("--title", help="Override masthead publication title.")
     p.add_argument("--subtitle", help="Override masthead editorial subtitle.")
     p.add_argument("--lens", help="Override 'Why It Matters' reader lens label.")
@@ -101,13 +127,18 @@ def _add_ingest_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--max-stories", type=int, default=8, help="Max items for RSS ingestion (default: 8).")
     p.add_argument("--since-hours", type=int, help="Filter RSS items newer than N hours.")
     p.add_argument("--timezone", help="Optional IANA publication timezone for RSS edition dates (e.g. America/Los_Angeles).")
+    p.add_argument(
+        "--since-last-seen",
+        action="store_true",
+        help="For RSS ingestion, auto-compute since-hours from local last_seen_at (1-14 days).",
+    )
     p.add_argument("--source-kind", help="Optional source_kind tag (e.g., gmail, markdown).")
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="broadsheet",
-        description="Broadsheet — modular newsletter/feed ingestion and print-inspired magazine renderer.",
+        description="Broadsheet — modular newsletter/feed ingestion, reading memory, and magazine renderer.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -121,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ren.add_argument("input", help="Path to Issue Bundle JSON (or '-' for stdin).")
     p_ren.add_argument("-o", "--output", required=True, help="Output HTML file path.")
     p_ren.add_argument("--profile", help="Optional personalization profile JSON.")
-    p_ren.add_argument("--theme", help="Theme name under assets/themes/ (default from profile or editorial).")
+    p_ren.add_argument("--theme", help="Reading mode/theme under assets/themes/ (default from profile or editorial).")
     p_ren.add_argument("--theme-dir", help="Custom theme directory path (overrides --theme).")
     p_ren.add_argument(
         "--target",
@@ -142,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     p_bld = sub.add_parser("build", help="One-shot ingest + render into standalone HTML.")
     _add_ingest_args(p_bld)
     p_bld.add_argument("-o", "--output", required=True, help="Output HTML file path.")
-    p_bld.add_argument("--theme", help="Theme name under assets/themes/ (default from profile or editorial).")
+    p_bld.add_argument("--theme", help="Reading mode/theme under assets/themes/ (default from profile or editorial).")
     p_bld.add_argument("--theme-dir", help="Custom theme directory path (overrides --theme).")
     p_bld.add_argument(
         "--target",
@@ -158,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     p_bld.add_argument("--save-json", help="Optionally save intermediate Issue Bundle JSON.")
 
     # themes
-    sub.add_parser("themes", help="List available built-in visual themes.")
+    sub.add_parser("themes", help="List available built-in reading modes/themes.")
 
     # validate
     p_val = sub.add_parser("validate", help="Validate an Issue Bundle JSON file.")
@@ -175,11 +206,64 @@ def main(argv: list[str] | None = None) -> int:
     p_prof.add_argument("--publication", help="Custom masthead title (e.g., 'THE MORNING DISPATCH').")
     p_prof.add_argument("--subtitle", help="Custom masthead subtitle.")
     p_prof.add_argument("--lens", help="Custom reader lens (e.g., 'Product Leader Lens').")
-    p_prof.add_argument("--theme", help="Default visual theme ('editorial' or 'minimal-brief').")
-    p_prof.add_argument("--gmail-query", help="Custom Gmail search query (e.g., 'label:Newsletters newer_than:2d').")
+    p_prof.add_argument("--theme", help="Default reading mode ('brief', 'editorial', or 'technical').")
+    p_prof.add_argument("--gmail-query", help="Custom Gmail search query (e.g., 'label:Newsletters').")
     p_prof.add_argument("--digested-label", help="Optional Gmail label applied after digesting threads.")
     p_prof.add_argument("--gemini-share-url", help="Optional personal Gemini shared digest URL.")
     p_prof.add_argument("--rss-feed", action="append", dest="rss_feeds", help="RSS/Atom feed URL (repeatable).")
+
+    # catchup-window
+    p_cw = sub.add_parser("catchup-window", help="Compute dynamic lean-in catch-up window since last check-in.")
+    p_cw.add_argument("--profile", help="Optional personalization profile JSON path.")
+    p_cw.add_argument("--memory", help="Optional local memory JSON path.")
+    p_cw.add_argument("--json", action="store_true", help="Output structured JSON.")
+
+    # mark-seen
+    p_ms = sub.add_parser("mark-seen", help="Mark Issue Bundle URLs seen and sync Story Arc milestones.")
+    p_ms.add_argument("input", help="Path to Issue Bundle JSON file.")
+    p_ms.add_argument("--profile", help="Optional personalization profile JSON path.")
+    p_ms.add_argument("--memory", help="Optional local memory JSON path.")
+    p_ms.add_argument("--timestamp", help="Optional ISO-8601 timestamp override.")
+
+    # save
+    p_save = sub.add_parser("save", help="Save a dispatch from an Issue Bundle into local reading memory.")
+    p_save.add_argument("input", help="Path to Issue Bundle JSON file.")
+    p_save.add_argument("--story", type=int, required=True, help="Story number to save.")
+    p_save.add_argument("--tag", action="append", dest="tags", help="Optional tag (repeatable).")
+    p_save.add_argument("--arc", help="Optional Story Arc title to associate.")
+    p_save.add_argument("--memory", help="Optional local memory JSON path.")
+
+    # recall
+    p_rec = sub.add_parser("recall", help="Search saved dispatches and living Story Arcs.")
+    p_rec.add_argument("query", nargs="*", help="Search query words.")
+    p_rec.add_argument("--kind", choices=["all", "saved", "arcs"], default="all", help="Memory record type.")
+    p_rec.add_argument("--limit", type=int, default=10, help="Max results per section.")
+    p_rec.add_argument("--memory", help="Optional local memory JSON path.")
+    p_rec.add_argument("--json", action="store_true", help="Output structured JSON.")
+
+    # arcs
+    p_arcs = sub.add_parser("arcs", help="List or update living Story Arcs.")
+    arcs_sub = p_arcs.add_subparsers(dest="arcs_command", required=True)
+
+    p_arcs_list = arcs_sub.add_parser("list", help="List tracked Story Arcs.")
+    p_arcs_list.add_argument("--status", choices=["active", "archived", "all"], default="active")
+    p_arcs_list.add_argument("--memory", help="Optional local memory JSON path.")
+    p_arcs_list.add_argument("--json", action="store_true", help="Output structured JSON.")
+
+    p_arcs_add = arcs_sub.add_parser("add", help="Create or add a milestone to a Story Arc.")
+    p_arcs_add.add_argument("--title", required=True, help="Story Arc title.")
+    p_arcs_add.add_argument("--headline", default="", help="Milestone headline.")
+    p_arcs_add.add_argument("--delta", default="", help="What changed in this milestone.")
+    p_arcs_add.add_argument("--url", action="append", dest="urls", help="Canonical source URL (repeatable).")
+    p_arcs_add.add_argument("--rubric", default="", help="Optional beat/rubric label.")
+    p_arcs_add.add_argument("--date", default="", help="Milestone date (YYYY-MM-DD).")
+    p_arcs_add.add_argument("--status", choices=["active", "archived"], default="active")
+    p_arcs_add.add_argument("--memory", help="Optional local memory JSON path.")
+    p_arcs_add.add_argument("--json", action="store_true", help="Output structured JSON.")
+
+    # memory-clear
+    p_clr = sub.add_parser("memory-clear", help="Delete local reading memory JSON.")
+    p_clr.add_argument("--memory", help="Optional local memory JSON path.")
 
     args = parser.parse_args(argv)
 
@@ -211,6 +295,120 @@ def main(argv: list[str] | None = None) -> int:
         }
         written = write_profile_template(Path(args.output), overrides=overrides)
         print(f"Saved Broadsheet personalization profile -> {written}")
+        return 0
+
+    if args.command == "catchup-window":
+        profile = load_profile(args.profile)
+        mem = load_memory(args.memory)
+        window = compute_catchup_window(profile, memory_last_seen=mem.get("last_seen_at", ""))
+        active_arcs = [a["title"] for a in list_story_arcs(status="active", memory_path=args.memory)]
+        payload = {**window, "active_arcs": active_arcs}
+        if args.json:
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
+        else:
+            print(f"Window: {payload['window_label']} (since_hours={payload['since_hours']}, days={payload['days']})")
+            print(f"Gmail query: {payload['gmail_query']}")
+            print(f"Last seen: {payload['last_seen_at'] or '(first check-in)'}")
+            if active_arcs:
+                print(f"Active arcs ({len(active_arcs)}): " + "; ".join(active_arcs))
+        return 0
+
+    if args.command == "mark-seen":
+        bundle = json.loads(Path(args.input).read_text(encoding="utf-8"))
+        errors = validate_bundle(bundle)
+        if errors:
+            for err in errors:
+                print(f"ERROR: {err}", file=sys.stderr)
+            return 1
+        result = mark_edition_seen(bundle, memory_path=args.memory, timestamp_iso=args.timestamp)
+        prof_path = Path(args.profile).expanduser() if args.profile else None
+        updated_prof, _ = update_last_seen(prof_path, timestamp_iso=result["last_seen_at"])
+        if updated_prof is not None:
+            result["profile_updated"] = str(updated_prof)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "save":
+        bundle = json.loads(Path(args.input).read_text(encoding="utf-8"))
+        errors = validate_bundle(bundle)
+        if errors:
+            for err in errors:
+                print(f"ERROR: {err}", file=sys.stderr)
+            return 1
+        ed = bundle["editions"][0]
+        match = next((s for s in ed.get("stories") or [] if int(s.get("number") or 0) == args.story), None)
+        if match is None:
+            print(f"ERROR: Story #{args.story} not found in {args.input}.", file=sys.stderr)
+            return 1
+        record = save_dispatch(
+            match,
+            issue_date=str(ed.get("date_iso") or ""),
+            tags=args.tags,
+            arc_title=args.arc or "",
+            memory_path=args.memory,
+        )
+        print(json.dumps(record, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "recall":
+        query = " ".join(args.query).strip()
+        hits = recall_memory(query, kind=args.kind, limit=args.limit, memory_path=args.memory)
+        if args.json:
+            print(json.dumps(hits, indent=2, ensure_ascii=False))
+        else:
+            saved = hits["saved_dispatches"]
+            arcs = hits["story_arcs"]
+            if not saved and not arcs:
+                print("No matching saved dispatches or Story Arcs found.")
+                return 0
+            if saved:
+                print(f"Saved Dispatches ({len(saved)}):")
+                for item in saved:
+                    print(f"- [{item.get('issue_date', '')}] {item.get('headline', '')}")
+                    if item.get("tldr"):
+                        print(f"  {item['tldr']}")
+                    for src in item.get("sources") or []:
+                        print(f"  Source: {src.get('label', '')} ({src.get('url', '')})")
+            if arcs:
+                print(f"Story Arcs ({len(arcs)}):")
+                for arc in arcs:
+                    print(f"- {arc.get('title', '')} ({len(arc.get('milestones') or [])} milestone(s))")
+                    for m in (arc.get("milestones") or [])[-3:]:
+                        print(f"  * [{m.get('date', '')}] {m.get('headline', '')}")
+        return 0
+
+    if args.command == "arcs":
+        if args.arcs_command == "list":
+            arcs = list_story_arcs(status=args.status, memory_path=args.memory)
+            if args.json:
+                print(json.dumps({"story_arcs": arcs}, indent=2, ensure_ascii=False))
+            elif not arcs:
+                print("No Story Arcs tracked yet.")
+            else:
+                for arc in arcs:
+                    print(f"- {arc['title']} [{arc.get('status', 'active')}] ({len(arc.get('milestones') or [])} milestone(s))")
+            return 0
+        if args.arcs_command == "add":
+            sources = [{"url": u, "label": u} for u in (args.urls or [])]
+            arc = upsert_story_arc(
+                args.title,
+                milestone_headline=args.headline,
+                delta=args.delta,
+                sources=sources,
+                rubric=args.rubric,
+                date_iso=args.date,
+                status=args.status,
+                memory_path=args.memory,
+            )
+            if args.json:
+                print(json.dumps(arc, indent=2, ensure_ascii=False))
+            else:
+                print(f"Updated Story Arc '{arc['title']}' ({len(arc.get('milestones') or [])} milestone(s)).")
+            return 0
+
+    if args.command == "memory-clear":
+        removed = clear_memory(args.memory)
+        print("Cleared local reading memory." if removed else "No local reading memory file found.")
         return 0
 
     profile = load_profile(getattr(args, "profile", None))
@@ -249,7 +447,7 @@ def main(argv: list[str] | None = None) -> int:
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(html_out, encoding="utf-8")
-        print(f"Rendered {len(bundle['editions'])} edition(s) with theme '{theme}' ({args.target}) -> {out_path}", file=sys.stderr)
+        print(f"Rendered {len(bundle['editions'])} edition(s) with mode '{theme}' ({args.target}) -> {out_path}", file=sys.stderr)
         return 0
 
     if args.command == "build":
@@ -269,7 +467,7 @@ def main(argv: list[str] | None = None) -> int:
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(html_out, encoding="utf-8")
-        print(f"Built {len(bundle['editions'])} edition(s) with theme '{theme}' ({args.target}) -> {out_path}", file=sys.stderr)
+        print(f"Built {len(bundle['editions'])} edition(s) with mode '{theme}' ({args.target}) -> {out_path}", file=sys.stderr)
         return 0
 
     return 1

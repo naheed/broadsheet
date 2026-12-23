@@ -4,6 +4,8 @@
 
 **Beat**: ENGINEERING & CRAFT
 
+**Arc**: Open-Weight Inference Economics
+
 **By the Numbers**
 - `$0.15 / $0.45` — Hybrid MoE per 1M tokens
 - `350 tok/s` — Single-GPU output speed

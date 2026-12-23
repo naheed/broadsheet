@@ -2,10 +2,10 @@
 
 Covers:
   1. Static checks: inline JS syntax (node --check), zero external CDN/font URLs in widget,
-     and 100% self-contained zero-external-resource validation across ALL 5 themes in offline mode.
+     and 100% self-contained zero-external-resource validation across ALL 3 modes in offline mode.
   2. RSS adapter contract: zero headline/TL;DR/body duplication, clean punctuation spacing,
      and configurable IANA publication timezone.
-  3. Headless Chromium (Playwright) live DOM, interaction, 5-theme, responsive viewport
+  3. Headless Chromium (Playwright) live DOM, interaction, 3-mode, responsive viewport
      (375px mobile, 700px ChatGPT split-pane, 1100px fullscreen), live theme-sync,
      hostile XSS/extreme input, AND network-blocked offline standalone rendering tests.
 """
@@ -70,7 +70,7 @@ class TestWidgetStaticOfflineAndRSSContract(unittest.TestCase):
         finally:
             os.unlink(tmp_path)
 
-    def test_all_five_standalone_themes_offline_have_zero_external_resources(self) -> None:
+    def test_all_three_standalone_modes_offline_have_zero_external_resources(self) -> None:
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
         bundle = ingest_markdown(md, issue_number=7, timestamp_iso="2026-12-22")
         for theme in list_themes():
@@ -136,7 +136,7 @@ class TestWidgetStaticOfflineAndRSSContract(unittest.TestCase):
 
 @unittest.skipUnless(_has_playwright(), "Playwright not installed; skipping headless browser widget tests")
 class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
-    """Real Chromium DOM, geometry, interaction, 5-theme, offline-network-blocked, and XSS tests."""
+    """Real Chromium DOM, geometry, interaction, 3-mode, offline-network-blocked, and XSS tests."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -289,14 +289,14 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
 
     def test_v2_single_column_thin_rss_no_right_rail_and_theme_sync(self) -> None:
         page, errors = self._open_widget(
-            {"structuredContent": {"theme": "salmon-broadsheet", "bundle": self._thin_rss_bundle()}},
+            {"structuredContent": {"theme": "brief", "bundle": self._thin_rss_bundle()}},
             width=700,
             bridge="openai",
         )
         try:
             self.assertEqual(errors, [])
-            self.assertEqual(page.evaluate("document.documentElement.getAttribute('data-theme')"), "salmon-broadsheet")
-            self.assertEqual(page.locator("#themeCurrentLabel").inner_text().strip(), "Salmon")
+            self.assertEqual(page.evaluate("document.documentElement.getAttribute('data-theme')"), "brief")
+            self.assertEqual(page.locator("#themeCurrentLabel").inner_text().strip(), "Brief")
 
             # Single-column architecture: ZERO right-hand .bs-rail anywhere, slim 2-control header
             self.assertEqual(page.locator(".bs-rail").count(), 0)
@@ -327,15 +327,15 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             s3.locator(".bs-details-toggle").click()
             self.assertEqual(s3.locator(".bs-details").count(), 0)
 
-            # Live theme sync via openai:set_globals updates theme immediately
+            # Live mode sync via openai:set_globals updates mode immediately
             page.evaluate(
                 """() => {
-                    window.openai.toolOutput = { structuredContent: { theme: "dev-digest" } };
+                    window.openai.toolOutput = { structuredContent: { theme: "technical" } };
                     window.dispatchEvent(new Event("openai:set_globals"));
                 }"""
             )
             page.wait_for_timeout(40)
-            self.assertEqual(page.evaluate("document.documentElement.getAttribute('data-theme')"), "dev-digest")
+            self.assertEqual(page.evaluate("document.documentElement.getAttribute('data-theme')"), "technical")
         finally:
             page.close()
 
@@ -373,9 +373,9 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         finally:
             page.close()
 
-    def test_v2_all_five_themes_across_mobile_split_and_fullscreen_viewports(self) -> None:
+    def test_v2_all_three_modes_across_mobile_split_and_fullscreen_viewports(self) -> None:
         bundle = self._rich_bundle()
-        themes = ["editorial", "smart-brevity", "salmon-broadsheet", "minimal-brief", "dev-digest"]
+        modes = ["brief", "editorial", "technical"]
 
         for width in (375, 700, 1100):
             page, errors = self._open_widget(
@@ -385,26 +385,27 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 bridge="openai",
             )
             try:
-                for theme in themes:
-                    self._pick_theme(page, theme)
-                    self.assertEqual(page.evaluate("document.documentElement.getAttribute('data-theme')"), theme)
+                # Story 1 carries an Arc label from sample-digest.md (rendered uppercase via CSS)
+                self.assertIn("OPEN-WEIGHT INFERENCE ECONOMICS", page.locator("#story-1 .bs-arc-badge").inner_text().upper())
+
+                for mode in modes:
+                    self._pick_theme(page, mode)
+                    self.assertEqual(page.evaluate("document.documentElement.getAttribute('data-theme')"), mode)
 
                     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-                    self.assertLessEqual(overflow, 1, f"Horizontal overflow {overflow}px in theme={theme} width={width}")
+                    self.assertLessEqual(overflow, 1, f"Horizontal overflow {overflow}px in mode={mode} width={width}")
 
-                    if theme == "smart-brevity":
+                    if mode == "brief":
                         self.assertIn("The big picture:", page.locator("#story-1").inner_text())
                         self.assertIn("Why it matters:", page.locator("#story-1").inner_text())
                         self.assertEqual(page.locator(".bs-quote").count(), 0)
-                    elif theme == "dev-digest":
+                    elif mode == "technical":
                         self.assertEqual(page.locator(".bs-index").count(), 1)
                         self.assertEqual(page.locator(".bs-index-row").count(), 3)
                         first_role = page.locator("#story-1 .bs-role-tag").first.inner_text().strip().lower()
                         self.assertIn(first_role, ("primary", "paper"))
-                    elif theme == "minimal-brief":
-                        self.assertEqual(page.locator(".bs-quote").count(), 0)
-                    elif theme == "salmon-broadsheet":
-                        self.assertEqual(page.locator(".bs-ribbon").count(), 1)
+                    elif mode == "editorial":
+                        self.assertGreaterEqual(page.locator("#story-1 .bs-quote").count(), 1)
 
                 before_mode = page.evaluate("document.documentElement.getAttribute('data-mode')")
                 page.locator("#modeBtn").click()
@@ -482,13 +483,14 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         finally:
             page.close()
 
-    def test_all_five_standalone_themes_work_100_percent_offline_and_salmon_mobile_a11y(self) -> None:
-        """Render ALL 5 standalone themes with offline=True and verify ZERO network requests in Chromium."""
+    def test_all_three_standalone_modes_work_100_percent_offline(self) -> None:
+        """Render ALL 3 standalone modes with offline=True and verify ZERO network requests in Chromium."""
         rich = self._rich_bundle()
-        thin = self._thin_rss_bundle()
+        themes = list_themes()
+        self.assertEqual({t["id"] for t in themes}, {"brief", "editorial", "technical"})
 
         with tempfile.TemporaryDirectory() as td:
-            for theme in list_themes():
+            for theme in themes:
                 tid = theme["id"]
                 html_out = render_bundle(rich, theme_name=tid, target="browser", offline=True)
                 p = Path(td) / f"{tid}.html"
@@ -511,37 +513,12 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 try:
                     page.goto(p.resolve().as_uri(), wait_until="load")
                     page.wait_for_timeout(80)
-                    self.assertEqual(net_requests, [], f"Theme {tid} attempted network requests offline: {net_requests}")
-                    self.assertEqual(errors, [], f"Theme {tid} had JS errors offline: {errors}")
+                    self.assertEqual(net_requests, [], f"Mode {tid} attempted network requests offline: {net_requests}")
+                    self.assertEqual(errors, [], f"Mode {tid} had JS errors offline: {errors}")
                     hdr_pos = page.locator("header").first.evaluate("el => getComputedStyle(el).position")
-                    self.assertEqual(hdr_pos, "sticky", f"Theme {tid} offline utility CSS did not apply to header")
+                    self.assertEqual(hdr_pos, "sticky", f"Mode {tid} offline utility CSS did not apply to header")
                 finally:
                     page.close()
-
-            # Salmon-broadsheet mobile (390px) interaction, a11y, search, bookmark, and feed-only fallback
-            salmon_html = render_bundle(thin, theme_name="salmon-broadsheet", target="browser", offline=True)
-            sp = Path(td) / "salmon_thin.html"
-            sp.write_text(salmon_html, encoding="utf-8")
-            page = self._browser.new_page(viewport={"width": 390, "height": 844})
-            try:
-                page.goto(sp.resolve().as_uri(), wait_until="load")
-                page.wait_for_timeout(80)
-
-                self.assertTrue(page.locator('.mode-btn[data-mode="brief"]').is_visible())
-                self.assertTrue(page.locator('.mode-btn[data-mode="saved"]').is_visible())
-                self.assertTrue(bool(page.locator("#searchInput").get_attribute("aria-label")))
-                self.assertIn("Feed-only entry", page.locator("#ft-1-2").inner_text())
-
-                page.locator('#ft-1-1 [data-bookmark]').click()
-                self.assertEqual(page.locator("#savedBadge").inner_text().strip(), "1")
-                page.locator('.mode-btn[data-mode="saved"]').click()
-                self.assertEqual(page.locator("#frontPageRoot article").count(), 1)
-                page.locator('.mode-btn[data-mode="broadsheet"]').click()
-                page.fill("#searchInput", "nonexistent-keyword-xyz")
-                self.assertIn("No dispatches match", page.locator("#frontPageRoot").inner_text())
-                self.assertIn("Showing 0 of 3", page.locator("#liveStatus").inner_text())
-            finally:
-                page.close()
 
 
 if __name__ == "__main__":

@@ -208,6 +208,10 @@ def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
             for html_field in ("tldr_html", "why_html", "details_html"):
                 if html_field in st and isinstance(st[html_field], str):
                     st[html_field] = sanitize_html_fragment(st[html_field])
+            if "arc" in st and st["arc"] is not None:
+                import re as _re
+
+                st["arc"] = _re.sub(r"<[^>]+>", "", str(st["arc"])).strip()[:140]
             if isinstance(st.get("links"), list):
                 st["links"] = _sanitize_link_entries(st["links"])
     return safe

@@ -12,16 +12,14 @@ Content ingestion, HTML rendering, and MCP tool delivery communicate strictly th
 
 ```text
 Content Adapters (scripts/ingest/)    ──▶  Core & Security (scripts/core/)    ──▶  Delivery Layer
- • markdown_adapter.py (Gmail/notes)        • schema.py (Issue Bundle v1.0)         A. Static Themes (scripts/render/engine.py)
- • rss_adapter.py (RSS 2.0 / Atom)          • metrics.py (anti-repetition)             • editorial (Focus Mode + Margin Rail)
- • gemini_share_adapter.py (SSR)            • rubrics.py (beat classifiers)            • smart-brevity (90-sec commuter)
- • <your_new_adapter.py>                    • urls.py (offline unwrap/UTM)             • salmon-broadsheet (macro newsprint)
-                                            • net.py (DNS-pinned SSRF guard)           • minimal-brief (Swiss grid)
-                                            • sanitize.py (XSS allowlist)              • dev-digest (keyboard-first eng)
-                                            • profile.py (local preferences)           • --theme-dir /your/custom-theme
-
-                                                                                    B. MCP Server (scripts/mcp_server.py)
-                                                                                       • stdio (local Desktop/IDE/SDK)
+ • markdown_adapter.py (Gmail/notes)        • schema.py (Issue Bundle v1.0)         A. Built-In Modes (scripts/render/engine.py)
+ • rss_adapter.py (RSS 2.0 / Atom)          • metrics.py (anti-repetition)             • brief (90-sec scan)
+ • gemini_share_adapter.py (SSR)            • rubrics.py (beat classifiers)            • editorial (full context + Focus Mode)
+ • <your_new_adapter.py>                    • urls.py (offline unwrap/UTM)             • technical (primary sources first)
+                                            • net.py (DNS-pinned SSRF guard)           • --theme-dir /your/custom-theme
+                                            • sanitize.py (XSS allowlist)
+                                            • profile.py (prefs + catch-up window)  B. MCP Server (scripts/mcp_server.py)
+                                            • memory.py (seen, saved, Story Arcs)      • stdio (local Desktop/IDE/SDK)
                                                                                        • Streamable HTTP (stateless Cloud Run)
                                                                                        • MCP Apps UI (ui://broadsheet/magazine)
 ```
@@ -34,19 +32,19 @@ Content Adapters (scripts/ingest/)    ──▶  Core & Security (scripts/core/)
 | `.claude-plugin/` | Claude Manifest &amp; Catalog | Update `plugin.json` (including native `userConfig`) and `marketplace.json` for Claude Code / Anthropic Directory. |
 | `.codex-plugin/` &amp; `.agents/plugins/` | OpenAI Codex Overlay &amp; Catalog | Update `.codex-plugin/plugin.json` and `.agents/plugins/marketplace.json` for Codex / OpenAI Directory. |
 | `skills/broadsheet/SKILL.md` | Cross-Agent Skill (`agentskills.io`) | Adjust host-aware orchestration, source fallback order, prompt-injection guardrails, or delivery steps. |
-| `skills/broadsheet/scripts/cli.py` | CLI Entrypoint (`0755`) | Add or update subcommands (`ingest`, `render`, `build`, `themes`, `validate`, `init-profile`) and `--target antigravity\|browser [--offline]`. |
+| `skills/broadsheet/scripts/cli.py` | CLI Entrypoint (`0755`) | Add or update subcommands (`ingest`, `render`, `build`, `themes`, `validate`, `init-profile`, `catchup-window`, `mark-seen`, `save`, `recall`, `arcs`, `memory-clear`) and `--target antigravity\|browser [--offline]`. |
 | `skills/broadsheet/scripts/mcp_server.py` | Zero-Dep MCP Server (`0755`) | Maintain JSON-RPC 2.0 `stdio` &amp; stateless Streamable HTTP transports, tool annotations, rate limiting, concurrency caps, and MCP Apps resources. |
-| `skills/broadsheet/scripts/core/` | Core &amp; Security Utilities | Maintain `schema.py`, `metrics.py`, `rubrics.py`, `urls.py`, `net.py` (SSRF/DNS pinning), `sanitize.py` (HTML/URL allowlist), and `profile.py`. |
+| `skills/broadsheet/scripts/core/` | Core &amp; Security Utilities | Maintain `schema.py`, `metrics.py`, `rubrics.py`, `urls.py`, `net.py` (SSRF/DNS pinning), `sanitize.py` (HTML/URL allowlist), `profile.py`, and `memory.py`. |
 | `skills/broadsheet/scripts/ingest/` | Content Adapters | Add or improve input adapters (`markdown_adapter.py`, `rss_adapter.py`, `gemini_share_adapter.py`). |
 | `skills/broadsheet/scripts/render/engine.py` | Render Engine | Control theme discovery, single-file HTML bundling, and `--target browser [--offline]` Light/Dark tokens. |
-| `skills/broadsheet/assets/themes/<id>/` | Visual Themes | Design layouts, typography, colors, SVG art, and interactivity — **without touching Python**. |
-| `skills/broadsheet/assets/mcp_app/magazine.html` | MCP Apps UI Resource | Maintain the CSP-pure `ui://broadsheet/magazine` interactive 5-theme widget for ChatGPT / MCP Apps hosts. |
+| `skills/broadsheet/assets/themes/<id>/` | Visual Modes &amp; Themes | Design layouts, typography, colors, SVG art, and interactivity — **without touching Python**. |
+| `skills/broadsheet/assets/mcp_app/magazine.html` | MCP Apps UI Resource | Maintain the CSP-pure `ui://broadsheet/magazine` interactive 3-mode widget for ChatGPT / Gemini / MCP Apps hosts. |
 | `skills/broadsheet/references/` | Agent &amp; Authoring Specs | Update `schema.md`, `aggregation-guide.md`, `personalization.md`, or `theme-authoring.md`. |
 | `tools/build_openai_zip.py` | OpenAI Packaging Builder | Generate and validate local or remote-MCP submission ZIPs (including `.mcp.json`, review test cases, and `--demo-url` checks). |
 | `Dockerfile` &amp; `docs/DEPLOYMENT.md` | Hosting &amp; Operations | Maintain container builds and Cloud Run scale-to-zero deployment settings. |
 | `PRIVACY.md`, `TERMS.md`, `docs/SECURITY.md` | Trust &amp; Compliance | Keep privacy disclosures, terms, and threat-model documentation aligned with code behavior. |
 | `examples/` | Synthetic Fixtures | Test end-to-end builds without personal data (`sample-digest.md`, `sample-feed.xml`). |
-| `tests/` | Automated Test Suite | Maintain `test_pipeline.py` (ingestion, guardrails, themes, manifests, PII) and `test_mcp_and_security.py` (MCP lifecycle, stateless HTTP, SSRF/DNS-pinning, XSS, proxy-spoof rate limits, `503` overload, ZIP packaging). |
+| `tests/` | Automated Test Suite | Maintain `test_pipeline.py` (ingestion, guardrails, memory, arcs, catch-up, manifests, PII), `test_widget.py` (Playwright DOM/geometry/XSS), and `test_mcp_and_security.py` (MCP lifecycle, stateless HTTP, SSRF/DNS-pinning, XSS, proxy-spoof rate limits, `503` overload, ZIP packaging). |
 
 ---
 
@@ -57,7 +55,7 @@ Prerequisites: **Python 3.10+** and **Node.js 18+** (Node is only used in tests 
 ### Try a 30-Second Local Build
 
 ```bash
-# List all discovered themes
+# List all discovered reading modes
 python3 skills/broadsheet/scripts/cli.py themes
 
 # 1. Ingest the synthetic sample digest into Issue Bundle JSON
@@ -73,7 +71,7 @@ python3 skills/broadsheet/scripts/cli.py render /tmp/sample-issue.json \
   --theme editorial --target browser -o /tmp/broadsheet-editorial.html
 
 python3 skills/broadsheet/scripts/cli.py render /tmp/sample-issue.json \
-  --theme dev-digest --target browser --offline -o /tmp/broadsheet-dev.html
+  --theme technical --target browser --offline -o /tmp/broadsheet-technical.html
 ```
 
 ### One-Shot `build` &amp; Profile Initialization
@@ -82,14 +80,14 @@ python3 skills/broadsheet/scripts/cli.py render /tmp/sample-issue.json \
 # One-shot RSS build for local browser viewing
 python3 skills/broadsheet/scripts/cli.py build \
   --from rss examples/sample-feed.xml \
-  --theme salmon-broadsheet --target browser -o /tmp/broadsheet-rss.html
+  --theme brief --target browser -o /tmp/broadsheet-rss.html
 
 # Create a local personalization profile (~/.config/broadsheet/profile.json)
 python3 skills/broadsheet/scripts/cli.py init-profile \
   --publication "THE MORNING EDITION" \
   --lens "Staff Engineer Lens" \
-  --theme dev-digest \
-  --gmail-query "label:Newsletters -label:_Broadsheet/Read newer_than:2d" \
+  --theme technical \
+  --gmail-query "label:Newsletters -label:_Broadsheet/Read" \
   --digested-label "_Broadsheet/Read"
 ```
 
@@ -136,7 +134,7 @@ codex plugin marketplace add .
 
 [`engine.py`](skills/broadsheet/scripts/render/engine.py) auto-discovers every subdirectory under `skills/broadsheet/assets/themes/` containing a `theme.json`.
 
-1. Duplicate an existing theme folder (e.g., `skills/broadsheet/assets/themes/smart-brevity/`) into `skills/broadsheet/assets/themes/<your-theme>/`.
+1. Duplicate an existing mode folder (e.g., `skills/broadsheet/assets/themes/brief/`) into `skills/broadsheet/assets/themes/<your-theme>/`.
 2. Update `theme.json` with a unique `id`, `displayName`, `version`, and `description`.
 3. Customize `template.html`, `styles.css`, `reader.js`, and `spots.json`.
 4. Follow the Antigravity CSP &amp; semantic theming rules (full checklist in [`theme-authoring.md`](skills/broadsheet/references/theme-authoring.md)):

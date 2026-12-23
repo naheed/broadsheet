@@ -50,6 +50,7 @@ The **Issue Bundle JSON** is the strict contract between Broadsheet's **Content 
 | `number` | integer | Yes | 1-based dispatch index. |
 | `headline` | string | Yes | Crisp editorial headline (plain text). |
 | `rubric` | string | Yes | Uppercase section/beat label (e.g., `"TECHNOLOGY & AI"`, `"MARKETS & FINANCE"`). |
+| `arc` | string | No | Optional living Story Arc title linking related dispatches across weeks. |
 | `motif` | string | Yes | Spot illustration key in `spots.json` (`monocle`, `shield`, `capitol`, `orbit`, `compass`, `ledger`, `quill`). |
 | `tldr_html` | string | Yes | Safe inline HTML for **The Brief (What's the TL;DR)**. |
 | `why_html` | string | No | Safe inline HTML for **Why It Matters** pull-box. |

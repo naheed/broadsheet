@@ -290,12 +290,13 @@ def parse_markdown_edition(
                     block = block[: hk_m.start()].strip()
 
             section_re = re.compile(
-                r"(?im)^\s*\*\*\s*(Beat|By the Numbers|What'?s the TL;?DR|TL;?DR|The Brief|"
+                r"(?im)^\s*\*\*\s*(Beat|Arc|By the Numbers|What'?s the TL;?DR|TL;?DR|The Brief|"
                 r"Why It Matters|Pull Quote|More Details|In Depth|Sources)\s*:?\s*\*\*\s*:?\s*"
             )
             sec_matches = list(section_re.finditer(block))
 
             explicit_beat = ""
+            explicit_arc = ""
             numbers_block = ""
             tldr = ""
             why = ""
@@ -311,6 +312,8 @@ def parse_markdown_edition(
                     val = block[s_start:s_end].strip()
                     if label == "beat":
                         explicit_beat = re.sub(r"[*_`]", "", val.splitlines()[0]).strip().upper()
+                    elif label == "arc":
+                        explicit_arc = re.sub(r"[*_`]", "", val.splitlines()[0]).strip()[:140]
                     elif "numbers" in label:
                         numbers_block = val
                     elif "tl" in label or "brief" in label:
@@ -363,6 +366,7 @@ def parse_markdown_edition(
                     "number": story_num,
                     "headline": headline,
                     "rubric": rubric,
+                    "arc": explicit_arc,
                     "motif": motif,
                     "tldr_md": tldr,
                     "why_md": why,

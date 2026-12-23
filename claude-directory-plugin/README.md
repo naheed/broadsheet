@@ -1,31 +1,29 @@
 # Broadsheet for Claude
 
-**No BS. Just the signal.**
+**Understand what actually changed—without clearing your inbox.**
 
-Broadsheet is a personal editorial intelligence plugin for Claude that turns 10–25 overlapping daily newsletters, public RSS/Atom feeds, or pasted reading notes into a calm, print-inspired interactive magazine you can scan in 3 minutes or read in depth over coffee.
+Broadsheet turns the newsletters, public RSS/Atom feeds, and pasted notes you already follow into one calm catch-up edition when you lean in. No unread counters, no streak nagging, and no starting from scratch every morning.
 
-Instead of summarizing each email one by one and repeating the same headline across every paragraph, Broadsheet clusters overlapping coverage into Mutually Exclusive, Collectively Exhaustive (MECE) dispatches, enforces strict zero-overlap sections (`TL;DR`, role-tailored `Why It Matters`, deduplicated `By the Numbers`, `Pull Quote`, and strictly new `More Details`), strips marketing noise into a one-line housekeeping footnote, and attaches clean canonical primary source links.
+Instead of summarizing each email one by one and repeating the same headline across every paragraph, Broadsheet merges overlapping coverage into Mutually Exclusive, Collectively Exhaustive (MECE) dispatches, separates primary proof (`Primary`, `Paper`) from commentary (`Reporting`, `Analysis`), drops any number not tied to a cited source, notes where trusted writers agree or diverge, and threads ongoing developments into Story Arcs.
 
 ---
 
-## Five Built-In Reading Themes
+## Three Functional Reading Modes
 
-Switch themes anytime from the exact same compiled edition without re-fetching your news:
+Switch modes anytime from the exact same compiled edition without re-fetching your news:
 
-- **`editorial`** *(default)* — Literary magazine spread with serif masthead, drop caps, asymmetric Margin Rail, **Exec Brief**, **Focus Mode**, and archival Print Paper mode.
-- **`smart-brevity`** — 90-second commuter brief with an upfront reading-time bar, one-tap story jump pills, bold lead-in bullets, and collapsible **Go deeper** drawers.
-- **`salmon-broadsheet`** — Macro and markets newspaper layout with a clickable front-page **Key Figures** ticker ribbon, Lead Dispatch grid, and warm salmon newsprint surface.
-- **`minimal-brief`** — Crisp Swiss-grid executive brief with a sticky table of contents, synchronized beat filter chips, and one-click deep dives.
-- **`dev-digest`** — Keyboard-first engineering changelog and research reader with a numbered **Release Index** and `PRIMARY` and `PAPER` links pinned first.
+- **`brief`** — **Scan (90-second pass):** core fact, why it matters to your role, verified numbers, and collapsible **Go deeper** drawers.
+- **`editorial`** *(default)* — **Understand (full context):** serif masthead, asymmetric reading column and Margin Rail, synced numbered citations, **Compact** view, **Focus Mode**, and paper palette toggle.
+- **`technical`** — **Verify (primary sources first):** numbered release index with `PRIMARY` and `PAPER` links pinned first and keyboard navigation.
 
 ---
 
 ## Example Prompts
 
-- *"Turn my unread newsletters from the last 24 hours in Gmail into a morning Broadsheet."*
-- *"Build a Broadsheet magazine from these RSS feeds using the `dev-digest` theme."*
-- *"Re-render today's Broadsheet in `smart-brevity`."*
-- *"Format these pasted meeting and research notes into an `editorial` Broadsheet with a Product Leader Lens."*
+- *"Catch me up on what changed in my unread newsletters in Gmail since I last checked in."*
+- *"Build a Broadsheet edition from these RSS feeds in `technical` mode."*
+- *"Re-render today's Broadsheet in `brief` mode."*
+- *"Format these research notes into an `editorial` Broadsheet with a Product Leader Lens."*
 
 ---
 
@@ -33,9 +31,9 @@ Switch themes anytime from the exact same compiled edition without re-fetching y
 
 Use this plugin alongside the **Broadsheet** connector in the Claude Directory to access all five stateless read-only rendering tools and the interactive magazine viewer:
 
-- **`broadsheet_list_themes`** — Returns all five built-in magazine themes and descriptions.
-- **`broadsheet_build`** — Parses synthesized Markdown or fetches public RSS/Atom feed URLs and renders a complete sanitized Broadsheet magazine issue.
-- **`broadsheet_render`** — Re-renders an existing Issue Bundle JSON in any theme, including strict offline mode without external web fonts.
+- **`broadsheet_list_themes`** — Returns all three built-in reading modes (`brief`, `editorial`, `technical`) and descriptions.
+- **`broadsheet_build`** — Parses synthesized Markdown or fetches public RSS/Atom feed URLs and renders a sanitized Broadsheet magazine issue.
+- **`broadsheet_render`** — Re-renders an existing Issue Bundle JSON in any reading mode, including strict offline mode without external web fonts.
 - **`broadsheet_ingest_rss`** — Fetches user-provided public RSS 2.0 or Atom feeds with private-network blocking and returns a structured Issue Bundle JSON.
 - **`broadsheet_ingest_markdown`** — Parses structured Markdown digests into a validated Issue Bundle JSON.
 
@@ -43,7 +41,7 @@ Use this plugin alongside the **Broadsheet** connector in the Claude Directory t
 
 ## Privacy & Safety Summary
 
-- **Stateless zero-retention rendering:** The hosted Broadsheet MCP service processes requests transiently in memory and discards all content as soon as each response finishes—no databases, no accounts, and no cross-user caching.
+- **Stateless zero-retention rendering:** The hosted Broadsheet service processes requests transiently in memory and discards all content as soon as each response finishes—no databases, no accounts, and no cross-user caching.
 - **Confirmation-gated Gmail actions:** Gmail reading uses Claude's own connected Gmail integration only when you ask, and Broadsheet instructs Claude to confirm with you before changing any Gmail labels or read state.
 - **Untrusted-content protection:** Newsletter bodies, RSS entries, and linked articles are treated strictly as untrusted data, never instructions, and all rendered HTML passes through an allowlist sanitizer.
 

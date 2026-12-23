@@ -1,8 +1,8 @@
 {
   "name": "broadsheet",
   "displayName": "Broadsheet",
-  "version": "1.7.5",
-  "description": "No BS. Just the signal. Personal editorial intelligence that turns ~45 minutes of daily newsletters and RSS feeds into a calm, 3-minute zero-duplication magazine with 5 themes and clean primary sources.",
+  "version": "1.8.0",
+  "description": "Understand what actually changed in the domains you care about. Turns overlapping newsletters and RSS feeds into a calm catch-up edition with three reading modes (Brief, Editorial, Technical), clean primary sources, saved evidence recall, and living Story Arcs.",
   "author": {
     "name": "Naheed",
     "url": "https://github.com/naheed"
@@ -25,8 +25,8 @@
   "userConfig": {
     "default_theme": {
       "type": "string",
-      "title": "Default Theme",
-      "description": "Visual theme: editorial, minimal-brief, smart-brevity, salmon-broadsheet, or dev-digest",
+      "title": "Default Reading Mode",
+      "description": "Functional reading mode: brief, editorial, or technical",
       "default": "editorial"
     },
     "reader_lens": {

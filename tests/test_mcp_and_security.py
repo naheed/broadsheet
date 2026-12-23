@@ -214,7 +214,7 @@ class TestSecurityAndSanitization(unittest.TestCase):
         self.assertNotIn("onerror=alert(1)", html_online)
         self.assertNotIn("javascript:alert", html_online)
 
-        html_mb = render_bundle(bundle, theme_name="minimal-brief", target="browser", offline=True)
+        html_mb = render_bundle(bundle, theme_name="brief", target="browser", offline=True)
         self.assertNotIn("<svg onload=alert(5)>", html_mb)
         self.assertNotIn("onerror=alert(4)", html_mb)
 
@@ -253,15 +253,38 @@ class TestMCPServerAndAppsUI(unittest.TestCase):
             "broadsheet_build",
             "broadsheet_delete_issue",
             "broadsheet_profile",
+            "broadsheet_memory",
         ):
             self.assertFalse(tools[mutating]["annotations"]["readOnlyHint"], f"{mutating} must have readOnlyHint=False")
         self.assertTrue(tools["broadsheet_delete_issue"]["annotations"]["destructiveHint"])
         self.assertFalse(tools["broadsheet_build"]["annotations"]["destructiveHint"])
 
-        # Verify profile schema includes priority_sources & gemini_share_url
+        # Verify profile schema includes priority_sources, gemini_share_url, and last_seen_at
         prof_props = tools["broadsheet_profile"]["inputSchema"]["properties"]["updates"]["properties"]
         self.assertIn("priority_sources", prof_props)
         self.assertIn("gemini_share_url", prof_props)
+        self.assertIn("last_seen_at", prof_props)
+
+        # Verify local-only broadsheet_memory roundtrip using temporary file
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"BROADSHEET_MEMORY": str(Path(td) / "mem.json")}):
+                cw = srv.call_tool("broadsheet_memory", {"action": "catchup_window"})
+                self.assertFalse(cw["isError"])
+                self.assertTrue(cw["structuredContent"]["is_first_run"])
+                upd = srv.call_tool(
+                    "broadsheet_memory",
+                    {
+                        "action": "update_arc",
+                        "title": "Test Arc",
+                        "milestone_headline": "Initial shift",
+                        "sources": [{"url": "https://example.org/a", "label": "A"}],
+                    },
+                )
+                self.assertFalse(upd["isError"])
+                rec = srv.call_tool("broadsheet_memory", {"action": "recall", "query": "Test Arc"})
+                self.assertEqual(len(rec["structuredContent"]["story_arcs"]), 1)
+                clr = srv.call_tool("broadsheet_memory", {"action": "clear"})
+                self.assertTrue(clr["structuredContent"]["cleared"])
 
         # Verify MCP Apps UI resource binding on magazine tools
         for ui_tool in ("broadsheet_build", "broadsheet_render", "broadsheet_get_issue"):
@@ -310,9 +333,11 @@ class TestMCPServerAndAppsUI(unittest.TestCase):
         )
         lines = [json.loads(ln) for ln in proc.stdout.strip().splitlines() if ln.strip()]
         self.assertEqual(len(lines), 2)
-        self.assertEqual(lines[0]["id"], 1)
-        self.assertEqual(lines[1]["id"], 2)
-        self.assertEqual(len(lines[1]["result"]["structuredContent"]["themes"]), 5)
+        self.assertEqual(len(lines[1]["result"]["structuredContent"]["themes"]), 3)
+        self.assertEqual(
+            {t["id"] for t in lines[1]["result"]["structuredContent"]["themes"]},
+            {"brief", "editorial", "technical"},
+        )
 
 
 class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
@@ -423,7 +448,7 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
                         "name": "broadsheet_render",
                         "arguments": {
                             "bundle": bundle,
-                            "theme": "dev-digest",
+                            "theme": "technical",
                             "target": "browser",
                             "offline": True,
                             "include_html": True,
@@ -432,7 +457,7 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
                 },
             )
             self.assertFalse(render_resp["result"]["isError"])
-            self.assertEqual(render_resp["result"]["structuredContent"]["theme"], "dev-digest")
+            self.assertEqual(render_resp["result"]["structuredContent"]["theme"], "technical")
             self.assertEqual(render_resp["result"]["structuredContent"]["external_font_urls"], [])
             self.assertEqual(render_resp["result"]["structuredContent"]["external_resource_urls"], [])
             explicit_text_obj = json.loads(render_resp["result"]["content"][0]["text"])
@@ -543,7 +568,7 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
                     "jsonrpc": "2.0",
                     "id": 6,
                     "method": "tools/call",
-                    "params": {"name": "broadsheet_build", "arguments": {"markdown": md_a, "theme": "smart-brevity"}},
+                    "params": {"name": "broadsheet_build", "arguments": {"markdown": md_a, "theme": "brief"}},
                 },
             )
             self.assertFalse(stateless["result"]["isError"])
@@ -1013,8 +1038,8 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         self.assertIsNotNone(m)
         node_check = (
             m.group(0)
-            + "\nconst res = extractToolObject({content: [{type: 'text', text: JSON.stringify({theme: 'dev-digest', bundle: {editions: [{}]}})}]});\n"
-            + "if (!res || res.theme !== 'dev-digest' || !res.bundle) process.exit(1);\n"
+            + "\nconst res = extractToolObject({content: [{type: 'text', text: JSON.stringify({theme: 'technical', bundle: {editions: [{}]}})}]});\n"
+            + "if (!res || res.theme !== 'technical' || !res.bundle) process.exit(1);\n"
         )
         subprocess.run(["node", "-e", node_check], check=True, capture_output=True)
 

@@ -25,7 +25,16 @@ from core.metrics import (  # noqa: E402
     filter_redundant_pull_quote,
     trim_tldr_echo,
 )
-from core.profile import load_profile, write_profile_template  # noqa: E402
+from core.memory import (  # noqa: E402
+    clear_memory,
+    filter_unseen_urls,
+    list_story_arcs,
+    mark_edition_seen,
+    recall_memory,
+    save_dispatch,
+    upsert_story_arc,
+)
+from core.profile import compute_catchup_window, load_profile, write_profile_template  # noqa: E402
 from core.rubrics import classify_rubric  # noqa: E402
 from core.schema import validate_bundle  # noqa: E402
 from core.urls import publisher_from_url, unwrap_url  # noqa: E402
@@ -119,21 +128,156 @@ class TestCoreUtilities(unittest.TestCase):
         kept = trim_tldr_echo(details_with_link, tldr)
         self.assertIn("https://example.org/paper", kept)
 
-    def test_profile_roundtrip(self) -> None:
+    def test_profile_roundtrip_and_catchup_window(self) -> None:
+        import datetime as dt
+
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "profile.json"
             write_profile_template(
                 p,
                 overrides={
                     "publication": "THE CUSTOM DISPATCH",
-                    "theme": "minimal-brief",
+                    "theme": "brief",
                     "reader_lens": "Staff Engineer Lens",
                 },
             )
             loaded = load_profile(str(p))
             self.assertEqual(loaded["publication"], "THE CUSTOM DISPATCH")
-            self.assertEqual(loaded["theme"], "minimal-brief")
+            self.assertEqual(loaded["theme"], "brief")
             self.assertEqual(loaded["reader_lens"], "Staff Engineer Lens")
+            self.assertEqual(loaded["last_seen_at"], "")
+
+        now = dt.datetime(2026, 12, 23, 12, 0, tzinfo=dt.timezone.utc)
+        # First run defaults to 24h / newer_than:1d
+        w_first = compute_catchup_window({"gmail_query": "label:Newsletters"}, now=now)
+        self.assertTrue(w_first["is_first_run"])
+        self.assertEqual(w_first["since_hours"], 24)
+        self.assertEqual(w_first["days"], 1)
+        self.assertEqual(w_first["gmail_query"], "newer_than:1d label:Newsletters")
+
+        # 4-day gap replaces stale newer_than:1d cleanly
+        four_days_ago = (now - dt.timedelta(days=4)).isoformat().replace("+00:00", "Z")
+        w_gap = compute_catchup_window(
+            {"gmail_query": "newer_than:1d label:Newsletters -category:promotions"},
+            memory_last_seen=four_days_ago,
+            now=now,
+        )
+        self.assertFalse(w_gap["is_first_run"])
+        self.assertEqual(w_gap["days"], 4)
+        self.assertEqual(w_gap["since_hours"], 96)
+        self.assertIn("newer_than:4d", w_gap["gmail_query"])
+        self.assertNotIn("newer_than:1d", w_gap["gmail_query"])
+
+        # 30-day gap clamps to 14 days
+        old = (now - dt.timedelta(days=30)).isoformat().replace("+00:00", "Z")
+        w_clamp = compute_catchup_window({"gmail_query": "label:Newsletters"}, memory_last_seen=old, now=now)
+        self.assertEqual(w_clamp["days"], 14)
+        self.assertEqual(w_clamp["since_hours"], 14 * 24)
+
+        # Explicit after: filter is preserved
+        w_after = compute_catchup_window({"gmail_query": "after:2026/12/01 label:Newsletters"}, memory_last_seen=four_days_ago, now=now)
+        self.assertEqual(w_after["gmail_query"], "after:2026/12/01 label:Newsletters")
+
+    def test_local_memory_saved_recall_arcs_and_cli(self) -> None:
+        md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
+        bundle = ingest_markdown(md, issue_number=7, timestamp_iso="2026-12-22T10:00:00Z")
+        with tempfile.TemporaryDirectory() as td:
+            mem_path = Path(td) / "memory.json"
+            prof_path = Path(td) / "profile.json"
+            write_profile_template(prof_path, overrides={"theme": "editorial"})
+
+            # mark_edition_seen hashes URLs and syncs Story Arc from Story 1
+            res = mark_edition_seen(bundle, memory_path=mem_path, timestamp_iso="2026-12-22T10:00:00Z")
+            self.assertGreaterEqual(res["urls_added"], 3)
+            self.assertEqual(res["arcs_updated"], ["open-weight-inference-economics"])
+
+            # Idempotent re-mark adds 0 duplicate URLs and keeps 1 milestone
+            res2 = mark_edition_seen(bundle, memory_path=mem_path, timestamp_iso="2026-12-22T11:00:00Z")
+            self.assertEqual(res2["urls_added"], 0)
+            arcs = list_story_arcs(status="active", memory_path=mem_path)
+            self.assertEqual(len(arcs), 1)
+            self.assertEqual(len(arcs[0]["milestones"]), 1)
+
+            # URL deduplication strips tracking params before matching
+            split = filter_unseen_urls(
+                [
+                    "https://example.org/openbench-2026?utm_source=newsletter",
+                    "https://example.org/brand-new-paper",
+                ],
+                memory_path=mem_path,
+            )
+            self.assertEqual(len(split["seen"]), 1)
+            self.assertEqual(split["unseen"], ["https://example.org/brand-new-paper"])
+
+            # Save dispatch strips HTML and drops unsafe javascript: URLs
+            story = dict(bundle["editions"][0]["stories"][0])
+            story["tldr_html"] = "<p>Hybrid MoE pricing hit $0.15/$0.45 per million.</p>"
+            story["links"] = list(story["links"]) + [
+                {"index": 9, "label": "Evil", "url": "javascript:alert(1)", "domain": "evil.test"}
+            ]
+            saved = save_dispatch(story, issue_date="2026-12-22", tags=["pricing"], memory_path=mem_path)
+            self.assertNotIn("<p>", saved["tldr"])
+            self.assertTrue(all(lk["url"].startswith("https://") for lk in saved["sources"]))
+
+            # Recall ranks matches across saved dispatches & arcs
+            hits = recall_memory("open-weight pricing", memory_path=mem_path)
+            self.assertEqual(len(hits["saved_dispatches"]), 1)
+            self.assertEqual(len(hits["story_arcs"]), 1)
+
+            # Manual upsert_story_arc appends second milestone cleanly
+            upsert_story_arc(
+                "Open-Weight Inference Economics",
+                milestone_headline="FP8 kernels cut TTFT under 150ms",
+                delta="Follow-up benchmark lowered latency another 17%.",
+                sources=[{"url": "https://example.org/fp8-update", "label": "FP8 Update"}],
+                date_iso="2026-12-23",
+                memory_path=mem_path,
+            )
+            arcs_after = list_story_arcs(status="active", memory_path=mem_path)
+            self.assertEqual(len(arcs_after[0]["milestones"]), 2)
+
+            # Verify CLI subprocess round-trip (catchup-window, mark-seen, save, recall, arcs, memory-clear)
+            issue_file = Path(td) / "issue.json"
+            issue_file.write_text(json.dumps(bundle), encoding="utf-8")
+            cli = [sys.executable, str(SCRIPTS_DIR / "cli.py")]
+
+            cw = subprocess.run(
+                cli + ["catchup-window", "--profile", str(prof_path), "--memory", str(mem_path), "--json"],
+                capture_output=True, text=True, check=True,
+            )
+            cw_data = json.loads(cw.stdout)
+            self.assertIn("Open-Weight Inference Economics", cw_data["active_arcs"])
+
+            subprocess.run(
+                cli + ["mark-seen", str(issue_file), "--profile", str(prof_path), "--memory", str(mem_path)],
+                capture_output=True, text=True, check=True,
+            )
+            subprocess.run(
+                cli + ["save", str(issue_file), "--story", "2", "--tag", "capex", "--memory", str(mem_path)],
+                capture_output=True, text=True, check=True,
+            )
+            rec = subprocess.run(
+                cli + ["recall", "capex", "--memory", str(mem_path), "--json"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(len(json.loads(rec.stdout)["saved_dispatches"]), 1)
+
+            arcs_cli = subprocess.run(
+                cli + ["arcs", "list", "--memory", str(mem_path), "--json"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(len(json.loads(arcs_cli.stdout)["story_arcs"]), 1)
+
+            subprocess.run(
+                cli + ["arcs", "add", "--title", "Grid Storage", "--headline", "Pilot complete", "--url", "https://example.edu/grid", "--memory", str(mem_path)],
+                capture_output=True, text=True, check=True,
+            )
+            subprocess.run(
+                cli + ["memory-clear", "--memory", str(mem_path)],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertFalse(mem_path.exists())
+            self.assertFalse(clear_memory(mem_path))
 
 
 class TestIngestionAndRendering(unittest.TestCase):
@@ -176,6 +320,7 @@ class TestIngestionAndRendering(unittest.TestCase):
 
         st0 = ed["stories"][0]
         self.assertEqual(st0["rubric"], "ENGINEERING & CRAFT")
+        self.assertEqual(st0["arc"], "Open-Weight Inference Economics")
         self.assertEqual(st0["stats"][0], {"value": "$0.15 / $0.45", "label": "HYBRID MOE PER 1M TOKENS"})
         self.assertEqual(
             st0["pull_quote"],
@@ -189,14 +334,7 @@ class TestIngestionAndRendering(unittest.TestCase):
 
         themes = list_themes()
         theme_ids = {t["id"] for t in themes}
-        expected_themes = {
-            "editorial",
-            "minimal-brief",
-            "smart-brevity",
-            "salmon-broadsheet",
-            "dev-digest",
-        }
-        self.assertTrue(expected_themes.issubset(theme_ids), f"Missing themes: {expected_themes - theme_ids}")
+        self.assertEqual(theme_ids, {"brief", "editorial", "technical"})
 
         for tid in sorted(theme_ids):
             rendered_agy = render_bundle(bundle, theme_name=tid, target="antigravity")
@@ -209,13 +347,10 @@ class TestIngestionAndRendering(unittest.TestCase):
             if tid == "editorial":
                 self.assertIn('data-mode="focus"', rendered_agy)
                 self.assertIn("renderFocusStory", rendered_agy)
-            elif tid == "salmon-broadsheet":
-                self.assertIn("kpiTickerSection", rendered_agy)
-                self.assertIn('data-paper-choice="salmon"', rendered_agy)
-            elif tid == "dev-digest":
+            elif tid == "technical":
                 self.assertIn("indexTableWrap", rendered_agy)
                 self.assertIn("Primary Artifacts (Pinned First)", rendered_agy)
-            elif tid == "smart-brevity":
+            elif tid == "brief":
                 self.assertIn("wordTimerBadge", rendered_agy)
                 self.assertIn("The big picture:", rendered_agy)
 

@@ -55,22 +55,22 @@ POSITIVE_TEST_CASES = [
         ),
     },
     {
-        "description": "Re-render this Broadsheet Issue Bundle in the dev-digest and smart-brevity themes.",
-        "prompt": "Re-render this Broadsheet Issue Bundle in the dev-digest and smart-brevity themes.",
+        "description": "Re-render this Broadsheet Issue Bundle in the technical and brief modes.",
+        "prompt": "Re-render this Broadsheet Issue Bundle in the technical and brief modes.",
         "tools_triggered": "broadsheet_render",
         "expected_behavior": (
             "Triggers broadsheet_render statelessly with the supplied Issue Bundle JSON, pinning "
-            "Primary and Paper links first in dev-digest and displaying the reading-time header "
-            "and expandable drawers in smart-brevity."
+            "Primary and Paper links first in technical mode and displaying the reading-time header "
+            "and expandable drawers in brief mode."
         ),
     },
     {
-        "description": "Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the salmon-broadsheet theme.",
-        "prompt": "Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the salmon-broadsheet theme.",
+        "description": "Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the technical mode.",
+        "prompt": "Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the technical mode.",
         "tools_triggered": "broadsheet_build",
         "expected_behavior": (
             "Triggers broadsheet_build with rss_urls, fetches the public Atom feed, strips raw HTML "
-            "and tracking parameters, classifies story beats, and renders the Salmon Broadsheet magazine."
+            "and tracking parameters, classifies story beats, and renders the Technical magazine view."
         ),
     },
     {
@@ -83,13 +83,12 @@ POSITIVE_TEST_CASES = [
         ),
     },
     {
-        "description": "List all available Broadsheet reading themes and recommend one for a 90-second commute.",
-        "prompt": "List all available Broadsheet reading themes and recommend one for a 90-second commute.",
+        "description": "List all available Broadsheet reading modes and recommend one for a 90-second scan.",
+        "prompt": "List all available Broadsheet reading modes and recommend one for a 90-second scan.",
         "tools_triggered": "broadsheet_list_themes",
         "expected_behavior": (
-            "Triggers broadsheet_list_themes and returns all 5 built-in themes (editorial, "
-            "smart-brevity, salmon-broadsheet, minimal-brief, dev-digest) with descriptions, "
-            "recommending smart-brevity for fast scanning."
+            "Triggers broadsheet_list_themes and returns all 3 built-in reading modes (brief, "
+            "editorial, technical) with descriptions, recommending brief for fast scanning."
         ),
     },
 ]
@@ -192,7 +191,7 @@ def build_zip(
     allow_missing_demo: bool = False,
 ) -> Path:
     manifest = validate_codex_package(repo_root)
-    version = manifest.get("version", "1.7.5")
+    version = manifest.get("version", "1.8.0")
     suffix = "-remote-mcp" if mcp_url else ""
     out = output_path or (repo_root / "dist" / f"broadsheet-openai-plugin-v{version}{suffix}.zip")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -240,9 +239,9 @@ def build_zip(
                 "publication": {
                     "release_notes": (
                         f"Broadsheet v{version}: stateless multi-instance Streamable HTTP MCP server, "
-                        "interactive 5-theme magazine viewer (ui://broadsheet/magazine), "
-                        "DNS-pinned SSRF protection, safe proxy-chain rate limiting, HTML/URL sanitization, "
-                        "and offline rendering."
+                        "interactive 3-mode magazine viewer (brief, editorial, technical at ui://broadsheet/magazine), "
+                        "Story Arc badges, DNS-pinned SSRF protection, safe proxy-chain rate limiting, "
+                        "HTML/URL sanitization, and offline rendering."
                     )
                 },
             }

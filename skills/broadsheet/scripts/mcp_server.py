@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Broadsheet MCP Server — zero-dependency Model Context Protocol server (stdio + Streamable HTTP).
 
-Exposes Broadsheet's decoupled editorial ingestion, 5-theme magazine renderer, and
+Exposes Broadsheet's decoupled editorial ingestion, 3-mode magazine renderer, and
 MCP Apps interactive magazine UI (ui://broadsheet/magazine) to Claude Desktop,
 Claude Code, OpenAI Codex, ChatGPT, OpenAI Agents SDK, and Cursor using Python 3.10+
 standard library only.
@@ -42,8 +42,22 @@ SKILL_ROOT = SCRIPTS_DIR.parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from core.memory import (  # noqa: E402
+    clear_memory,
+    list_story_arcs,
+    load_memory,
+    mark_edition_seen,
+    recall_memory,
+    save_dispatch,
+    upsert_story_arc,
+)
 from core.net import URLSecurityError, validate_public_url  # noqa: E402
-from core.profile import load_profile, write_profile_template  # noqa: E402
+from core.profile import (  # noqa: E402
+    compute_catchup_window,
+    load_profile,
+    update_last_seen,
+    write_profile_template,
+)
 from core.sanitize import sanitize_bundle_for_render  # noqa: E402
 from core.schema import compact_bundle_for_render, validate_bundle  # noqa: E402
 from ingest.gemini_share_adapter import ALLOWED_SHARE_HOSTS  # noqa: E402
@@ -52,7 +66,7 @@ from ingest.rss_adapter import ingest_rss  # noqa: E402
 from render.engine import list_themes, render_bundle, scan_external_resource_urls  # noqa: E402
 
 SERVER_NAME = "broadsheet"
-SERVER_VERSION = "1.7.6"
+SERVER_VERSION = "1.8.0"
 SUPPORTED_PROTOCOL_VERSIONS = {
     "2025-11-25",
     "2025-06-18",
@@ -61,12 +75,13 @@ SUPPORTED_PROTOCOL_VERSIONS = {
 }
 DEFAULT_PROTOCOL_VERSION = "2025-06-18"
 SERVER_INSTRUCTIONS = (
-    "Broadsheet is a personal editorial reader and magazine publisher that transforms "
-    "structured news digests, reading notes, and public RSS/Atom feeds into calm, "
-    "zero-duplication editions with key figures, role-tailored takeaways, canonical "
-    "primary-source citations, and an interactive five-theme magazine viewer. Use it "
-    "when the user wants to compile, organize, or read news briefings, feeds, or "
-    "editorial summaries in a magazine layout, or switch reading themes."
+    "Broadsheet is a personal editorial reader and magazine publisher that compresses "
+    "subscribed news digests, reading notes, and public RSS/Atom feeds into calm, "
+    "zero-duplication catch-up editions with verified key figures, role-tailored takeaways, "
+    "canonical primary-source citations, and an interactive magazine viewer with three "
+    "comprehension modes (Brief, Editorial, and Technical). Use it when the user wants to "
+    "catch up on news briefings, feeds, or editorial summaries, or switch between Brief, "
+    "Editorial, and Technical reading modes."
 )
 
 LOCAL_STDIO_SESSION_ID = "local-stdio"
@@ -95,6 +110,7 @@ ALLOWED_PROFILE_KEYS = {
     "digested_label",
     "gemini_share_url",
     "issue_count",
+    "last_seen_at",
 }
 
 
@@ -355,11 +371,9 @@ class BroadsheetMCPServer:
     # ------------------------------------------------------------------
     def list_tools(self) -> list[dict[str, Any]]:
         theme_ids = [t["id"] for t in list_themes()] or [
+            "brief",
             "editorial",
-            "smart-brevity",
-            "salmon-broadsheet",
-            "minimal-brief",
-            "dev-digest",
+            "technical",
         ]
         ui_meta = self._ui_meta()
 
@@ -367,8 +381,8 @@ class BroadsheetMCPServer:
             {
                 "name": "broadsheet_list_themes",
                 "description": (
-                    "List all 5 built-in Broadsheet magazine visual themes with descriptions, "
-                    "persona fit, and signature layout features."
+                    "List all 3 built-in Broadsheet reading modes (brief, editorial, technical) "
+                    "with descriptions, comprehension fit, and layout features."
                 ),
                 "annotations": {
                     "title": "List Broadsheet Themes",
@@ -512,8 +526,9 @@ class BroadsheetMCPServer:
                 "name": "broadsheet_render",
                 "description": (
                     "Render an Issue Bundle JSON (supplied directly or referenced by session issue_id) "
-                    "into a sanitized interactive magazine using any of Broadsheet's 5 themes, "
-                    "updating the session cache and displaying in the interactive MCP Apps viewer."
+                    "into a sanitized interactive magazine using any of Broadsheet's 3 reading modes "
+                    "(brief, editorial, technical), updating the session cache and displaying in the "
+                    "interactive MCP Apps viewer."
                 ),
                 "annotations": {
                     "title": "Render Issue to Interactive Magazine",
@@ -675,8 +690,9 @@ class BroadsheetMCPServer:
                 ),
                 "broadsheet_render": (
                     "Statelessly render a supplied Issue Bundle JSON into a sanitized interactive "
-                    "magazine using any of Broadsheet's 5 themes, displaying it in the MCP Apps "
-                    "viewer with zero server retention. Pass include_html=true to also inspect raw HTML."
+                    "magazine using any of Broadsheet's 3 reading modes (brief, editorial, technical), "
+                    "displaying it in the MCP Apps viewer with zero server retention. Pass "
+                    "include_html=true to also inspect raw HTML."
                 ),
                 "broadsheet_build": (
                     "Stateless ingest and render with zero server retention: pass structured markdown "
@@ -794,7 +810,7 @@ class BroadsheetMCPServer:
                                 "description": (
                                     "Allowed keys for action='set': publication, subtitle, reader_lens, "
                                     "theme, rss_feeds, priority_sources, gmail_query, digested_label, "
-                                    "gemini_share_url, issue_count."
+                                    "gemini_share_url, issue_count, last_seen_at."
                                 ),
                                 "additionalProperties": False,
                                 "properties": {
@@ -808,6 +824,7 @@ class BroadsheetMCPServer:
                                     "digested_label": {"type": "string"},
                                     "gemini_share_url": {"type": "string"},
                                     "issue_count": {"type": "integer", "minimum": 1, "maximum": 30},
+                                    "last_seen_at": {"type": "string"},
                                 },
                             },
                         },
@@ -821,6 +838,58 @@ class BroadsheetMCPServer:
                         },
                         "required": ["profile"],
                     },
+                }
+            )
+            tools.append(
+                {
+                    "name": "broadsheet_memory",
+                    "description": (
+                        "Manage local-only reading memory, lean-in catch-up window, saved dispatches, "
+                        "and living Story Arcs in ~/.config/broadsheet/memory.json (never stores email "
+                        "bodies or credentials; local stdio mode only)."
+                    ),
+                    "annotations": {
+                        "title": "Manage Local Broadsheet Memory",
+                        "readOnlyHint": False,
+                        "destructiveHint": False,
+                        "idempotentHint": False,
+                        "openWorldHint": False,
+                    },
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "action": {
+                                "type": "string",
+                                "enum": [
+                                    "catchup_window",
+                                    "mark_seen",
+                                    "save_dispatch",
+                                    "recall",
+                                    "list_arcs",
+                                    "update_arc",
+                                    "clear",
+                                ],
+                            },
+                            "bundle": {"type": "object", "description": "Issue Bundle JSON for mark_seen."},
+                            "story": {"type": "object", "description": "Story object for save_dispatch."},
+                            "issue_date": {"type": "string"},
+                            "tags": {"type": "array", "items": {"type": "string"}},
+                            "arc_title": {"type": "string"},
+                            "query": {"type": "string"},
+                            "kind": {"type": "string", "enum": ["all", "saved", "arcs"], "default": "all"},
+                            "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
+                            "status": {"type": "string", "enum": ["active", "archived", "all"], "default": "active"},
+                            "title": {"type": "string"},
+                            "milestone_headline": {"type": "string"},
+                            "delta": {"type": "string"},
+                            "sources": {"type": "array", "items": {"type": "object"}},
+                            "rubric": {"type": "string"},
+                            "date_iso": {"type": "string"},
+                        },
+                        "required": ["action"],
+                        "additionalProperties": False,
+                    },
+                    "outputSchema": {"type": "object"},
                 }
             )
         return tools
@@ -1139,6 +1208,67 @@ class BroadsheetMCPServer:
                 return {"profile": load_profile(str(saved)), "saved_path": str(saved)}
             raise ValueError(f"Unsupported profile action '{action}'.")
 
+        if name == "broadsheet_memory":
+            if self.remote_mode:
+                raise ValueError("Local reading memory is disabled in remote HTTP mode.")
+            action = str(args.get("action") or "")
+            if action == "catchup_window":
+                profile = load_profile()
+                mem = load_memory()
+                window = compute_catchup_window(profile, memory_last_seen=mem.get("last_seen_at", ""))
+                active_arcs = [a["title"] for a in list_story_arcs(status="active")]
+                return {**window, "active_arcs": active_arcs}
+            if action == "mark_seen":
+                bundle = args.get("bundle")
+                if not isinstance(bundle, dict):
+                    raise ValueError("'bundle' must be a valid Issue Bundle JSON object.")
+                errors = validate_bundle(bundle)
+                if errors:
+                    raise ValueError("Invalid Issue Bundle JSON: " + "; ".join(errors))
+                res = mark_edition_seen(bundle)
+                updated_prof, _ = update_last_seen(timestamp_iso=res["last_seen_at"])
+                if updated_prof is not None:
+                    res["profile_updated"] = str(updated_prof)
+                return res
+            if action == "save_dispatch":
+                story = args.get("story")
+                if not isinstance(story, dict):
+                    raise ValueError("'story' must be a story object.")
+                tags = args.get("tags") if isinstance(args.get("tags"), list) else None
+                record = save_dispatch(
+                    story,
+                    issue_date=str(args.get("issue_date") or ""),
+                    tags=tags,
+                    arc_title=str(args.get("arc_title") or ""),
+                )
+                return {"saved": record}
+            if action == "recall":
+                return recall_memory(
+                    str(args.get("query") or ""),
+                    kind=str(args.get("kind") or "all"),
+                    limit=int(args.get("limit") or 10),
+                )
+            if action == "list_arcs":
+                return {"story_arcs": list_story_arcs(status=str(args.get("status") or "active"))}
+            if action == "update_arc":
+                title = str(args.get("title") or "").strip()
+                if not title:
+                    raise ValueError("'title' is required for action='update_arc'.")
+                sources = args.get("sources") if isinstance(args.get("sources"), list) else None
+                arc = upsert_story_arc(
+                    title,
+                    milestone_headline=str(args.get("milestone_headline") or ""),
+                    delta=str(args.get("delta") or ""),
+                    sources=sources,
+                    rubric=str(args.get("rubric") or ""),
+                    date_iso=str(args.get("date_iso") or ""),
+                    status=str(args.get("status") or "active"),
+                )
+                return {"story_arc": arc}
+            if action == "clear":
+                return {"cleared": clear_memory()}
+            raise ValueError(f"Unsupported memory action '{action}'.")
+
         raise ValueError(f"Unknown tool '{name}'.")
 
     # ------------------------------------------------------------------
@@ -1155,8 +1285,9 @@ class BroadsheetMCPServer:
                 "uri": MCP_APP_URI,
                 "name": "Broadsheet Interactive Magazine Viewer",
                 "description": (
-                    "MCP Apps interactive magazine widget supporting all 5 Broadsheet themes, "
-                    "Focus Mode, Executive Brief, key figures, and primary source citations."
+                    "MCP Apps interactive magazine widget supporting all 3 Broadsheet reading modes "
+                    "(Brief, Editorial, Technical), Focus Mode, Compact view, key figures, Story Arc "
+                    "badges, and primary source citations."
                 ),
                 "mimeType": MCP_APP_MIME,
                 "_meta": {
@@ -1168,8 +1299,8 @@ class BroadsheetMCPServer:
             },
             {
                 "uri": "broadsheet://themes",
-                "name": "Broadsheet Themes",
-                "description": "Catalog of all built-in Broadsheet reading themes.",
+                "name": "Broadsheet Reading Modes",
+                "description": "Catalog of all built-in Broadsheet reading modes (brief, editorial, technical).",
                 "mimeType": "application/json",
             },
             {
@@ -1200,7 +1331,7 @@ class BroadsheetMCPServer:
                             {
                                 "uri": f"broadsheet://issues/{issue_id}/html",
                                 "name": f"{pub} ({issue_id} HTML)",
-                                "description": f"Rendered magazine HTML ({item['theme']} theme).",
+                                "description": f"Rendered magazine HTML ({item['theme']} mode).",
                                 "mimeType": "text/html",
                             }
                         )
@@ -1263,7 +1394,7 @@ class BroadsheetMCPServer:
                 "arguments": [
                     {
                         "name": "theme",
-                        "description": "Preferred visual theme (editorial, smart-brevity, salmon-broadsheet, minimal-brief, dev-digest).",
+                        "description": "Preferred reading mode (brief, editorial, or technical).",
                         "required": False,
                     },
                     {

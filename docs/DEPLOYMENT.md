@@ -10,7 +10,7 @@ Use this runbook when you want to self-host a public HTTPS Streamable HTTP MCP e
 
 Launching `mcp_server.py --transport http` automatically enables remote-safe hardening (full threat model in [`docs/SECURITY.md`](SECURITY.md)):
 
-- **100% stateless across instances (default):** Zero cross-instance session loss, zero scale-to-zero breakage, and zero user content retained in RAM after each HTTP response completes. Live 5-theme switching runs client-side in `ui://broadsheet/magazine` or statelessly via `broadsheet_render(bundle=...)`. *(Optional `--stateful-sessions` remains available for single-instance dev deployments.)*
+- **100% stateless across instances (default):** Zero cross-instance session loss, zero scale-to-zero breakage, and zero user content retained in RAM after each HTTP response completes. Live 3-mode switching (`brief`, `editorial`, `technical`) runs client-side in `ui://broadsheet/magazine` or statelessly via `broadsheet_render(bundle=...)`. *(Optional `--stateful-sessions` remains available for single-instance dev deployments.)*
 - **Filesystem writes disabled:** Local `output_path` and `broadsheet_profile` are disabled; RSS ingestion enforces `allow_local_files=False`.
 - **Network &amp; abuse protection:** DNS-pinned SSRF validation, streaming payload caps, XXE rejection, socket read timeouts (`408`), concurrent request cap (`503` + `Retry-After`), and rightmost trusted-proxy hop rate limiting (`429`).
 

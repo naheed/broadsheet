@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
+import math
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -19,12 +22,13 @@ DEFAULT_PROFILE: dict[str, Any] = {
     "subtitle": DEFAULT_SUBTITLE,
     "reader_lens": DEFAULT_READER_LENS,
     "theme": "editorial",
-    "gmail_query": 'newer_than:1d (newsletter OR Substack OR digest) -category:promotions',
+    "gmail_query": "(newsletter OR Substack OR digest) -category:promotions",
     "digested_label": "",
     "priority_sources": [],
     "rss_feeds": [],
     "gemini_share_url": "",
     "issue_count": 5,
+    "last_seen_at": "",
 }
 
 
@@ -72,3 +76,105 @@ def write_profile_template(target_path: Path, overrides: dict[str, Any] | None =
     target_path.parent.mkdir(parents=True, exist_ok=True)
     target_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return target_path
+
+
+def _parse_iso_utc(raw: str | None) -> dt.datetime | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if not s:
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt.timezone.utc)
+    return parsed.astimezone(dt.timezone.utc)
+
+
+def compute_catchup_window(
+    profile: dict[str, Any],
+    *,
+    memory_last_seen: str = "",
+    now: dt.datetime | None = None,
+    min_hours: int = 24,
+    max_days: int = 14,
+) -> dict[str, Any]:
+    """Compute a guilt-free lean-in catch-up window since the reader's last check-in."""
+    now_utc = (now or dt.datetime.now(dt.timezone.utc))
+    if now_utc.tzinfo is None:
+        now_utc = now_utc.replace(tzinfo=dt.timezone.utc)
+    else:
+        now_utc = now_utc.astimezone(dt.timezone.utc)
+
+    candidates = [
+        d for d in (_parse_iso_utc(memory_last_seen), _parse_iso_utc(str(profile.get("last_seen_at") or "")))
+        if d is not None
+    ]
+    latest = max(candidates) if candidates else None
+
+    if latest is None:
+        since_hours = max(1, min_hours)
+        days = max(1, min(max_days, math.ceil(since_hours / 24)))
+        is_first_run = True
+        window_label = "last 24 hours" if since_hours == 24 else f"last {since_hours} hours"
+        last_seen_iso = ""
+    else:
+        elapsed_hours = max(0.0, (now_utc - latest).total_seconds() / 3600.0)
+        clamped_hours = min(float(max_days * 24), max(float(min_hours), elapsed_hours))
+        since_hours = int(math.ceil(clamped_hours))
+        days = max(1, min(max_days, math.ceil(since_hours / 24)))
+        is_first_run = False
+        if days == 1:
+            window_label = "last 24 hours"
+        else:
+            window_label = f"since last check-in ({days} days)"
+        last_seen_iso = latest.isoformat().replace("+00:00", "Z")
+
+    base_query = str(profile.get("gmail_query") or DEFAULT_PROFILE["gmail_query"]).strip()
+    if re.search(r"\bafter:\S+", base_query):
+        gmail_query = base_query
+    else:
+        stripped = re.sub(r"\bnewer_than:\S+\s*", "", base_query).strip()
+        gmail_query = f"newer_than:{days}d {stripped}".strip() if stripped else f"newer_than:{days}d"
+
+    return {
+        "last_seen_at": last_seen_iso,
+        "now": now_utc.isoformat().replace("+00:00", "Z"),
+        "since_hours": since_hours,
+        "days": days,
+        "is_first_run": is_first_run,
+        "window_label": window_label,
+        "gmail_query": gmail_query,
+    }
+
+
+def update_last_seen(
+    profile_path: Path | None = None,
+    *,
+    timestamp_iso: str | None = None,
+) -> tuple[Path | None, str]:
+    """Update `last_seen_at` in an existing/explicit profile without clobbering other fields."""
+    ts_dt = _parse_iso_utc(timestamp_iso) if timestamp_iso else dt.datetime.now(dt.timezone.utc)
+    if ts_dt is None:
+        ts_dt = dt.datetime.now(dt.timezone.utc)
+    ts_str = ts_dt.isoformat().replace("+00:00", "Z")
+
+    target: Path | None
+    if profile_path is not None:
+        target = Path(profile_path).expanduser()
+    else:
+        target = resolve_profile_path()
+    if target is None:
+        return None, ts_str
+
+    current = dict(DEFAULT_PROFILE)
+    if target.exists():
+        raw = json.loads(target.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            current.update(raw)
+    current["last_seen_at"] = ts_str
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(current, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return target, ts_str

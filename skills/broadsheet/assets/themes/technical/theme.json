@@ -1,0 +1,6 @@
+{
+  "id": "technical",
+  "displayName": "Technical (Primary Sources First)",
+  "version": "1.8.0",
+  "description": "Verification-first engineering and research reader with a front-page release index, PRIMARY and PAPER links pinned first, and keyboard (j/k/Enter) navigation."
+}

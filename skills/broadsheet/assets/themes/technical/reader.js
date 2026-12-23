@@ -75,7 +75,7 @@ function render() {
   const pub = MAGAZINE_DATA.publication || "Broadsheet";
   document.getElementById("pubWordmark").textContent = pub.toLowerCase().replace(/\s+/g, "-");
   document.getElementById("issueHeading").textContent = `${pub} #${ed.issue_number} — ${ed.date_display}`;
-  document.getElementById("footerBrand").textContent = `${pub.toLowerCase().replace(/\s+/g, "-")} :: dev-digest`;
+  document.getElementById("footerBrand").textContent = `${pub.toLowerCase().replace(/\s+/g, "-")} :: technical`;
   document.getElementById("savedBadge").textContent = String(state.bookmarks.size);
   const sBtn = document.getElementById("savedBtn");
   sBtn.setAttribute("aria-pressed", String(state.savedOnly));

@@ -31,10 +31,10 @@ jobs:
           python3 tools/build_openai_zip.py --mcp-url https://mcp.example.com/mcp --demo-url https://example.com/demo.mp4 /tmp/broadsheet-remote.zip
           python3 -m zipfile -t /tmp/broadsheet-remote.zip
 
-      - name: Smoke-test CLI build across all 5 themes (antigravity, browser & offline)
+      - name: Smoke-test CLI build across all 3 reading modes (antigravity, browser & offline)
         run: |
           python3 skills/broadsheet/scripts/cli.py themes
-          for theme in editorial minimal-brief smart-brevity salmon-broadsheet dev-digest; do
+          for theme in brief editorial technical; do
             python3 skills/broadsheet/scripts/cli.py build \
               --from markdown examples/sample-digest.md \
               --theme "$theme" --target antigravity -o "/tmp/ci-${theme}-agy.html"

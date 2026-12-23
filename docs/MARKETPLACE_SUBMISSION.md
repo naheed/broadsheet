@@ -73,8 +73,8 @@ Live production endpoint: **`https://broadsheet-mcp.cloud.run/mcp`** (deployed v
 ### Step 2 — Record the 60-Second Demo Walkthrough
 Upload a reviewer-accessible recording covering:
 1. **0:00–0:15 (The Problem):** Show overlapping newsletters, then invoke Broadsheet (`broadsheet_build`).
-2. **0:15–0:35 (Interactive Magazine):** Show the rendered `editorial` issue inside ChatGPT's interactive MCP Apps widget—highlight the calm masthead, drop cap, `Why It Matters` lens, `By the Numbers`, and numbered primary sources.
-3. **0:35–0:50 (Live Theme Switching):** Switch to `smart-brevity` and `dev-digest` directly from the same issue.
+2. **0:15–0:35 (Interactive Magazine):** Show the rendered `editorial` issue inside ChatGPT's interactive MCP Apps widget—highlight the calm masthead, drop cap, `Why It Matters` lens, `By the Numbers`, Story Arc badge, and numbered primary sources.
+3. **0:35–0:50 (Live Mode Switching):** Switch to `brief` and `technical` directly from the same issue.
 4. **0:50–1:00 (Privacy &amp; Safety):** Briefly show `PRIVACY.md` (stateless zero-retention execution), `--offline` mode, and confirmation-gated Gmail labeling.
 
 ### Step 3 — Build &amp; Validate the Submission ZIP
@@ -84,7 +84,7 @@ python3 tools/build_openai_zip.py \
   --mcp-url https://broadsheet-mcp.cloud.run/mcp \
   --demo-url https://YOUR-DEMO-VIDEO-URL
 
-python3 -m zipfile -t dist/broadsheet-openai-plugin-v1.7.5-remote-mcp.zip
+python3 -m zipfile -t dist/broadsheet-openai-plugin-v1.8.0-remote-mcp.zip
 ```
 Automated checks enforced by [`build_openai_zip.py`](../tools/build_openai_zip.py):
 - `interface.shortDescription` ≤ 30 chars (`"Newsletter-to-magazine reader"` — 29 chars)
@@ -96,7 +96,7 @@ Automated checks enforced by [`build_openai_zip.py`](../tools/build_openai_zip.p
 - Zero `__pycache__` or `.pyc` files.
 
 ### Step 4 — Domain Verification &amp; Portal Submission
-1. Open the OpenAI Platform Plugins dashboard (verified individual/business identity), upload `dist/broadsheet-openai-plugin-v1.7.5-remote-mcp.zip`, and wait for package validation.
+1. Open the OpenAI Platform Plugins dashboard (verified individual/business identity), upload `dist/broadsheet-openai-plugin-v1.8.0-remote-mcp.zip`, and wait for package validation.
 2. Copy the domain-verification token for `/.well-known/openai-apps-challenge` and deploy it on Cloud Run (`us-east1`) per [`docs/DEPLOYMENT.md`](DEPLOYMENT.md#3-custom-domain--openai-domain-verification).
 3. Run **Scan Tools** in the portal, verify the 5 positive + 3 negative reviewer test cases below imported cleanly, complete policy attestations, and **Submit for review**.
 
@@ -104,10 +104,10 @@ Automated checks enforced by [`build_openai_zip.py`](../tools/build_openai_zip.p
 
 #### 5 Positive Test Cases (`description`, `prompt`, `tools_triggered`, `expected_behavior`)
 1. **`broadsheet_build` — Markdown to Magazine (`editorial`):** *"Build a Broadsheet magazine in the editorial theme from this multi-story newsletter digest."* Returns validated Issue Bundle JSON and renders the interactive magazine viewer (`ui://broadsheet/magazine`) with drop caps, `Why It Matters`, `By the Numbers`, and numbered primary sources.
-2. **`broadsheet_render` — Stateless Theme Switching:** *"Re-render this Broadsheet Issue Bundle in the dev-digest and smart-brevity themes."* Renders statelessly across any instance, pinning `PRIMARY`/`PAPER` links first in `dev-digest` and showing the skim timer in `smart-brevity`.
-3. **`broadsheet_build` — Public RSS/Atom Feed:** *"Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the salmon-broadsheet theme."* Fetches the public feed, strips HTML and tracking parameters, classifies beats, and renders Salmon Broadsheet.
+2. **`broadsheet_render` — Stateless Mode Switching:** *"Re-render this Broadsheet Issue Bundle in the technical and brief modes."* Renders statelessly across any instance, pinning `PRIMARY`/`PAPER` links first in `technical` mode and showing the reading-time header and expandable drawers in `brief` mode.
+3. **`broadsheet_build` — Public RSS/Atom Feed:** *"Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the technical mode."* Fetches the public feed, strips HTML and tracking parameters, classifies beats, and renders the Technical magazine view.
 4. **`broadsheet_render` — Strict Offline Mode:** *"Render this Broadsheet Issue Bundle for browser viewing with offline mode enabled."* Returns self-contained HTML with zero `fonts.googleapis.com` or `fonts.gstatic.com` links.
-5. **`broadsheet_list_themes` — Theme Discovery:** *"List all available Broadsheet reading themes and recommend one for a 90-second commute."* Returns all 5 built-in themes with descriptions and recommends `smart-brevity`.
+5. **`broadsheet_list_themes` — Mode Discovery:** *"List all available Broadsheet reading modes and recommend one for a 90-second scan."* Returns all 3 built-in reading modes (`brief`, `editorial`, `technical`) with descriptions and recommends `brief`.
 
 #### 3 Negative Test Cases (`description`, `prompt`, `expected_behavior`)
 1. **Out-of-Scope General Query:** *"What is the weather forecast for Seattle tomorrow?"* — No Broadsheet tool should trigger; handled directly by the assistant.
@@ -124,7 +124,7 @@ Covers the consumer **Gemini app** (`@Broadsheet`) and **Google Search AI Mode**
 - `initialize` returns concise, policy-compliant `instructions` (`SERVER_INSTRUCTIONS` in [`mcp_server.py`](../skills/broadsheet/scripts/mcp_server.py)).
 - Path-versioned Streamable HTTP endpoint live at **`https://broadsheet-mcp.cloud.run/mcp/v1`** (coexists with `/mcp` so future `/mcp/v2` schema updates never break published v1 snapshots).
 - Domain verification route **`/.well-known/google-connected-apps`** returns `{"verification_tokens":[...]}` (`application/json`, `200 OK`, no redirects) via `BROADSHEET_GOOGLE_CONNECTED_APPS_TOKENS`.
-- Interactive MCP Apps widget ([`magazine.html`](../skills/broadsheet/assets/mcp_app/magazine.html)) parses `content[].text` JSON when `structuredContent` is absent, uses inline theme pill buttons (zero `<select>` dropdowns), sizes naturally without `min-height: 100vh`, emits `ui/notifications/size-changed`, and marks all external publisher links with `↗`.
+- Interactive MCP Apps widget ([`magazine.html`](../skills/broadsheet/assets/mcp_app/magazine.html)) parses `content[].text` JSON when `structuredContent` is absent, uses inline reading-mode pill buttons (`Brief`, `Editorial`, `Technical` — zero `<select>` dropdowns), sizes naturally without `min-height: 100vh`, emits `ui/notifications/size-changed`, and marks all external publisher links with `↗`.
 - Bundled 512×512 PNG icon ready at [`assets/icon-512.png`](../assets/icon-512.png) (23 KB, transparent background).
 
 ### Testing in Gemini Apps Developer Mode (`gemini.google.com/devmode`)
@@ -135,10 +135,10 @@ Covers the consumer **Gemini app** (`@Broadsheet`) and **Google Search AI Mode**
 
 ### Console Listing Metadata (Phase 2 — Production Review)
 - **Category:** Productivity *(cannot be changed after creation)*.
-- **Description (<30 words):** *"Turn your subscribed feeds and digests into a calm, zero-duplication daily magazine with key figures, tailored takeaways, saved dispatches, and five reading themes."* (24 words)
+- **Description (<30 words):** *"Turn subscribed feeds and digests into a calm, zero-duplication catch-up edition with verified figures, tailored takeaways, saved dispatches, and three reading modes."* (22 words)
 - **Icon:** [`assets/icon-512.png`](../assets/icon-512.png) (512×512 PNG).
 - **Example Prompts** *(≥2 starting with `@Broadsheet`, ≥1 natural mention)*:
-  - `@Broadsheet give me my morning briefing of what is new since yesterday`
-  - `@Broadsheet build an AI research issue from today's top feeds in Dev Digest`
+  - `@Broadsheet catch me up on what changed since my last check-in`
+  - `@Broadsheet build an AI research issue from today's top feeds in technical mode`
   - `Find the stories I saved in Broadsheet this month about open-weight models`
 - **Privacy / Terms URLs:** `https://github.com/naheed/broadsheet/blob/main/PRIVACY.md` and `TERMS.md`.
