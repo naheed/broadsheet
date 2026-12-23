@@ -1,6 +1,6 @@
 # Broadsheet product narrative
 
-**Status:** Draft of the external launch story. Replace the placeholder quote before you publish it.
+**Status:** Draft of the external launch story.
 
 ---
 
@@ -26,8 +26,6 @@ A typical chat summary treats every morning like the first one. It blends rumors
 
 > *"I built Broadsheet because reading the news shouldn't feel like clearing a ticket queue. You want to know what changed in the topics you care about—without paying a 45-minute repeat tax or starting from zero every morning."*  
 > — **Naheed**, Creator of Broadsheet
-
-> *"[Placeholder beta reader quote — replace with a real quote from an early reader before publishing.] Example shape: 'I skipped my newsletters for four days on vacation, came back, and caught up on everything that mattered in five minutes without re-reading the same headline twice.'"*
 
 ## Four moments with Broadsheet
 
