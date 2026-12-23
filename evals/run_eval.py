@@ -452,6 +452,8 @@ def main(argv: list[str] | None = None) -> int:
             suite=a.suite,
             limit=a.limit,
             scenario_ids=scenario_ids,
+            prompt_version=a.prompt_version,
+            with_judge=a.with_judge,
             out_dir=a.out,
             history_path=a.history or DEFAULT_HISTORY,
         )
@@ -466,6 +468,8 @@ def main(argv: list[str] | None = None) -> int:
     p_hc.add_argument("--suite", default="journey", choices=["all", "journey", "query", "edge", "adversarial"])
     p_hc.add_argument("--limit", type=int, default=3)
     p_hc.add_argument("--scenarios", help="Comma-separated scenario IDs (overrides --suite and --limit).")
+    p_hc.add_argument("--prompt-version", default="v2", choices=["v2", "v3"])
+    p_hc.add_argument("--with-judge", action="store_true", help="Run cross-family Layer B judge after generation.")
     p_hc.add_argument("--out", help="Output folder for prompts/drafts.")
     p_hc.add_argument("--history", help="Override history JSONL path.")
     p_hc.set_defaults(func=_cmd_hc)

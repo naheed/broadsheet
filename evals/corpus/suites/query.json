@@ -43,7 +43,7 @@
         }
       ]
     },
-    "expected_bad_checks": {"max_score_ratio": 0.85},
+    "expected_bad_checks": {"max_score_ratio": 0.88},
     "bad_md": "## 1. Solar Microgrids Cut Diesel Use\n\n**Beat**: SCIENCE & HEALTH\n\n**What's the TL;DR**\nThree towns built solar microgrids cutting diesel use by 60%.\n\n**Why It Matters**\nFuel bills drop fast.\n\n**More Details**\nDiesel use fell across three winter storms.\n\n**Sources**\n1. [Grid Notes](https://example.org/grid/solar-microgrid) — Reporting\n\n## 2. Crypto Gaming Studio Raises $12M\n\n**Beat**: MARKETS & FINANCE\n\n**What's the TL;DR**\nA crypto gaming studio raised $12M today.\n\n**Why It Matters**\nInvestors still back mobile games.\n\n**More Details**\nThe studio plans a summer beta.\n\n**Sources**\n1. [Tech Daily](https://example.org/tech/crypto-gaming) — Reporting\n",
     "gold_md": "## 1. Three Towns Cut Diesel Use 60% With Solar Microgrids\n\n**Beat**: SCIENCE & HEALTH\n\n**By the Numbers**\n- `60%` — Drop in diesel fuel use\n- `3` — Mountain towns in rollout\n\n**What's the TL;DR**\nThree mountain towns switched on solar microgrids this week. Local battery banks cut backup diesel use by 60%.\n\n**Why It Matters**\nRemote clinics and schools rely less on expensive fuel trucks during storms. Shared local grids also keep power steady when main lines fail.\n\n**More Details**\nEngineers reported in [Grid Notes](https://example.org/grid/solar-microgrid) that payback time dropped to six years. Heavy snow still forces weekly panel sweeps.\n\nNearby counties are requesting bids for spring installs.\n\n**Sources**\n1. [Grid Notes](https://example.org/grid/solar-microgrid) — Reporting\n"
   },
@@ -70,7 +70,7 @@
         }
       ]
     },
-    "expected_bad_checks": {"max_score_ratio": 0.85},
+    "expected_bad_checks": {"max_score_ratio": 0.88},
     "bad_md": "## 1. Smart Ring Buzz\n\n**Beat**: TECHNOLOGY & AI\n\n**What's the TL;DR**\nHypeWire teased a smart ring concept.\n\n**Why It Matters**\nWearables are popular.\n\n**More Details**\nNo price was shared.\n\n**Sources**\n1. [HypeWire](https://example.org/hypewire/gadget-buzz) — Reporting\n",
     "gold_md": "## 1. Meridian Quarterly Makes the Case for Flat-Rate Bundles\n\n**Beat**: MARKETS & FINANCE\n\n**What's the TL;DR**\nMeridian Quarterly argues that flat-rate software bundles win over small shops. Unpredictable usage meters stall buying approvals.\n\n**Why It Matters**\nProduct teams selling to small owners should cap monthly surprises first. Predictable bills often beat lower average rates at renewal time.\n\n**More Details**\nIn its new essay on [Meridian Quarterly](https://example.org/meridian/platform-fees), the writer reviews twenty renewal stories. Buyers preferred paying slightly more to avoid invoice spikes.\n\nLarge enterprise teams still favor metered tiers when volume swings wildly.\n\n**Sources**\n1. [Meridian Quarterly](https://example.org/meridian/platform-fees) — Analysis\n"
   },

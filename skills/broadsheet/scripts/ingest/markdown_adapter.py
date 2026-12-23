@@ -104,12 +104,12 @@ def parse_sources_block(block: str) -> list[dict[str, Any]]:
         num_m = re.match(r"^(?:[-*•]\s+)?(?:\[(\d+)\]|(\d+)[.)])\s+", line)
         explicit_idx = int(num_m.group(1) or num_m.group(2)) if num_m else len(sources) + 1
 
-        # Extract trailing role after `—`, `–`, `·`, `|`, or ` - `
+        # Extract trailing role after `—`, `–`, `·`, `|`, ` - `, or wrapped in `(...)` / `[...]`
         tail = line[m.end() :].strip()
         role = ""
-        role_m = re.match(r"^(?:[—–·|:]|\s*-\s+)\s*(.+)$", tail)
+        role_m = re.match(r"^(?:(?:[—–·|:]|\s*-\s+)\s*(.+?)|[\(\[]\s*([^\)\]]+?)\s*[\)\]])$", tail)
         if role_m:
-            role = normalize_source_role(role_m.group(1))
+            role = normalize_source_role(role_m.group(1) or role_m.group(2) or "")
 
         sources.append(
             {

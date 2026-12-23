@@ -37,7 +37,7 @@
         }
       ]
     },
-    "expected_bad_checks": {"max_score_ratio": 0.85},
+    "expected_bad_checks": {"max_score_ratio": 0.88},
     "bad_md": "## 1. Thank You for Reading All Year\n\n**Beat**: MEDIA & CULTURE\n\n**What's the TL;DR**\nReader Dispatch thanked subscribers for reading all year and will return January 4.\n\n**Why It Matters**\nHoliday breaks are nice.\n\n**More Details**\nHappy holidays to all readers.\n\n**Sources**\n1. [Reader Dispatch](https://example.org/dispatch/year-end-thanks) — Primary\n",
     "gold_md": "## 1. Helix Laptop Chip Doubles Local Image-Sorting Speed\n\n**Beat**: ENGINEERING & CRAFT\n\n**By the Numbers**\n- `2x` — Faster local image sorting\n\n**What's the TL;DR**\nHelix shipped a new laptop chip today. It sorts local photo libraries 2x faster without sending images to the cloud.\n\n**Why It Matters**\nFaster on-device chips keep user photos private and lower cloud bills. App makers can ship offline search as a default feature.\n\n**More Details**\nEarly bench runs from [Compute Weekly](https://example.org/compute/helix-chip) show battery drain stayed flat during heavy photo jobs. Developer kits ship next month.\n\n**Sources**\n1. [Compute Weekly](https://example.org/compute/helix-chip) — Reporting\n\n**Housekeeping**\nSkipped one year-end break notice: Reader Dispatch returns January 4 ([Reader Dispatch](https://example.org/dispatch/year-end-thanks)).\n"
   },

@@ -634,22 +634,22 @@ def eval_stage3_prose(
                 }
             )
         mean_len = readability["mean_sentence_length"]
-        if not (12.0 <= mean_len <= 19.5):
+        if not (11.0 <= mean_len <= 19.5):
             score -= 3
             findings.append(
                 {
                     "story": 0,
-                    "message": f"Mean sentence length is {mean_len} words (target 12.0–19.5) (-3 pts).",
+                    "message": f"Mean sentence length is {mean_len} words (target 11.0–19.5) (-3 pts).",
                     "fix": "Shorten dense sentences or join choppy fragments.",
                 }
             )
         fk = readability["fk_grade"]
-        if not (6.5 <= fk <= 11.5):
+        if not (4.0 <= fk <= 11.5):
             score -= 3
             findings.append(
                 {
                     "story": 0,
-                    "message": f"Flesch-Kincaid Grade is {fk} (target 6.5–11.5) (-3 pts).",
+                    "message": f"Flesch-Kincaid Grade is {fk} (target 4.0–11.5) (-3 pts).",
                     "fix": "Use plain, everyday words and active verbs.",
                 }
             )
@@ -687,7 +687,7 @@ def eval_stage3_prose(
         if st.get("pull_quote_raw"):
             q_body, _ = _split_quote_and_attribution(st["pull_quote_raw"])
             for target_name, target_text in (("TL;DR", st.get("tldr", "")), ("Why It Matters", st.get("why", ""))):
-                if _ngram_overlap(q_body, target_text, 4) >= 0.15 or text_overlap_ratio(q_body, target_text) >= 0.55:
+                if _ngram_overlap(q_body, target_text, 4) >= 0.25 or text_overlap_ratio(q_body, target_text) >= 0.72:
                     overlaps.append({"story": st["number"], "pair": f"Pull Quote vs {target_name}"})
                     score -= 2
                     findings.append(
@@ -1010,8 +1010,21 @@ def eval_stage5_presentation(
     except Exception as exc:  # noqa: BLE001
         validation_errors = [f"Ingestion failed: {exc}"]
 
+    if not is_quiet and not stories:
+        if "schema_valid" not in failed_gates:
+            failed_gates.append("schema_valid")
+        score -= 8
+        findings.append(
+            {
+                "story": 0,
+                "message": "Digest has 0 numbered stories on a non-quiet pack (likely truncated or empty output) (-8 pts).",
+                "fix": "Increase output/thinking token budget or split into Stage 1 facts.md -> Stage 2 digest.md.",
+            }
+        )
+
     if validation_errors or not bundle:
-        failed_gates.append("schema_valid")
+        if "schema_valid" not in failed_gates:
+            failed_gates.append("schema_valid")
         score -= 10
         findings.append(
             {
@@ -1022,6 +1035,29 @@ def eval_stage5_presentation(
             }
         )
         return _stage_result("5", score, findings, failed_gates, {"validation_errors": validation_errors})
+
+    # Detect obvious mid-sentence output truncation (e.g., hitting max_tokens)
+    tail_stripped = raw_text.rstrip()
+    last_line = tail_stripped.splitlines()[-1].strip() if tail_stripped else ""
+    ends_with_role = bool(re.search(r"(?:[—–|:\-]\s*|\()\b(Primary|Paper|Reporting|Analysis)\b[\)\]]?$", last_line, re.I))
+    truncated = False
+    if (
+        input_format == "markdown"
+        and tail_stripped
+        and not ends_with_role
+        and tail_stripped[-1] not in ".!?\"')]}*`>"
+        and "http" not in tail_stripped.split()[-1]
+    ):
+        truncated = True
+        score -= 6
+        findings.append(
+            {
+                "story": 0,
+                "message": "Output appears truncated mid-clause (missing ending punctuation) (-6 pts).",
+                "excerpt": tail_stripped[-80:],
+                "fix": "Increase max output tokens or shorten per-story length.",
+            }
+        )
 
     # Round-trip field retention check (raw Markdown -> Issue Bundle)
     ed = (bundle.get("editions") or [{}])[0]

@@ -30,17 +30,18 @@ Broadsheet never connects to Gmail itself. If you connect Gmail to your assistan
 
 ## Which AI model works best
 
-Don't switch models just because you picked **Brief**, **Editorial**, or **In-Depth**. Every issue needs both accurate gathering and clear writing, so split by **stage of work** instead:
+Don't switch models for **Brief**, **Editorial**, or **In-Depth**. Every issue needs accurate gathering and clear writing, so split by **stage of work** instead:
 
 | Stage | What the model does | Best picks |
 | --- | --- | --- |
-| **1. Gather and check facts** | Reads 20 to 40 emails or feeds, skips promos, groups repeat stories, opens original links, and saves checked facts and quotes into `facts.md`. | **Gemini Helium** (`high` effort), **Gemini 4 Hydrogen**, or **Claude Sonnet 5.6** (`low` effort). Skip **Gemini Helium** on `minimal` or `low` effort, where made-up facts jump sharply. |
-| **2. Synthesize and write** | Reads the short `facts.md` file and writes crisp, plain-English stories at the depth you asked for into `digest.md`. | **Claude Opus 5.6** or **Claude Sonnet 5.6** (`medium` effort), or **Gemini 4 Neon** (`high` effort). |
+| **1. Gather and check facts** | Reads 20 to 40 emails or feeds, skips promos, groups repeat stories, opens original links, and saves checked facts and quotes into `facts.md`. | **Gemini Helium** (`medium` or `high` effort) or **Claude Sonnet 5.6**. On heavy 15+ email batches, split into `facts.md` then `digest.md` and give Gemini a generous output budget so thinking tokens don't cut off the output. |
+| **2. Synthesize and write** | Reads the short `facts.md` file and writes plain-English stories at the depth you asked for into `digest.md`. | **Claude Opus 5.6** or **Claude Sonnet 5.6** (sharpest editorial voice and `Why It Matters`), **GPT 6.2 Sol** (fastest and lowest cost while passing all checks), or **Gemini 4 Neon**. |
 
-Quick pick:
+Quick picks:
 
-- **Google Antigravity (best automatic split):** Pick **Orchestrator** — it reads fast with Helium and writes cleanly with Neon.
-- **Single model in chat:** Pick **one** strong writer for every issue (**Gemini 4 Neon**, **Claude Sonnet 5.6**, **Claude Opus 5.6**, or **Gemini Helium** at `high` effort for speed).
+- **Google Antigravity (automatic split):** Pick **Orchestrator**. It gathers fast with **Gemini Helium** and writes with **Gemini 4 Neon**.
+- **Best single-model balance:** Pick **Claude Sonnet 5.6** for prose quality, **GPT 6.2 Sol** for speed and low cost, or **Claude Opus 5.6** / **Gemini 4 Neon** for top editorial depth.
+- **Heavy catch-ups (15+ emails):** Two-stage pairs performed best in our December 2026 tests: **Gemini Helium → GPT 6.2 Sol** for speed, low cost, and publisher-safe paraphrasing, or **Claude Sonnet 5.6 → Claude Opus 5.6** for the highest editorial scores.
 
 ## Google Antigravity
 

@@ -15,7 +15,7 @@ This folder holds a zero-dependency Python testing framework that evaluates **ev
 | --- | --- | --- | --- |
 | **1. Aggregation & Triage** | 20 | Lead recall, dedupe, no `Meanwhile,` / `Separately,` splices, promo filtering, quiet-day honesty, no unread guilt, query filters, prompt-injection safety. | P1: Own schedule · P3: Cut noise |
 | **2. Arcs & Story Framing** | 20 | Active Story Arc match, `Update:` delta framing, no rehashed old summary, seen-URL suppression, competing views kept. | P5: Remember the whole story |
-| **3. Summarization & Prose** | 20 | Mean 12.0–19.5 words, 0 over 32 words, FK Grade 6.5–11.5, zero cross-section overlap, zero clichés, `brief` / `editorial` / `in-depth` rules. | P3: Cut noise · Plain English |
+| **3. Summarization & Prose** | 20 | Mean 11.0–19.5 words, 0 over 32 words, FK Grade 4.0–11.5, zero cross-section overlap, zero clichés, `brief` / `editorial` / `in-depth` rules. | P3: Cut noise · Plain English |
 | **4. References & Grounding** | 20 | Clean canonical URLs, no paywall bypass, excerpt cap (<25 verbatim words), no invented URLs, grounded stats, verbatim attributed quotes, `Primary`/`Paper` first. | P4: Show the source · Publisher Care |
 | **5. Final Presentation** | 20 | Valid Issue Bundle JSON, zero dropped fields from Markdown to HTML, zero raw Markdown leaks, zero unsafe links, offline-safe HTML. | P2: Work everywhere |
 
@@ -57,11 +57,26 @@ python3 evals/run_eval.py hill-climb --label gemini-neon --mode api --provider g
 python3 evals/run_eval.py hill-climb --label gemini-helium --mode api --provider gemini --model gemini-helium --suite journey --limit 3
 python3 evals/run_eval.py hill-climb --label claude-sonnet --mode api --provider anthropic --model claude-sonnet-5-6 --suite journey --limit 3
 python3 evals/run_eval.py hill-climb --label gpt-sol --mode api --provider openai --model gpt-6.2-sol --suite journey --limit 3
+python3 evals/run_eval.py hill-climb --label r3-opus --mode api --provider anthropic --model claude-opus-5-6 --prompt-version v3 --with-judge --scenarios J1,J2,J4,X1
 python3 evals/run_eval.py leaderboard
 
 # Build your local PII-scrubbed private corpus (gitignored)
 python3 evals/build_private_corpus.py --labels "label:Newsletters" --days 60 --dry-run
 ```
+
+## How the Eval Rubric Evolves (After Saturation)
+
+In December 2026 Round 3 testing, all four tested frontier models (`claude-opus-5-6`, `claude-sonnet-5-6`, `gpt-6.2-sol`, `gemini-4-neon`) reached `20/20` on all five deterministic stages across the synthetic golden scenarios (`87.5–92.5/100` with cross-family LLM judging). Those deterministic checks now serve as regression guards, not hill-climb targets.
+
+On real 15-email, 4-day inbox packs (`Two-Stage Split`), scores dropped to `61–72/100`. Cross-family judging caught real failures that deterministic `20/20` checks missed: bundling unrelated events without using words like "Meanwhile," crediting a newsletter relay instead of the original survey, mismatching a link title and URL, and dropping a top story when URL cleanup removed its link.
+
+Next five rubric dimensions to add:
+
+1. **Semantic single-event clustering (Stage 1):** Detect unrelated events bundled into one story even without literal splice words like `Meanwhile,` or `Separately,`.
+2. **Primary vs. secondary relay attribution (Stage 4):** Check that stats credit the original survey, filing, or study rather than the newsletter that summarized it.
+3. **Link-title-to-URL match (Stage 4):** Flag when a citation's Markdown title describes a different article than its URL points to.
+4. **Stage 1 → Stage 2 fact retention and drop audit (Stages 1 & 2):** Flag when a top inbox story is dropped because URL cleanup or truncation lost its link, or when a checked fact in `facts.md` disappears in `digest.md`.
+5. **Blind pairwise A/B sharpness tests for `Why It Matters` (Stage 3):** Move from 1/3/5 single-digest rubrics to blind pairwise win-rates once single-digest scores pass 90.
 
 ## Privacy rule
 

@@ -100,6 +100,23 @@ class TestFiveStageWaterfallEvals(unittest.TestCase):
         rep = evaluate_pipeline(inverted, stages=["4"], source_pack=self.golden_pack)
         self.assertEqual(rep["stages"]["4"]["score"], 18)
 
+        paren = (
+            "## 1. Parenthesized Role Tags\n\n"
+            "**Beat**: TECHNOLOGY & AI\n\n"
+            "**What's the TL;DR**\n"
+            "A vendor shipped a new release today.\n\n"
+            "**Why It Matters**\n"
+            "Teams can cut latency cleanly.\n\n"
+            "**More Details**\n"
+            "Details arrived in the official post.\n\n"
+            "**Sources**\n"
+            "- [Official Post](https://example.com/infra-notes/read-heavy-agents) (Primary)\n"
+            "- [Coverage](https://example.com/database-weekly/agents-copy-crm-data) (Reporting)\n"
+        )
+        rep_p = evaluate_pipeline(paren, stages=["4", "5"], source_pack=self.golden_pack)
+        self.assertEqual(rep_p["stages"]["4"]["score"], 20)
+        self.assertEqual(rep_p["stages"]["5"]["score"], 20)
+
     def test_principle1_quiet_window_and_no_guilt(self) -> None:
         ok = evaluate_pipeline(self.quiet_md, stages=["1"], source_pack=self.quiet_pack)
         self.assertEqual(ok["status"], "PASS")

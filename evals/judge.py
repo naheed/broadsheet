@@ -114,12 +114,23 @@ def build_single_judge_prompt(
     digest_text: str,
     *,
     source_pack: str | dict[str, Any] | None = None,
+    memory_pack: str | dict[str, Any] | None = None,
+    depth: str = "editorial",
     reader_lens: str = "Product Leader Lens",
 ) -> str:
     """Build a strict JSON-output prompt for Layer B editorial scoring."""
+    mem_block = ""
+    if memory_pack:
+        mem_block = f"\n## Active Story Arc Memory (Valid Prior History)\n{_format_source_block(memory_pack)}\n"
+    depth_note = (
+        f"Requested depth: **{depth}**. "
+        + ("NOTE: Brief mode intentionally omits **More Details** and **Pull Quote** — never penalize Brief for leaving them out. " if depth == "brief" else "")
+        + ("NOTE: Facts in Active Story Arc Memory below are valid grounded history for 'How we got here:' recaps. " if memory_pack else "")
+    )
     return (
         "You are a tough, fair human magazine editor grading a Broadsheet digest.\n"
-        f"Reader lens: {reader_lens}\n\n"
+        f"Reader lens: {reader_lens}\n"
+        f"{depth_note}\n\n"
         "Grade each of the 5 dimensions below using ONLY the integers 1, 3, or 5.\n"
         "Reward plain English, single-story focus, Story Arc delta framing, sharp judgment, "
         "concrete examples, real counter-arguments, verified facts, and **Publisher Care** "
@@ -127,7 +138,8 @@ def build_single_judge_prompt(
         "## Rubric\n"
         f"{_format_rubric_text()}\n\n"
         "## Source Material (Ground Truth)\n"
-        f"{_format_source_block(source_pack)}\n\n"
+        f"{_format_source_block(source_pack)}\n"
+        f"{mem_block}\n"
         "## Candidate Digest\n"
         f"{digest_text.strip()}\n\n"
         "## Required Output\n"
@@ -300,7 +312,7 @@ def call_judge_api(prompt: str, *, provider: str = "auto", model: str | None = N
                 {},
                 {
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"temperature": 0.0, "responseMimeType": "application/json"},
+                    "generationConfig": {"temperature": 0.0, "responseMimeType": "application/json", "maxOutputTokens": 8192},
                 },
             )
             parts = resp["candidates"][0]["content"].get("parts") or []
@@ -312,7 +324,7 @@ def call_judge_api(prompt: str, *, provider: str = "auto", model: str | None = N
             mdl = model or "claude-sonnet-5-6"
             a_body: dict[str, Any] = {
                 "model": mdl,
-                "max_tokens": 1200,
+                "max_tokens": 4096,
                 "messages": [{"role": "user", "content": prompt}],
             }
             if not any(mdl.startswith(p) for p in ("claude-opus-5", "claude-sonnet-5", "claude-haiku-5", "claude-fable-5")):
@@ -322,7 +334,7 @@ def call_judge_api(prompt: str, *, provider: str = "auto", model: str | None = N
                 {"x-api-key": key, "anthropic-version": "2023-06-01"},
                 a_body,
             )
-            text = resp["content"][0]["text"]
+            text = "".join(b.get("text", "") for b in (resp.get("content") or []) if b.get("type") == "text")
             return _extract_json_object(text)
 
         if provider == "openai":

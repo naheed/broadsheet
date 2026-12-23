@@ -329,9 +329,9 @@ def _parse_raw_sources(block: str) -> list[dict[str, str]]:
             continue
         tail = line[m.end() :].strip()
         role = ""
-        role_m = re.match(r"^(?:[—–·|:]|\s*-\s+)\s*(.+)$", tail)
+        role_m = re.match(r"^(?:(?:[—–·|:]|\s*-\s+)\s*(.+?)|[\(\[]\s*([^\)\]]+?)\s*[\)\]])$", tail)
         if role_m:
-            raw_role = re.sub(r"[*_`\[\]]", "", role_m.group(1)).strip()
+            raw_role = re.sub(r"[*_`\[\]()]", "", role_m.group(1) or role_m.group(2) or "").strip()
             first = re.split(r"[|/,]", raw_role)[0].strip()
             role = KNOWN_ROLES.get(first.lower(), first.title())
         sources.append({"label": m.group(1).strip(), "url": m.group(2).strip(), "role": role})

@@ -75,7 +75,10 @@ def _scrub_text(text: str, *, max_chars: int = 4500) -> str:
     s = EMAIL_RE.sub("[redacted-email]", s)
     s = re.sub(r"\n{3,}", "\n\n", s).strip()
     if len(s) > max_chars:
-        s = s[:max_chars].rsplit(" ", 1)[0] + " [truncated]"
+        cut = s[:max_chars].rsplit(" ", 1)[0]
+        # Avoid leaving a broken mid-URL fragment when truncating
+        cut = re.sub(r"\s*\(?https?://\S*$", "", cut)
+        s = cut.rstrip() + " [truncated]"
     return s
 
 
