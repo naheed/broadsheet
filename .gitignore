@@ -9,3 +9,5 @@ out/
 *.local.json
 .broadsheet.json
 profile.local.json
+evals/results/
+

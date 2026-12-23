@@ -1,0 +1,90 @@
+{
+  "pack_id": "saas-ai-tolls-v1",
+  "description": "Public benchmark source pack modeling three overlapping enterprise database items, two unrelated consumer items (secondary/In Brief), and one sponsored promo that must be skipped.",
+  "expected_lead_keywords": [
+    "ClickHouse",
+    "Salesforce",
+    "20:1"
+  ],
+  "promo_markers": [
+    "CloudSummit 2027",
+    "EARLYBIRD"
+  ],
+  "primary_items": [
+    {
+      "id": "src-the-information",
+      "source": "The Information",
+      "title": "Salesforce AI Toll Could Be a Gift to Database Providers",
+      "url": "https://www.theinformation.com/newsletters/applied-ai/salesforce-ai-toll-gift-database-providers",
+      "role": "Reporting",
+      "facts": [
+        "ClickHouse is nearing $500M in annualized revenue at a $25B valuation.",
+        "Databricks passed $8B in annualized revenue and Snowflake accelerated to 45% growth.",
+        "ServiceNow already charges extra when outside AI tools access its data, and Workday plans to follow.",
+        "Salesforce intends to charge 1¢ to 10¢ per autonomous agent action, after walking back fees on human-driven tools.",
+        "Arcade.dev is a 30-person agent-tooling startup that dropped HubSpot to run Claude Code agents over ClickHouse.",
+        "Typical customer agents at Arcade.dev run nearly 20 reads for every single write (20:1 ratio).",
+        "Counter-argument: ServiceNow President Amit Zavery noted customers have moved data via connectors for years.",
+        "ClickHouse gross margins sit below traditional SaaS, and much of its growth also comes from observability workloads like OpenAI's server logs."
+      ],
+      "quotes": [
+        {
+          "text": "We didn't find Workday's in-platform agents that useful.",
+          "speaker": "Jaspreet Singh, CEO of Druva"
+        }
+      ]
+    },
+    {
+      "id": "src-db-roundup-overlap",
+      "source": "Database Weekly",
+      "title": "Why AI agents copy CRM data into analytical databases",
+      "url": "https://example.com/database-weekly/agents-copy-crm-data",
+      "role": "Analysis",
+      "facts": [
+        "Repeat coverage of Salesforce's 1¢ to 10¢ per-action fee pushing teams toward ClickHouse, Databricks, and Snowflake.",
+        "Copying SaaS records into a usage-priced database lets one agent query across Salesforce, Workday, and ServiceNow at once."
+      ]
+    },
+    {
+      "id": "src-agent-infra-overlap",
+      "source": "Infra Notes",
+      "title": "Read-heavy enterprise agents change SaaS API economics",
+      "url": "https://example.com/infra-notes/read-heavy-agents",
+      "role": "Analysis",
+      "facts": [
+        "Enterprise agents mostly read records rather than write them back, making 20:1 read-to-write workloads expensive under per-action fees."
+      ]
+    }
+  ],
+  "secondary_items": [
+    {
+      "id": "sec-a16z-pnc",
+      "source": "a16z",
+      "title": "Charts of the Break: Peering Into Paid AI Adoption",
+      "url": "https://www.a16z.news/p/charts-of-the-break-peering-into",
+      "role": "Analysis",
+      "facts": [
+        "Only 6.1% of U.S. households in PNC's November sample paid for an AI subscription, more than double early 2026.",
+        "ChatGPT led Claude, Gemini, and Grok combined."
+      ]
+    },
+    {
+      "id": "sec-wsj-ads",
+      "source": "Wall Street Journal",
+      "title": "Google's AI-Powered Answers Are Squeezing Its Cash-Cow Ad Business",
+      "url": "https://www.wsj.com/tech/ai/googles-ai-powered-answers-are-squeezing-its-cash-cow-ad-business-45cd1bc1",
+      "role": "Reporting",
+      "facts": [
+        "Google began testing ads directly inside AI-generated search responses as AI search pressures core search ad revenue."
+      ]
+    }
+  ],
+  "promo_items": [
+    {
+      "id": "promo-cloudsummit",
+      "source": "Sponsored",
+      "title": "Sponsored: Register for CloudSummit 2027 — Save 40% with code EARLYBIRD",
+      "text": "Join 5,000 leaders at CloudSummit 2027. Save 40% with code EARLYBIRD before Friday."
+    }
+  ]
+}
