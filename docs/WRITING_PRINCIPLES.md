@@ -1,129 +1,144 @@
-# Broadsheet Writing Principles
+# Broadsheet writing principles
 
-These rules govern every product doc, strategy memo, launch note, README, and skill guide for Broadsheet. Read them before drafting. Apply them ruthlessly during editing.
+Use this guide to write and edit Broadsheet's docs, store listings, and skill instructions. It adapts the [Google developer documentation style guide](https://developers.google.com/style/highlights) to this project. When this guide doesn't answer a question, follow Google's.
 
----
+## Start with the reader's task
 
-## 1. No AI Slop
+Before you write, finish this sentence: "After reading this page, the reader can ___." If a section doesn't help with that, move it or cut it.
 
-If a sentence could sit unchanged inside a pitch deck for any startup on earth, cut it.
+- **Lead with the result.** Say what the page or section helps the reader do. Put background after it, or link to it.
+- **Get the reader to a working result early.** Put the shortest complete example before the options.
+- **Cover one job per page.** Setup steps, reference tables, and product strategy belong on separate pages that link to each other.
+- **Explain a term the first time you use it.** For example: "A Story Arc links related updates over weeks."
 
-### Hard Bans
-Never use these words or openings in product docs:
+## Write plainly
 
-| Banned Word / Phrase | Why It Fails | What to Do Instead |
-| :--- | :--- | :--- |
-| `in today's fast-paced world`, `ever-evolving`, `landscape` | Throat-clearing filler. | Start with the specific morning moment or failure. |
-| `game-changing`, `revolutionize`, `transformative`, `cutting-edge` | Empty hype that weakens credibility. | State what changed in plain numbers or behavior. |
-| `seamless`, `frictionless`, `effortless`, `streamline` | Hides how the experience actually works. | Name the removed step (e.g., "skip 12 duplicate emails"). |
-| `unlock`, `empower`, `leverage`, `supercharge`, `elevate` | Corporate verbs with no physical meaning. | Use concrete verbs: read, skip, save, find, check, sort. |
-| `delve`, `tapestry`, `holistic`, `nuanced`, `realm`, `foster` | Model-default filler vocabulary. | Say the exact thing directly. |
-| `robust`, `comprehensive`, `synergy`, `paradigm`, `next-level` | Tells the reader nothing testable. | Give the specific bound, count, or constraint. |
+People read these docs quickly, and many don't have English as a first language. Use short sentences and common words. Product pages should make sense to a 12-year-old on the first read.
 
-### Before / After Rewrites
+| Guideline | Instead of | Write |
+| --- | --- | --- |
+| Address the reader as "you" | Users can configure their profile | You can set up a profile |
+| Use the active voice | The issue is rendered by the CLI | The CLI renders the issue |
+| Use the present tense | The server will return an error | The server returns an error |
+| Put the condition first | Run `init-profile` if you want a custom title | To set a custom title, run `init-profile` |
+| Give the number | Fast catch-ups | Catch-ups of three to five minutes |
+| State the action | Handle missing Gmail gracefully | If Gmail isn't connected, offer RSS |
 
-- **Bad:** *"In today's fast-paced information landscape, Broadsheet empowers knowledge workers to seamlessly unlock signal from noise."*
-- **Good:** *"Most days, heavy readers open 25 newsletters that all cover the same five stories. Broadsheet merges the repeats into one three-minute catch-up."*
+Keep each paragraph to one idea. If a sentence needs two dashes or a pair of parentheses to hold together, split it.
 
-- **Bad:** *"Broadsheet leverages a holistic approach to reading that fosters deeper engagement."*
-- **Good:** *"Broadsheet hides what you already saw, connects updates into ongoing story timelines, and keeps the original source link beside every claim."*
+## Cut filler and hype
 
----
+If a sentence could appear unchanged in another company's pitch deck, cut it.
 
-## 2. Plain English (The Middle-School Test)
+| Avoid | Do this instead |
+| --- | --- |
+| `game-changing`, `revolutionize`, `transformative`, `cutting-edge`, `next-level` | Say what changed. |
+| `seamless`, `frictionless`, `effortless`, `streamline` | Name the step that you removed. |
+| `unlock`, `empower`, `leverage`, `supercharge`, `elevate` | Use a concrete verb: read, skip, save, find, check. |
+| `robust`, `comprehensive`, `holistic`, `synergy`, `paradigm` | Give the limit, the count, or the behavior. |
+| `delve`, `tapestry`, `nuanced`, `realm`, `foster`, `landscape`, `ever-evolving` | Say the exact thing. |
+| `simply`, `just`, `easily`, `instantly` | Delete the word. |
+| `100%`, `zero`, `strictly`, `fully` used for emphasis | Delete the word, unless it is a tested fact. |
 
-We are building a consumer product. Our thinking underneath can be deep and layered, but every sentence people read must be simple enough for a 12-year-old to understand on the first read.
+For example:
 
-If a reader has to stop and ask *"what does that phrase mean?"*, rewrite it. Avoid consulting jargon, product-manager buzzwords, and clever punch words.
+> **Before:** In today's fast-paced information landscape, Broadsheet empowers knowledge workers to seamlessly unlock signal from noise.
+>
+> **After:** Heavy readers often open 25 newsletters that cover the same five stories. Broadsheet merges the repeats into one short issue.
 
-### Jargon -> Plain English
+## Replace jargon
 
-| Never Use (Jargon / Punch Words) | Use This Instead (Plain English) |
-| :--- | :--- |
-| `lean-in` / `Catch Up on Lean-In` | `Catch up on your own schedule` / `Catch up whenever you check in` / `Catch up after missing a few days` |
-| `MECE` | `No duplicate stories` / `Four clear ways people use Broadsheet` |
-| `amnesiac snapshots` | `Starting from zero every day` / `Forgetting what you read yesterday` |
-| `opaque synthesis` | `Black-box summaries` / `Answers without sources` |
-| `provenance` | `Where a fact came from` / `Original sources` |
-| `triangulate` / `triangulation` | `Compare what different writers say` / `Check what really happened` |
-| `progressive disclosure` | `Hide extra details until you click` |
-| `comprehension modes` / `cognitive jobs` | `Three reading modes` / `Three ways to read` |
-| `longitudinal` | `Over weeks and months` |
-| `zeitgeist` / `commoditization` | `Today's headlines` / `Basic daily summaries will soon be built into every app` |
-| `anti-repetition guardrails` | `No repeating the same point twice` |
-| `dispatches` *(in consumer copy)* | `Stories` / `Saved stories` |
-| `wedge` / `moat` *(in consumer copy)* | `Why people try it on day one` / `Why they stay after a month` |
+| Avoid | Write |
+| --- | --- |
+| `lean-in`, `Catch Up on Lean-In` | Catch up on your own schedule |
+| `MECE` | No duplicate stories |
+| `amnesiac snapshots` | Starting from zero every day |
+| `opaque synthesis` | Answers without sources |
+| `provenance` | Where a fact came from |
+| `triangulate` | Compare what different writers say |
+| `progressive disclosure` | Hide details until you select them |
+| `comprehension modes`, `cognitive jobs` | Reading modes |
+| `longitudinal` | Over weeks and months |
+| `zeitgeist` | Today's headlines |
+| `commoditization` | Daily summaries will soon be built into every app |
+| `anti-repetition guardrails` | Rules against repeating a point |
+| `dispatches` (for readers) | Stories |
+| `wedge`, `moat` (for readers) | Why people try it, why they stay |
 
----
+Keep a technical term when it names a real standard or control, such as `OAuth 2.1`, `SSRF`, or `RSS`. Spell out an abbreviation the first time you use it on a page.
 
-## 3. Writing for Humans vs. Writing for Agents
+## Make true, testable claims
 
-**Core rule: Plain English for ideas, exact contracts for behavior.**
+A wrong claim costs more trust than a missing one.
 
-| Audience | Files | Writing Standard |
-| :--- | :--- | :--- |
-| **Humans (Story & Strategy)** | `README.md`, `PRODUCT_ONE_PAGER.md`, `PRODUCT_NARRATIVE.md`, store listings | Passes the middle-school test. Everyday words, short sentences, zero jargon or consulting terms. |
-| **Agents & Builders (Execution)** | `SKILL.md`, `aggregation-guide.md`, `mcp_server.py`, technical specs | Still plain English—zero buzzwords—plus four hard rules so an agent never has to guess. |
+- **Check each claim against the code.** Confirm limits, defaults, file paths, and network behavior before you publish them.
+- **Run every command.** Copy it from the page into a clean shell. If you can't run it, tell the reviewer.
+- **Say who does the work.** Your assistant checks numbers and merges stories. The Python scripts don't.
+- **State limits next to the feature.** If something doesn't work on the hosted server, say so where the reader chooses the hosted server.
+- **Describe what exists today.** Keep plans in the one-pager, the backlog, or GitHub issues.
+- **Never invent a quote, a number, or a customer.**
 
-### Four Rules for Agent Instructions (Still Readable by Humans)
+## Format for scanning
 
-1. **State exact triggers:** Say *"If Gmail is not connected, offer RSS or pasted text"* — never *"handle gracefully when needed."*
-2. **Keep hard bounds and exact names:** Keep exact limits (`≤ 45 words`, `3–6 stories`, `24h–14d`), exact command and field names (`catchup-window`, `last_seen_at`), and exact tags (`Primary | Paper | Reporting | Analysis`).
-3. **Write explicit "Never" rules:** Tell the agent what not to do (*"Never invent a number"*, *"Never edit Gmail labels without asking first"*, *"Never repeat TL;DR facts in More Details"*).
-4. **Use technical terms only when they name a real spec:** Terms like `OAuth 2.1`, `SSRF`, `ISO-8601`, and `RSS/Atom` are fine when they refer to a real standard. When a behavior matters (like idempotency), state the plain-English effect (*"safe to run twice without duplicates"*). Never use prestige jargon (`MECE`, `zeitgeist`, `lean-in`).
+- **Headings:** Use sentence case. Start task headings with a verb ("Deploy the server") and reference headings with a noun ("Environment variables"). Don't number headings.
+- **Lists:** Use numbered lists for steps that happen in order, and bullets for everything else. Start each step with a verb.
+- **Tables:** Use a table to compare items that share attributes. Keep each cell to a sentence or two.
+- **Code:** Use code font for commands, file names, fields, and values. Say what the reader sees when a command works.
+- **Bold:** Use bold for UI labels and for the first words of a list item. Don't bold whole sentences.
+- **Links:** Use link text that names the destination, never "here" or "this page".
+- **Images:** Write alt text that says what the image shows.
+- **Dates:** Write the month as a word, such as December 22, 2026.
 
----
+## Write for people and for agents
 
-## 4. Outcomes vs. Constraints vs. Real Product Principles
+| Audience | Files | Standard |
+| --- | --- | --- |
+| Readers | `README.md`, setup and personalization guides, store listings | Everyday words and short steps. |
+| Developers | `CONTRIBUTING.md`, `SECURITY.md`, `DEPLOYMENT.md`, `schema.md` | Plain sentences with exact names, limits, and defaults. |
+| AI agents | `SKILL.md`, `aggregation-guide.md`, tool descriptions | Plain sentences that leave nothing to guess. |
 
-Platitudes like *"make reading easy"* or *"be trustworthy"* cannot settle a product debate. Nobody argues for the opposite.
+When you write instructions for an agent:
 
-Keep three concepts strictly separate:
+1. **State the trigger.** Write "If Gmail isn't connected, offer RSS or pasted text."
+2. **Keep exact names and limits.** Write `catchup-window`, `last_seen_at`, "45 words or fewer", and "3–6 stories".
+3. **Say what the agent must never do.** Write "Never invent a number" or "Never change Gmail labels without asking first."
+4. **State the effect of a behavior.** Write "Safe to run twice without creating duplicates."
 
-| Layer | Definition | Broadsheet Test |
-| :--- | :--- | :--- |
-| **User Outcome (Goal)** | The result the user actually hires us for. | *Understand what actually changed in the topics you care about—fast enough to use it.* (Understanding, not just "easy reading.") |
-| **Constraints** | Real-world boundaries we accept as given. | Start from sources and assistants people already use (email, feeds, existing assistants). Respect publisher paywalls and original links. |
-| **Product Principles (`X over Y`)** | Clear tie-breakers where a real competitor would choose `Y`. | **Test:** If you cannot name a real product that picks the other side, it is not a principle. |
+Treat an edit to agent instructions as a change in behavior. Test it before you merge it.
 
-### Rule: Trace Every Proposal to a Principle
-Every proposed feature, mode, count, or launch claim must trace back to one of our product principles. **If a proposal does not serve a principle, cut it—or give it a real principle before keeping it.**
+## Keep product documents separate
 
----
+Business decisions, launch copy, and system design have different readers. Keep them in separate documents.
 
-## 5. Separate Strategy, Narrative, and Engineering Docs
+| Document | Reader | Answers | Leave out |
+| --- | --- | --- | --- |
+| Product one-pager | Team, advisors, partners | What are we trying to achieve, how do we decide, and what won't we build? | Press quotes, architecture, protocol names |
+| Product narrative | Readers, press, reviewers | What changes for a real person? | Roadmap dates, internal goals, implementation details |
+| Technical docs | Developers and security reviewers | How does it work, and what are its limits? | Slogans and testimonials |
 
-Mixing business bets, launch copy, and database design into one document makes every audience distrust it. Keep three tracks strictly separate:
+### Goals, constraints, and principles
 
-| Document Type | Audience | Answers | Never Contains |
-| :--- | :--- | :--- | :--- |
-| **Product One-Pager** *(Internal Strategy)* | Founders, collaborators, partners | What outcome, constraints, and `X over Y` principles guide us? What keeps people coming back? What are we refusing to build? | Press quotes, architecture diagrams, protocol names, database designs, tool names. |
-| **Product Narrative** *(External, Launch Story)* | Readers, reviewers, press, platform teams | What changes for a real person? How does every claim trace back to a principle? What do readers and publishers ask? | Internal OKRs, roadmap quarters, backend stacks, security acronyms, implementation tradeoffs. |
-| **Technical Design Doc** *(Engineering)* | Builders and security reviewers | How is it built, secured, scaled, tested, and versioned? | Marketing prose, slogans, speculative testimonials. |
+Product documents use three terms. Don't mix them.
 
----
+- **Goal:** The result that people want. Ours is to understand what changed in the topics you care about, fast enough to use it.
+- **Constraint:** A limit that we accept, such as respecting publisher paywalls.
+- **Principle:** A choice between two reasonable options, written as "X over Y". If no real product chooses Y, it isn't a principle.
 
-## 6. Write Clear Use Cases for Heavy Readers
+Every proposed feature must follow from a principle in the [product one-pager](PRODUCT_ONE_PAGER.md). If it doesn't, cut it.
 
-Design for heavy readers (20 to 50 sources, real stakes), not edge-case light users. Every set of use cases should be **distinct and complete**—no overlapping jobs disguised as separate stories.
+### Use cases
 
-**Format:** `[Who] + [When / Trigger] + [Current Problem] -> [Result with Broadsheet]`
+Write use cases for people who follow 20 to 50 sources. Say who the person is, what triggers the need, what goes wrong today, and what they get from Broadsheet. Each use case must cover a different need.
 
-Rules:
-- Each job covers its own clear need (time span, depth, following a topic over weeks, or finding something later).
-- Quantify the problem (number of emails, days away, weeks since reading).
-- Show the visible result without explaining backend code.
+## Edit before you publish
 
----
+Read the page aloud once, then check each item:
 
-## 7. Editing Checklist
-
-Before marking any product doc ready to share, run seven checks:
-
-1. **Passes the middle-school test:** Would a 12-year-old understand every sentence on the first read without looking up a word?
-2. **Active voice:** The subject does the verb. Cut "is designed to be used by" and "can be enabled to".
-3. **Short paragraphs:** Two to four lines maximum. One idea per paragraph.
-4. **Specifics over adjectives:** Replace "fast" with "under three minutes" and "many" with "20 to 50".
-5. **No arbitrary counts:** Never brag about a number ("5 styles") unless a principle explains that exact count.
-6. **Explicit non-goals:** Every strategy doc must state what the product refuses to become.
-7. **Read aloud without wincing:** If a sentence sounds like a keynote teleprompter, rewrite it as you would say it across a coffee table.
+- [ ] The first two sentences say what the page is for.
+- [ ] Every command runs, and every link works.
+- [ ] Every limit and default matches the code.
+- [ ] Each sentence has a clear subject that does the action.
+- [ ] No sentence repeats another one on the page.
+- [ ] Headings make sense when you read them on their own.
+- [ ] Counts such as "three modes" matter to the reader.
+- [ ] Strategy documents say what we won't build.

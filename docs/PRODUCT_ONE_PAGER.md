@@ -1,117 +1,107 @@
-# Broadsheet — Product One-Pager
+# Broadsheet product one-pager
 
-**Status:** Internal Strategy Draft  
-**Audience:** Core team, advisors, platform partners  
-**Scope:** Product strategy only (separate from the external launch story and engineering docs)
+**Status:** Internal strategy draft
+**Audience:** Core team, advisors, and platform partners
 
----
+This page explains what Broadsheet is for, how we make decisions, and what we won't build. For the launch story, see the [product narrative](PRODUCT_NARRATIVE.md). For how it works, see the [contributor guide](../CONTRIBUTING.md).
 
-## 1. Outcome, Constraints & Product Principles
+## Goal
 
-### User Outcome (Goal)
-**Understand what actually changed in the topics you care about—fast enough to use it.**  
-Easy reading is just a way to get there. The real goal is clear understanding.
+**Help people understand what changed in the topics they care about, fast enough to use it.**
 
-### Constraints
-- Start from the emails, writers, and chat assistants people already use.
-- Respect publisher paywalls and link straight to the original source.
+Easy reading is only a way to get there. The goal is understanding.
 
-### Five Product Principles (`X over Y`)
-Every feature and claim must trace back to one of these tie-breakers. If it does not, we cut it.
+We accept two constraints:
 
-| # | Principle | What Other Apps Choose Instead (`Y`) | What We Build Because of It |
-| :- | :--- | :--- | :--- |
-| **1** | **Catch up on your own schedule** over **Unread-count guilt** | Unread badges, push alerts, daily streaks, clearing every email. | No unread badges. No streak nagging. Cover whatever time passed since your last visit—1 day or 5 days—and say plainly if little changed. |
-| **2** | **Work where you already read** over **Making you switch apps** | Separate reader apps that make you move all your subscriptions first. | Live inside the assistants and reading sources people already open. No setup tax before the first useful issue. |
-| **3** | **Cut the noise** over **Show everything** | Endless timelines and "12 links you might have missed" lists. | Merge repeat coverage into one story. Hide extra details until you click. Judge quality by what we safely leave out. |
-| **4** | **Show the source** over **Black-box summaries** | Chat answers that mix original papers with secondhand opinions. | Put original links (papers, official posts, filings) above commentary, remove tracking links, and drop any number not backed by a source. |
-| **5** | **Remember the whole story** over **Starting from zero every day** | Resetting every morning like Day 1 and repeating old background. | Remember what you already saw and connect follow-up news into ongoing **Story Arcs** so your understanding builds week by week. |
+- We start from the emails, writers, and assistants that people already use.
+- We respect publisher paywalls and link to the original source.
 
----
+## The problem
 
-## 2. The Problem
+Founders, engineers, researchers, and analysts often follow 20 to 50 newsletters, blogs, and research feeds. On most days, those sources repeat the same five to eight stories, wrapped in filler and tracking links.
 
-Heavy readers—founders, engineers, researchers, and analysts—follow 20 to 50 newsletters, blogs, and research feeds. Most days, those sources repeat the same five to eight stories wrapped in filler and tracking links.
+Today's tools don't solve this:
 
-Today's tools fall short on both sides:
+- **Inboxes and feed readers** keep every message and count what you haven't read. After three days away, the backlog feels impossible, so people give up.
+- **Chat summaries** save a minute today but don't last. They don't know which writers you trust, they repeat yesterday's news, they mix facts with opinions, and they forget it all by next week.
 
-- **Inboxes and feed readers** pile up every message with no merging and growing unread guilt. Miss three days on a trip and the backlog feels impossible, so people give up.
-- **Basic chat summaries** save a minute today, then break trust tomorrow. They do not know your favorite writers, repeat what you saw yesterday, mix facts with opinions, and forget everything by next week.
+## Product principles
 
----
+Each principle is a choice between two reasonable options. If a feature or claim doesn't follow from one of them, we cut it.
 
-## 3. Why People Try It on Day One vs. Why They Stay After a Month
+| # | We choose | Over | What other apps do | What we do |
+| --- | --- | --- | --- | --- |
+| 1 | **Catch up on your own schedule** | Unread-count guilt | Unread badges, alerts, and daily streaks | Cover the time since your last visit, whether that's one day or five. Say so when little has changed. |
+| 2 | **Work where you already read** | Making you switch apps | A separate reader that you must move your subscriptions to | Run inside the assistants and sources that people already open. |
+| 3 | **Cut the noise** | Show everything | Endless timelines and "12 links you might have missed" | Merge repeat coverage into one story. Hide details until you ask for them. Judge quality by what we can safely leave out. |
+| 4 | **Show the source** | Answers you can't check | Summaries that mix original work with secondhand opinion | Put papers, official posts, and filings above commentary. Remove tracking links. Drop any number without a source. |
+| 5 | **Remember the whole story** | Starting from zero every day | A daily reset that repeats old background | Remember what you've seen, and link follow-up news into Story Arcs. |
 
-Basic daily summaries of today's headlines will soon be built into every assistant. Stopping at a daily summary gives people no reason to stick around.
+## Who it's for and when they use it
 
-- **Day One (Easy Catch-Up):** Meet readers where they already are and merge repeat sources into one short catch-up of only what changed since their last visit.
-- **Day Thirty and Beyond (Ongoing Story Arcs & Memory):** Over weeks, connect related stories into simple timelines—showing changes of direction, big turning points, and where trusted writers changed their minds. A blank chat window cannot recreate two months of your reading history.
+We design for people who follow 20 to 50 sources. They come to Broadsheet for four separate needs:
 
-### Three Reading Modes
-Principles #3 and #4 point to **three** reading modes—each built for one clear way people read, not just for looks:
+| Need | Problem today | With Broadsheet |
+| --- | --- | --- |
+| **Catch up after a few days away** (1 to 14 days) | More than 30 emails repeat five stories, and the pile never ends. | One short issue shows only what changed since the last visit. |
+| **Check what really happened** (one big story) | Six newsletters describe a launch, paper, or ruling differently and bury the original link. | The original source is at the top, followed by where trusted writers agree and disagree. |
+| **Follow a story over time** (weeks or months) | Daily digests explain the basics again each week and miss slow changes. | Updates join a timeline that shows what moved over 30 to 90 days. |
+| **Find something read weeks ago** (while writing) | The number needed for a memo is buried in old email. | A plain-English question returns the saved story, the number, and the original link. |
 
-1. **Brief** *(90-second scan)* — The core fact, why it matters to you, and checked numbers. Extra details stay hidden until you click.
-2. **Editorial** *(Full read)* — Calm magazine layout with full background, numbered sources in the side margin, and Focus Mode.
-3. **Technical** *(Original sources first)* — Papers, official posts, and releases pinned at the top, with keyboard shortcuts.
+## Why people try it and why they stay
 
-Broadsheet ships strictly these three focused reading modes (plus light and warm paper comfort inside Editorial mode) instead of extra decorative themes.
+Daily summaries will soon be built into every assistant. On their own, they give people no reason to choose Broadsheet or to stay.
 
----
+- **Day one: a short catch-up.** Broadsheet merges repeat sources into one issue about what changed since the last visit.
+- **Day 30 and later: memory.** Broadsheet links related stories into timelines that show turning points, reversals, and where writers changed their minds. A new chat can't recreate two months of someone's reading.
 
-## 4. Four Clear Ways Heavy Readers Use Broadsheet
+### Reading modes
 
-Built for heavy readers tracking 20 to 50 sources. Each job is distinct and covers a different need:
+Principles 3 and 4 lead to three reading modes. Each one serves a different way of reading:
 
-| # | Job | Time & Depth | Current Problem | What Happens With Broadsheet |
-| :- | :--- | :--- | :--- | :--- |
-| **1** | **Catch up after missing a few days** | *Broad scan* (1–14 days) | 30+ emails repeat 5 stories; taking 4 days off creates a pile you never finish. | One short issue showing **only what changed since your last visit**—zero unread guilt. |
-| **2** | **Check what really happened** | *Deep look* (One big story) | A major launch, paper, or rule lands; 6 newsletters spin it differently and bury the original link. | One view with the **original source on top**, plus where trusted writers agree or disagree. |
-| **3** | **Follow a big story over weeks** | *Over time* (Weeks or months) | Daily digests forget everything—re-explaining basics every week and missing slow shifts. | Updates link into a **simple timeline** showing what moved over 30–90 days without repeating old backstory. |
-| **4** | **Find something you read weeks ago** | *Looking back* (When writing) | A number you read three weeks ago is needed for a memo, buried in old emails. | Ask in plain English and get the **saved story, exact number, and clean original link** in seconds. |
+1. **Brief** is for a 90-second scan. It shows the main fact, why it matters, and key numbers. Details stay hidden until you ask.
+2. **Editorial** is for a full read. It adds background, numbered sources in the margin, and Focus Mode.
+3. **Technical** puts original sources first. Papers, official posts, and releases are at the top, with keyboard shortcuts.
 
----
+We don't add decorative themes. Editorial mode offers a light or warm paper color for comfort.
 
-## 5. Strategy & Ecosystem Fit
+## Strategy
 
-1. **A calm habit beats noisy alerts.** People come back when a tool saves real time and earns trust—without pinging them every hour.
-2. **Memory over weeks beats daily summaries.** Built-in assistants can summarize *today*. Broadsheet tracks *what changed since last month* across the sources you pick.
-3. **Good for writers and publishers.** Putting original links first and stripping tracking clutter sends real readers straight back to the source.
-4. **Works inside the assistants you already use.** Readers keep their current habits instead of learning a brand-new app.
+1. **Earn a calm habit.** People come back when a tool saves them time and earns their trust, not because it sends alerts.
+2. **Compete on memory, not on daily summaries.** An assistant can summarize today. Broadsheet tracks what changed since last month, across sources that the reader picked.
+3. **Be good for publishers.** Original links come first, so readers go back to the source.
+4. **Fit into existing habits.** Readers stay in the assistant that they already use.
 
----
+## What we won't build
 
-## 6. What We Will Not Build
+- **A social feed or trending tab.** No likes, no comments, and no chasing clicks.
+- **A breaking-news ticker.** We help people understand events, not follow them minute by minute.
+- **An unread counter or streak.** No badges, and no pressure to read everything.
+- **A way around paywalls.** We send readers to the publisher's own page.
+- **A pile of forgotten links.** People save stories so that they can find facts later.
 
-Broadsheet will **not** become:
+## Roadmap
 
-- **A social feed or trending tab.** No likes, comments, or chasing clicks.
-- **A breaking-news ticker.** We care about understanding, not minute-by-minute panic.
-- **An unread-count or streak app.** No badges, guilt alerts, or pressure to read everything you get.
-- **A way around paywalls.** We respect publishers and link readers straight to the original article.
-- **A pile of forgotten links.** Saving exists so you can find facts later, not hoard browser tabs.
+| Phase | What it adds |
+| --- | --- |
+| **1. Clean catch-up and source checking** | Merge repeat stories, put original links first, remove tracking links, and offer three reading modes inside existing assistants. |
+| **2. Personal desk and multi-day catch-up** | Save sources, keep memory across devices, catch up since the last visit, and search saved stories. |
+| **3. Automatic Story Arcs** | Group updates into timelines without manual work, highlight reversals, and let people bring past timelines into their work. |
 
----
+## How we measure success
 
-## 7. Roadmap
+| Measure | What we look for |
+| --- | --- |
+| **Time to catch up** | Most catch-ups take three to five minutes, even after a few days away. |
+| **Return visits without alerts** | The share of readers who come back within 7 days on their own. |
+| **Noise removed** | The share of incoming items that we merge or skip as repeats. |
+| **Trust in original links** | How often readers open original sources compared with commentary. |
+| **Memory in use** | The share of active readers who reopen a Story Arc or find a saved story within 30 days. |
 
-- **Phase 1 — Clean Catch-Up & Source Checking:** Merge repeat stories, put original links first, clean tracking links, and offer three reading modes inside existing assistants.
-- **Phase 2 — Personal Desk & Multi-Day Catch-Up:** Saved sources, memory across devices, catch-up since your last visit, and searchable saved stories.
-- **Phase 3 — Automatic Story Arcs:** Group updates into multi-week timelines automatically, highlight changes of direction, and let people pull past timelines into work.
+## Risks
 
----
-
-## 8. How We Measure Success & Key Risks
-
-### Numbers That Matter
-- **Time to catch up:** Most catch-ups finished in 3 to 5 minutes, even after a few days away.
-- **Repeat visits without alerts:** Share of readers who come back within 7 days on their own.
-- **Noise cut:** Share of incoming items merged or skipped as repeats.
-- **Trust in original links:** How often readers click original sources versus commentary.
-- **Memory in use:** Share of active readers reopening a Story Arc or finding a saved story within 30 days.
-
-### Top Risks & How We Handle Them
-| Risk | Why It Matters | Our Response |
-| :--- | :--- | :--- |
-| **Daily summaries get built in everywhere** | Assistants will summarize today's inbox for free. | Focus on **Story Arcs**, comparing writers, and personal reading memory. |
-| **Empty first run** | New readers quit if they must add 15 feeds before seeing value. | Offer starter topic packs alongside inbox catch-up. |
-| **Wrong numbers or claims** | One made-up figure ruins trust for good. | Follow Principle #4: drop any number without a real source link. |
+| Risk | Why it matters | Our response |
+| --- | --- | --- |
+| **Every assistant adds daily summaries** | People can get today's inbox summarized for free. | Focus on Story Arcs, comparing writers, and personal reading memory. |
+| **The first issue is empty** | New readers leave if they must add 15 feeds before they see value. | Offer starter topic packs alongside inbox catch-up. |
+| **A number or claim is wrong** | One invented figure can end a reader's trust. | Follow principle 4 and drop any number without a source link. |

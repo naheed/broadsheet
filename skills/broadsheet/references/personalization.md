@@ -1,34 +1,33 @@
-# Personalizing Broadsheet with Your Agent
+# Personalize your issues
 
-Broadsheet ships with no personal defaults. Instead of editing plugin code or committing personal Gmail labels to Git, every user keeps a small local JSON profile on their own computer—plus an optional local-only memory file (`~/.config/broadsheet/memory.json`) for catch-up windows, saved stories, and Story Arcs.
+You can give your issues a title, choose a default reading mode, and save the newsletters and feeds that you follow. Broadsheet keeps these preferences in a profile on your computer.
 
-## Where Profiles Live (Check Order)
+## Ask your assistant
 
-1. Explicit CLI flag: `--profile /path/to/my-profile.json`
-2. Environment variable: `BROADSHEET_PROFILE=/path/to/my-profile.json`
-3. Workspace-local file: `./.broadsheet.json` *(gitignored by default)*
-4. Global user profile: `~/.config/broadsheet/profile.json`
+The quickest way to set up a profile is to describe what you want. For example:
 
-CLI flags (`--title`, `--theme`, `--lens`, etc.) always override profile values for one-off runs.
+- **AI news from Gmail:** "Personalize Broadsheet. Title it 'The AI Pulse', use editorial mode, and set my reader lens to 'Product Leader Lens'. Scan Gmail for `label:Read-AI -label:_Digested`, and ask before you label threads `_Digested`."
+- **Engineering blogs:** "Set up my Broadsheet profile for engineering blogs. Use technical mode and 'Staff Engineer Lens', and add these RSS feeds: ..."
+- **Markets:** "Set up Broadsheet as 'The Markets Edition' with an 'Investor Lens'. Scan `label:Markets-Newsletters`."
 
----
+## Use the command line
 
-## Easiest Way: Ask Your Agent
+To create a profile yourself, run `init-profile`:
 
-You never need to hand-edit JSON. Just tell your agent what you want:
+```bash
+python3 scripts/cli.py init-profile \
+  --publication "THE MORNING EDITION" \
+  --lens "Product Leader Lens" \
+  --theme editorial \
+  --gmail-query "label:Newsletters -label:_Broadsheet/Read" \
+  --digested-label "_Broadsheet/Read"
+```
 
-- **Product leader AI digest (Gmail)**:
-  > *"Personalize Broadsheet: title it 'The AI Pulse', use the `editorial` mode, set my reader lens to 'Product Leader Lens', scan Gmail `label:Read-AI -label:_Digested`, and ask before labeling processed threads `_Digested`."*
-- **Engineering RSS brief**:
-  > *"Set up my Broadsheet profile for engineering blogs using the `technical` mode, reader lens 'Staff Engineer Lens', and add these RSS feeds: ..."*
-- **Finance & markets catch-up**:
-  > *"Configure Broadsheet as 'The Markets Edition' with an 'Investor Lens' scanning `label:Markets-Newsletters`."*
+The command writes `~/.config/broadsheet/profile.json`. If a profile already exists there, the command replaces it, and any option you leave out returns to its default. To change one setting and keep the rest, edit the file.
 
-The agent runs `cli.py init-profile` once, and every future run automatically figures out how long it has been since `last_seen_at` (clamped between 24 hours and 14 days).
+Commands in this guide run from the `skills/broadsheet` folder.
 
----
-
-## Profile JSON Reference
+## Profile settings
 
 ```json
 {
@@ -52,37 +51,58 @@ The agent runs `cli.py init-profile` once, and every future run automatically fi
 }
 ```
 
-| Key | Purpose |
+| Setting | Description |
 | --- | --- |
-| `publication` | Masthead title (e.g., `"THE MORNING EDITION"`). |
-| `subtitle` | Short italic tagline shown under the masthead. |
-| `reader_lens` | Shapes the **Why It Matters** takeaway and badge (e.g., `"Engineering Lead Lens"`, `"Founder Lens"`, `"Investor Lens"`). |
-| `theme` | Default reading mode (`"brief"`, `"editorial"`, `"technical"`, or a custom theme ID). |
-| `gmail_query` | Base Gmail search query used in Mode 1. `cli.py catchup-window` automatically adds `newer_than:Nd` based on `last_seen_at` unless you already use `after:`. |
-| `digested_label` | Optional Gmail label applied (after confirmation) to threads after building an issue so they are never repeated. Leave empty `""` to skip labeling. |
-| `priority_sources` | Newsletter names or senders the agent should prioritize when merging stories. |
-| `rss_feeds` | Default list of RSS 2.0 / Atom URLs for Mode 2. |
-| `gemini_share_url` | Optional personal Gemini shared digest URL for Mode 3. |
-| `issue_count` | Number of archived issues to include when pulling multi-issue feeds. |
-| `last_seen_at` | ISO-8601 UTC timestamp updated automatically by `cli.py mark-seen` to set your next catch-up window. |
+| `publication` | The title at the top of each issue. |
+| `subtitle` | The short line under the title. |
+| `reader_lens` | The role that "Why it matters" is written for, such as `Engineering Lead Lens` or `Investor Lens`. |
+| `theme` | The default reading mode: `brief`, `editorial`, or `technical`. |
+| `gmail_query` | The Gmail search that finds your newsletters. Broadsheet adds `newer_than:` to match the time since your last visit, unless the search already contains `after:`. |
+| `digested_label` | A Gmail label for threads that Broadsheet has covered, so that you don't see them again. Your assistant asks before it applies the label. To turn this off, leave it empty. |
+| `priority_sources` | Newsletters or senders that your assistant should read first. |
+| `rss_feeds` | Feeds to use when you don't name any. |
+| `gemini_share_url` | A public Gemini share link to use when you don't supply one. |
+| `issue_count` | How many issues to include from a Gemini share link. |
+| `last_seen_at` | The time of your last visit, in UTC. `mark-seen` updates this for you. |
 
-### Local Reading Memory (`~/.config/broadsheet/memory.json`)
+## Where Broadsheet looks for a profile
 
-Override the path with `--memory` or `BROADSHEET_MEMORY`. Stores only URL SHA-256 hashes, `last_seen_at`, short plain-text saved story summaries, checked stat cards, clean original links, and Story Arc milestones—never email bodies or credentials. Clear it anytime with `python3 scripts/cli.py memory-clear`.
+Broadsheet uses the first profile that it finds:
 
-### CLI Quick Commands
+1. The file that you pass with `--profile`
+2. The file named in the `BROADSHEET_PROFILE` environment variable
+3. `.broadsheet.json` in the current folder
+4. `~/.config/broadsheet/profile.json`
+
+Options such as `--title`, `--theme`, and `--lens` override the profile for a single run.
+
+In Claude Code, you can also set the default mode, reader lens, and title in the plugin's settings.
+
+## Catch up since your last visit
+
+Broadsheet works out how long you've been away from `last_seen_at`. The window is never shorter than 24 hours or longer than 14 days. To see it, run:
 
 ```bash
-python3 scripts/cli.py init-profile \
-  --publication "THE MORNING EDITION" \
-  --lens "Product Leader Lens" \
-  --theme editorial \
-  --gmail-query "label:Newsletters -label:_Broadsheet/Read" \
-  --digested-label "_Broadsheet/Read"
-
-python3 scripts/cli.py catchup-window --json
-python3 scripts/cli.py mark-seen issue.json
-python3 scripts/cli.py save issue.json --story 1 --tag pricing
-python3 scripts/cli.py recall "open-weight pricing"
-python3 scripts/cli.py arcs list
+python3 scripts/cli.py catchup-window
 ```
+
+After you read an issue, your assistant runs `mark-seen`, which starts the next window:
+
+```bash
+python3 scripts/cli.py mark-seen issue.json
+```
+
+## Save and find stories
+
+Broadsheet keeps your reading history in `~/.config/broadsheet/memory.json`. To use a different file, pass `--memory` or set `BROADSHEET_MEMORY`.
+
+| To do this | Run |
+| --- | --- |
+| Save the first story in an issue | `python3 scripts/cli.py save issue.json --story 1 --tag pricing` |
+| Search saved stories and Story Arcs | `python3 scripts/cli.py recall "open-weight pricing"` |
+| List your Story Arcs | `python3 scripts/cli.py arcs list` |
+| Delete your reading history | `python3 scripts/cli.py memory-clear` |
+
+The **Save** button on an issue page works separately. It remembers your choice in that browser and doesn't add the story to this file.
+
+For what the file contains, see the [privacy policy](https://github.com/naheed/broadsheet/blob/main/PRIVACY.md#when-broadsheet-runs-locally).
