@@ -13,7 +13,7 @@ Instead of summarizing each email one by one and repeating the same headline acr
 Switch modes anytime from the same issue without fetching your news again:
 
 - **`brief`** — **90-second scan:** core fact, why it matters to you, checked numbers, and extra details hidden until you click.
-- **`editorial`** *(default)* — **Full read:** serif masthead, calm reading column and side Margin Rail, numbered citations, **Compact** view, **Focus Mode**, and light/warm paper toggle.
+- **`editorial`** *(default)* — **Full read:** serif masthead, calm reading column and side Margin Rail, numbered citations, **Compact** view, **Focus Mode**, and light and warm paper toggle.
 - **`technical`** — **Original sources first:** numbered story index with `PRIMARY` and `PAPER` links pinned at the top and keyboard navigation.
 
 ---
