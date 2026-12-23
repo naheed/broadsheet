@@ -79,17 +79,23 @@ Zero mistakes is still not great journalism. Going forward, the rubric evolves o
 3. **Link-title-to-URL match (Stage 4):** Flag when a citation's Markdown title describes a different article than its URL points to.
 4. **Stage 1 → Stage 2 fact retention and drop audit (Stages 1 & 2):** Flag when a top inbox story is dropped because URL cleanup or truncation lost its link, or when a checked fact in `facts.md` disappears in `digest.md`.
 
-### Track 2 — Layer C: Holistic Editorial Taste (Whole-Issue Quality)
+### Track 2 — Layer C: Holistic Editorial Taste & Depth Calibration
 
-Calibrated against human ratings on [`evals/corpus/calibration/rich_4story_pack.json`](corpus/calibration/rich_4story_pack.json) (using [`bakeoff.py`](bakeoff.py)) before hill-climbing. The north star is *The Economist* / *Stratechery* for `Editorial` (tight, dry clarity, incentive-first) plus calmer *Atlantic*-style narrative flow on `In-Depth` leads.
+Calibrated against human ratings on two public synthetic packs: [`rich_4story_pack.json`](corpus/calibration/rich_4story_pack.json) (voice bake-off via [`bakeoff.py`](bakeoff.py)) and [`three_archetypes_pack.json`](corpus/calibration/three_archetypes_pack.json) (3 distinct story archetypes × 3 depths via [`depth_bakeoff.py`](depth_bakeoff.py): Business & Unit Economics, Policy & Governance without stats, and Technical Release without quotes).
 
+Each depth has its own compression job while Stage 1 (`facts.md`) and memory hold the full vault for follow-up questions:
+- **`Brief` (succinct):** Restraint check (`<= 120` words/story, no `More Details`, no `Pull Quote`, no deep-dive web details).
+- **`Editorial` (default):** Sharp angle, one concrete example, and main counter-view (`<= 360` words/story, adaptive block omission, no deep-dive web dump).
+- **`In-Depth`:** Adds bounded primary-link fetch and web-search enrichment (`>= 200` words/story, new evidence required, `Primary`/`Paper` pinned first, `How we got here:` on active arcs).
+
+Holistic taste dimensions:
 1. **The Angle (Insight over recap):** Does each story name the real tension, incentive, or shift instead of neatly restating a release note?
 2. **Whole-Story Flow & Adaptive Blocks:** Do headline, stats, TL;DR, `Why It Matters`, pull quote, and `More Details` build one clear argument — and skip optional boxes when they aren't earned?
 3. **Whole-Issue Cohesion:** Does Story 1 earn the lead, does `Editor's Note` connect the issue, and do the stories read like one editor curated them?
-4. **Voice & Restraint:** Plain English, sharp judgment, calm tone, varied pacing, and zero filler.
-5. **The Forward Test:** Would a busy product leader finish the issue in 4 minutes, feel smarter, and want to forward it or click a primary source?
+4. **Voice & Restraint:** Plain English, sharp judgment, calm tone, varied pacing, and zero filler — leaving secondary facts in the vault for `Brief` and `Editorial`.
+5. **The Forward Test:** Would a busy product leader finish the issue in 4 minutes, feel smarter, and want to forward it or switch a story into `In-Depth`?
 
-**Calibration gate:** Before using an automated Layer C judge to hill-climb prompts or models, verify it agrees with human pairwise rankings at least **85%** of the time on the calibration pack.
+**Calibration gate:** Before using an automated Layer C judge to hill-climb prompts or models, verify it agrees with human pairwise rankings at least **85%** of the time on the calibration packs.
 
 ## Privacy rule
 

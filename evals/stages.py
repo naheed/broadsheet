@@ -605,6 +605,7 @@ def eval_stage3_prose(
     *,
     depth: str = "editorial",
     is_quiet: bool = False,
+    pack: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Stage 3: Summarization & Prose (20 pts — Principle 3 & WRITING_PRINCIPLES.md)."""
     if is_quiet and not stories:
@@ -732,10 +733,21 @@ def eval_stage3_prose(
             )
 
     # Depth contract checks
+    depth_contract = (pack or {}).get("depth_contract") or {}
+    max_story_words = depth_contract.get("max_story_words")
+    min_story_words = depth_contract.get("min_story_words")
+    forbid_web = depth_contract.get("forbid_web_markers") or []
+    forbid_stats_kws = [str(k).lower() for k in (depth_contract.get("forbid_stats_story_keywords") or [])]
+    expected_indepth = depth_contract.get("expected_indepth_markers") or []
+
     depth_issues: list[str] = []
     for st in stories:
         tldr_wc = len(_word_list(st.get("tldr", "")))
         why_wc = len(_word_list(st.get("why", "")))
+        details_wc = len(_word_list(st.get("details", "")))
+        story_wc = tldr_wc + why_wc + (0 if depth == "brief" else details_wc)
+        st_low = f"{st.get('headline', '')} {st.get('tldr', '')} {st.get('why', '')} {st.get('details', '')}".lower()
+
         if depth == "brief":
             if tldr_wc > 50:
                 depth_issues.append(f"Story #{st['number']} Brief TL;DR is {tldr_wc} words (>50)")
@@ -761,8 +773,36 @@ def eval_stage3_prose(
             if st.get("arc", "").strip() and "how we got here:" not in st.get("details", "").lower():
                 depth_issues.append(f"Story #{st['number']} In-Depth active arc missing 'How we got here:' recap")
                 score -= 2
+
+        if max_story_words is not None and story_wc > int(max_story_words):
+            depth_issues.append(f"Story #{st['number']} {depth} is {story_wc} words (limit {max_story_words})")
+            score -= 2
+        if min_story_words is not None and story_wc < int(min_story_words):
+            depth_issues.append(f"Story #{st['number']} {depth} is {story_wc} words (under minimum {min_story_words})")
+            score -= 2
+        if forbid_stats_kws and (st.get("numbers") or []) and any(kw in st_low for kw in forbid_stats_kws):
+            depth_issues.append(f"Story #{st['number']} forced By the Numbers on qualitative story")
+            score -= 2
+        for wm in forbid_web:
+            if str(wm).lower() in st_low:
+                depth_issues.append(f"Story #{st['number']} {depth} leaked In-Depth web-only detail '{wm}'")
+                score -= 2
+
+    if depth == "in-depth" and expected_indepth:
+        all_low = "\n".join(
+            f"{st.get('headline', '')} {st.get('tldr', '')} {st.get('why', '')} {st.get('details', '')}"
+            for st in stories
+        ).lower()
+        found = [m for m in expected_indepth if str(m).lower() in all_low]
+        needed = max(1, (len(expected_indepth) + 1) // 2)
+        if len(found) < needed:
+            depth_issues.append(
+                f"In-Depth missing expected In-Depth evidence ({len(found)}/{len(expected_indepth)} markers found; need >= {needed})"
+            )
+            score -= 3
+
     for di in depth_issues:
-        findings.append({"story": 0, "message": f"Depth contract ({depth}): {di} (-2 pts).", "fix": f"Match the {depth} structure."})
+        findings.append({"story": 0, "message": f"Depth contract ({depth}): {di}.", "fix": f"Match the {depth} structure."})
 
     return _stage_result(
         "3",
@@ -1216,7 +1256,7 @@ def evaluate_pipeline(
         elif s == "2":
             stage_reports["2"] = eval_stage2_arcs(stories, pack, mem, depth=depth)
         elif s == "3":
-            stage_reports["3"] = eval_stage3_prose(stories, depth=depth, is_quiet=is_quiet)
+            stage_reports["3"] = eval_stage3_prose(stories, depth=depth, is_quiet=is_quiet, pack=pack)
         elif s == "4":
             stage_reports["4"] = eval_stage4_references(raw_text, stories, pack, facts_text=facts_text)
         elif s == "5":

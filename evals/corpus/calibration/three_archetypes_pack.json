@@ -1,0 +1,249 @@
+{
+  "pack_id": "three-archetypes-3depth-v1",
+  "title": "3-Archetype x 3-Depth Editorial Calibration Pack (100% Synthetic)",
+  "description": "Public calibration pack spanning 3 distinct story archetypes (Business & Unit Economics, Policy & Governance, Technical/Scientific Release), split cleanly into newsletter_items (daily inbox) and web_enrichment_items (bounded primary-link fetch + web search used exclusively in In-Depth mode).",
+  "user_query": "Catch me up on the top shifts across AI, cloud, and tech policy.",
+  "memory_pack": {
+    "active_arcs": [
+      {
+        "title": "Enterprise Agent Economics",
+        "last_updated": "2026-12-10",
+        "last_summary": "Two legacy CRM vendors proposed per-action fees for outside AI agents, prompting early tests of read-only database mirrors.",
+        "keywords": ["agent", "fees", "database", "mirror"]
+      }
+    ],
+    "seen_urls": []
+  },
+  "promo_items": [
+    {
+      "title": "Sponsored: CLOUDCONF27 passes — use code EARLYBIRD for 30% off",
+      "text": "Register for CLOUDCONF27 before Friday with code EARLYBIRD."
+    }
+  ],
+  "archetypes": [
+    {
+      "id": "business_economics",
+      "story_number": 1,
+      "label": "Business & Unit Economics",
+      "beat": "Cloud & Enterprise Software",
+      "adaptive_rule": "Earn ALL blocks: Arc, By the Numbers, Pull Quote.",
+      "expected_arc": "Enterprise Agent Economics",
+      "has_numbers": true,
+      "has_quote": true,
+      "newsletter_items": [
+        {
+          "source": "Enterprise Wire",
+          "url": "https://example.org/enterprise/vanguard-agent-tolls",
+          "role": "Reporting",
+          "date": "2026-12-22",
+          "facts": [
+            "Legacy CRM vendor Vanguard Cloud finalized a 4¢ per-action fee for autonomous outside AI agents starting February 2027, after dropping a separate fee on human-driven assistants in November.",
+            "Analyst estimates show mid-market teams are copying CRM tables into usage-priced analytical database Northstar DB so agents can query across sales, billing, and support records without paying per-call tolls.",
+            "Northstar DB reached $480M in annualized revenue this quarter, growing 58% year over year."
+          ],
+          "quotes": [
+            {
+              "text": "We are not paying four cents every time an agent checks an invoice status.",
+              "speaker": "Priya Nair, CTO of LedgerFlow"
+            }
+          ]
+        },
+        {
+          "source": "LedgerFlow Engineering Blog",
+          "url": "https://example.org/ledgerflow/mirroring-crm-to-northstar",
+          "role": "Primary",
+          "date": "2026-12-21",
+          "facts": [
+            "LedgerFlow, a 40-person fintech startup, mirrored its Vanguard Cloud CRM into Northstar DB to power internal refund and invoice agents.",
+            "Over 60 days of live traffic, LedgerFlow's customer agents ran 18 read queries for every single write back to the CRM (an 18:1 read-to-write ratio).",
+            "Monthly agent query bills fell by roughly two-thirds compared with projected Vanguard Cloud per-action pricing."
+          ]
+        },
+        {
+          "source": "Cloud Margins Weekly",
+          "url": "https://example.org/cloud-margins/northstar-vs-saas",
+          "role": "Analysis",
+          "date": "2026-12-22",
+          "facts": [
+            "Vanguard Cloud SVP Marcus Keller pushed back on rip-and-replace talk, noting that enterprise teams have synced CRM data into warehouses for over a decade without dropping their core systems of record.",
+            "Northstar DB carries 62% gross margins compared with 78% for traditional SaaS CRM leaders, because usage-priced compute and storage scale directly with customer workloads.",
+            "Much of Northstar DB's near-term surge still comes from short-term server log and observability storage rather than CRM agent mirrors."
+          ]
+        },
+        {
+          "source": "SaaS Briefing",
+          "url": "https://example.org/saas-briefing/crm-agent-fees-roundup",
+          "role": "Reporting",
+          "date": "2026-12-23",
+          "facts": [
+            "Repeat roundup covering Vanguard Cloud's 4¢ autonomous agent fee and growing adoption of Northstar DB mirrors at mid-market software teams."
+          ]
+        }
+      ],
+      "web_enrichment_items": [
+        {
+          "source": "Vanguard Cloud Pricing FAQ",
+          "url": "https://example.org/vanguard/agent-api-pricing-faq",
+          "role": "Primary",
+          "origin": "web_search",
+          "date": "2026-12-22",
+          "facts": [
+            "Vanguard Cloud's bulk export rate-limit clause caps free nightly snapshots at 500,000 rows; customers who need higher sync volume must upgrade to Enterprise Sync for $18,000 per year."
+          ]
+        },
+        {
+          "source": "FinOps Review",
+          "url": "https://example.org/finops-review/mirror-hidden-costs",
+          "role": "Analysis",
+          "origin": "web_search",
+          "date": "2026-12-23",
+          "facts": [
+            "Independent FinOps modeling estimates that running a CRM mirror adds roughly 0.5 FTE of ongoing pipeline maintenance and introduces 3 to 15 minutes of stale-read lag.",
+            "Because of those hidden operating costs, mirrors only beat Vanguard Cloud's 4¢ toll above roughly 150,000 agent reads per month."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "policy_governance",
+      "story_number": 2,
+      "label": "Policy & Governance Shift",
+      "beat": "Tech Policy & Standards",
+      "adaptive_rule": "OMIT By the Numbers across ALL 3 depths (qualitative shift). Keep Pull Quote.",
+      "expected_arc": "",
+      "has_numbers": false,
+      "has_quote": true,
+      "newsletter_items": [
+        {
+          "source": "Open Agent Interop Consortium",
+          "url": "https://example.org/consortium/voluntary-manifests-update",
+          "role": "Primary",
+          "date": "2026-12-20",
+          "facts": [
+            "The Open Agent Interop Consortium—backed by three major cloud providers and two browser makers—dropped its proposed mandatory runtime signing scheme.",
+            "Open-source maintainers had argued mandatory signing would lock out self-hosted tools and independent plugin authors.",
+            "The consortium will publish a voluntary signed manifest spec instead, with no enforcement date or central registry gatekeeper."
+          ]
+        },
+        {
+          "source": "Protocol Watch",
+          "url": "https://example.org/protocol/signing-reversal",
+          "role": "Analysis",
+          "date": "2026-12-22",
+          "facts": [
+            "Enterprise security buyers still wanted cryptographic proof of tool identity, leaving vendors to ship optional signing plugins on their own."
+          ],
+          "quotes": [
+            {
+              "text": "Mandatory signing would have turned an open protocol into an app store overnight.",
+              "speaker": "Tomas Lindqvist, Chair of the Open Tooling Working Group"
+            }
+          ]
+        }
+      ],
+      "web_enrichment_items": [
+        {
+          "source": "Consortium Meeting Minutes (Dec 2026)",
+          "url": "https://example.org/consortium/dec-2026-minutes",
+          "role": "Primary",
+          "origin": "web_search",
+          "date": "2026-12-21",
+          "facts": [
+            "Meeting minutes show two European banking groups abstained from the vote, citing internal vendor-attestation rules that require signed binaries by Q4 2027."
+          ]
+        },
+        {
+          "source": "Standards Journal",
+          "url": "https://example.org/standards-journal/browser-extension-lessons",
+          "role": "Analysis",
+          "origin": "web_search",
+          "date": "2026-12-22",
+          "facts": [
+            "Standards Journal compares the reversal to browser extension signing in 2015, when voluntary manifests split into two competing enterprise allow-list registries within 18 months."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "technical_release",
+      "story_number": 3,
+      "label": "Technical Release & Conflicting Benchmarks",
+      "beat": "AI Models & Inference",
+      "adaptive_rule": "Keep By the Numbers. OMIT Pull Quote across ALL 3 depths (no quote in sources).",
+      "expected_arc": "",
+      "has_numbers": true,
+      "has_quote": false,
+      "newsletter_items": [
+        {
+          "source": "Kestrel AI",
+          "url": "https://example.org/kestrel/kestrel-32b-fast-release",
+          "role": "Primary",
+          "date": "2026-12-21",
+          "facts": [
+            "Open-weight lab Kestrel AI released Kestrel-32B-Fast under an Apache 2.0 license.",
+            "Hosted batch pricing dropped 55% to $0.18 input / $0.54 output per 1M tokens.",
+            "On SQL generation and structured extraction tests, Kestrel-32B-Fast scored 91.4%, just behind a leading closed frontier model at 92.1%."
+          ]
+        },
+        {
+          "source": "Inference Notes",
+          "url": "https://example.org/inference/kestrel-32b-benchmarks",
+          "role": "Analysis",
+          "date": "2026-12-22",
+          "facts": [
+            "Independent runs show Kestrel-32B-Fast trails closed frontier models by 14 points on multi-step repository coding tasks.",
+            "Self-hosting at full throughput requires an 80GB GPU, limiting deployment on smaller 24GB office workstations."
+          ]
+        },
+        {
+          "source": "Model Dispatch",
+          "url": "https://example.org/model-dispatch/kestrel-price-cut",
+          "role": "Reporting",
+          "date": "2026-12-22",
+          "facts": [
+            "Repeat coverage of Kestrel-32B-Fast cutting batch costs by 55% while matching frontier accuracy on SQL and extraction."
+          ]
+        }
+      ],
+      "web_enrichment_items": [
+        {
+          "source": "Kestrel-32B-Fast Model Card & Appendix",
+          "url": "https://example.org/kestrel/32b-fast-model-card",
+          "role": "Paper",
+          "origin": "web_search",
+          "date": "2026-12-21",
+          "facts": [
+            "The model card appendix shows the 91.4% SQL headline score was measured on single-table queries under 8K context; accuracy fell 9 points on 5-table joins above 32K tokens."
+          ]
+        },
+        {
+          "source": "Systems Bench",
+          "url": "https://example.org/systems-bench/kestrel-quant-latency",
+          "role": "Analysis",
+          "origin": "web_search",
+          "date": "2026-12-23",
+          "facts": [
+            "Systems Bench tested 4-bit quantized weights on a 24GB workstation GPU: throughput hit 19 tok/s, but schema fidelity dropped another 4.5 points—leaving hosted batch safer for production extraction."
+          ]
+        }
+      ]
+    }
+  ],
+  "eval_contracts": {
+    "brief": {
+      "max_story_words": 120,
+      "forbid_web_markers": ["500,000", "18,000", "European banking", "2015", "5-table", "19 tok/s"],
+      "forbid_stats_story_keywords": ["consortium", "signing"]
+    },
+    "editorial": {
+      "max_story_words": 360,
+      "forbid_web_markers": ["500,000", "18,000", "European banking", "2015", "5-table", "19 tok/s"],
+      "forbid_stats_story_keywords": ["consortium", "signing"]
+    },
+    "in_depth": {
+      "min_story_words": 200,
+      "expected_indepth_markers": ["500,000", "150,000", "European banking", "2015", "5-table", "19 tok/s"],
+      "forbid_stats_story_keywords": ["consortium", "signing"]
+    }
+  }
+}

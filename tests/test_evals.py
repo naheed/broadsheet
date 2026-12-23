@@ -172,6 +172,69 @@ class TestFiveStageWaterfallEvals(unittest.TestCase):
             any("How we got here:" in x for x in indepth_missing_recap["stages"]["3"]["metrics"]["depth_issues"])
         )
 
+    def test_stage3_depth_restraint_and_indepth_evidence(self) -> None:
+        contract_pack = {
+            "primary_items": [
+                {
+                    "source": "Consortium",
+                    "url": "https://example.org/consortium/signing",
+                    "facts": ["Consortium dropped mandatory runtime signing."],
+                }
+            ],
+            "depth_contract": {
+                "max_story_words": 60,
+                "forbid_web_markers": ["500,000", "19 tok/s"],
+                "forbid_stats_story_keywords": ["consortium", "signing"],
+            },
+        }
+        # Brief cramming + web leak + forced stats on qualitative story
+        bloated_brief = (
+            "## 1. Consortium Drops Mandatory Signing\n\n"
+            "**Beat**: Tech Policy\n\n"
+            "**By the Numbers**\n"
+            "- `3` — cloud providers\n\n"
+            "**What's the TL;DR**\n"
+            "The consortium dropped mandatory signing rules after maintainers pushed back. "
+            "Internal records also noted 500,000 rows capped under nightly export limits.\n\n"
+            "**Why It Matters**\n"
+            "Teams can keep shipping self-hosted tools today. Security buyers still need optional checks across their contracts and procurement rules while vendors build plugins.\n\n"
+            "**Sources**\n"
+            "1. [Consortium](https://example.org/consortium/signing) — Primary\n"
+        )
+        rep_b = evaluate_pipeline(bloated_brief, stages=["3"], depth="brief", source_pack=contract_pack)
+        issues_b = " | ".join(rep_b["stages"]["3"]["metrics"]["depth_issues"])
+        self.assertIn("500,000", issues_b)
+        self.assertIn("forced By the Numbers", issues_b)
+        self.assertLess(rep_b["stages"]["3"]["score"], 20)
+
+        # In-Depth missing web-enrichment evidence and too thin
+        indepth_pack = {
+            **contract_pack,
+            "depth_contract": {
+                "min_story_words": 200,
+                "expected_indepth_markers": ["500,000", "150,000", "5-table", "19 tok/s"],
+                "forbid_stats_story_keywords": ["consortium", "signing"],
+            },
+        }
+        thin_indepth = (
+            "## 1. Consortium Drops Mandatory Signing\n\n"
+            "**Beat**: Tech Policy\n\n"
+            "**What's the TL;DR**\n"
+            "The consortium dropped mandatory signing.\n\n"
+            "**Why It Matters**\n"
+            "Open tools stay open.\n\n"
+            "**More Details**\n"
+            "Maintainers pushed back cleanly.\n\n"
+            "Security teams still want optional signing plugins.\n\n"
+            "**Sources**\n"
+            "1. [Consortium](https://example.org/consortium/signing) — Primary\n"
+        )
+        rep_i = evaluate_pipeline(thin_indepth, stages=["3"], depth="in-depth", source_pack=indepth_pack)
+        issues_i = " | ".join(rep_i["stages"]["3"]["metrics"]["depth_issues"])
+        self.assertIn("missing expected In-Depth evidence", issues_i)
+        self.assertIn("under minimum", issues_i)
+        self.assertLessEqual(rep_i["stages"]["3"]["score"], 15)
+
     def test_stage5_presentation_and_md_leak_detector(self) -> None:
         clean = evaluate_pipeline(self.good_md, stages=["5"])
         self.assertEqual(clean["status"], "PASS")
