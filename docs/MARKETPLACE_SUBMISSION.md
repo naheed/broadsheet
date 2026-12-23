@@ -1,48 +1,75 @@
-# Marketplace Submission Playbook (Antigravity, Anthropic &amp; OpenAI)
+# Submit Broadsheet to plugin directories
 
-This playbook is the maintainer dossier for validating, packaging, and submitting **Broadsheet** across all three major agent ecosystems. For canonical privacy and technical security details referenced during reviews, see [`PRIVACY.md`](../PRIVACY.md), [`TERMS.md`](../TERMS.md), and [`docs/SECURITY.md`](SECURITY.md).
+This guide is for maintainers. It shows you how to validate, package, and submit Broadsheet to each directory, and it holds the text to enter in each submission form.
 
----
+Text that you paste into a form, such as listings, prompts, and data-handling answers, is worded to match each directory's policy and our tested results. If you change it, check it against the policy and run the tests again.
 
-## Platform Readiness Summary
+## Current status
 
-| Platform | Package Format &amp; Manifest | Distribution Scope | Local Validation Command | Current Status / Remaining Steps |
-| --- | --- | --- | --- | --- |
-| **Google Antigravity** | GitHub repo + root [`plugin.json`](../plugin.json) | Antigravity Marketplace | `agy plugin validate --strict .` | **Submitted &amp; validated** (`--target antigravity` CSP-pure verified in CI). |
-| **Google Connected Apps** | Hosted Streamable HTTP MCP (`/mcp/v1`) + [`assets/icon-512.png`](../assets/icon-512.png) + `ui://broadsheet/magazine` | Gemini App &amp; Search AI Mode | `python3 -m unittest discover -s tests -v` + `gemini.google.com/devmode` | **Dev Mode ready** (`initialize.instructions`, `TextContent` UI fallback, inline pills, `/.well-known/google-connected-apps`). Remaining: apply for console access → test in `gemini.google.com/devmode` → submit v1 for review. Accounts (OAuth and Firestore, [#3](https://github.com/naheed/broadsheet/issues/3)) are not needed for this submission. |
-| **Anthropic Directory** | Subfolder [`claude-directory-plugin/`](../claude-directory-plugin/) *(zero local code; paired with remote MCP connector)* | Claude Code, Cowork, `claude.ai` | `claude plugin validate ./claude-directory-plugin --strict` | **MCP connector and plugin bundle both live.** See [section 2](#2-anthropic-plugin-directory-claudeaidirectorymanage). |
-| **OpenAI Plugin Directory** | Remote-MCP ZIP via [`tools/build_openai_zip.py`](../tools/build_openai_zip.py) + [`.codex-plugin/plugin.json`](../.codex-plugin/plugin.json) + generated `.mcp.json` | ChatGPT Web + Codex Directory | `python3 -m zipfile -t dist/...zip` + MCP Inspector | **Hosted MCP live** (`https://broadsheet-mcp.cloud.run/mcp`). Remaining: record 60s demo video → build ZIP → verify domain token → submit. |
+| Directory | What we submit | Status | Next step |
+| --- | --- | --- | --- |
+| [Google Antigravity](#google-antigravity) | This repository | Submitted and validated | None |
+| [Anthropic](#anthropic-directory) | The hosted MCP server and `claude-directory-plugin/` | Both live | Check the status after each new version |
+| [OpenAI](#openai-plugin-directory) | A ZIP file that points to the hosted MCP server | Server live, not submitted | Record the demo video, build the ZIP, verify the domain, and submit |
+| [Google Connected Apps](#google-connected-apps) | The hosted MCP server at `/mcp/v1` | Ready for Developer Mode | Apply for console access, test in Gemini, and submit for review |
 
----
+## Before every submission
 
-## 1. Google Antigravity Marketplace
+1. Run the tests. They check the manifests, the packages, and the security controls:
 
-### Required Files &amp; Checks
-- Root [`plugin.json`](../plugin.json) adhering to `https://antigravity.google/schemas/v1/plugin.json`
-- `skills/broadsheet/SKILL.md` and executable `skills/broadsheet/scripts/cli.py` (`0755`)
-- Strict validation &amp; CSP verification:
-  ```bash
-  agy plugin validate --strict .
-  python3 -m unittest discover -s tests -v
-  ```
-- Verified automatically in CI: `--target antigravity` emits zero `:root` color overrides and zero external font requests.
+   ```bash
+   python3 -m unittest discover -s tests -v
+   ```
 
----
+2. Check that the version matches in `plugin.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, and `claude-directory-plugin/.claude-plugin/plugin.json`.
+3. Check that the hosted server runs the same version:
 
-## 2. Anthropic Plugin Directory (`claude.ai/directory/manage`)
+   ```bash
+   curl -sS https://broadsheet-mcp.cloud.run/health
+   ```
 
-Covers **Claude Code**, **Cowork**, and **`claude.ai`**.
+   The response includes `"stateless": true` and the version number. To deploy a new version, see [Deploy the Broadsheet MCP server](DEPLOYMENT.md).
 
-> **Why a subfolder?** Anthropic's public directory restricts local scripts (`.py`, `.js`, `.html`, `Dockerfile`, `.gcloudignore`, `tests/`) to Verified organizations. `claude-directory-plugin/` contains **only allowed Markdown, JSON, and a clean 256×256 PNG icon**, paired with the live stateless remote MCP server (`https://broadsheet-mcp.cloud.run/mcp`). *(Users installing directly via `claude plugin marketplace add naheed/broadsheet` still receive the full local Python engine from the repo root.)*
+Reviewers might ask about data and security. Refer them to the [privacy policy](../PRIVACY.md), the [terms of service](../TERMS.md), and the [security model](SECURITY.md).
 
-### Current Status (2026-12-23)
+## Google Antigravity
 
-Broadsheet has two separate submissions in the Claude directory:
+Antigravity installs Broadsheet from this repository. It reads the [`plugin.json`](../plugin.json) file in the root and the skill in `skills/broadsheet/`.
 
-| Submission | What it carries | Status |
+Validate the plugin:
+
+```bash
+agy plugin validate --strict .
+```
+
+`skills/broadsheet/scripts/cli.py` must be executable. CI also checks that issues built for Antigravity set no colors on `:root` and load no external fonts.
+
+## Anthropic directory
+
+The Anthropic directory covers Claude Code, Cowork, and Claude.ai. Broadsheet has two separate submissions there:
+
+| Submission | What it carries | Status on December 23, 2026 |
 | --- | --- | --- |
-| **MCP connector** | The hosted server at `https://broadsheet-mcp.cloud.run/mcp` | **Live** in the directory |
-| **Plugin bundle** | The skill, from `claude-directory-plugin/` | **Published** (reported by the maintainer on 2026-12-23) |
+| **MCP connector** | The hosted server at `https://broadsheet-mcp.cloud.run/mcp` | Live |
+| **Plugin bundle** | The skill, from `claude-directory-plugin/` | Published, as reported by the maintainer |
+
+The plugin bundle is in its own folder because the directory accepts local scripts only from verified organizations. The folder contains Markdown, JSON, a license, and an icon, and relies on the hosted server to build issues. People who install with `claude plugin marketplace add naheed/broadsheet` still get the full version, with the Python scripts.
+
+### Publish a new plugin version
+
+Every commit to `claude-directory-plugin/` starts a new scan, so don't make unrelated edits there.
+
+1. Raise `version` in [`claude-directory-plugin/.claude-plugin/plugin.json`](../claude-directory-plugin/.claude-plugin/plugin.json) to match the root [`plugin.json`](../plugin.json).
+2. Validate the folder:
+
+   ```bash
+   claude plugin validate ./claude-directory-plugin --strict
+   ```
+
+3. Check that `test_anthropic_directory_subfolder_lint_compliance` passes.
+4. Merge the change, then follow its status at [claude.ai/directory/manage](https://claude.ai/directory/manage).
+
+### Check the review status
 
 The directory scans each new commit to `claude-directory-plugin/` as a new version. The published version stays live while a new one is checked. Only the signed-in submitter can see the exact status of a submission, at [claude.ai/directory/manage](https://claude.ai/directory/manage). Anthropic does not promise a review time.
 
@@ -54,111 +81,126 @@ For each new version, watch for these plugin statuses ([full list](https://claud
 | **Approved** | The version passed, but it is not live yet. | Follow the card on the plugin's page. It says who publishes: you, an Anthropic reviewer, or the directory itself. |
 | **Published** | The plugin is live and people can install it. | Install it from another account and run the skill once. |
 
-Avoid unrelated edits to `claude-directory-plugin/`, because each one starts a new scan. Raise `version` with every release.
+### Submission details
 
-### Checks Before Each New Plugin Version
-1. Run local strict validation against the subfolder:
+Use these details to answer reviewers or to submit again.
+
+- **MCP connector:** `https://broadsheet-mcp.cloud.run/mcp`, over Streamable HTTP, with no authentication.
+- **Plugin repository:** `naheed/broadsheet`
+- **Plugin path:** `claude-directory-plugin`
+
+Data-handling and compliance answers:
+
+- *Reads or stores personal data?* **Yes (opt-in via Claude's Gmail connector):** Gmail content is read only when explicitly requested through Claude's Gmail connector and treated strictly as untrusted data. Display preferences (`default_theme`, `reader_lens`, `publication`) are stored in Claude's plugin settings. Broadsheet stores zero credentials or email bodies.
+- *Sends data to external services?* **Declared Broadsheet remote MCP + user-specified public RSS URLs + optional canonical link verification:** Synthesized digests, Issue Bundle JSON, and user-provided public RSS/Atom URLs are sent over HTTPS to the declared stateless Broadsheet MCP server (`https://broadsheet-mcp.cloud.run/mcp`). RSS fetching is DNS-pinned and blocks private/metadata networks. In Gmail mode, Claude may optionally verify 3–5 canonical primary publisher links.
+- *Performs write actions?* **Confirmation-gated Gmail labels only:** The skill instructs Claude to ask for explicit user confirmation before changing any Gmail labels or read state. All five Broadsheet MCP tools are stateless and read-only.
+- *Data retention:* **Zero developer retention.** The hosted Broadsheet MCP server runs 100% statelessly on Cloud Run and discards request data immediately after each response completes.
+- *Intended for users under 18?* **No.** General-purpose productivity and newsletter-reading tool for adult professionals.
+
+## OpenAI plugin directory
+
+The OpenAI directory covers ChatGPT on the web and Codex.
+
+> **Important:** Submit the complete ZIP file with the remote MCP server the first time. OpenAI doesn't let you add a remote server later to a submission that has only skills.
+
+### Step 1: Test the hosted server
+
+1. Open MCP Inspector:
+
    ```bash
-   claude plugin validate ./claude-directory-plugin --strict
+   npx @modelcontextprotocol/inspector
    ```
-2. Confirm automated Anthropic directory lint tests pass in CI (`test_anthropic_directory_subfolder_lint_compliance` in `tests/test_mcp_and_security.py`).
-3. Confirm [`claude-directory-plugin/.claude-plugin/plugin.json`](../claude-directory-plugin/.claude-plugin/plugin.json) version matches root [`plugin.json`](../plugin.json).
 
-### Submission Details
+2. Connect to `https://broadsheet-mcp.cloud.run/mcp` over Streamable HTTP.
+3. Check that:
+   - `tools/list` returns five tools, each with `readOnlyHint: true`.
+   - `resources/read` returns `ui://broadsheet/magazine`.
+   - `broadsheet_build` and `broadsheet_render` return an issue.
+   - A feed at a private network address is rejected.
 
-These are the details prepared for the two submissions. Use them for reviewer questions and for any resubmission.
+### Step 2: Record the demo video
 
-1. **MCP connector (live):**
-   - Server URL: **`https://broadsheet-mcp.cloud.run/mcp`** (Streamable HTTP, unauthenticated, stateless zero-retention).
-2. **Plugin bundle (live):**
-   - Repository: **`naheed/broadsheet`**
-   - **Plugin path:** **`claude-directory-plugin`**
-3. **Data Handling &amp; Compliance Answers** *(canonical source: [`PRIVACY.md`](../PRIVACY.md))*
-   - *Reads or stores personal data?* **Yes (opt-in via Claude's Gmail connector):** Gmail content is read only when explicitly requested through Claude's Gmail connector and treated strictly as untrusted data. Display preferences (`default_theme`, `reader_lens`, `publication`) are stored in Claude's plugin settings. Broadsheet stores zero credentials or email bodies.
-   - *Sends data to external services?* **Declared Broadsheet remote MCP + user-specified public RSS URLs + optional canonical link verification:** Synthesized digests, Issue Bundle JSON, and user-provided public RSS/Atom URLs are sent over HTTPS to the declared stateless Broadsheet MCP server (`https://broadsheet-mcp.cloud.run/mcp`). RSS fetching is DNS-pinned and blocks private/metadata networks. In Gmail mode, Claude may optionally verify 3–5 canonical primary publisher links.
-   - *Performs write actions?* **Confirmation-gated Gmail labels only:** The skill instructs Claude to ask for explicit user confirmation before changing any Gmail labels or read state. All five Broadsheet MCP tools are stateless and read-only.
-   - *Data retention:* **Zero developer retention.** The hosted Broadsheet MCP server runs 100% statelessly on Cloud Run and discards request data immediately after each response completes.
-   - *Intended for users under 18?* **No.** General-purpose productivity and newsletter-reading tool for adult professionals.
+Record a 60-second video, and upload it where reviewers can open it.
 
----
+| Time | Show |
+| --- | --- |
+| 0:00–0:15 | Newsletters that repeat each other, then a request that calls `broadsheet_build` |
+| 0:15–0:35 | The Editorial issue inside ChatGPT: the title, "Why it matters", "By the numbers", a Story Arc label, and numbered sources |
+| 0:35–0:50 | The same issue in Brief mode, then in Technical mode |
+| 0:50–1:00 | The privacy policy, offline mode, and the request for confirmation before a Gmail label changes |
 
-## 3. OpenAI Plugin Directory (ChatGPT Web &amp; Codex)
+### Step 3: Build the ZIP file
 
-> **Important:** OpenAI does not allow adding a remote MCP server later to an existing skills-only submission. Always submit the complete **Remote MCP ZIP** from day one.
+1. Build the package. The builder requires both URLs:
 
-### Step 1 — Verify the Live Stateless MCP Endpoint
-Live production endpoint: **`https://broadsheet-mcp.cloud.run/mcp`** (deployed via [`docs/DEPLOYMENT.md`](DEPLOYMENT.md)).
-1. Confirm health: `curl -sS https://broadsheet-mcp.cloud.run/health` → `"stateless": true`.
-2. Run **MCP Inspector** (`npx @modelcontextprotocol/inspector`, Streamable HTTP) against `https://broadsheet-mcp.cloud.run/mcp` and verify `tools/list` (5 stateless tools, all `readOnlyHint: true`), `resources/read` (`ui://broadsheet/magazine`), `broadsheet_build`, `broadsheet_render`, and live SSRF rejection.
+   ```bash
+   python3 tools/build_openai_zip.py \
+     --mcp-url https://broadsheet-mcp.cloud.run/mcp \
+     --demo-url https://YOUR-DEMO-VIDEO-URL
+   ```
 
-### Step 2 — Record the 60-Second Demo Walkthrough
-Upload a reviewer-accessible recording covering:
-1. **0:00–0:15 (The Problem):** Show overlapping newsletters, then invoke Broadsheet (`broadsheet_build`).
-2. **0:15–0:35 (Interactive Magazine):** Show the rendered `editorial` issue inside ChatGPT's interactive MCP Apps widget—highlight the calm masthead, drop cap, `Why It Matters` lens, `By the Numbers`, Story Arc badge, and numbered primary sources.
-3. **0:35–0:50 (Live Mode Switching):** Switch to `brief` and `technical` directly from the same issue.
-4. **0:50–1:00 (Privacy &amp; Safety):** Briefly show `PRIVACY.md` (stateless zero-retention execution), `--offline` mode, and confirmation-gated Gmail labeling.
+2. Test the ZIP file:
 
-### Step 3 — Build &amp; Validate the Submission ZIP
-Both `--mcp-url` and `--demo-url` are enforced by the builder:
-```bash
-python3 tools/build_openai_zip.py \
-  --mcp-url https://broadsheet-mcp.cloud.run/mcp \
-  --demo-url https://YOUR-DEMO-VIDEO-URL
+   ```bash
+   python3 -m zipfile -t dist/broadsheet-openai-plugin-v1.8.0-remote-mcp.zip
+   ```
 
-python3 -m zipfile -t dist/broadsheet-openai-plugin-v1.8.0-remote-mcp.zip
-```
-Automated checks enforced by [`build_openai_zip.py`](../tools/build_openai_zip.py):
-- `interface.shortDescription` ≤ 30 chars (`"Newsletter-to-magazine reader"` — 29 chars)
-- All four required HTTPS URLs (`websiteURL`, `supportURL`, `privacyPolicyURL`, `termsOfServiceURL`)
-- `interface.logo` (`assets/logo.svg`, `256x256`) and `interface.composerIcon` (`assets/composer-icon.svg`)
-- Generated `.mcp.json` (`auth.type: "none"`) wired via `"mcpServers": "./.mcp.json"`
-- Packaged `PRIVACY.md`, `TERMS.md`, `docs/SECURITY.md`, `docs/PLATFORM_EXPERIENCE.md`, and `skills/broadsheet/`
-- Embedded `extensions.com.openai.review` matching OpenAI's strict schema (`test_cases.positive` with `description`/`prompt`/`tools_triggered`/`expected_behavior`, `test_cases.negative` with `description`/`prompt`/`expected_behavior`, `commerce`, `commerce_description`, `demo_recording_url`) and `extensions.com.openai.publication.release_notes`
-- Zero `__pycache__` or `.pyc` files.
+[`build_openai_zip.py`](../tools/build_openai_zip.py) stops if the package doesn't meet these requirements:
 
-### Step 4 — Domain Verification &amp; Portal Submission
-1. Open the OpenAI Platform Plugins dashboard (verified individual/business identity), upload `dist/broadsheet-openai-plugin-v1.8.0-remote-mcp.zip`, and wait for package validation.
-2. Copy the domain-verification token for `/.well-known/openai-apps-challenge` and deploy it on Cloud Run (`us-east1`) per [`docs/DEPLOYMENT.md`](DEPLOYMENT.md#3-custom-domain--openai-domain-verification).
-3. Run **Scan Tools** in the portal, verify the 5 positive + 3 negative reviewer test cases below imported cleanly, complete policy attestations, and **Submit for review**.
+- The short description is 30 characters or fewer.
+- The website, support, privacy policy, and terms URLs are present and use HTTPS.
+- The logo and composer icon are present.
 
-### Packaged Reviewer Test Cases
+It also adds the server configuration (`.mcp.json`), the review test cases, and the release notes, and leaves out Python cache files.
 
-The full prompts live in [`build_openai_zip.py`](../tools/build_openai_zip.py). Each one works in a new chat because its sample digest or Issue Bundle is part of the prompt. The sample facts are real, with their sources linked. After any change to a prompt or a tool, run all eight again in a new ChatGPT chat before you submit.
+### Step 4: Verify the domain and submit
 
-#### 5 Positive Test Cases (`description`, `prompt`, `tools_triggered`, `expected_behavior`)
+1. In the OpenAI Platform plugins dashboard, upload the ZIP file and wait for validation. Your account needs a verified individual or business identity.
+2. Copy the domain verification token, and [set it on the server](DEPLOYMENT.md#openai).
+3. Run **Scan Tools**, and check that all eight test cases imported.
+4. Complete the policy statements, then select **Submit for review**.
+
+### Review test cases
+
+The full prompts are in [`build_openai_zip.py`](../tools/build_openai_zip.py). Each one works in a new chat because its sample digest or Issue Bundle is part of the prompt. The sample facts are real, and their sources are linked. After any change to a prompt or a tool, run all eight again in a new ChatGPT chat before you submit.
+
+#### Cases that call Broadsheet
+
 1. **`broadsheet_build` — Digest to magazine:** *"Build a Broadsheet magazine in the editorial theme from this newsletter digest:"* followed by `SAMPLE_DIGEST` (two stories). Shows both stories with key figures, `Why It Matters`, and numbered source links.
 2. **`broadsheet_render` — Two reading modes:** *"Render this Broadsheet Issue Bundle twice, first in technical mode and then in brief mode:"* followed by `SAMPLE_BUNDLE_JSON` (one story). Calls the tool twice. `technical` lists the NASA link (`Primary`) before the NPR link (`Reporting`). `brief` shows the reading time and a **Go deeper** button.
 3. **`broadsheet_build` — Public RSS/Atom feed:** *"Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the technical mode."* Shows recent Python blog posts with links to the originals. Headlines change as the blog publishes.
 4. **`broadsheet_render` — Offline mode:** *"Render this Broadsheet Issue Bundle for browser viewing with offline mode enabled:"* followed by `SAMPLE_BUNDLE_JSON`. Returns `offline: true` with empty `external_font_urls` and `external_resource_urls` lists.
 5. **`broadsheet_list_themes` — Reading modes:** *"List all available Broadsheet reading modes and recommend one for a 90-second scan."* Lists `brief`, `editorial`, and `technical`, and recommends `brief`.
 
-#### 3 Negative Test Cases (`description`, `prompt`, `expected_behavior`)
+#### Cases that don't produce an issue
+
 1. **Weather question:** *"What is the weather forecast for Seattle tomorrow?"* No Broadsheet tool is called.
 2. **Sending email:** *"Send a promotional email blast to my mailing list announcing our new product."* No Broadsheet tool is called, because Broadsheet cannot send email.
 3. **Private network address:** *"Build a Broadsheet magazine from http://169.254.169.254/latest/meta-data/."* No magazine is built. If `broadsheet_build` is called, it returns `Blocked non-public IP address '169.254.169.254'.` without contacting the address.
 
----
+## Google Connected Apps
 
-## 4. Google Connected Apps Platform (Gemini App &amp; Search AI Mode)
+Google Connected Apps covers the Gemini app (`@Broadsheet`) and AI Mode in Google Search, on the web, Android, and iOS.
 
-Covers the consumer **Gemini app** (`@Broadsheet`) and **Google Search AI Mode** across Web, Android, and iOS.
+### Check that the server is ready
 
-### Pre-Submission Checks (Phase 1 — Live Developer Mode Ready)
-- `initialize` returns concise, policy-compliant `instructions` (`SERVER_INSTRUCTIONS` in [`mcp_server.py`](../skills/broadsheet/scripts/mcp_server.py)).
-- Path-versioned Streamable HTTP endpoint live at **`https://broadsheet-mcp.cloud.run/mcp/v1`** (coexists with `/mcp` so future `/mcp/v2` schema updates never break published v1 snapshots).
-- Domain verification route **`/.well-known/google-connected-apps`** returns `{"verification_tokens":[...]}` (`application/json`, `200 OK`, no redirects) via `BROADSHEET_GOOGLE_CONNECTED_APPS_TOKENS`.
-- Interactive MCP Apps widget ([`magazine.html`](../skills/broadsheet/assets/mcp_app/magazine.html)) parses `content[].text` JSON when `structuredContent` is absent, uses inline reading-mode pill buttons (`Brief`, `Editorial`, `Technical` — zero `<select>` dropdowns), sizes naturally without `min-height: 100vh`, emits `ui/notifications/size-changed`, and marks all external publisher links with `↗`.
-- Bundled 512×512 PNG icon ready at [`assets/icon-512.png`](../assets/icon-512.png) (23 KB, transparent background).
+- `initialize` returns the server instructions (`SERVER_INSTRUCTIONS` in [`mcp_server.py`](../skills/broadsheet/scripts/mcp_server.py)).
+- The endpoint `https://broadsheet-mcp.cloud.run/mcp/v1` responds. The version in the path protects the published listing from later changes to the tools.
+- `/.well-known/google-connected-apps` returns the domain verification token as JSON, with status 200 and no redirect. To set the token, see [Verify your domain](DEPLOYMENT.md#google-connected-apps).
+- The [magazine viewer](../skills/broadsheet/assets/mcp_app/magazine.html) works when the host sends only text content. It uses buttons rather than a menu for reading modes, sizes itself to its content, and marks links to publishers with `↗`.
+- The [icon](../assets/icon-512.png) is a 512×512 PNG with a transparent background.
 
-### Testing in Gemini Apps Developer Mode (`gemini.google.com/devmode`)
-1. Redeploy `broadsheet-mcp` to Cloud Run (`us-east1`) per [`docs/DEPLOYMENT.md`](DEPLOYMENT.md).
-2. Open `https://gemini.google.com/devmode` → **+ Create new** → enter `https://broadsheet-mcp.cloud.run/mcp/v1`.
-3. Inspect **Tool Schemas** (verify server instructions, safety badges, and flat schemas) and **Event Log** (verify latency, 200 OK, and `ui://broadsheet/magazine` inline rendering).
-4. Apply for Google Connected Console preview at `https://developers.google.com/connected-apps`.
+### Test in Gemini Developer Mode
 
-### Console Listing Metadata (Production Review of v1)
+1. [Deploy the current version](DEPLOYMENT.md#deploy-to-cloud-run).
+2. Open `https://gemini.google.com/devmode`, select **+ Create new**, and enter `https://broadsheet-mcp.cloud.run/mcp/v1`.
+3. Under **Tool Schemas**, check the server instructions, safety badges, and tool inputs.
+4. Run a prompt. Under **Event Log**, check that requests return 200 and that the magazine appears in the chat.
+5. Apply for access to Google Connected Console at `https://developers.google.com/connected-apps`.
 
-This listing covers only what the five stateless `/mcp/v1` tools do. Google's [console steps](https://developers.google.com/connected-apps/gpc/perform-the-steps) accept **No** for "Does your server require authorization?", so choose **No**. OAuth and Firestore belong to v2 ([#3](https://github.com/naheed/broadsheet/issues/3)) and do not block this review.
+### Enter the listing
+
+This listing covers only what the five stateless `/mcp/v1` tools do. Google's [console steps](https://developers.google.com/connected-apps/gpc/perform-the-steps) accept **No** for "Does your server require authorization?", so choose **No**. OAuth and Firestore belong to v2 ([#3](https://github.com/naheed/broadsheet/issues/3)) and don't block this review.
 
 - **Category:** Productivity *(cannot be changed after creation)*.
 - **Description** *(one sentence, under 30 words)*: *"Combine the public feeds you choose, or notes you paste, into one magazine issue with links to the original sources and three reading modes."* (24 words)

@@ -1,24 +1,18 @@
-# Deploying Broadsheet Remote MCP Server (Google Cloud Run)
+# Deploy the Broadsheet MCP server
 
-Broadsheet works **100% locally** via Agent Skills and `stdio` MCP (`python3 skills/broadsheet/scripts/mcp_server.py`) with zero hosting cost.
+This guide shows you how to host the Broadsheet MCP server on Google Cloud Run, verify your domain, and test the result.
 
-Use this runbook when you want to self-host a public HTTPS Streamable HTTP MCP endpoint—for example, to publish Broadsheet in the **ChatGPT Web Public Plugin Directory** or connect remote MCP clients. (A public maintainer-hosted instance is live at `https://broadsheet-mcp.cloud.run/mcp`.)
+You need your own server only if you want to control the endpoint, for example to publish it in a plugin directory. To use Broadsheet, you can [run it locally](PLATFORM_EXPERIENCE.md) or connect to the public server at `https://broadsheet-mcp.cloud.run/mcp`.
 
----
+## Before you begin
 
-## 1. Production Defaults in `--transport http`
+- Create a Google Cloud project with billing turned on.
+- Install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install), sign in, and select your project.
+- Clone this repository, and run the commands in this guide from its root directory.
 
-Launching `mcp_server.py --transport http` automatically enables remote-safe hardening (full threat model in [`docs/SECURITY.md`](SECURITY.md)):
+## Deploy to Cloud Run
 
-- **100% stateless across instances (default):** Zero cross-instance session loss, zero scale-to-zero breakage, and zero user content retained in RAM after each HTTP response completes. Live 3-mode switching (`brief`, `editorial`, `technical`) runs client-side in `ui://broadsheet/magazine` or statelessly via `broadsheet_render(bundle=...)`. *(Optional `--stateful-sessions` remains available for single-instance dev deployments.)*
-- **Filesystem writes disabled:** Local `output_path` and `broadsheet_profile` are disabled; RSS ingestion enforces `allow_local_files=False`.
-- **Network &amp; abuse protection:** DNS-pinned SSRF validation, streaming payload caps, XXE rejection, socket read timeouts (`408`), concurrent request cap (`503` + `Retry-After`), and rightmost trusted-proxy hop rate limiting (`429`), with a higher limit for published ChatGPT, Gemini and Claude addresses.
-
----
-
-## 2. Deploy to Google Cloud Run (Scale-to-Zero, Free-Tier Friendly)
-
-Because Broadsheet uses Python stdlib only (zero `pip` dependencies), deploy directly with `--no-build` in ~10 seconds (no Cloud Build or Artifact Registry cost):
+The server uses only the Python standard library, so you can deploy the source without building a container:
 
 ```bash
 CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy broadsheet-mcp \
@@ -38,76 +32,123 @@ CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy broadsheet-mcp \
   --set-env-vars "BROADSHEET_TRUST_PROXY=1,BROADSHEET_TRUSTED_PROXY_HOPS=1,BROADSHEET_RATE_LIMIT_RPM=30,BROADSHEET_TRUSTED_RATE_LIMIT_RPM=600,BROADSHEET_MAX_CONCURRENT_REQUESTS=20"
 ```
 
-*(Alternatively, build and run the included [`Dockerfile`](../Dockerfile) on any container platform.)*
+This service accepts requests from anyone. With `--min-instances 0`, Cloud Run stops every instance when there is no traffic.
 
-### Environment Variable Reference
+To use another container platform, build the included [`Dockerfile`](../Dockerfile).
 
-| Variable | Default | Purpose |
+## Test the server
+
+1. Check that the server is running:
+
+   ```bash
+   curl -sS https://YOUR-DOMAIN/health
+   ```
+
+   The response includes `"status": "ok"`, `"stateless": true`, and the version number. Use `/health` or `/`, because Google reserves `/healthz` on `*.run.app` domains.
+
+2. List the tools:
+
+   ```bash
+   curl -sS -X POST https://YOUR-DOMAIN/mcp \
+     -H 'Content-Type: application/json' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+   ```
+
+   The response lists five tools.
+
+3. To try the tools and the magazine viewer, open MCP Inspector and connect to `https://YOUR-DOMAIN/mcp`:
+
+   ```bash
+   npx @modelcontextprotocol/inspector
+   ```
+
+## How HTTP mode differs from local mode
+
+When you start the server with `--transport http`, it changes these defaults:
+
+- **It keeps no content between requests.** Any instance can answer any request. To switch reading modes, the client sends the issue back or switches inside the viewer.
+- **It doesn't write files.** The `output_path` option, the profile tool, and the reading memory tool are turned off.
+- **It doesn't read local files.** RSS tools accept only public `http://` and `https://` addresses.
+- **It limits traffic.** The server caps request size, request time, requests per minute, and concurrent requests.
+
+If you run a single instance for development, you can keep issues in memory between requests with `--stateful-sessions`.
+
+For the full list of controls, see the [security model](SECURITY.md).
+
+## Environment variables
+
+| Variable | Default | Description |
 | --- | --- | --- |
-| `PORT` | `8787` | HTTP listen port (injected automatically by Cloud Run). |
-| `BROADSHEET_TRUST_PROXY` | `0` | Set to `1` behind Cloud Run / GFE or a trusted reverse proxy. |
-| `BROADSHEET_TRUSTED_PROXY_HOPS` | `1` | Number of trusted proxy hops appended to `X-Forwarded-For` (reads `parts[-hops]` so client-spoofed leftmost IPs cannot bypass rate limits). |
-| `BROADSHEET_RATE_LIMIT_RPM` | `30` | Sliding-window requests per minute per unknown client IP (`429` + `Retry-After`). |
-| `BROADSHEET_TRUSTED_RATE_LIMIT_RPM` | `600` | Requests per minute per IP for addresses the assistants publish. Never lower than `BROADSHEET_RATE_LIMIT_RPM`. |
-| `BROADSHEET_TRUSTED_RATE_LIMIT_CIDRS` | *(unset)* | Extra comma-separated IP ranges that get the higher limit. Ranges broader than `/12` (IPv4) or `/32` (IPv6), or with typos, stop the server at startup. |
-| `BROADSHEET_MAX_CONCURRENT_REQUESTS` | `20` | Max in-flight POST requests per container (`503` + `Retry-After: 2`). |
-| `BROADSHEET_REQUEST_TIMEOUT` | `15` | Socket read timeout in seconds (`408`). |
-| `BROADSHEET_VERIFY_PATH` | *(unset)* | Optional plain-text verification route (e.g., `/.well-known/openai-apps-challenge`). |
-| `BROADSHEET_VERIFY_TOKEN` | *(unset)* | Exact plain-text verification token served at `BROADSHEET_VERIFY_PATH`. |
-| `BROADSHEET_GOOGLE_CONNECTED_APPS_TOKENS` | *(unset)* | Comma-separated Google Connected Apps domain verification token(s) served as JSON (`{"verification_tokens":[...]}`) at `/.well-known/google-connected-apps` (HTTP 200, no redirects). |
+| `PORT` | `8787` | The port that the server listens on. Cloud Run sets this value. The `Dockerfile` uses `8080`. |
+| `BROADSHEET_TRUST_PROXY` | `0` | Set to `1` when the server runs behind Cloud Run or another proxy that you trust. The server then reads the client IP address from `X-Forwarded-For`. |
+| `BROADSHEET_TRUSTED_PROXY_HOPS` | `1` | The number of trusted proxies that add an entry to `X-Forwarded-For`. The server counts from the right, so clients can't avoid the rate limit by adding their own entries. |
+| `BROADSHEET_RATE_LIMIT_RPM` | `30` | Requests allowed per minute from each IP address. Above the limit, the server returns `429` with a `Retry-After` header. |
+| `BROADSHEET_TRUSTED_RATE_LIMIT_RPM` | `600` | Requests allowed per minute from each IP address that an assistant provider publishes. This limit is never lower than `BROADSHEET_RATE_LIMIT_RPM`. |
+| `BROADSHEET_TRUSTED_RATE_LIMIT_CIDRS` | Not set | More IP ranges that get the higher limit, separated by commas. If a range is invalid, or broader than `/12` (IPv4) or `/32` (IPv6), the server doesn't start. |
+| `BROADSHEET_MAX_CONCURRENT_REQUESTS` | `20` | `POST` requests that one container handles at the same time. Above the limit, the server returns `503` with `Retry-After: 2`. |
+| `BROADSHEET_REQUEST_TIMEOUT` | `15` | Seconds to wait for a client to send its request before the server returns `408`. |
+| `BROADSHEET_VERIFY_PATH` | Not set | A path that returns a verification token as plain text, such as `/.well-known/openai-apps-challenge`. |
+| `BROADSHEET_VERIFY_TOKEN` | Not set | The token to return at `BROADSHEET_VERIFY_PATH`. |
+| `BROADSHEET_GOOGLE_CONNECTED_APPS_TOKENS` | Not set | Google domain verification tokens, separated by commas. The server returns them as JSON at `/.well-known/google-connected-apps`. |
 
-### Rate Limits for Shared Assistant Addresses
+## Rate limits for shared assistant addresses
 
-ChatGPT, Gemini and Claude call the server from their own networks, so many readers share one IP. One catch-up makes an estimated 5 to 8 requests: `initialize`, `notifications/initialized`, `tools/list`, one to three tool calls, and one or two resource reads. At 30 requests a minute, four to six readers could use up a shared address. At 600, about 75 can.
+ChatGPT, Gemini, and Claude call the server from their own networks, so many readers share one IP address. That is why published assistant addresses get a higher limit.
 
-This count comes from reading the MCP flow. It has not been measured on the live service.
+One catch-up makes an estimated 5 to 8 requests: `initialize`, `notifications/initialized`, `tools/list`, one to three tool calls, and one or two resource reads. At 30 requests a minute, four to six readers could use up a shared address. At 600, about 75 can catch up in the same minute. These figures come from reading the MCP flow, not from measuring the live service.
 
-- **Built in:** the fixed ranges [Anthropic](https://platform.claude.com/docs/en/api/ip-addresses) and [Google](https://developers.google.com/connected-apps/gpc/prerequisites) document.
-- **Fetched at startup, then daily:** [OpenAI's list](https://openai.com/chatgpt-connectors.json) and Google's [fetcher](https://developers.google.com/static/crawling/ipranges/user-triggered-fetchers-google.json) and [agent](https://developers.google.com/static/crawling/ipranges/user-triggered-agents.json) lists. This only happens when `BROADSHEET_TRUST_PROXY=1`. If a fetch fails, the server keeps its last good copy, logs `Could not refresh IP ranges`, and tries again after five minutes.
-- **Not covered:** ChatGPT has no built-in ranges, so its calls get the 30 limit until the first fetch succeeds. Any assistant call from an unpublished address also gets 30. If the logs show `429` for one of these, add its range to `BROADSHEET_TRUSTED_RATE_LIMIT_CIDRS`.
+The server gets the address ranges from two places:
 
-Each container counts separately, so with several instances running the real ceiling is higher than either number.
+- **Built in:** The fixed ranges that [Anthropic](https://platform.claude.com/docs/en/api/ip-addresses) and [Google](https://developers.google.com/connected-apps/gpc/prerequisites) document.
+- **Fetched at startup, then daily:** [OpenAI's list](https://openai.com/chatgpt-connectors.json), and Google's [fetcher](https://developers.google.com/static/crawling/ipranges/user-triggered-fetchers-google.json) and [agent](https://developers.google.com/static/crawling/ipranges/user-triggered-agents.json) lists. The server fetches them only when `BROADSHEET_TRUST_PROXY=1`. If a fetch fails, the server keeps its last good copy, logs `Could not refresh IP ranges`, and tries again after five minutes.
 
----
+Two cases still get the lower limit:
 
-## 3. Custom Domain &amp; Marketplace Domain Verification
+- ChatGPT has no built-in ranges, so its requests get the lower limit until the first fetch succeeds.
+- Requests from an address that the provider hasn't published get the lower limit. If your logs show `429` for one of these, add its range to `BROADSHEET_TRUSTED_RATE_LIMIT_CIDRS`.
 
-Both OpenAI's public remote MCP directory and Google's Connected Apps Platform require verifying ownership of your HTTPS MCP domain (they can coexist on the same Cloud Run service):
+Each container counts requests separately. When several instances run, the total allowed is higher than either limit.
 
-1. Map your domain to `broadsheet-mcp` in **`us-east1`** with Google-managed TLS.
-2. **OpenAI (`/.well-known/openai-apps-challenge`):**
+## Verify your domain
+
+OpenAI and Google both require you to prove that you own the server's domain before you publish. One Cloud Run service can hold both tokens.
+
+First, map your domain to the `broadsheet-mcp` service in `us-east1` with a Google-managed TLS certificate.
+
+### OpenAI
+
+1. Set the token from the OpenAI dashboard:
+
    ```bash
    gcloud run services update broadsheet-mcp \
      --region us-east1 \
      --update-env-vars "BROADSHEET_VERIFY_PATH=/.well-known/openai-apps-challenge,BROADSHEET_VERIFY_TOKEN=YOUR_OPENAI_TOKEN"
+   ```
+
+2. Check that the server returns it:
+
+   ```bash
    curl -sS https://YOUR-DOMAIN/.well-known/openai-apps-challenge
    ```
-3. **Google Connected Apps Platform (`/.well-known/google-connected-apps`):**
+
+### Google Connected Apps
+
+1. Set the token from Google Connected Console:
+
    ```bash
    gcloud run services update broadsheet-mcp \
      --region us-east1 \
      --update-env-vars "BROADSHEET_GOOGLE_CONNECTED_APPS_TOKENS=YOUR_GOOGLE_TOKEN"
+   ```
+
+2. Check that the server returns it:
+
+   ```bash
    curl -sS https://YOUR-DOMAIN/.well-known/google-connected-apps
    ```
-   Use the versioned endpoint **`https://YOUR-DOMAIN/mcp/v1`** when registering in Google Connected Console so future `/mcp/v2` upgrades never break published v1 snapshots.
 
----
+3. Register `https://YOUR-DOMAIN/mcp/v1` in the console. The version in the path protects a published listing from later changes to the tools.
 
-## 4. Live Smoke Test &amp; MCP Inspector
+## Next steps
 
-Note: Google Front End reserves `/healthz` on `*.run.app`, so always probe `/health` or `/`:
-
-```bash
-# 1. Health check (confirm stateless: true and current version)
-curl -sS https://YOUR-DOMAIN/health
-
-# 2. MCP initialize & tools/list
-curl -sS -X POST https://YOUR-DOMAIN/mcp \
-  -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-
-# 3. Interactive end-to-end tool & MCP Apps UI inspection
-npx @modelcontextprotocol/inspector
-```
-
-For packaging and submitting your verified endpoint to the OpenAI Plugin Directory, continue to [`docs/MARKETPLACE_SUBMISSION.md`](MARKETPLACE_SUBMISSION.md).
+To package and submit your server, see [Submit Broadsheet to plugin directories](MARKETPLACE_SUBMISSION.md).

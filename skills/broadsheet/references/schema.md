@@ -1,68 +1,101 @@
-# Issue Bundle JSON Contract (`v1.0`)
+# Issue Bundle reference
 
-The **Issue Bundle JSON** is the strict contract between Broadsheet's **Content Layer** (`scripts/ingest/`) and **Visual Layer** (`scripts/render/` + `assets/themes/`). Any custom ingestor that outputs valid v1.0 JSON works with every Broadsheet theme automatically.
+An Issue Bundle is a JSON file that holds everything in a Broadsheet issue except its design. Content adapters create it, and themes display it. If your tool produces a valid bundle, any Broadsheet theme can render it.
 
-## Top-Level Object
+This page describes schema version 1.0.
+
+## Example
+
+This is the smallest bundle that passes validation:
 
 ```json
 {
   "schema_version": "1.0",
   "publication": "BROADSHEET",
-  "subtitle": "A Morning Chronicle of Technology, Markets, Policy & Craft",
-  "reader_lens": "Strategic Lens",
-  "source_kind": "gmail",
-  "source_title": "",
-  "source_url": "",
-  "total_turns_in_archive": 1,
-  "editions": [ ... ]
+  "editions": [
+    {
+      "issue_number": 1,
+      "date_iso": "2026-12-22",
+      "date_display": "TUESDAY, DECEMBER 22, 2026",
+      "date_short": "Dec 22, 2026",
+      "stories": [
+        {
+          "number": 1,
+          "headline": "A specific headline",
+          "rubric": "TECHNOLOGY & AI",
+          "motif": "monocle",
+          "tldr_html": "What changed, in one or two sentences."
+        }
+      ]
+    }
+  ]
 }
 ```
 
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `schema_version` | `"1.0"` | Yes | Contract version checked by `cli.py validate`. |
-| `publication` | string | Yes | Masthead wordmark title. |
-| `subtitle` | string | No | Tagline under the masthead. |
-| `reader_lens` | string | No | Perspective label displayed on each story's *Why It Matters* inset. |
-| `source_kind` | string | No | Origin adapter tag (`"gmail"`, `"rss"`, `"gemini-share"`, `"markdown"`). |
-| `editions` | Edition[] | Yes | Non-empty list of editions, ordered newest first (`editions[0]` opens by default). |
-
-## Edition Object
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `issue_number` | integer | Yes | Numeric issue identifier shown in the dateline (`VOL. I · NO. <n>`). |
-| `date_iso` | string | Yes | `YYYY-MM-DD` date string. |
-| `date_display` | string | Yes | Uppercase masthead dateline (e.g., `"TUESDAY, DECEMBER 22, 2026"`). |
-| `date_short` | string | Yes | Compact label for issue selector dropdown (e.g., `"Dec 22, 2026"`). |
-| `intro_html` | string | No | Optional editor's note HTML. |
-| `stories` | Story[] | Yes | Non-empty array of clustered dispatches. |
-| `sources` | SourceLink[] | No | Deduplicated issue-level source index. |
-| `housekeeping_html` | string | No | Optional colophon / housekeeping note HTML. |
-| `story_count` | integer | No | Count of stories in the edition. |
-| `source_count` | integer | No | Count of deduplicated sources. |
-| `total_read_minutes` | integer | No | Total estimated reading time across stories. |
-
-## Story Object
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `number` | integer | Yes | 1-based dispatch index. |
-| `headline` | string | Yes | Crisp editorial headline (plain text). |
-| `rubric` | string | Yes | Uppercase section/beat label (e.g., `"TECHNOLOGY & AI"`, `"MARKETS & FINANCE"`). |
-| `arc` | string | No | Optional living Story Arc title linking related dispatches across weeks. |
-| `motif` | string | Yes | Spot illustration key in `spots.json` (`monocle`, `shield`, `capitol`, `orbit`, `compass`, `ledger`, `quill`). |
-| `tldr_html` | string | Yes | Safe inline HTML for **The Brief (What's the TL;DR)**. |
-| `why_html` | string | No | Safe inline HTML for **Why It Matters** pull-box. |
-| `details_html` | string | No | Paragraph HTML (`<p>...</p>`) for **In Depth (More Details)**. |
-| `key_figures` | string[] | No | Up to 4 quantitative callout chips (prices, percentages, vote counts). |
-| `stats` | `{value, label}[]` | No | Up to 3 structured "By the Numbers" stat callouts (large numeral + short uppercase context caption). |
-| `pull_quote` | string | No | Crisp editorial pull quote displayed between hairlines inside the dispatch (auto-extracted if omitted). |
-| `links` | SourceLink[] | No | Unwrapped primary outbound links cited in the story (each includes 1-based `index` matching inline `[N]` citations). |
-| `read_minutes` | integer | No | Estimated reading time in minutes. |
-
-## Validating Any JSON File
+To check a bundle, run this command from the `skills/broadsheet` folder:
 
 ```bash
 python3 scripts/cli.py validate path/to/issue.json
 ```
+
+If the bundle is valid, the command prints `Valid Issue Bundle v1.0`. Otherwise, it lists each error and exits with status 1.
+
+## Bundle
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `schema_version` | string | Yes | Always `"1.0"`. |
+| `publication` | string | Yes | The title at the top of the issue. |
+| `editions` | [Edition](#edition)[] | Yes | One or more editions, newest first. The first one opens by default. |
+| `subtitle` | string | No | The line under the title. |
+| `reader_lens` | string | No | The role that "Why it matters" is written for. |
+| `source_kind` | string | No | Where the content came from, such as `gmail`, `rss`, `gemini-share`, or `markdown`. |
+| `source_title` | string | No | The name of the source. |
+| `source_url` | string | No | The address of the source. |
+| `total_turns_in_archive` | integer | No | How many editions the source contains. Defaults to the number of editions in the bundle. |
+
+## Edition
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `issue_number` | integer | Yes | The issue number. |
+| `date_iso` | string | Yes | The date, as `YYYY-MM-DD`. |
+| `date_display` | string | Yes | The date shown at the top of the issue, such as `TUESDAY, DECEMBER 22, 2026`. |
+| `date_short` | string | Yes | The date shown in the issue menu, such as `Dec 22, 2026`. |
+| `stories` | [Story](#story)[] | Yes | One or more stories. |
+| `intro_html` | string | No | An editor's note, as HTML. |
+| `sources` | [Source link](#source-link)[] | No | Every source in the edition, without repeats. |
+| `housekeeping_html` | string | No | A closing note, as HTML. |
+| `story_count` | integer | No | The number of stories. |
+| `source_count` | integer | No | The number of sources. |
+| `total_read_minutes` | integer | No | The estimated reading time for the edition. |
+
+## Story
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `number` | integer | Yes | The story's position, starting at 1. |
+| `headline` | string | Yes | The headline, as plain text. |
+| `rubric` | string | Yes | The section label, in capitals, such as `MARKETS & FINANCE`. |
+| `motif` | string | Yes | The name of an illustration in the theme's `spots.json`. The adapters use `monocle`, `shield`, `capitol`, `orbit`, `compass`, `ledger`, and `quill`. If a theme doesn't have the illustration, it shows a default. |
+| `tldr_html` | string | Yes | What changed, as inline HTML. |
+| `why_html` | string | No | Why it matters to the reader, as inline HTML. |
+| `details_html` | string | No | More details, as HTML paragraphs. |
+| `arc` | string | No | The title of the Story Arc that this story belongs to. |
+| `stats` | object[] | No | Up to 3 key numbers. Each has a `value` and a `label`. |
+| `key_figures` | string[] | No | Up to 4 numbers without labels. Themes use them when `stats` is empty. |
+| `pull_quote` | string | No | A short quote to display. If the Markdown digest has none, the adapter might choose a quoted passage or a sentence from the story. |
+| `links` | [Source link](#source-link)[] | No | The sources for this story. |
+| `read_minutes` | integer | No | The estimated reading time in minutes. |
+
+## Source link
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `index` | integer | The source's number, starting at 1. It matches citations such as `[1]` in the text. |
+| `label` | string | The title of the source. |
+| `url` | string | The address, without tracking parameters. |
+| `domain` | string | The publisher's domain, such as `example.org`. |
+| `role` | string | `Primary`, `Paper`, `Reporting`, or `Analysis`. Technical mode shows `Primary` and `Paper` links first. RSS stories don't have a role. |
+
+Broadsheet sanitizes every HTML field before it renders an issue. For what it allows, see the [security model](https://github.com/naheed/broadsheet/blob/main/docs/SECURITY.md#untrusted-content).

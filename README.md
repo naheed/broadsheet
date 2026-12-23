@@ -1,145 +1,185 @@
 <div align="center">
-  <img src="assets/logo.svg" alt="Broadsheet (BS.) Logo" width="88" height="88" />
+  <img src="assets/logo.svg" alt="Broadsheet logo" width="88" height="88" />
   <h1>Broadsheet</h1>
-  <p><strong>Understand what actually changed—without clearing your inbox.</strong></p>
+  <p><strong>Understand what changed without clearing your inbox.</strong></p>
   <p>
-    Broadsheet turns the newsletters, blogs, and feeds you already follow into one calm catch-up whenever you check in—with original sources beside every claim, three reading modes, saved stories you can find later, and Story Arcs that remember what you read.
-  </p>
-  <p>
-    Works with <a href="https://antigravity.google">Google Antigravity</a>, <strong>Claude Code / Desktop / Claude.ai</strong>, <strong>OpenAI Codex / ChatGPT / Agents SDK</strong>, <strong>Cursor</strong>, and any standalone terminal.
-  </p>
-  <p>
-    <a href="#get-started-in-30-seconds"><strong>Install</strong></a> &middot;
-    <a href="#five-product-principles"><strong>Principles</strong></a> &middot;
-    <a href="#three-reading-modes"><strong>3 Modes</strong></a> &middot;
-    <a href="docs/PRODUCT_ONE_PAGER.md"><strong>Product One-Pager</strong></a> &middot;
-    <a href="docs/PRODUCT_NARRATIVE.md"><strong>Product Narrative</strong></a> &middot;
-    <a href="PRIVACY.md"><strong>Privacy</strong></a>
+    <a href="#quickstart">Quickstart</a> &middot;
+    <a href="#install-broadsheet">Install</a> &middot;
+    <a href="#reading-modes">Reading modes</a> &middot;
+    <a href="#privacy-and-security">Privacy</a> &middot;
+    <a href="#documentation">Documentation</a>
   </p>
 </div>
 
----
+Broadsheet turns the newsletters, blogs, and feeds you follow into one short magazine issue. It runs inside your AI assistant, or on its own in a terminal.
 
-![From a cluttered newsletter inbox to a calm catch-up Broadsheet in Editorial mode](assets/hero-before-after.png)
+When you check in, your assistant gathers what arrived since your last visit and merges repeat coverage into one story. Each story links to its original sources.
 
-## Why Broadsheet
+![A newsletter inbox with nine unread emails, next to the same news as a three-story Broadsheet issue](assets/hero-before-after.png)
 
-Most heavy readers follow 20 to 50 newsletters, blogs, and research feeds. Most days, those sources repeat the same five to eight stories wrapped in filler and tracking links.
+## Quickstart
 
-- **Inboxes and feed readers** pile up every message with growing unread guilt. Miss four days on a trip and the backlog feels impossible, so people give up.
-- **Basic chat summaries** start from zero every morning, repeat what you saw yesterday, mix original facts with opinions, and forget everything by next week.
+Build a sample issue on your computer. You need Git and Python 3.10 or later, and there are no packages to install.
 
-**Goal:** Understand what actually changed in the topics you care about—fast enough to use it.
+1. Clone the repository and build the issue:
 
----
+   ```bash
+   git clone https://github.com/naheed/broadsheet.git
+   cd broadsheet
+   python3 skills/broadsheet/scripts/cli.py build \
+     --from markdown examples/sample-digest.md \
+     --theme editorial --target browser -o broadsheet.html
+   ```
 
-## Five Product Principles
+2. Open `broadsheet.html` in your browser. You see a three-story issue in Editorial mode.
 
-Every feature in Broadsheet follows one of five clear choices:
+To build an issue from a live feed, replace the source:
 
-| # | Principle | What We Do |
-| :- | :--- | :--- |
-| **1** | **Catch up on your own schedule** over **Unread-count guilt** | No unread badges or streak nagging. Cover whatever 1–14 day gap passed since your last visit—and say plainly if little changed. |
-| **2** | **Work where you already read** over **Making you switch apps** | Run inside the assistants and reading sources you already open. No moving subscriptions before your first useful issue. |
-| **3** | **Cut the noise** over **Show everything** | Merge repeat stories into one. Hide extra details until you click. Judge quality by what we safely leave out. |
-| **4** | **Show the source** over **Black-box summaries** | Put original links (`Primary`, `Paper`) above commentary (`Reporting`, `Analysis`), remove tracking links, and drop any number not backed by a cited source. |
-| **5** | **Remember the whole story** over **Starting from zero every day** | Remember what you already saw and connect follow-up news into **Story Arcs** so your understanding builds week by week. |
+```bash
+python3 skills/broadsheet/scripts/cli.py build \
+  --from rss https://blog.python.org/feeds/posts/default \
+  --theme brief --target browser -o broadsheet.html
+```
 
----
+## Install Broadsheet
 
-## Four Ways People Use Broadsheet
+Choose the option that matches where you read.
 
-| Job | Time &amp; Depth | With Broadsheet |
-| :--- | :--- | :--- |
-| **Catch up after missing a few days** | *Broad scan* (1–14 days) | One short issue showing only what changed since your last visit. |
-| **Check what really happened** | *Deep look* (One big story) | Original source pinned on top, plus where trusted writers agree or disagree. |
-| **Follow a big story over weeks** | *Over time* (Weeks or months) | Updates connect into a simple timeline showing shifts and reversals without repeating old background. |
-| **Find something you read weeks ago** | *Looking back* (When writing) | Ask in plain English and get the saved story, exact number, and clean original link. |
+| Where you read | What to install | Gmail | Remembers past issues |
+| --- | --- | --- | --- |
+| Google Antigravity, Claude Code, or Codex | [Plugin](#install-the-plugin) | Through your assistant's Gmail connection | Yes |
+| Claude Desktop, Cursor, or the OpenAI Agents SDK | [Local MCP server](#run-the-local-mcp-server) | Through your app's Gmail connection, if it has one | Yes |
+| ChatGPT or Claude on the web | [Hosted MCP server](#connect-to-the-hosted-mcp-server) | Through your assistant's Gmail connection | No |
 
-![Macro view of a Broadsheet story showing role-tailored Why It Matters, By the Numbers figures, and numbered primary sources](assets/hero-zero-overlap.png)
+For step-by-step instructions for each app, see [Set up Broadsheet](docs/PLATFORM_EXPERIENCE.md).
 
----
+### Install the plugin
 
-## Three Reading Modes
+**Google Antigravity**
 
-Each mode fits one clear way people read—switch anytime from the same issue without fetching again:
+```bash
+agy plugin install https://github.com/naheed/broadsheet
+```
 
-| Mode | Best For | What You Get |
-| :--- | :--- | :--- |
-| **`brief`** | **90-second scan** | Core fact, why it matters to you, checked numbers, and extra details hidden until you click. |
-| **`editorial`** *(default)* | **Full read** | Serif masthead, calm reading column + side Margin Rail, numbered citations, Focus Mode (`F`), Compact view (`B`), and light/warm paper toggle. |
-| **`technical`** | **Original sources first** | Numbered story index, **`PRIMARY` and `PAPER` links pinned first**, and keyboard (`j`/`k`/`Enter`) navigation. |
+**Claude Code**
+
+```bash
+claude plugin marketplace add naheed/broadsheet
+claude plugin install broadsheet@naheed-broadsheet
+```
+
+**OpenAI Codex**
+
+```bash
+codex plugin marketplace add naheed/broadsheet
+```
+
+Then turn on **Broadsheet** in the Codex plugin directory.
+
+### Run the local MCP server
+
+The Model Context Protocol (MCP) server lets other AI apps call Broadsheet as a tool. Clone this repository, then copy the [configuration for your app](docs/mcp-configs/) and set the path to `skills/broadsheet/scripts/mcp_server.py`.
+
+### Connect to the hosted MCP server
+
+Add this address to any client that supports Streamable HTTP:
+
+```text
+https://broadsheet-mcp.cloud.run/mcp
+```
+
+You don't need an account. The server doesn't keep your content after it responds, so catch-up history, saved stories, and Story Arcs aren't available there.
+
+## Ask for an issue
+
+After you install Broadsheet, ask your assistant for what you need:
+
+| To do this | Ask |
+| --- | --- |
+| Catch up after a few days away | "Catch me up on what changed in my unread newsletters since my last Broadsheet check-in." |
+| Read feeds with original sources first | "Build a Broadsheet issue from these RSS feeds in technical mode." |
+| Change the reading mode | "Re-render today's Broadsheet in brief mode." |
+| Find a story you saved | "Find my saved Broadsheet stories and Story Arcs about open-weight inference pricing." |
+
+A **Story Arc** links related updates over weeks, so you can see how a story developed. Story Arcs and saved stories are kept on your computer and need the plugin or the local MCP server.
+
+## Reading modes
+
+Every issue is available in three modes. You can switch between them without fetching the news again.
+
+| Mode | Use it to | What you see |
+| --- | --- | --- |
+| `brief` | Scan the news in about 90 seconds | The main fact, why it matters, and key numbers. Select **Go deeper** for the rest. |
+| `editorial` (default) | Read each story in full | A magazine layout with sources and numbers in the margin. Press `F` for Focus Mode or `B` for the compact view. |
+| `technical` | Go to the original work | A numbered story index with `Primary` and `Paper` links first. Press `j` or `k` to move and `Enter` to open a story. |
+
+![A Broadsheet story in Editorial mode, with a summary, a "Why it matters" note, three key numbers, and two numbered sources](assets/hero-zero-overlap.png)
 
 <details>
-<summary>View screenshots of all 3 reading modes</summary>
+<summary>See a screenshot of each mode</summary>
 
-#### Brief (`brief`)
-![Broadsheet Brief Mode](assets/preview-brief.png)
+**Brief**
 
-#### Editorial (`editorial`)
-![Broadsheet Editorial Mode](assets/preview-editorial.png)
+![The sample issue in Brief mode](assets/preview-brief.png)
 
-#### Technical (`technical`)
-![Broadsheet Technical Mode](assets/preview-technical.png)
+**Editorial**
+
+![The sample issue in Editorial mode](assets/preview-editorial.png)
+
+**Technical**
+
+![The sample issue in Technical mode](assets/preview-technical.png)
 
 </details>
 
----
+## What your assistant does
 
-## Get Started in 30 Seconds
+Broadsheet has two parts: instructions that your assistant follows, and Python scripts that build the issue. The results depend on which parts you use.
 
-### Track A — Local-First Agent Plugins *(Recommended for Gmail, memory &amp; Story Arcs)*
-
-Runs locally with **zero external Python dependencies** (Python 3.10+ stdlib only):
-
-| Platform | Install Command |
-| --- | --- |
-| **Google Antigravity** | `agy plugin install https://github.com/naheed/broadsheet` |
-| **Claude Code / CLI** | `claude plugin marketplace add naheed/broadsheet` then `claude plugin install broadsheet@naheed-broadsheet` |
-| **OpenAI Codex CLI** | `codex plugin marketplace add naheed/broadsheet` |
-| **Standalone Terminal** | `git clone https://github.com/naheed/broadsheet.git && python3 broadsheet/skills/broadsheet/scripts/cli.py build --from markdown broadsheet/examples/sample-digest.md --theme editorial --target browser -o ./broadsheet.html` |
-
-### Track B — MCP Clients &amp; Web Chats *(ChatGPT Web, Claude Desktop, Cursor, Agents SDK)*
-
-- **Hosted Remote MCP (no local install):** Connect any Streamable HTTP MCP client to **`https://broadsheet-mcp.cloud.run/mcp`** (or **`/mcp/v1`** for versioned clients) — stateless, zero data retention, with the interactive 3-mode magazine viewer built in.
-- **Local `stdio` MCP:** Run `python3 broadsheet/skills/broadsheet/scripts/mcp_server.py` locally with ready-to-copy configs in [`docs/mcp-configs/`](docs/mcp-configs/).
-
-Need step-by-step setup for your app? See **[`docs/PLATFORM_EXPERIENCE.md`](docs/PLATFORM_EXPERIENCE.md)**.
-
-### Example Prompts
-
-- **Catch up after a few days away (Gmail):**
-  > *"Catch me up on what changed in my unread newsletters since my last Broadsheet check-in."*
-- **Check original sources from RSS feeds:**
-  > *"Build a Broadsheet issue from these RSS feeds in `technical` mode."*
-- **Switch modes without fetching again:**
-  > *"Re-render today's Broadsheet in `brief` mode."*
-- **Find something you saved earlier:**
-  > *"Find my saved Broadsheet stories and Story Arcs about open-weight inference pricing."*
-
----
-
-## Trust, Privacy &amp; Security
-
-- **Local by default, zero tracking:** The CLI, Agent Skills, and `stdio` MCP run locally and send no data to the Broadsheet maintainer.
-- **Minimal local reading memory:** `~/.config/broadsheet/memory.json` stores only URL hashes, short plain-text story summaries, checked stats, clean original links, and Story Arc notes—never email bodies, sender lists, or passwords. Clear it anytime with `cli.py memory-clear`.
-- **Stateless zero-retention hosted MCP:** Our public endpoint (`https://broadsheet-mcp.cloud.run/mcp`) handles requests in memory and throws away all content as soon as the response finishes.
-- **Hardened end-to-end:** Confirmation before Gmail edits, offline link cleanup, DNS-pinned SSRF protection, XXE rejection, prompt-injection boundaries, and allowlist HTML sanitization.
-
-Read full details in **[`PRIVACY.md`](PRIVACY.md)**, **[`TERMS.md`](TERMS.md)**, and **[`docs/SECURITY.md`](docs/SECURITY.md)**.
-
----
-
-## Documentation Map
-
-| Product &amp; Readers | Architecture &amp; Developers | Trust &amp; Distribution |
+| Task | With your assistant | Scripts only, from an RSS feed |
 | --- | --- | --- |
-| [Product One-Pager (Strategy)](docs/PRODUCT_ONE_PAGER.md) | [Architecture &amp; Contributor Guide](CONTRIBUTING.md) | [Privacy Policy](PRIVACY.md) |
-| [External Product Narrative](docs/PRODUCT_NARRATIVE.md) | [Issue Bundle JSON v1.0 Schema](skills/broadsheet/references/schema.md) | [Terms of Service](TERMS.md) |
-| [Writing Principles](docs/WRITING_PRINCIPLES.md) | [Theme Authoring Guide (No Python)](skills/broadsheet/references/theme-authoring.md) | [Security &amp; Threat Model](docs/SECURITY.md) |
-| [Platform Onboarding Guide](docs/PLATFORM_EXPERIENCE.md) | [Personalization &amp; Catch-Up Guide](skills/broadsheet/references/personalization.md) | [Self-Hosting on Cloud Run](docs/DEPLOYMENT.md) |
-| [Ready-to-Copy MCP Configs](docs/mcp-configs/) | [Writing &amp; Source-Checking Guide](skills/broadsheet/references/aggregation-guide.md) | [Marketplace Submission Playbook](docs/MARKETPLACE_SUBMISSION.md) |
+| Remove tracking parameters from links | Yes | Yes |
+| Drop repeated links | Yes | Yes |
+| Merge different articles about the same event | Yes | No |
+| Check numbers against a cited source | Yes, when it can browse the web | No |
+| Write the "Why it matters" note | Yes | No |
+
+AI assistants make mistakes. Before you rely on a number, open the source linked beside the story.
+
+**Known issue:** RSS catch-ups can repeat a story that you've already seen. See [issue #10](https://github.com/naheed/broadsheet/issues/10).
+
+## Privacy and security
+
+- **On your computer:** The scripts send no analytics and no content to the Broadsheet maintainer. Your AI provider still processes whatever you share in a conversation, under its own terms.
+- **Reading history:** Broadsheet keeps your saved stories, Story Arcs, and a record of the links and headlines you've seen in `~/.config/broadsheet/memory.json`. It never stores email bodies or passwords there. To delete the file, run `python3 skills/broadsheet/scripts/cli.py memory-clear`.
+- **Hosted server:** The server processes your content in memory and discards it after it responds.
+- **Gmail:** Broadsheet has no access to your Gmail account. Your assistant reads mail through its own connection, and Broadsheet instructs it to ask before it changes a label or marks a message as read.
+
+For details, see the [privacy policy](PRIVACY.md), the [security model](docs/SECURITY.md), and the [terms of service](TERMS.md).
+
+## Documentation
+
+**Use Broadsheet**
+
+- [Set up Broadsheet](docs/PLATFORM_EXPERIENCE.md) in your app.
+- [Personalize your issues](skills/broadsheet/references/personalization.md) with a title, reader lens, and default sources.
+- [Create a theme](skills/broadsheet/references/theme-authoring.md) with HTML, CSS, and JavaScript.
+
+**Build and host**
+
+- [Contribute to Broadsheet](CONTRIBUTING.md): architecture, local development, and tests.
+- [Issue Bundle reference](skills/broadsheet/references/schema.md): the JSON format that connects sources to themes.
+- [Content gathering guide](skills/broadsheet/references/aggregation-guide.md): the rules your assistant follows when it writes an issue.
+- [Deploy the MCP server](docs/DEPLOYMENT.md) on Google Cloud Run.
+- [Submit to plugin directories](docs/MARKETPLACE_SUBMISSION.md) (for maintainers).
+
+**About the product**
+
+- [Product one-pager](docs/PRODUCT_ONE_PAGER.md): goals, principles, and what we won't build.
+- [Product narrative](docs/PRODUCT_NARRATIVE.md): the launch story (draft).
+- [Idea backlog](docs/PRODUCT_BACKLOG.md): reader research and experiments.
+- [Writing principles](docs/WRITING_PRINCIPLES.md): how we write docs.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+Broadsheet is available under the [MIT License](LICENSE).

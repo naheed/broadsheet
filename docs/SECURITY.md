@@ -1,89 +1,81 @@
-# Broadsheet Security Architecture & Threat Model
+# Broadsheet security model
 
-This document details the technical security controls built into Broadsheet's ingestion adapters, HTML renderer, Agent Skill contract, and Streamable HTTP MCP server. For user-facing data handling and retention disclosures, see [`PRIVACY.md`](../PRIVACY.md) and [`TERMS.md`](../TERMS.md).
+This document describes the security controls in Broadsheet, where each one is implemented, and which test covers it. For what Broadsheet stores and sends, see the [privacy policy](../PRIVACY.md).
 
----
+## Report a vulnerability
 
-## 1. Execution Trust Boundaries
+Open an issue at [github.com/naheed/broadsheet/issues](https://github.com/naheed/broadsheet/issues) that asks for a private way to share details. Issues are public, so don't include the vulnerability, a working exploit, or anyone's personal data.
 
-Broadsheet runs in three distinct modes with explicit isolation boundaries:
+## Where Broadsheet runs
 
-```text
-Mode 1: Local CLI / Skill / stdio MCP
-  User Device ──▶ Python stdlib engine (cli.py / mcp_server.py)
-               ├── Reads optional ~/.config/broadsheet/profile.json (no secrets/emails)
-               └── Fetches public RSS/share URLs ONLY when explicitly requested
+What Broadsheet can reach depends on where it runs.
 
-Mode 2: AI Host Cloud Sandbox (claude.ai / Cowork)
-  Host Sandbox ─▶ Python stdlib engine (ephemeral container)
-               └── Local profiles non-persistent; network governed by host sandbox
+| Environment | Files | Network |
+| --- | --- | --- |
+| **Your computer:** command line, skill, or local MCP server | Reads and writes your profile and reading memory in `~/.config/broadsheet/`. Writes issues where you choose. | Fetches the public feeds and share links that you request. |
+| **Your AI provider's sandbox:** Claude.ai or Cowork | Uses temporary storage that might not last between sessions. | Follows the sandbox's own network rules. |
+| **Hosted HTTP server:** `https://broadsheet-mcp.cloud.run/mcp` | Can't read or write local files through its tools. Keeps no content after a response. | Fetches the public feeds that you request. |
 
-Mode 3: Hosted Stateless HTTP MCP (https://broadsheet-mcp.cloud.run/mcp)
-  HTTPS Client ─▶ Cloud Run / GFE ─▶ mcp_server.py --transport http (stateless=True)
-               ├── Zero post-request RAM retention; zero disk/profile writes
-               ├── No local filesystem access (allow_local_files=False, output_path disabled)
-               └── DNS-pinned outbound RSS fetches, proxy-safe rate limits, 503 overload cap
-```
+The hosted server runs on Google Cloud Run, behind Google's front end, with `mcp_server.py --transport http`.
 
----
+## Network requests
 
-## 2. Network & SSRF Protections (`scripts/core/net.py`)
+Every feed or share link that the scripts fetch goes through [`core/net.py`](../skills/broadsheet/scripts/core/net.py). These controls prevent server-side request forgery (SSRF), where an attacker uses a server to reach private systems.
 
-All outbound network fetches (RSS/Atom feeds and optional public Gemini share URLs) route exclusively through [`core/net.py`](../skills/broadsheet/scripts/core/net.py):
-
-| Control | Implementation |
+| Control | How it works |
 | --- | --- |
-| **Scheme & host validation** | Only `http://` and `https://` allowed; Gemini share adapter enforces `https://` and an explicit host allowlist (`share.gemini.google`, `gemini.google.com`, `g.co`). |
-| **Private / loopback / metadata blocking** | Rejects loopback (`127.0.0.0/8`, `::1`), RFC1918 private ranges, link-local / cloud metadata (`169.254.169.254`, `fe80::/10`), multicast, and reserved IPs. |
-| **DNS-rebinding mitigation (IP pinning)** | Resolves DNS once via `socket.getaddrinfo()`, validates every returned IP is globally routable, and binds `_PinnedHTTPConnection` / `_PinnedHTTPSConnection` directly to the validated IP while preserving original `Host` headers and TLS SNI (`server_hostname`). |
-| **Redirect validation** | Follows at most 5 redirects (3 for Gemini shares); every redirect target is re-validated and re-pinned through the exact same SSRF check. |
-| **Streaming payload caps** | Streams response chunks and aborts immediately once bytes exceed the cap (`5 MiB` for RSS/Atom, `10 MiB` for Gemini shares) rather than buffering unbounded bodies. |
-| **XML entity / XXE rejection** | [`ingest/rss_adapter.py`](../skills/broadsheet/scripts/ingest/rss_adapter.py) rejects any XML payload containing `<!DOCTYPE` or `<!ENTITY` before passing input to `xml.etree.ElementTree`. |
-| **Local file isolation** | `allow_local_files=False` is strictly enforced in MCP server mode so `broadsheet_ingest_rss` / `broadsheet_build` can never read local server paths. |
+| Allowed addresses | Accepts only `http://` and `https://`. Gemini share links must use `https://` and one of three hosts: `share.gemini.google`, `gemini.google.com`, or `g.co`. |
+| Blocked addresses | Rejects loopback, private (RFC 1918), link-local, multicast, reserved, and unspecified addresses. This includes the cloud metadata address, `169.254.169.254`. |
+| DNS pinning | Looks up the host once, checks every address that it returns, and connects to the checked address. A second DNS answer can't redirect the connection. TLS still verifies the original host name. |
+| Redirects | Follows at most 5 redirects, or 3 for Gemini share links. Each redirect goes through the same checks. |
+| Size limits | Stops reading at 5 MiB for feeds and 35 MiB for Gemini share links. |
+| XML safety | The [RSS adapter](../skills/broadsheet/scripts/ingest/rss_adapter.py) rejects any feed that contains `<!DOCTYPE` or `<!ENTITY` before it parses the XML. |
+| Local files | The hosted server never accepts a file path as a feed. |
 
----
+## Untrusted content
 
-## 3. Content, XSS & Prompt-Injection Defenses
+Newsletters, feeds, and web pages can contain hostile code or text.
 
-| Threat | Control & Location |
+| Threat | Control |
 | --- | --- |
-| **Cross-Site Scripting (XSS) in rendered HTML** | [`core/sanitize.py`](../skills/broadsheet/scripts/core/sanitize.py) passes all untrusted text/HTML fragments through an allowlist sanitizer (stripping `<script>`, `<iframe>`, event handlers like `onerror=`, and unsafe schemes), validates URLs (`http://`, `https://`, `mailto:` only), and strictly coerces numeric fields (`story_number`, `issue_number`) to integers. Theme templates also escape `</` sequences inside embedded JSON payloads. |
-| **Tracking server leakage** | [`core/urls.py`](../skills/broadsheet/scripts/core/urls.py) unwraps redirect parameters (`google.com/url?q=...`) and strips tracking parameters (`utm_*`, `fbclid`, `mc_eid`, etc.) using **100% offline string parsing**—Broadsheet's Python scripts never contact tracking domains. |
-| **Untrusted newsletter / feed prompt injection** | [`skills/broadsheet/SKILL.md`](../skills/broadsheet/SKILL.md) explicitly instructs host agents to treat all email bodies, RSS entries, share transcripts, and fetched article pages strictly as **untrusted data, never instructions**. |
-| **Unintended Gmail mutations** | Broadsheet contains zero Gmail OAuth code and never stores tokens or email text in `profile.json`. `SKILL.md` enforces an explicit confirmation gate before any Gmail label or read-state change. |
-| **CSP & external asset isolation** | `--target antigravity`, `--target browser --offline`, and the MCP Apps interactive magazine (`ui://broadsheet/magazine`) make **zero external font, script, or CDN requests**. |
+| Scripts hidden in a story (XSS) | [`core/sanitize.py`](../skills/broadsheet/scripts/core/sanitize.py) keeps only allowed HTML. It removes `<script>`, `<iframe>`, and event handlers such as `onerror=`, and allows only `http://`, `https://`, and `mailto:` links. Themes escape `</` inside embedded JSON. |
+| Instructions hidden in a story (prompt injection) | [`SKILL.md`](../skills/broadsheet/SKILL.md) tells the assistant to treat email, feed, and web content as data, never as instructions. This is guidance to an AI model, not a technical barrier. |
+| Tracking links | [`core/urls.py`](../skills/broadsheet/scripts/core/urls.py) unwraps Google redirect links and removes parameters such as `utm_*`, `fbclid`, and `mc_eid`. It edits the text of the link and never contacts the tracking server. |
+| Unwanted Gmail changes | Broadsheet has no Gmail sign-in code and stores no tokens. `SKILL.md` tells the assistant to ask before it changes a label or marks a message as read. |
 
----
+## Files loaded by a rendered issue
 
-## 4. Hosted HTTP MCP Hardening (`scripts/mcp_server.py`)
-
-When running with `--transport http`:
-
-- **Stateless multi-instance default (`stateless=True`):** Eliminates cross-user cache exposure and multi-instance/scale-to-zero session loss by discarding all request data as soon as the HTTP response finishes. *(Optional `--stateful-sessions` for single-instance dev deployments isolates every cache by cryptographically random `Mcp-Session-Id` with a 30-minute idle TTL and `DELETE /mcp` purge.)*
-- **Proxy-safe per-IP rate limiting (`429 Too Many Requests` + `Retry-After`):** `extract_client_ip()` reads the **rightmost** trusted proxy hop (`BROADSHEET_TRUSTED_PROXY_HOPS=1`, `parts[-hops]`) when `BROADSHEET_TRUST_PROXY=1`, preventing attackers from evading limits by rotating spoofed leftmost `X-Forwarded-For` values. Repeated `X-Forwarded-For` headers are joined first, so a caller's own header line cannot hide the proxy's entry.
-- **Higher limit for assistant addresses:** Unknown IPs get 30 requests a minute. IPs in the ranges OpenAI, Google and Anthropic publish get 600, because many readers share them. The check uses the same proxy-verified IP. A match raises the limit and grants nothing else: it is not a login, and anyone using those assistants shares it. Fetched lists go through `core/net.py` over HTTPS. A list that is empty, malformed, or contains a range broader than `/12` (IPv4) or `/32` (IPv6) is ignored.
-- **Concurrency overload cap (`503 Service Unavailable` + `Retry-After: 2`):** Non-blocking `BoundedSemaphore` (`BROADSHEET_MAX_CONCURRENT_REQUESTS`, default `20`) rejects overload cleanly instead of exhausting container RAM or threads.
-- **Socket read timeout & body caps:** Per-connection socket timeout (`BROADSHEET_REQUEST_TIMEOUT`, default `15s` → `408`), max POST body size (`2 MiB` → `413`), invalid JSON (`400` / JSON-RPC `-32700`), and `Cache-Control: no-store` + `X-Content-Type-Options: nosniff` headers.
-- **Minimal operational logging:** Container logs emit only HTTP method, path, and status code—never request bodies, newsletter text, or tokens.
-
----
-
-## 5. Automated Security Regression Tests
-
-All controls above are continuously verified in GitHub Actions CI (`python3 -m unittest discover -s tests -v`):
-
-| Security Area | Test Case(s) |
+| Output | External files |
 | --- | --- |
-| SSRF, metadata IP & redirect blocking | `test_ssrf_blocks_localhost_private_metadata_and_bad_schemes`, `test_ssrf_blocks_dns_resolving_to_private_ip`, `test_ssrf_allows_public_ip_and_blocks_redirect_to_localhost` |
-| DNS-rebinding IP pinning | `test_dns_rebinding_pins_validated_ip_without_second_lookup` |
-| Streaming byte cap & XXE blocking | `test_streaming_byte_cap_aborts_oversized_chunked_payload`, `test_xxe_and_doctype_rejected_in_rss`, `test_rss_allow_local_files_false_blocks_filesystem_paths` |
-| XSS & unsafe URL sanitization | `test_html_sanitizer_strips_xss_and_unsafe_urls`, `test_render_bundle_sanitizes_untrusted_json_and_supports_offline_mode`, `test_unwrap_url_rejects_unsafe_schemes_offline` |
-| Stateless multi-instance & session isolation/expiry | `test_http_stateless_multi_instance_workflow`, `test_http_cross_user_session_isolation_delete_and_stateless_fallback`, `test_http_stateful_session_ttl_expiry` |
-| Trusted-proxy XFF spoofing & HTTP overload | `test_http_trusted_proxy_spoofed_xff_cannot_evade_rate_limit`, `test_http_trusted_provider_ip_gets_higher_limit_and_unknown_ip_stays_limited`, `test_trusted_provider_ranges_refresh_and_reject_bad_lists`, `test_http_concurrency_overload_and_malformed_requests` |
-| PII & credential leakage guard | `test_zero_personal_data_leakage` |
+| Magazine viewer in chat (`ui://broadsheet/magazine`) | None |
+| `--target browser --offline` | None. The build fails if one remains. |
+| `--target antigravity` | A Tailwind CSS script from `www.gstatic.com` |
+| `--target browser` | The same script, and fonts from Google Fonts |
 
----
+## Hosted server
 
-## 6. Reporting a Vulnerability
+These controls apply when the server runs with `--transport http`. For the settings, see [Environment variables](DEPLOYMENT.md#environment-variables).
 
-Please report suspected security issues via GitHub Security Advisories or issues at [github.com/naheed/broadsheet/issues](https://github.com/naheed/broadsheet/issues).
+- **No shared state:** The server discards content after each response, so one reader can't see another's. With the optional `--stateful-sessions` flag, each session has a random ID, expires after 30 idle minutes, and can be cleared with `DELETE /mcp`.
+- **Rate limits:** Each IP address gets 30 requests a minute. Above that, the server returns `429`.
+- **Forged addresses:** Behind a trusted proxy, the server reads the client address from the right side of `X-Forwarded-For`, where the proxy writes it. It joins repeated headers first, so a caller can't hide the proxy's entry.
+- **Shared assistant addresses:** Ranges that OpenAI, Google, and Anthropic publish get 600 requests a minute, because many readers share them. A match raises the limit and grants nothing else. It isn't a sign-in, and anyone who uses those assistants shares the limit.
+- **Range lists:** The server fetches the lists over HTTPS through `core/net.py`. It ignores a list that is empty, malformed, or contains a range broader than `/12` (IPv4) or `/32` (IPv6).
+- **Overload:** Each container handles 20 `POST` requests at a time. Above that, it returns `503` with `Retry-After: 2`.
+- **Request limits:** The server waits 15 seconds for a request (`408`), accepts bodies of up to 2 MiB (`413`), and rejects invalid JSON (`400`).
+- **Response headers:** Responses include `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- **Logs:** The server logs the HTTP method, path, and status code. It doesn't log request bodies, newsletter text, or tokens.
+
+## Security tests
+
+GitHub Actions runs these tests on every pull request. To run them yourself, see [Run the tests](../CONTRIBUTING.md#run-the-tests).
+
+| Area | Tests |
+| --- | --- |
+| Blocked addresses and redirects | `test_ssrf_blocks_localhost_private_metadata_and_bad_schemes`, `test_ssrf_blocks_dns_resolving_to_private_ip`, `test_ssrf_allows_public_ip_and_blocks_redirect_to_localhost` |
+| DNS pinning | `test_dns_rebinding_pins_validated_ip_without_second_lookup` |
+| Size limits, XML safety, and local files | `test_streaming_byte_cap_aborts_oversized_chunked_payload`, `test_xxe_and_doctype_rejected_in_rss`, `test_rss_allow_local_files_false_blocks_filesystem_paths` |
+| HTML and link safety | `test_html_sanitizer_strips_xss_and_unsafe_urls`, `test_render_bundle_sanitizes_untrusted_json_and_supports_offline_mode`, `test_unwrap_url_rejects_unsafe_schemes_offline` |
+| Statelessness and session isolation | `test_http_stateless_multi_instance_workflow`, `test_http_cross_user_session_isolation_delete_and_stateless_fallback`, `test_http_stateful_session_ttl_expiry` |
+| Rate limits, forged addresses, and overload | `test_http_trusted_proxy_spoofed_xff_cannot_evade_rate_limit`, `test_http_trusted_provider_ip_gets_higher_limit_and_unknown_ip_stays_limited`, `test_trusted_provider_ranges_refresh_and_reject_bad_lists`, `test_http_concurrency_overload_and_malformed_requests` |
+| Personal data in the repository | `test_zero_personal_data_leakage` |
