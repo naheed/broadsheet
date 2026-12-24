@@ -19,7 +19,7 @@ When you check in, your assistant gathers what arrived since your last visit and
 
 ## Quickstart
 
-**Using Google Antigravity, Claude Code, or Codex?** [Install the plugin](#install-the-plugin) and [ask for an issue](#ask-for-an-issue). You don't need to clone this repository or set up an MCP server.
+**Using Google Antigravity, Claude Code, or Codex?** [Install the plugin](#install-the-plugin), [choose where your news comes from](#choose-where-your-news-comes-from), and [ask for an issue](#ask-for-an-issue). You don't need to clone this repository or set up an MCP server.
 
 To try Broadsheet without an AI assistant, build a sample issue on your computer. You need Git and Python 3.10 or later, and there are no packages to install.
 
@@ -97,6 +97,16 @@ https://broadsheet-mcp.cloud.run/mcp
 ```
 
 You don't need an account. The server doesn't keep your content after it responds, so catch-up history, saved stories, and Story Arcs aren't available there.
+
+## Choose where your news comes from
+
+Broadsheet has no news of its own, and it can't open your inbox. Your assistant gathers the newsletters and passes them to Broadsheet, which turns them into an issue. Choose at least one source:
+
+| Source | What to do first | Then ask |
+| --- | --- | --- |
+| **Gmail** | [Connect Gmail to your assistant](docs/PLATFORM_EXPERIENCE.md#connect-gmail), not to Broadsheet. | "Read the newsletters in my Gmail from the last 3 days, then use Broadsheet to turn them into one short issue." |
+| **Links** | Find each newsletter's public feed. On Substack, add `/feed` to the end of the newsletter's web address. | "Use Broadsheet to make one short issue from these feeds: ..." |
+| **Pasted text** | Copy the text of two or three newsletters. | "Use Broadsheet to turn the newsletters below into one short issue." |
 
 ## Ask for an issue
 

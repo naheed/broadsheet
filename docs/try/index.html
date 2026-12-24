@@ -27,6 +27,7 @@ button,.go{font:500 16px Inter,system-ui,sans-serif;min-height:46px;border-radiu
 .go{display:inline-flex;align-items:center;text-decoration:none}
 .main{background:var(--accent);border-color:var(--accent);color:var(--on)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;list-style:none;padding:0;margin:0 0 clamp(44px,7vw,72px);color:var(--soft);font-size:16px}.how b{display:block;color:var(--ink)}
 .pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:8px 0 0}
 .pick button{display:block;text-align:left;padding:16px 18px;border-radius:12px;font-size:18px}
 .pick button:hover{border-color:var(--accent)}
@@ -42,7 +43,7 @@ pre{margin:0 0 16px;font:15px/1.6 Inter,system-ui,sans-serif;white-space:pre-wra
 pre.cmd{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
 .nav{display:flex;flex-wrap:wrap;gap:10px;margin-top:36px}
 #guide{border-top:1px solid var(--line)}
-@media(max-width:620px){.pick{grid-template-columns:minmax(0,1fr)}.steps button{font-size:13px}}
+@media(max-width:620px){.pick,.how{grid-template-columns:minmax(0,1fr)}.how{gap:18px}.steps button{font-size:13px}}
 </style></head><body>
 <header class="band top"><div class="in">
 <h1>All your newsletters, in one calm read</h1>
@@ -54,6 +55,10 @@ pre.cmd{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
 
 <main>
 <section class="band" id="choose"><div class="in">
+<h2>How it works</h2>
+<ol class="how"><li><b>You choose the newsletters.</b> Connect Gmail, share links, or paste them in.</li>
+<li><b>Your AI app reads them.</b> Broadsheet has no news of its own and can't see your inbox.</li>
+<li><b>Broadsheet makes the issue.</b> You get one page, like the one above.</li></ol>
 <h2>Which app do you use?</h2>
 <div class="pick" id="apps"></div>
 <h3>Or run it on your computer</h3>
@@ -90,9 +95,9 @@ claude plugin install broadsheet@naheed-broadsheet</pre><button class="main" dat
 <div data-app="codex"><p>Run these in your terminal, then start a new session:</p><div class="box"><pre class="cmd" id="cx">codex plugin marketplace add naheed/broadsheet
 codex plugin add broadsheet@naheed-broadsheet</pre><button class="main" data-copy="cx">Copy commands</button></div></div>
 <div data-app="antigravity"><ol class="do"><li>Get the app and its command-line tool from <a href="https://antigravity.google">antigravity.google</a>. Sign in with your personal Google account.</li>
-<li>Open your computer's terminal and run the command below. You only need the terminal this once.</li>
+<li>Open your computer's terminal and run the command below. It asks you to confirm, because the plugin comes from GitHub.</li>
 <li>In the app, open <b>Plugins</b>, then <b>Installed</b>, and check that Broadsheet is there.</li></ol><div class="box"><pre class="cmd" id="ag">agy plugin install https://github.com/naheed/broadsheet</pre><button class="main" data-copy="ag">Copy command</button></div>
-<p class="snag">Use the desktop app for the next steps. Broadsheet doesn't work in Antigravity on the web or a phone yet.</p></div>
+<p class="snag">Use the desktop app for the next steps, because connecting Gmail from the terminal has known problems. Broadsheet doesn't work in Antigravity on the web or a phone yet.</p></div>
 <p data-kind="code" class="snag">You need Python 3.10 or later. To check, run <code>python3 --version</code>.</p>
 </div>
 
@@ -114,14 +119,35 @@ Pick the 4 stories most worth my time, and open the articles to get the facts ri
 <p data-app="antigravity"><b>What you should see:</b> the issue opens in a pane beside the chat. If you use the terminal instead, you get a file to open in your browser. Antigravity may ask permission to run commands and fetch the feeds.</p>
 </div>
 
-<div data-step="yours"><h2 tabindex="-1">Try your own newsletters</h2>
-<p>This is the part we most want to learn from. If Gmail is connected to <span class="app"></span>, paste this:</p>
-<div class="box"><pre id="mine">Use Broadsheet to catch me up on the newsletters in my Gmail from the last 3 days. Merge stories that repeat, and link the originals. Don't change any labels or mark anything as read.</pre><button class="main" data-copy="mine">Copy prompt</button></div>
-<p data-app="gemini"><b>To connect Gmail:</b> in Gemini, open <b>Settings</b>, then <b>Connected Apps</b>, and turn on <b>Google Workspace</b>.</p>
-<p data-app="antigravity"><b>To connect Gmail:</b> open <b>Plugins</b>, then <b>Marketplace</b>, and add <b>Gmail</b>.</p>
-<p>If you'd rather not connect Gmail, paste the text of two or three newsletters and ask for a Broadsheet issue.</p>
-<h3>What happens to your email</h3>
-<p>Broadsheet can't open your inbox. <span class="app"></span> reads the newsletters and writes the summaries, under its own privacy terms.</p>
+<div data-step="yours"><h2 tabindex="-1">Use your own newsletters</h2>
+<p>How should <span class="app"></span> get them?</p>
+<div class="pick" id="ways"><button id="way-gmail" data-way="gmail">Gmail<small>Reads what's in your inbox</small></button><button id="way-links" data-way="links">Links<small>No inbox access needed</small></button><button id="way-paste" data-way="paste">Paste<small>Works in every app</small></button></div>
+
+<div data-from="gmail"><h3>1. Connect Gmail to <span class="app"></span></h3>
+<p data-app="claude">Open <a href="https://claude.ai/customize/connectors">Connectors</a>, find <b>Gmail</b>, select <b>Connect</b>, and sign in to Google.</p>
+<p data-app="chatgpt">Open <a href="https://chatgpt.com/plugins">chatgpt.com/plugins</a>, search for <b>Gmail</b>, add it, and sign in to Google.</p>
+<p data-app="gemini">Open <b>Settings</b>, then <b>Connected Apps</b>, and turn on <b>Google Workspace</b>.</p>
+<div data-app="antigravity"><p>In the desktop app, open <b>Plugins</b>, then <b>Marketplace</b>, and add <b>Gmail</b>. Then open Gmail under <b>Installed</b> and connect your Google account.</p>
+<p class="snag"><b>If sign-in fails:</b> it isn't you. People have reported Gmail sign-in problems in the Antigravity terminal and on Windows. Choose <b>Links</b> or <b>Paste</b> above instead.</p></div>
+<p data-app="claude-code">Open <a href="https://claude.ai/customize/connectors">Connectors on claude.ai</a> and connect <b>Gmail</b>. Sign in to Claude Code with the same account, then type <code>/mcp</code> to check that Gmail is listed.</p>
+<p data-app="codex">In Codex, type <code>/plugins</code>, find <b>Gmail</b>, install it, and sign in to Google. Then start a new session.</p>
+<h3>2. Ask for your issue</h3>
+<div class="box"><pre id="mine">Read the newsletters in my Gmail from the last 3 days, then use Broadsheet to turn them into one short issue. Merge stories that repeat, and link the originals. Skip promotions and receipts. Don't change any labels or mark anything as read.</pre><button class="main" data-copy="mine">Copy prompt</button></div></div>
+
+<div data-from="links"><p>Most newsletters have a public feed. For one on Substack, add <b>/feed</b> to the end of its web address. For others, paste the web address and let <span class="app"></span> look for the feed.</p>
+<div class="box"><pre id="links">Use Broadsheet to make me one short issue from these newsletters, covering the last 7 days. If a link isn't a feed, find its feed first. Merge stories that repeat, and link the originals.
+
+PASTE YOUR LINKS HERE, ONE PER LINE</pre><button class="main" data-copy="links">Copy prompt</button></div>
+<p class="snag">Paid newsletters usually show only a preview this way.</p></div>
+
+<div data-from="paste"><p>Open two or three newsletters, copy everything in them, and paste the text under this prompt.</p>
+<div class="box"><pre id="paste">Use Broadsheet to turn the newsletters below into one short issue. Merge stories that repeat, and keep the links to the originals.
+
+PASTE YOUR NEWSLETTERS HERE</pre><button class="main" data-copy="paste">Copy prompt</button></div></div>
+
+<p data-app="chatgpt gemini">Before you send any of these prompts, type <b>@</b> and pick <b>Broadsheet</b>.</p>
+<h3>What happens to your newsletters</h3>
+<p><span class="app"></span> reads the newsletters and writes the summaries, under its own privacy terms.</p>
 <p data-kind="chat">It sends those summaries, with any short quotes and links, to Broadsheet's server to be laid out. The server doesn't keep them after it replies, so it can't remember past issues.</p>
 <p data-kind="code">Broadsheet builds the issue on your computer and sends us nothing. It keeps a short reading history there, so later issues can follow a story. It never stores your emails.</p>
 <p><a href="https://github.com/naheed/broadsheet/blob/main/PRIVACY.md">Read the privacy policy</a></p>
@@ -131,7 +157,7 @@ Pick the 4 stories most worth my time, and open the articles to get the facts ri
 <p>Reply to the person who sent you this page. Rough notes and screenshots are perfect, and "I gave up at step 2" is one of the most useful things you can say.</p>
 <div class="box"><pre id="notes">App I used: <span class="app"></span>
 Where I got stuck or confused:
-Did I get an issue from my own newsletters? (yes / no)
+How I shared my newsletters (Gmail / links / paste), and did it work?
 Something it got wrong or left out:
 Would I use it again this week? Why or why not:</pre><button class="main" data-copy="notes">Copy questions</button></div>
 </div>
@@ -146,7 +172,7 @@ antigravity:['Antigravity','Desktop app, free or paid plan'],'claude-code':['Cla
 const CHAT=['claude','chatgpt','gemini'];
 const STEPS=[['setup','Set up'],['first','First issue'],['yours','Your newsletters'],['tell','Feedback']];
 const NEXT=["I've added it",'I got an issue','Give feedback'];
-let app='',step=0;
+let app='',step=0,way='gmail';
 const card=id=>`<button id="pick-${id}" data-pick="${id}" aria-pressed="false">${APPS[id][0]}<small>${APPS[id][1]}</small></button>`;
 $('#apps').innerHTML=CHAT.map(card).join('');
 $('#agents').innerHTML=Object.keys(APPS).filter(a=>!CHAT.includes(a)).map(card).join('');
@@ -160,6 +186,8 @@ const draw=()=>{
   $$('[data-app]').forEach(e=>e.hidden=!e.dataset.app.split(' ').includes(app));
   $$('[data-kind]').forEach(e=>e.hidden=e.dataset.kind!==kind);
   $$('[data-step]').forEach(e=>e.hidden=e.dataset.step!==STEPS[step][0]);
+  $$('[data-way]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.way===way));
+  $$('[data-from]').forEach(e=>e.hidden=e.dataset.from!==way);
   $$('[data-go]').forEach((b,i)=>i===step?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'));
   $('#next').hidden=step===3;$('#next').textContent=NEXT[step]||'';$('#back').textContent=step?'Back':'Change app';
 };
@@ -169,6 +197,7 @@ const go=(a,s,move=true)=>{app=a;step=s;draw();
 const route=()=>{const h=location.hash.slice(1),s=STEPS.findIndex((x,i)=>i&&h.endsWith('-'+x[0])),a=s>0?h.slice(0,-STEPS[s][0].length-1):h;
   if(Object.hasOwn(APPS,a))go(a,Math.max(s,0))};
 $$('[data-pick]').forEach(b=>b.onclick=()=>go(b.dataset.pick,0));
+$$('[data-way]').forEach(b=>b.onclick=()=>{way=b.dataset.way;draw()});
 $$('[data-go]').forEach(b=>b.onclick=()=>go(app,+b.dataset.go));
 $('#next').onclick=()=>go(app,step+1);
 $('#back').onclick=()=>step?go(app,step-1):$('#choose').scrollIntoView();
