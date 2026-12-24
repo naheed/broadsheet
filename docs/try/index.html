@@ -1,63 +1,66 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Try Broadsheet</title>
-<meta name="claude:search" content="A step-by-step guide for people testing Broadsheet, an add-on that turns newsletters and feeds into one short issue inside an AI app. Readers look through a finished issue, pick Claude, ChatGPT, Gemini or a coding agent, then see only that agent's setup steps, prompts to copy and feedback questions. Red header, black serif headlines. Also called a tester guide or quickstart.">
+<meta name="claude:search" content="A step-by-step guide for people testing Broadsheet, an add-on that turns newsletters and feeds into one short issue inside an AI app. Readers look through a finished issue, pick Claude, ChatGPT, Gemini or a coding agent, then see only that agent's setup steps, prompts to copy and feedback questions. White page with a pale blue header and serif headlines. Also called a tester guide or quickstart.">
 <meta name="description" content="See a finished Broadsheet issue, pick your AI app, and make your own.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#161618);--ink:light-dark(#161618,#f4f2ee);--soft:light-dark(#55555c,#b5b3b0);--line:light-dark(#d9d9dc,#3a3a3f);--box:light-dark(#f3f3f4,#222226);--red:light-dark(#c42e20,#ff7a6b)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14161c);--tint:light-dark(#f3f5fb,#1b1e27);--ink:light-dark(#1a1f2b,#eef0f5);--soft:light-dark(#596172,#a9b0c0);--line:light-dark(#dfe3ec,#333846);--accent:light-dark(#3d52d5,#9dabff);--on:light-dark(#fff,#14161c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-.band{padding:clamp(32px,5vw,56px) max(5vw,16px)}
-.in{max-width:820px;margin:auto}
-.top{background:linear-gradient(#d93829 0 calc(100% - 200px),var(--bg) 0);padding-bottom:0}
-.top h1,.top p{color:#fff}
-h1,h2{font-family:Newsreader,Georgia,serif;font-weight:600;line-height:1.08;margin:0 0 12px;text-wrap:balance}
-h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(27px,3.4vw,36px)}h2:focus{outline:0}
-h3{font-size:17px;font-weight:600;margin:24px 0 6px}
-p{margin:0 0 14px;max-width:64ch}
-iframe{display:block;width:100%;height:min(620px,72vh);border:1px solid var(--line);border-radius:8px;background:var(--bg);margin-top:22px}
-.note{color:var(--soft);font-size:15px;margin-top:10px}
-a{color:var(--red);text-underline-offset:3px}
-button{font:600 16px Inter,system-ui,sans-serif;min-height:46px;border-radius:6px;border:1.5px solid var(--ink);background:none;color:var(--ink);cursor:pointer;padding:0 16px}
-.main{background:var(--ink);color:var(--bg)}
-:focus-visible{outline:3px solid var(--red);outline-offset:3px}
-.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 20px}
-.pick button{display:block;text-align:left;padding:14px 16px;font-size:18px}
-.pick small{display:block;font-weight:400;font-size:14px;line-height:1.4;color:var(--soft);margin-top:2px}
-.pick [aria-pressed=true]{background:var(--ink);color:var(--bg)}.pick [aria-pressed=true] small{color:inherit}
-.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 28px;padding:0;list-style:none}
-.steps button{width:100%;height:100%;border:0;border-top:4px solid var(--line);border-radius:0;padding:8px 0;text-align:left;font-size:15px;font-weight:500;color:var(--soft)}
-.steps [aria-current]{border-color:var(--red);color:var(--ink);font-weight:600}
-ol.do{padding-left:1.4em;margin:0 0 18px;max-width:66ch}.do li{padding-left:.3em;margin-bottom:10px}
-.snag{color:var(--soft);font-size:16px}
-.box{background:var(--box);border-radius:8px;padding:18px;margin:6px 0 16px}
-pre{margin:0 0 14px;font:15px/1.55 Inter,system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
+html{scroll-behavior:smooth}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(44px,7vw,84px) max(5vw,16px)}
+.in{max-width:760px;margin:auto}
+.top{background:linear-gradient(var(--tint) 0 calc(100% - 240px),var(--bg) 0);padding-bottom:0;text-align:center}
+.top .in{max-width:880px}.top p{margin-inline:auto}
+h1,h2{font-family:Newsreader,Georgia,serif;font-weight:500;line-height:1.08;letter-spacing:-.015em;margin:0 0 16px;text-wrap:balance}
+h1{font-size:clamp(38px,6vw,60px)}h2{font-size:clamp(28px,3.6vw,38px)}h2:focus{outline:0}
+h3{font-size:17px;font-weight:600;margin:28px 0 6px}
+p{margin:0 0 16px;max-width:60ch}
+.lead{font-size:clamp(18px,2vw,20px);color:var(--soft);max-width:46ch;text-wrap:balance}
+iframe{display:block;width:100%;height:min(640px,74vh);border:1px solid var(--line);border-radius:14px;background:var(--bg);margin-top:36px;box-shadow:0 24px 60px -28px rgb(26 31 60/.35)}
+.note{color:var(--soft);font-size:14px;margin-top:16px}
+a{color:var(--accent);text-underline-offset:3px}
+button,.go{font:500 16px Inter,system-ui,sans-serif;min-height:46px;border-radius:23px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;padding:0 22px}
+.go{display:inline-flex;align-items:center;text-decoration:none}
+.main{background:var(--accent);border-color:var(--accent);color:var(--on)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:8px 0 0}
+.pick button{display:block;text-align:left;padding:16px 18px;border-radius:12px;font-size:18px}
+.pick button:hover{border-color:var(--accent)}
+.pick small{display:block;font-weight:400;font-size:14px;line-height:1.4;color:var(--soft);margin-top:3px}
+.pick [aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--tint)}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 40px;padding:0;list-style:none}
+.steps button{width:100%;height:100%;border:0;border-top:2px solid var(--line);border-radius:0;padding:10px 0;text-align:left;font-size:15px;font-weight:400;color:var(--soft)}
+.steps [aria-current]{border-color:var(--accent);color:var(--ink);font-weight:500}
+ol.do{padding-left:1.4em;margin:0 0 20px;max-width:62ch}.do li{padding-left:.3em;margin-bottom:12px}b{font-weight:600}
+.snag{color:var(--soft);font-size:15px}
+.box{background:var(--tint);border-radius:12px;padding:20px;margin:8px 0 24px}
+pre{margin:0 0 16px;font:15px/1.6 Inter,system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
 pre.cmd{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
-.nav{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
-.rule{border-top:1px solid var(--line)}
+.nav{display:flex;flex-wrap:wrap;gap:10px;margin-top:36px}
+#guide{border-top:1px solid var(--line)}
 @media(max-width:620px){.pick{grid-template-columns:minmax(0,1fr)}.steps button{font-size:13px}}
 </style></head><body>
 <header class="band top"><div class="in">
-<h1>Your newsletters, as one short issue</h1>
-<p>Broadsheet is an add-on for the AI app you already use. Pick some newsletters or news sites. It merges the repeats and gives you one page to read, with links to the originals.</p>
-<p><b>Here's what you get.</b> Scroll through it, and select <b>Keep reading</b> on a story.</p>
-<iframe src="sample.html" title="A finished Broadsheet issue with five stories"></iframe>
-<p class="note" style="color:var(--soft)">An AI model made this issue on December 24, 2026 from three news sites, using the same prompt you'll use. Yours will have today's stories. AI can make mistakes, so check the linked articles.</p>
+<h1>All your newsletters, in one calm read</h1>
+<p class="lead">Broadsheet combines the repeats, tells you why each story matters, and links to the originals.</p>
+<a class="go main" href="#choose">Try it in your AI app</a>
+<iframe src="sample.html" title="A finished Broadsheet issue with four stories"></iframe>
+<p class="note">A sample made with AI from five real newsletters, then edited by us. Select Keep reading to open a story.</p>
 </div></header>
 
 <main>
 <section class="band" id="choose"><div class="in">
-<h2>Which one do you use?</h2>
-<p>Pick one, and you'll see only the steps for it. There's no new account to make.</p>
+<h2>Which app do you use?</h2>
 <div class="pick" id="apps"></div>
 <h3>Or a coding agent</h3>
 <div class="pick" id="agents"></div>
 </div></section>
 
-<section class="band rule" id="guide" hidden><div class="in">
+<section class="band" id="guide" hidden><div class="in">
 <ul class="steps" aria-label="Steps"></ul>
 
 <div data-step="setup"><h2 tabindex="-1">Add Broadsheet to <span class="app"></span></h2>
@@ -90,14 +93,16 @@ codex plugin add broadsheet@naheed-broadsheet</pre><button class="main" data-cop
 </div>
 
 <div data-step="first"><h2 tabindex="-1">Make your first issue</h2>
-<p>Start a new chat and paste this. It uses three public news sites, so you don't have to share anything of your own yet. Change "product manager" to your job.</p>
+<p>Start a new chat and paste this. It uses five public newsletters, so you don't have to share anything of your own yet. Change "product manager" to your job.</p>
 <p data-app="chatgpt gemini">Before you send it, type <b>@</b> and pick <b>Broadsheet</b>.</p>
-<div class="box"><pre id="first">Use Broadsheet to make me one short issue from these three feeds, covering the last 3 days:
-https://feeds.arstechnica.com/arstechnica/index
-https://www.theverge.com/rss/index.xml
-https://feeds.bbci.co.uk/news/technology/rss.xml
+<div class="box"><pre id="first">Use Broadsheet to make me one short issue from these newsletters, covering the last 7 days:
+https://www.oneusefulthing.org/feed
+https://www.understandingai.org/feed
+https://www.lennysnewsletter.com/feed
+https://heatmap.news/feeds/feed.rss
+https://www.technologyreview.com/feed/
 
-Pick the 4 or 5 stories that matter most. If two feeds cover the same story, merge them. For each one, write a two-sentence summary, a "Why it matters" note for a product manager, and a few more details to read if I want them. Use only what the feeds say, and link the original articles. Then show me the finished issue in Broadsheet, in editorial mode.</pre><button class="main" data-copy="first">Copy prompt</button></div>
+Pick the 4 stories most worth my time, and open the articles to get the facts right. If two writers cover the same topic, combine them and say where they differ. For each story, write a two-sentence summary, why it matters to a product manager, and a few more details. Link the originals. Then show me the finished issue in Broadsheet.</pre><button class="main" data-copy="first">Copy prompt</button></div>
 <p data-kind="chat"><b>What you should see:</b> <span class="app"></span> may ask permission to use Broadsheet. Allow it. An issue like the one above then opens in the chat.</p>
 <p data-kind="chat"><b>If you only get plain text,</b> reply "Show it in Broadsheet." If that doesn't work, stop there and tell us. You haven't done anything wrong.</p>
 <p data-app="claude-code codex"><b>What you should see:</b> your agent saves the issue as an HTML file and offers to open it in your browser. It may ask permission to run commands and fetch the feeds.</p>
