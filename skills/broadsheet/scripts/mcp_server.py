@@ -980,6 +980,7 @@ class BroadsheetMCPServer:
                                 "type": "string",
                                 "enum": [
                                     "catchup_window",
+                                    "mark_built",
                                     "mark_seen",
                                     "save_dispatch",
                                     "recall",
@@ -992,7 +993,7 @@ class BroadsheetMCPServer:
                                     "clear",
                                 ],
                             },
-                            "bundle": {"type": "object", "description": "Issue Bundle JSON for mark_seen."},
+                            "bundle": {"type": "object", "description": "Issue Bundle JSON for mark_built (ready but unread) or mark_seen (read)."},
                             "story": {"type": "object", "description": "Story object for save_dispatch."},
                             "issue_date": {"type": "string"},
                             "tags": {"type": "array", "items": {"type": "string"}},
@@ -1373,14 +1374,21 @@ class BroadsheetMCPServer:
                 window = compute_catchup_window(profile, memory_last_seen=mem.get("last_seen_at", ""))
                 hot_roster = mem_mod.get_hot_arc_roster()
                 active_arcs = [a["title"] for a in hot_roster]
-                return {**window, "active_arcs": active_arcs, "hot_roster": hot_roster}
-            if action == "mark_seen":
+                return {
+                    **window,
+                    "unread_issue": mem_mod.get_unread_issue(),
+                    "active_arcs": active_arcs,
+                    "hot_roster": hot_roster,
+                }
+            if action in ("mark_built", "mark_seen"):
                 bundle = args.get("bundle")
                 if not isinstance(bundle, dict):
                     raise ValueError("'bundle' must be a valid Issue Bundle JSON object.")
                 errors = validate_bundle(bundle)
                 if errors:
                     raise ValueError("Invalid Issue Bundle JSON: " + "; ".join(errors))
+                if action == "mark_built":
+                    return mem_mod.mark_edition_built(bundle)
                 res = mem_mod.mark_edition_seen(bundle)
                 updated_prof, _ = update_last_seen(timestamp_iso=res["last_seen_at"])
                 if updated_prof is not None:

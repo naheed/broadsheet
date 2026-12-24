@@ -1,6 +1,6 @@
 # Broadsheet privacy policy
 
-*Last updated: December 23, 2026*
+*Last updated: December 24, 2026*
 
 Broadsheet is an open-source plugin, Agent Skill, and Model Context Protocol (MCP) server, maintained at [github.com/naheed/broadsheet](https://github.com/naheed/broadsheet). This policy explains what Broadsheet reads, stores, and sends.
 
@@ -23,8 +23,8 @@ Broadsheet stores two files on your computer:
 
 | File | Contains | Written when |
 | --- | --- | --- |
-| `~/.config/broadsheet/profile.json` | Your display preferences, feeds, preferred sources, Gmail search text, Gmail label name, Gemini share link, and the time of your last visit | You run `init-profile` or `mark-seen`, or your assistant saves your preferences |
-| `~/.config/broadsheet/memory.db` | Local SQLite FTS5 database (auto-migrates legacy `memory.json`). For links you've seen: a hash of the link, its canonical public URL, domain, headline fingerprint, extracted entities, and date. For saved stories and Story Arcs: short verified summaries, key numbers, writer stances, aliases, and source links. Also the time of your last visit. | You or your assistant run `mark-seen`, `save`, or `arcs`, or use the reading memory tool |
+| `~/.config/broadsheet/profile.json` | Your display preferences, feeds, preferred sources, Gmail search text (including the sender addresses of newsletters you approve), Gmail label name, Gemini share link, and the time of your last visit | You run `init-profile` or `mark-seen`, or your assistant saves your preferences |
+| `~/.config/broadsheet/memory.db` | Local SQLite FTS5 database (auto-migrates legacy `memory.json`). For links you've seen: a hash of the link, its canonical public URL, domain, headline fingerprint, extracted entities, and date. For saved stories and Story Arcs: short verified summaries, key numbers, writer stances, aliases, and source links. Also the time of your last visit, and when your latest issue was built and where its file is. | You or your assistant run `mark-built`, `mark-seen`, `save`, or `arcs`, or use the reading memory tool |
 
 These files never contain email bodies, passwords, API keys, or sign-in tokens. Seen links expire automatically after 180 days; idle Story Arcs move to `dormant` after 21 days and `archived` after 90 days while keeping verified milestones intact until you delete them with `memory-clear`.
 

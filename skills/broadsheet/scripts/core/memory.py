@@ -21,6 +21,7 @@ import sqlite3
 import uuid
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from .sanitize import is_safe_http_url
 from .urls import publisher_from_url, unwrap_url
@@ -1726,6 +1727,58 @@ def filter_unseen_urls(
     return {"unseen": unseen, "seen": seen}
 
 
+def drop_seen_stories(
+    bundle: dict[str, Any],
+    *,
+    memory_path: str | Path | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Drop stories whose every article link was already read. Returns (bundle, dropped headlines).
+
+    A story with any new link stays, because that link may be an update. Bare homepages don't
+    count either way: a newsletter can cite the same homepage in every issue.
+    """
+
+    def _article_urls(item: dict[str, Any]) -> list[str]:
+        cleaned = [unwrap_url(str(lk.get("url") or "")) for lk in item.get("links") or [] if isinstance(lk, dict)]
+        return [u for u in cleaned if canonical_url_hash(u) and urlsplit(u).path.strip("/")]
+
+    def _all_seen(item: dict[str, Any]) -> bool:
+        urls = _article_urls(item)
+        return bool(urls) and not filter_unseen_urls(urls, memory_path=memory_path)["unseen"]
+
+    dropped: list[str] = []
+    editions: list[dict[str, Any]] = []
+    for ed in bundle.get("editions") or []:
+        kept: list[dict[str, Any]] = []
+        for st in ed.get("stories") or []:
+            if _all_seen(st):
+                dropped.append(_strip_html(str(st.get("headline") or "")))
+                continue
+            kept.append({**st, "number": str(len(kept) + 1)})
+        # The source list credits each link to the first story that cites it, so rebuild it:
+        # a dropped story may have held the credit for a link that a kept story also uses.
+        story_numbers = {str(st.get("number")) for st in ed.get("stories") or []}
+        by_url: dict[str, dict[str, Any]] = {}
+        for st in kept:
+            for lk in st.get("links") or []:
+                by_url.setdefault(str(lk.get("url")), {**lk, "story_number": st["number"]})
+        for src in ed.get("sources") or []:
+            if str(src.get("story_number")) not in story_numbers:
+                by_url.setdefault(str(src.get("url")), src)
+        sources = list(by_url.values())
+        editions.append(
+            {
+                **ed,
+                "stories": kept,
+                "story_count": len(kept),
+                "sources": sources,
+                "source_count": len(sources),
+                "total_read_minutes": sum(int(st.get("read_minutes") or 1) for st in kept),
+            }
+        )
+    return {**bundle, "editions": editions}, dropped
+
+
 def is_seen_or_duplicate(
     url: str,
     headline: str = "",
@@ -1800,13 +1853,60 @@ def list_story_arcs(
         return store.list_arcs(status=status)
 
 
+def _issue_fingerprint(bundle: dict[str, Any]) -> str:
+    """Identify an issue by its headlines and links, so rendering it again doesn't change it."""
+    parts = [
+        [str(st.get("headline") or ""), sorted(str(lk.get("url") or "") for lk in st.get("links") or [])]
+        for ed in bundle.get("editions") or []
+        for st in ed.get("stories") or []
+    ]
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+
+
+def mark_edition_built(
+    bundle: dict[str, Any],
+    *,
+    issue_path: str = "",
+    memory_path: str | Path | None = None,
+    timestamp_iso: str | None = None,
+) -> dict[str, Any]:
+    """Record that an issue is ready but unread. The catch-up window and seen links don't move."""
+    built_at = _utc_now_iso(timestamp_iso)
+    store = _open_store(memory_path, create=True)
+    assert store is not None
+    with store:
+        store._set_meta("last_built_at", built_at)
+        store._set_meta("last_built_fingerprint", _issue_fingerprint(bundle))
+        store._set_meta("last_built_issue", issue_path)
+        store._set_meta("last_built_read", "")
+        store.conn.commit()
+        last_seen_at = store._get_meta("last_seen_at")
+    return {"last_built_at": built_at, "issue_path": issue_path, "last_seen_at": last_seen_at}
+
+
+def get_unread_issue(memory_path: str | Path | None = None) -> dict[str, str] | None:
+    """Return the latest issue that was built but not yet read, or None."""
+    store = _open_store(memory_path, create=False)
+    if store is None:
+        return None
+    with store:
+        built_at = store._get_meta("last_built_at")
+        if not built_at or store._get_meta("last_built_read"):
+            return None
+        return {"built_at": built_at, "issue_path": store._get_meta("last_built_issue")}
+
+
 def mark_edition_seen(
     bundle: dict[str, Any],
     *,
     memory_path: str | Path | None = None,
     timestamp_iso: str | None = None,
 ) -> dict[str, Any]:
-    """Record URLs + headline fingerprints, update `last_seen_at`, sync Story Arcs, and run lifecycle."""
+    """Record that the reader read an issue: seen links, `last_seen_at`, Story Arcs and lifecycle.
+
+    If the issue was built earlier with `mark_edition_built`, the next window starts from when it
+    was built, so nothing that arrived between building and reading is missed.
+    """
     now_iso = _utc_now_iso(timestamp_iso)
     store = _open_store(memory_path, create=True)
     assert store is not None
@@ -1862,7 +1962,13 @@ def mark_edition_seen(
                             urls_added += 1
 
         lifecycle = store.run_lifecycle(now_iso, commit=False)
-        store._set_meta("last_seen_at", now_iso, commit=False)
+        last_seen_at = now_iso
+        if store._get_meta("last_built_fingerprint") == _issue_fingerprint(bundle):
+            if timestamp_iso is None:
+                visits = [store._get_meta("last_built_at"), store._get_meta("last_seen_at")]
+                last_seen_at = max((v for v in visits if v), key=_parse_iso)
+            store._set_meta("last_built_read", "1")
+        store._set_meta("last_seen_at", last_seen_at, commit=False)
         store.conn.commit()
         store._sync_mirror()
         total_seen = store.conn.execute("SELECT COUNT(*) FROM seen_items").fetchone()[0]
@@ -1870,7 +1976,7 @@ def mark_edition_seen(
     db_path, _ = _resolve_paths(memory_path)
     return {
         "memory_path": str(db_path),
-        "last_seen_at": now_iso,
+        "last_seen_at": last_seen_at,
         "urls_added": urls_added,
         "total_seen_urls": total_seen,
         "arcs_updated": arcs_updated,

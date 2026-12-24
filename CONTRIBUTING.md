@@ -73,9 +73,10 @@ Run each command as `python3 skills/broadsheet/scripts/cli.py COMMAND`. For its 
 | `build` | Runs `ingest` and `render` together |
 | `themes` | Lists the reading modes |
 | `validate` | Checks an Issue Bundle against the schema |
-| `init-profile` | Creates or replaces your profile |
+| `init-profile` | Creates your profile, or changes the settings you pass |
 | `catchup-window` | Shows the time since your last visit, and the matching Gmail search |
-| `mark-seen` | Records an issue's links as seen and updates its Story Arcs |
+| `mark-built` | Records an issue that is ready but unread, such as one from a scheduled run |
+| `mark-seen` | Records an issue as read, and updates its Story Arcs |
 | `save` | Saves a story |
 | `recall` | Searches saved stories and Story Arcs |
 | `arcs` | Lists Story Arcs or adds an update to one |

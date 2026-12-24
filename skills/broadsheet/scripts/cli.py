@@ -9,7 +9,8 @@ Commands:
   validate        Validate an Issue Bundle JSON file against v1.0 schema.
   init-profile    Create or update a local personalization profile (~/.config/broadsheet/profile.json).
   catchup-window  Figure out the catch-up window since your last check-in.
-  mark-seen       Record URL hashes from an Issue Bundle and save Story Arc updates.
+  mark-built      Record an issue that is ready but unread, such as one from a scheduled run.
+  mark-seen       Record that an issue was read: its links, Story Arcs, and the time of your visit.
   save            Save a story from an Issue Bundle into local reading memory.
   recall          Search saved stories and bi-temporal Story Arcs in local memory.
   arcs            List, match, alias, or add updates to Story Arcs in local memory.
@@ -31,13 +32,16 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from core.memory import (  # noqa: E402
     clear_memory,
+    drop_seen_stories,
     export_memory_json,
     filter_unseen_urls,
     get_hot_arc_roster,
     get_issue_memory_context,
     get_story_go_deeper_context,
+    get_unread_issue,
     list_story_arcs,
     load_memory,
+    mark_edition_built,
     mark_edition_seen,
     match_story_arc,
     recall_memory,
@@ -68,7 +72,7 @@ def _run_ingest(args: argparse.Namespace, profile: dict) -> dict:
             raise SystemExit("Error: provide a markdown file path or '-' for stdin.")
         src = args.sources[0]
         md = sys.stdin.read() if src == "-" else Path(src).read_text(encoding="utf-8")
-        return ingest_markdown(
+        bundle = ingest_markdown(
             md,
             issue_number=args.issue_number,
             timestamp_iso=args.date,
@@ -77,6 +81,16 @@ def _run_ingest(args: argparse.Namespace, profile: dict) -> dict:
             reader_lens=reader_lens,
             source_kind=args.source_kind or "markdown",
         )
+        if not args.since_last_seen:
+            return bundle
+        bundle, dropped = drop_seen_stories(bundle, memory_path=args.memory)
+        if dropped:
+            print(f"Left out {len(dropped)} already-read: " + "; ".join(dropped), file=sys.stderr)
+            if not any(ed["stories"] for ed in bundle["editions"]):
+                # Same contract as a quiet RSS run: exit 0 and write nothing.
+                print("Little has changed: you have already read every story here.", file=sys.stderr)
+                raise SystemExit(0)
+        return bundle
 
     if args.source_type == "gemini-share":
         src = args.sources[0] if args.sources else profile.get("gemini_share_url")
@@ -154,7 +168,7 @@ def _add_ingest_args(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--since-last-seen",
         action="store_true",
-        help="For RSS ingestion, auto-compute since-hours from local last_seen_at (1-14 days) and skip already-seen URLs.",
+        help="Leave out stories you have already read. For RSS, also cover the time since your last visit.",
     )
     p.add_argument("--source-kind", help="Optional source_kind tag (e.g., gmail, markdown).")
 
@@ -242,8 +256,14 @@ def main(argv: list[str] | None = None) -> int:
     p_cw.add_argument("--memory", help="Optional local memory JSON path.")
     p_cw.add_argument("--json", action="store_true", help="Output structured JSON.")
 
+    # mark-built
+    p_mb = sub.add_parser("mark-built", help="Record an issue as ready but unread. Your catch-up window doesn't move.")
+    p_mb.add_argument("input", help="Path to Issue Bundle JSON file.")
+    p_mb.add_argument("--memory", help="Optional local memory JSON path.")
+    p_mb.add_argument("--timestamp", help="Optional ISO-8601 timestamp override.")
+
     # mark-seen
-    p_ms = sub.add_parser("mark-seen", help="Mark Issue Bundle URLs seen and save Story Arc updates.")
+    p_ms = sub.add_parser("mark-seen", help="Record an issue as read, and save its Story Arc updates.")
     p_ms.add_argument("input", help="Path to Issue Bundle JSON file.")
     p_ms.add_argument("--profile", help="Optional personalization profile JSON path.")
     p_ms.add_argument("--memory", help="Optional local memory JSON path.")
@@ -352,7 +372,10 @@ def main(argv: list[str] | None = None) -> int:
             "gemini_share_url": args.gemini_share_url,
             "rss_feeds": args.rss_feeds,
         }
-        written = write_profile_template(Path(args.output), overrides=overrides)
+        try:
+            written = write_profile_template(Path(args.output), overrides=overrides)
+        except ValueError as exc:
+            raise SystemExit(f"Error: couldn't read the existing profile, so nothing was changed. {exc}") from None
         print(f"Saved Broadsheet personalization profile -> {written}")
         return 0
 
@@ -367,6 +390,7 @@ def main(argv: list[str] | None = None) -> int:
             "reader_lens": profile.get("reader_lens") or "",
             "publication": profile.get("publication") or "",
             "theme": profile.get("theme") or "editorial",
+            "unread_issue": get_unread_issue(args.memory),
             "active_arcs": active_arcs,
             "hot_roster": hot_roster,
         }
@@ -374,12 +398,31 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
             print(f"Window: {payload['window_label']} (since_hours={payload['since_hours']}, days={payload['days']})")
+            print(f"Issue style: {payload['issue_style']}")
             print(f"Gmail query: {payload['gmail_query']}")
+            if payload["unread_issue"]:
+                print(f"Unread issue: {payload['unread_issue']['issue_path']} (built {payload['unread_issue']['built_at']})")
             if payload["reader_lens"]:
                 print(f"Reader lens: {payload['reader_lens']}")
             print(f"Last seen: {payload['last_seen_at'] or '(first check-in)'}")
             if active_arcs:
                 print(f"Active arcs ({len(active_arcs)}): " + "; ".join(active_arcs))
+        return 0
+
+    if args.command == "mark-built":
+        bundle = json.loads(Path(args.input).read_text(encoding="utf-8"))
+        errors = validate_bundle(bundle)
+        if errors:
+            for err in errors:
+                print(f"ERROR: {err}", file=sys.stderr)
+            return 1
+        result = mark_edition_built(
+            bundle,
+            issue_path=str(Path(args.input).resolve()),
+            memory_path=args.memory,
+            timestamp_iso=args.timestamp,
+        )
+        print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
 
     if args.command == "mark-seen":

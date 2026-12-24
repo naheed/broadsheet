@@ -23,7 +23,7 @@ python3 scripts/cli.py init-profile \
   --digested-label "_Broadsheet/Read"
 ```
 
-The command writes `~/.config/broadsheet/profile.json`. If a profile already exists there, the command replaces it, and any option you leave out returns to its default. To change one setting and keep the rest, edit the file.
+The command writes `~/.config/broadsheet/profile.json`. If a profile already exists there, the command changes only the options you pass. To start again, delete the file first.
 
 Commands in this guide run from the `skills/broadsheet` folder.
 
@@ -57,7 +57,7 @@ Commands in this guide run from the `skills/broadsheet` folder.
 | `subtitle` | The short line under the title. |
 | `reader_lens` | Your role or focus — who "Why it matters" is written for (for example, `Product Leader Lens`, `Staff Engineer Lens`, or `Investor Lens`). Shown once in the masthead when customized. |
 | `theme` | The default reading mode: `brief`, `editorial`, or `in-depth`. |
-| `gmail_query` | The Gmail search that finds your newsletters. Broadsheet adds `newer_than:` to match the time since your last visit, unless the search already contains `after:`. |
+| `gmail_query` | The Gmail search that finds your newsletters. After your first issue, your assistant can fill this in with the newsletters you approve. Broadsheet adds `newer_than:` to match the time since your last visit, unless the search already contains `after:`. |
 | `digested_label` | A Gmail label for threads that Broadsheet has covered, so that you don't see them again. Your assistant asks before it applies the label. To turn this off, leave it empty. |
 | `priority_sources` | Newsletters or senders that your assistant should read first. |
 | `rss_feeds` | Feeds to use when you don't name any. |
@@ -80,17 +80,26 @@ In Claude Code, you can also set the default mode, reader lens, and title in the
 
 ## Catch up since your last visit
 
-Broadsheet works out how long you've been away from `last_seen_at`. The window is never shorter than 24 hours or longer than 14 days. To see it, run:
+Broadsheet works out how long you've been away from `last_seen_at`. To see the window, run:
 
 ```bash
 python3 scripts/cli.py catchup-window
 ```
+
+| Time away | What the issue covers |
+| --- | --- |
+| First visit | The last 7 days |
+| Up to 14 days | Everything since your last visit, and at least the last 24 hours |
+| 15 to 60 days | The whole gap, but only the stories that still matter |
+| More than 60 days | Where your Story Arcs stand now, then the last 7 days |
 
 After you read an issue, your assistant runs `mark-seen`, which starts the next window:
 
 ```bash
 python3 scripts/cli.py mark-seen issue.json
 ```
+
+If a schedule builds the issue while you're away, it should run `mark-built` instead. The issue then waits for you as unread, and your window doesn't move.
 
 ## Save and find stories
 
