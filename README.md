@@ -19,7 +19,9 @@ When you check in, your assistant gathers what arrived since your last visit and
 
 ## Quickstart
 
-Build a sample issue on your computer. You need Git and Python 3.10 or later, and there are no packages to install.
+**Using Google Antigravity, Claude Code, or Codex?** [Install the plugin](#install-the-plugin) and [ask for an issue](#ask-for-an-issue). You don't need to clone this repository or set up an MCP server.
+
+To try Broadsheet without an AI assistant, build a sample issue on your computer. You need Git and Python 3.10 or later, and there are no packages to install.
 
 1. Clone the repository and build the issue:
 
@@ -43,7 +45,7 @@ python3 skills/broadsheet/scripts/cli.py build \
 
 ## Install Broadsheet
 
-Choose the option that matches where you read.
+Choose the one option that matches where you read. If you install the plugin, skip both MCP server options.
 
 | Where you read | What to install | Gmail | Remembers past issues |
 | --- | --- | --- | --- |
@@ -54,6 +56,8 @@ Choose the option that matches where you read.
 For step-by-step instructions for each app, see [Set up Broadsheet](docs/PLATFORM_EXPERIENCE.md).
 
 ### Install the plugin
+
+The plugin includes everything Broadsheet needs except Python 3.10 or later, which must be on your computer. There is no MCP server to set up.
 
 **Google Antigravity**
 
@@ -78,9 +82,13 @@ Then turn on **Broadsheet** in the Codex plugin directory.
 
 ### Run the local MCP server
 
+Skip this section if you installed the plugin.
+
 The Model Context Protocol (MCP) server lets other AI apps call Broadsheet as a tool. Clone this repository, then copy the [configuration for your app](docs/mcp-configs/) and set the path to `skills/broadsheet/scripts/mcp_server.py`.
 
 ### Connect to the hosted MCP server
+
+Skip this section if you installed the plugin.
 
 Add this address to any client that supports Streamable HTTP:
 
