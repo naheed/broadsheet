@@ -10,6 +10,8 @@ This guide helps you choose how to run Broadsheet, install it in your app, and b
 | **Local MCP server** | You use Claude Desktop, Cursor, Windsurf, or the OpenAI Agents SDK | The same history and saved stories, offered to your app as tools. The server runs on your computer. |
 | **Hosted MCP server** | You use ChatGPT or Claude on the web | An interactive magazine inside the chat, with nothing to install. The server doesn't remember past issues. |
 
+Choose one option. If you install the plugin, you don't need to set up an MCP server.
+
 The local options need Python 3.10 or later. They have no other dependencies.
 
 ## Compare apps
