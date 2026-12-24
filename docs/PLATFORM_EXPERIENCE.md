@@ -74,6 +74,8 @@ Quick picks:
 
 The issue opens in the artifact pane and follows your light or dark theme.
 
+In the Antigravity command line, the first feed request can fail with `Could not resolve hostname`, because commands run in a sandbox without internet access. If Antigravity asks to run the command outside the sandbox, allow it. When the issue is ready, reply "Open the issue in my browser."
+
 ## Claude Code
 
 1. Add the marketplace and install the plugin:
