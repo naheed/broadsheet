@@ -30,6 +30,20 @@ The local options need Python 3.10 or later. They have no other dependencies.
 
 Broadsheet never connects to Gmail itself. If you connect Gmail to your assistant, the assistant reads your mail and passes a digest to Broadsheet. Without Gmail, you can use RSS feeds or paste text.
 
+## Connect Gmail
+
+Connect Gmail to your assistant, not to Broadsheet. Your assistant reads the newsletters and passes what it finds to Broadsheet. If you'd rather not connect Gmail, use public feeds or pasted text.
+
+| App | How to connect Gmail |
+| --- | --- |
+| Claude.ai and Cowork | Open [Connectors](https://claude.ai/customize/connectors), find **Gmail**, and select **Connect**. |
+| Claude Code | Connect Gmail on claude.ai, and sign in to Claude Code with the same account. To check, type `/mcp`. |
+| ChatGPT | Open [Plugins](https://chatgpt.com/plugins), search for **Gmail**, and add it. |
+| OpenAI Codex | Type `/plugins`, find **Gmail**, and install it. Then start a new session. |
+| Google Antigravity | In the desktop app, open **Plugins > Marketplace** and add **Gmail**. Then open it under **Installed** and connect your account. |
+
+Gmail sign-in from the Antigravity command line has open problem reports: [redirect error on Linux](https://github.com/google-antigravity/antigravity-cli/issues/1820) and [missing credentials on Windows](https://github.com/google-antigravity/antigravity-cli/issues/1569). If it fails for you, use feeds or pasted text.
+
 ## Which AI model works best
 
 Don't switch models for **Brief**, **Editorial**, or **In-Depth**. Every issue needs accurate gathering and clear writing, so split by **stage of work** instead:
@@ -53,12 +67,14 @@ Quick picks:
    agy plugin install https://github.com/naheed/broadsheet
    ```
 
-2. Optional: To include newsletters from your inbox, connect the **Gmail** plugin on the Plugins page.
+2. Optional: To include newsletters from your inbox, [connect Gmail](#connect-gmail) in the desktop app.
 3. Ask for your first issue:
 
    > Catch me up on what changed in my unread newsletters since my last Broadsheet check-in.
 
 The issue opens in the artifact pane and follows your light or dark theme.
+
+In the Antigravity command line, the first feed request can fail with `Could not resolve hostname`, because commands run in a sandbox without internet access. If Antigravity asks to run the command outside the sandbox, allow it. When the issue is ready, reply "Open the issue in my browser."
 
 ## Claude Code
 

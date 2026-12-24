@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Try Broadsheet</title>
+<meta name="claude:search" content="A step-by-step guide for people testing Broadsheet, an add-on that turns newsletters and feeds into one short issue inside an AI app. Readers look through a finished issue, pick Claude, ChatGPT, Gemini or a coding agent, then see only that agent's setup steps, prompts to copy and feedback questions. White page with a pale blue header and serif headlines. Also called a tester guide or quickstart.">
+<meta name="description" content="See a finished Broadsheet issue, pick your AI app, and make your own.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14161c);--tint:light-dark(#f3f5fb,#1b1e27);--ink:light-dark(#1a1f2b,#eef0f5);--soft:light-dark(#596172,#a9b0c0);--line:light-dark(#dfe3ec,#333846);--accent:light-dark(#3d52d5,#9dabff);--on:light-dark(#fff,#14161c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html{scroll-behavior:smooth}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(44px,7vw,84px) max(5vw,16px)}
+.in{max-width:760px;margin:auto}
+.top{background:linear-gradient(var(--tint) 0 calc(100% - 240px),var(--bg) 0);padding-bottom:0;text-align:center}
+.top .in{max-width:880px}.top p{margin-inline:auto}
+h1,h2{font-family:Newsreader,Georgia,serif;font-weight:500;line-height:1.08;letter-spacing:-.015em;margin:0 0 16px;text-wrap:balance}
+h1{font-size:clamp(38px,6vw,60px)}h2{font-size:clamp(28px,3.6vw,38px)}h2:focus{outline:0}
+h3{font-size:17px;font-weight:600;margin:28px 0 6px}
+p{margin:0 0 16px;max-width:60ch}
+.lead{font-size:clamp(18px,2vw,20px);color:var(--soft);max-width:46ch;text-wrap:balance}
+iframe{display:block;width:100%;height:min(640px,74vh);border:1px solid var(--line);border-radius:14px;background:var(--bg);margin-top:36px;box-shadow:0 24px 60px -28px rgb(26 31 60/.35)}
+.note{color:var(--soft);font-size:14px;margin-top:16px}
+a{color:var(--accent);text-underline-offset:3px}
+button,.go{font:500 16px Inter,system-ui,sans-serif;min-height:46px;border-radius:23px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;padding:0 22px}
+.go{display:inline-flex;align-items:center;text-decoration:none}
+.main{background:var(--accent);border-color:var(--accent);color:var(--on)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;list-style:none;padding:0;margin:0 0 clamp(44px,7vw,72px);color:var(--soft);font-size:16px}.how b{display:block;color:var(--ink)}
+.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:8px 0 0}
+.pick button{display:block;text-align:left;padding:16px 18px;border-radius:12px;font-size:18px}
+.pick button:hover{border-color:var(--accent)}
+.pick small{display:block;font-weight:400;font-size:14px;line-height:1.4;color:var(--soft);margin-top:3px}
+.pick [aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--tint)}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 40px;padding:0;list-style:none}
+.steps button{width:100%;height:100%;border:0;border-top:2px solid var(--line);border-radius:0;padding:10px 0;text-align:left;font-size:15px;font-weight:400;color:var(--soft)}
+.steps [aria-current]{border-color:var(--accent);color:var(--ink);font-weight:500}
+ol.do{padding-left:1.4em;margin:0 0 20px;max-width:62ch}.do li{padding-left:.3em;margin-bottom:12px}b{font-weight:600}
+.snag{color:var(--soft);font-size:15px}
+.box{background:var(--tint);border-radius:12px;padding:20px;margin:8px 0 24px}
+pre{margin:0 0 16px;font:15px/1.6 Inter,system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
+pre.cmd{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+.nav{display:flex;flex-wrap:wrap;gap:10px;margin-top:36px}
+#guide{border-top:1px solid var(--line)}
+@media(max-width:620px){.pick,.how{grid-template-columns:minmax(0,1fr)}.how{gap:18px}.steps button{font-size:13px}}
+</style></head><body>
+<header class="band top"><div class="in">
+<h1>All your newsletters, in one calm read</h1>
+<p class="lead">Broadsheet combines the repeats, tells you why each story matters, and links to the originals.</p>
+<a class="go main" href="#choose">Try it in your AI app</a>
+<iframe src="sample.html" title="A finished Broadsheet issue with four stories"></iframe>
+<p class="note">A sample made with AI from five real newsletters, then edited by us. Select Keep reading to open a story.</p>
+</div></header>
+
+<main>
+<section class="band" id="choose"><div class="in">
+<h2>How it works</h2>
+<ol class="how"><li><b>You choose the newsletters.</b> Connect Gmail, share links, or paste them in.</li>
+<li><b>Your AI app reads them.</b> Broadsheet has no news of its own and can't see your inbox.</li>
+<li><b>Broadsheet makes the issue.</b> You get one page, like the one above.</li></ol>
+<h2>Which app do you use?</h2>
+<div class="pick" id="apps"></div>
+<h3>Or run it on your computer</h3>
+<p class="snag">These also remember your past issues and saved stories.</p>
+<div class="pick" id="agents"></div>
+</div></section>
+
+<section class="band" id="guide" hidden><div class="in">
+<ul class="steps" aria-label="Steps"></ul>
+
+<div data-step="setup"><h2 tabindex="-1">Add Broadsheet to <span class="app"></span></h2>
+<p data-kind="chat">Do this on a computer, in a web browser, with your personal account. Work accounts often block add-ons.</p>
+<div class="box" data-kind="chat"><p>You'll paste this address:</p><pre id="addr">https://broadsheet-mcp.cloud.run/mcp</pre><button class="main" data-copy="addr">Copy address</button></div>
+
+<div data-app="claude"><p>Claude needs two pieces. The plugin teaches Claude how to write an issue. The connector displays it.</p>
+<ol class="do"><li><b>Add the plugin.</b> Open <a href="https://claude.ai/customize">claude.ai/customize</a>, then <b>Plugins</b>, then <b>Discover</b>. Find <b>Broadsheet</b> and select <b>Add</b>.</li>
+<li><b>Add the connector.</b> Open <a href="https://claude.ai/customize/connectors">Connectors</a> and select <b>Add custom connector</b>. Name it Broadsheet, paste the address, and select <b>Add</b>. If it asks about sign-in, choose <b>No sign-in</b>.</li></ol>
+<p class="snag"><b>If you get stuck:</b> the Free plan allows one custom connector, so you may need to remove another one first.</p></div>
+
+<div data-app="chatgpt"><ol class="do"><li>At <a href="https://chatgpt.com">chatgpt.com</a>, open <b>Settings</b>, then <b>Security and login</b>. Turn on <b>Developer mode</b>.</li>
+<li>Open <a href="https://chatgpt.com/plugins">chatgpt.com/plugins</a> and select the plus button. Choose <b>Add custom MCP server</b>. Some accounts call it <b>Create MCP App</b>.</li>
+<li>Name it Broadsheet and paste the address. For authentication, choose <b>No authentication</b>.</li>
+<li>Accept the warning, create the plugin, and install it if ChatGPT asks.</li></ol>
+<p class="snag"><b>About the warning:</b> ChatGPT shows it when you add a server yourself. Broadsheet isn't in its store yet. You can turn Developer mode off when you finish testing.</p></div>
+
+<div data-app="gemini"><ol class="do"><li>Open <a href="https://gemini.google.com/customize/connectors">Gemini's Connectors page</a> and select <b>Custom</b>. If you don't see it, open <b>Settings</b>, then <b>Connected Apps</b>, and select <b>Add a custom app</b>.</li>
+<li>Paste the address and select <b>Next</b>. Skip <b>Advanced features</b>.</li>
+<li>Accept the warning and select <b>Connect</b>. Gemini shows it for any app you add yourself.</li></ol>
+<p class="snag"><b>If there's no Custom option:</b> check that Gemini is set to English and that History is on. Some free accounts don't have it yet.</p>
+<p class="snag"><b>Expect rough edges:</b> we haven't finished testing Gemini. If you have Google AI Pro, <a href="#antigravity">try Antigravity instead</a>. It's included in your plan and opens issues in its own reading pane.</p></div>
+
+<div data-app="claude-code"><p>Run these in your terminal, then start a new session:</p><div class="box"><pre class="cmd" id="cc">claude plugin marketplace add naheed/broadsheet
+claude plugin install broadsheet@naheed-broadsheet</pre><button class="main" data-copy="cc">Copy commands</button></div></div>
+<div data-app="codex"><p>Run these in your terminal, then start a new session:</p><div class="box"><pre class="cmd" id="cx">codex plugin marketplace add naheed/broadsheet
+codex plugin add broadsheet@naheed-broadsheet</pre><button class="main" data-copy="cx">Copy commands</button></div></div>
+<div data-app="antigravity"><ol class="do"><li>Get the app and its command-line tool from <a href="https://antigravity.google">antigravity.google</a>. Sign in with your personal Google account.</li>
+<li>Open your computer's terminal and run the command below. It asks you to confirm, because the plugin comes from GitHub.</li>
+<li>In the app, open <b>Plugins</b>, then <b>Installed</b>, and check that Broadsheet is there.</li></ol><div class="box"><pre class="cmd" id="ag">agy plugin install https://github.com/naheed/broadsheet</pre><button class="main" data-copy="ag">Copy command</button></div>
+<p class="snag">Use the desktop app for the next steps, because connecting Gmail from the terminal has known problems. Broadsheet doesn't work in Antigravity on the web or a phone yet.</p></div>
+<p data-kind="code" class="snag">You need Python 3.10 or later. To check, run <code>python3 --version</code>.</p>
+</div>
+
+<div data-step="first"><h2 tabindex="-1">Make your first issue</h2>
+<p>Start a new chat and paste this. It uses five public newsletters, so you don't have to share anything of your own yet. Change "product manager" to your job.</p>
+<p data-app="chatgpt gemini">Before you send it, type <b>@</b> and pick <b>Broadsheet</b>.</p>
+<div class="box"><pre id="first">Use Broadsheet to make me one short issue from these newsletters, covering the last 7 days:
+https://www.oneusefulthing.org/feed
+https://www.understandingai.org/feed
+https://www.lennysnewsletter.com/feed
+https://heatmap.news/feeds/feed.rss
+https://www.technologyreview.com/feed/
+
+Pick the 4 stories most worth my time, and open the articles to get the facts right. If two writers cover the same topic, combine them and say where they differ. For each story, write a two-sentence summary, why it matters to a product manager, and a few more details. Link the originals. Then show me the finished issue in Broadsheet.</pre><button class="main" data-copy="first">Copy prompt</button></div>
+<p data-kind="chat"><b>What you should see:</b> <span class="app"></span> may ask before it uses Broadsheet. Allow it. An issue like the one above then opens in the chat.</p>
+<p data-app="gemini">Once it's set up, Broadsheet also works in the Gemini phone app.</p>
+<p data-kind="chat"><b>If you only get plain text,</b> reply "Show it in Broadsheet." If that doesn't work, stop there and tell us. You haven't done anything wrong.</p>
+<p data-app="claude-code codex"><b>What you should see:</b> your agent saves the issue as an HTML file and offers to open it in your browser. It may ask permission to run commands and fetch the feeds.</p>
+<p data-app="antigravity"><b>What you should see:</b> the issue opens in a pane beside the chat. It may ask permission to run commands and fetch the feeds. Allow it.</p>
+<p data-app="antigravity" class="snag"><b>If you use the terminal:</b> you may see a red "Could not resolve hostname" error first. Antigravity blocks internet access until it's allowed, then tries again. When the issue is ready, reply "Open the issue in my browser."</p>
+</div>
+
+<div data-step="yours"><h2 tabindex="-1">Use your own newsletters</h2>
+<p>How should <span class="app"></span> get them?</p>
+<div class="pick" id="ways"><button id="way-gmail" data-way="gmail">Gmail<small>Reads what's in your inbox</small></button><button id="way-links" data-way="links">Links<small>No inbox access needed</small></button><button id="way-paste" data-way="paste">Paste<small>Works in every app</small></button></div>
+
+<div data-from="gmail"><h3>1. Connect Gmail to <span class="app"></span></h3>
+<p data-app="claude">Open <a href="https://claude.ai/customize/connectors">Connectors</a>, find <b>Gmail</b>, select <b>Connect</b>, and sign in to Google.</p>
+<p data-app="chatgpt">Open <a href="https://chatgpt.com/plugins">chatgpt.com/plugins</a>, search for <b>Gmail</b>, add it, and sign in to Google.</p>
+<p data-app="gemini">Open <b>Settings</b>, then <b>Connected Apps</b>, and turn on <b>Google Workspace</b>.</p>
+<div data-app="antigravity"><p>In the desktop app, open <b>Plugins</b>, then <b>Marketplace</b>, and add <b>Gmail</b>. Then open Gmail under <b>Installed</b> and connect your Google account.</p>
+<p class="snag"><b>If sign-in fails:</b> it isn't you. People have reported Gmail sign-in problems in the Antigravity terminal and on Windows. Choose <b>Links</b> or <b>Paste</b> above instead.</p></div>
+<p data-app="claude-code">Open <a href="https://claude.ai/customize/connectors">Connectors on claude.ai</a> and connect <b>Gmail</b>. Sign in to Claude Code with the same account, then type <code>/mcp</code> to check that Gmail is listed.</p>
+<p data-app="codex">In Codex, type <code>/plugins</code>, find <b>Gmail</b>, install it, and sign in to Google. Then start a new session.</p>
+<h3>2. Ask for your issue</h3>
+<div class="box"><pre id="mine">Read the newsletters in my Gmail from the last 3 days, then use Broadsheet to turn them into one short issue. Merge stories that repeat, and link the originals. Skip promotions and receipts. Don't change any labels or mark anything as read.</pre><button class="main" data-copy="mine">Copy prompt</button></div></div>
+
+<div data-from="links"><p>Most newsletters have a public feed. For one on Substack, add <b>/feed</b> to the end of its web address. For others, paste the web address and let <span class="app"></span> look for the feed.</p>
+<div class="box"><pre id="links">Use Broadsheet to make me one short issue from these newsletters, covering the last 7 days. If a link isn't a feed, find its feed first. Merge stories that repeat, and link the originals.
+
+PASTE YOUR LINKS HERE, ONE PER LINE</pre><button class="main" data-copy="links">Copy prompt</button></div>
+<p class="snag">Paid newsletters usually show only a preview this way.</p></div>
+
+<div data-from="paste"><p>Open two or three newsletters, copy everything in them, and paste the text under this prompt.</p>
+<div class="box"><pre id="paste">Use Broadsheet to turn the newsletters below into one short issue. Merge stories that repeat, and keep the links to the originals.
+
+PASTE YOUR NEWSLETTERS HERE</pre><button class="main" data-copy="paste">Copy prompt</button></div></div>
+
+<p data-app="chatgpt gemini">Before you send any of these prompts, type <b>@</b> and pick <b>Broadsheet</b>.</p>
+<h3>What happens to your newsletters</h3>
+<p><span class="app"></span> reads the newsletters and writes the summaries, under its own privacy terms.</p>
+<p data-kind="chat">It sends those summaries, with any short quotes and links, to Broadsheet's server to be laid out. The server doesn't keep them after it replies, so it can't remember past issues.</p>
+<p data-kind="code">Broadsheet builds the issue on your computer and sends us nothing. It keeps a short reading history there, so later issues can follow a story. It never stores your emails.</p>
+<p><a href="https://github.com/naheed/broadsheet/blob/main/PRIVACY.md">Read the privacy policy</a></p>
+</div>
+
+<div data-step="tell"><h2 tabindex="-1">Tell us what happened</h2>
+<p>Reply to the person who sent you this page. Rough notes and screenshots are perfect, and "I gave up at step 2" is one of the most useful things you can say.</p>
+<div class="box"><pre id="notes">App I used: <span class="app"></span>
+Where I got stuck or confused:
+How I shared my newsletters (Gmail / links / paste), and did it work?
+Something it got wrong or left out:
+Would I use it again this week? Why or why not:</pre><button class="main" data-copy="notes">Copy questions</button></div>
+</div>
+<div class="nav"><button id="next" class="main"></button><button id="back">Back</button></div>
+</div></section>
+</main>
+<noscript><p class="band">This guide needs JavaScript to show the steps for your app. You can also use the <a href="https://github.com/naheed/broadsheet#install-broadsheet">install instructions on GitHub</a>.</p></noscript>
+<script>{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const APPS={claude:['Claude','Any plan, including Free'],chatgpt:['ChatGPT','Paid plan, such as Plus or Pro'],gemini:['Gemini','Personal account, 18+, US only'],
+antigravity:['Antigravity','Desktop app, free or paid plan'],'claude-code':['Claude Code','In your terminal'],codex:['Codex','In your terminal']};
+const CHAT=['claude','chatgpt','gemini'];
+const STEPS=[['setup','Set up'],['first','First issue'],['yours','Your newsletters'],['tell','Feedback']];
+const NEXT=["I've added it",'I got an issue','Give feedback'];
+let app='',step=0,way='gmail';
+const card=id=>`<button id="pick-${id}" data-pick="${id}" aria-pressed="false">${APPS[id][0]}<small>${APPS[id][1]}</small></button>`;
+$('#apps').innerHTML=CHAT.map(card).join('');
+$('#agents').innerHTML=Object.keys(APPS).filter(a=>!CHAT.includes(a)).map(card).join('');
+$('.steps').innerHTML=STEPS.map((s,i)=>`<li><button id="step-${s[0]}" data-go="${i}">${s[1]}</button></li>`).join('');
+const draw=()=>{
+  $('#guide').hidden=!app;
+  $$('[data-pick]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pick===app));
+  if(!app)return;
+  const kind=CHAT.includes(app)?'chat':'code';
+  $$('.app').forEach(e=>e.textContent=APPS[app][0]);
+  $$('[data-app]').forEach(e=>e.hidden=!e.dataset.app.split(' ').includes(app));
+  $$('[data-kind]').forEach(e=>e.hidden=e.dataset.kind!==kind);
+  $$('[data-step]').forEach(e=>e.hidden=e.dataset.step!==STEPS[step][0]);
+  $$('[data-way]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.way===way));
+  $$('[data-from]').forEach(e=>e.hidden=e.dataset.from!==way);
+  $$('[data-go]').forEach((b,i)=>i===step?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'));
+  $('#next').hidden=step===3;$('#next').textContent=NEXT[step]||'';$('#back').textContent=step?'Back':'Change app';
+};
+const go=(a,s,move=true)=>{app=a;step=s;draw();
+  try{history.replaceState(null,'','#'+a+(s?'-'+STEPS[s][0]:''))}catch{}
+  if(move){$('#guide').scrollIntoView();$(`[data-step=${STEPS[s][0]}] h2`).focus({preventScroll:true})}};
+const route=()=>{const h=location.hash.slice(1),s=STEPS.findIndex((x,i)=>i&&h.endsWith('-'+x[0])),a=s>0?h.slice(0,-STEPS[s][0].length-1):h;
+  if(Object.hasOwn(APPS,a))go(a,Math.max(s,0))};
+$$('[data-pick]').forEach(b=>b.onclick=()=>go(b.dataset.pick,0));
+$$('[data-way]').forEach(b=>b.onclick=()=>{way=b.dataset.way;draw()});
+$$('[data-go]').forEach(b=>b.onclick=()=>go(app,+b.dataset.go));
+$('#next').onclick=()=>go(app,step+1);
+$('#back').onclick=()=>step?go(app,step-1):$('#choose').scrollIntoView();
+$$('[data-copy]').forEach(b=>{const label=b.textContent;b.onclick=async()=>{const el=document.getElementById(b.dataset.copy);
+  try{await navigator.clipboard.writeText(el.textContent);b.textContent='Copied'}catch{getSelection().selectAllChildren(el);b.textContent='Selected. Press copy'}
+  setTimeout(()=>b.textContent=label,2000)}});
+addEventListener('hashchange',route);draw();route();
+}</script></body></html>
