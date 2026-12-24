@@ -486,6 +486,16 @@ class TestCoreUtilities(unittest.TestCase):
 
 
 class TestIngestionAndRendering(unittest.TestCase):
+    def test_reading_column_does_not_use_tailwind_container(self) -> None:
+        """Tailwind's own .container loads after the theme and stretches the text."""
+        theme = REPO_ROOT / "skills" / "broadsheet" / "assets" / "themes" / "editorial"
+        template = (theme / "template.html").read_text(encoding="utf-8")
+        styles = (theme / "styles.css").read_text(encoding="utf-8")
+        self.assertIn('<main class="reading-column">', template)
+        self.assertRegex(styles, r"\.reading-column \{\s*max-width: 680px;")
+        self.assertNotRegex(template, r'class="[^"]*\bcontainer\b')
+        self.assertNotRegex(styles, r"\.container\b")
+
     def _assert_valid_html_and_js(self, html_text: str, *, target: str = "antigravity") -> None:
         self.assertIn("<!DOCTYPE html>", html_text)
         self.assertIn("</html>", html_text)

@@ -290,8 +290,8 @@ body[data-size="lg"] { --bs-body-size: 1.16rem; --bs-lead-size: 1.21rem; }
   font-weight: 600;
 }
 
-/* Main reading column */
-.container {
+/* Main reading column. Not named "container": Tailwind has a class with that name, which overrides the width. */
+.reading-column {
   max-width: 680px;
   margin: 0 auto;
   padding: 0 22px 88px;
@@ -769,7 +769,7 @@ blockquote.pullquote cite {
 
 @media (max-width: 560px) {
   .topbar-inner { padding: 0 16px; gap: 6px; }
-  .container { padding: 0 16px 72px; }
+  .reading-column { padding: 0 16px 72px; }
   .search-inner { padding: 9px 16px; }
   .util-btn { padding: 6px 6px; font-size: 0.75rem; }
   .issue-select { max-width: 120px; }
