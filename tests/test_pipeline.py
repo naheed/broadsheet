@@ -248,6 +248,20 @@ class TestCoreUtilities(unittest.TestCase):
                 self.assertIsNone(after["unread_issue"])
                 self.assertIn(after["since_hours"], (30, 31))
 
+            # Reading a different, newer issue retires one that was still waiting
+            other = json.loads(Path(issue).read_text(encoding="utf-8"))
+            other["editions"][0]["stories"][0]["headline"] = "Another issue"
+            newer = Path(td) / "newer.json"
+            newer.write_text(json.dumps(other), encoding="utf-8")
+            recent = (now - dt.timedelta(hours=2)).isoformat()
+            self._cli("mark-built", issue, "--memory", mem, "--timestamp", recent)
+            self.assertIsNotNone(window()["unread_issue"])
+            self._cli("mark-seen", str(newer), "--memory", mem, "--timestamp", built)
+            self.assertIsNotNone(window()["unread_issue"])  # older than the waiting issue
+            self._cli("mark-seen", str(newer), "--memory", mem, "--timestamp", now.isoformat())
+            self.assertIsNone(window()["unread_issue"])
+            self._cli("mark-seen", str(newer), "--memory", mem, "--timestamp", built)
+
             # A later build leaves the earlier visit in place
             self._cli("mark-built", issue, "--memory", mem)
             self.assertIn(window()["since_hours"], (30, 31))
@@ -255,7 +269,7 @@ class TestCoreUtilities(unittest.TestCase):
     def test_email_issue_leaves_out_stories_already_read(self) -> None:
         def digest(*stories: tuple[str, str]) -> str:
             return "\n\n".join(
-                f"## {i}. {title}\n\n**What's the TL;DR**\nSomething happened.\n\n**Why It Matters**\nIt matters."
+                f"## {i}. {title}\n\n**What's the TL;DR**\nSomething happened [1]({links.split('](')[1].split(')')[0]}).\n\n**Why It Matters**\nIt matters."
                 f"\n\n**Sources**\n{links}"
                 for i, (title, links) in enumerate(stories, start=1)
             )
@@ -275,6 +289,8 @@ class TestCoreUtilities(unittest.TestCase):
             self.assertIn("Old story here", run.stderr)
             edition = json.loads(issue.read_text(encoding="utf-8"))["editions"][0]
             self.assertEqual([(s["number"], s["headline"]) for s in edition["stories"]], [("1", updated[0]), ("2", homepage[0])])
+            for story in edition["stories"]:
+                self.assertIn(f'data-cite-ref="1:{story["number"]}:1"', story["tldr_html"])
             self.assertEqual({s["story_number"] for s in edition["sources"]}, {"1", "2"})
             self.assertEqual((edition["story_count"], edition["source_count"]), (2, 3))
 

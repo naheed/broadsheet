@@ -1746,6 +1746,14 @@ def drop_seen_stories(
         urls = _article_urls(item)
         return bool(urls) and not filter_unseen_urls(urls, memory_path=memory_path)["unseen"]
 
+    def _renumber(story: dict[str, Any], number: int) -> dict[str, Any]:
+        # Citations in the story's HTML are keyed "issue:story:link", so they must move with it.
+        out = {**story, "number": str(number)}
+        for key, value in story.items():
+            if key.endswith("_html") and isinstance(value, str):
+                out[key] = re.sub(r'(data-cite-ref="[^":]*:)[^":]*(:)', rf"\g<1>{number}\g<2>", value)
+        return out
+
     dropped: list[str] = []
     editions: list[dict[str, Any]] = []
     for ed in bundle.get("editions") or []:
@@ -1754,7 +1762,7 @@ def drop_seen_stories(
             if _all_seen(st):
                 dropped.append(_strip_html(str(st.get("headline") or "")))
                 continue
-            kept.append({**st, "number": str(len(kept) + 1)})
+            kept.append(_renumber(st, len(kept) + 1))
         # The source list credits each link to the first story that cites it, so rebuild it:
         # a dropped story may have held the credit for a link that a kept story also uses.
         story_numbers = {str(st.get("number")) for st in ed.get("stories") or []}
@@ -1967,6 +1975,9 @@ def mark_edition_seen(
             if timestamp_iso is None:
                 visits = [store._get_meta("last_built_at"), store._get_meta("last_seen_at")]
                 last_seen_at = max((v for v in visits if v), key=_parse_iso)
+        built_at = store._get_meta("last_built_at")
+        if built_at and _parse_iso(built_at) <= _parse_iso(last_seen_at):
+            # Reading a newer issue also retires an older one that was still waiting.
             store._set_meta("last_built_read", "1")
         store._set_meta("last_seen_at", last_seen_at, commit=False)
         store.conn.commit()
