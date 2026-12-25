@@ -1169,6 +1169,7 @@ class TestMarketplaceComplianceAndPrivacy(unittest.TestCase):
             (r"[\w.+-]+@gmail\.com", "personal Gmail address"),
             (r"https?://share\.gemini\.google/[A-Za-z0-9_-]{8,}", "concrete Gemini share ID"),
             (r"skid=[0-9a-f-]{16,}", "Gemini share session key"),
+            (r'label:"?\d+-[A-Za-z]', "numbered personal Gmail label"),
         ]
         for path in REPO_ROOT.rglob("*"):
             if not path.is_file():

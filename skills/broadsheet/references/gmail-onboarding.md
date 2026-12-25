@@ -27,7 +27,7 @@ If Gmail is not connected:
 
 Run two fast, read-only lookups so the reader does not have to remember label names or search syntax:
 
-1. **Check existing labels** (for example, `gmail readonly labels` or the host Gmail MCP equivalent). Note any labels that look like reading buckets (such as `Newsletters`, `Reading`, `Substack`, `AI`, or nested labels like `3-Read/AI`—which work in Gmail search as either `label:"3-Read/AI"` or `label:3-Read-AI`).
+1. **Check existing labels** (for example, `gmail readonly labels` or the host Gmail MCP equivalent). Note any labels that look like reading buckets (such as `Newsletters`, `Reading`, `Substack`, `AI`, or nested labels like `Reading/Tech`—which work in Gmail search as either `label:"Reading/Tech"` or `label:Reading-Tech`).
 2. **Scan the last 7 days of newsletters** (read-only metadata/headers first, bounded to ~25–30 messages):
    ```text
    newer_than:7d (substack OR beehiiv OR briefing OR newsletter OR digest) -category:promotions -category:social -subject:(alert OR receipt OR invoice OR payment OR confirm)
