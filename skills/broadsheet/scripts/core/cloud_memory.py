@@ -839,19 +839,47 @@ class FirestoreMemoryStore:
         if len(milestones) > 100:
             milestones = milestones[-100:]
 
-        current_state = _truncate_words(clean_delta or clean_hl, 30) if (clean_delta or clean_hl) else str(existing.get("current_state") or "")
+        existing_last = str(existing.get("last_milestone_at") or existing.get("updated_at") or "")
+        existing_updated = str(existing.get("updated_at") or "")
+        existing_created = str(existing.get("created_at") or "")
+        incoming_is_newer = (not existing) or (not existing_last) or (now >= existing_last)
+
+        if incoming_is_newer:
+            eff_updated = max(existing_updated, now) if existing_updated else now
+            eff_last = max(existing_last, now) if existing_last else now
+            eff_status = norm_status
+            eff_open_q = clean_q or str(existing.get("open_questions") or "")
+            eff_rubric = _strip_html(rubric).upper()[:60] or str(existing.get("rubric") or "")
+            if clean_hl and not dup:
+                current_state = _truncate_words(clean_delta or clean_hl, 30)
+            elif not existing.get("current_state") and (clean_delta or clean_hl):
+                current_state = _truncate_words(clean_delta or clean_hl, 30)
+            else:
+                current_state = str(existing.get("current_state") or "")
+        else:
+            eff_updated = existing_updated or now
+            eff_last = existing_last or now
+            eff_status = str(existing.get("status") or norm_status)
+            eff_open_q = str(existing.get("open_questions") or "") or clean_q
+            eff_rubric = str(existing.get("rubric") or "") or _strip_html(rubric).upper()[:60]
+            current_state = str(existing.get("current_state") or "") or (
+                _truncate_words(clean_delta or clean_hl, 30) if (clean_delta or clean_hl) else ""
+            )
+
+        eff_created = min(existing_created, now) if existing_created else now
+
         doc_payload = {
             "uid": u,
             "arc_id": aid,
             "title": str(existing.get("title") or clean_title),
             "aliases": merged_aliases,
-            "rubric": _strip_html(rubric).upper()[:60] or str(existing.get("rubric") or ""),
+            "rubric": eff_rubric,
             "entities": merged_entities,
-            "status": norm_status,
-            "created_at": str(existing.get("created_at") or now),
-            "updated_at": now,
-            "last_milestone_at": now,
-            "open_questions": clean_q or str(existing.get("open_questions") or ""),
+            "status": eff_status,
+            "created_at": eff_created,
+            "updated_at": eff_updated,
+            "last_milestone_at": eff_last,
+            "open_questions": eff_open_q,
             "current_state": current_state,
             "milestones": milestones,
         }
@@ -1173,17 +1201,257 @@ class FirestoreMemoryStore:
             "story_arcs": arcs,
         }
 
+    def _import_story_arc(self, u: str, arc: dict[str, Any], *, now: str) -> bool:
+        """Merge one exported Story Arc into `users/{u}/story_arcs`, preserving supersession & recency."""
+        clean_title = _strip_html(str(arc.get("title") or ""))[:140]
+        if not clean_title or self._is_prompt_injection(clean_title):
+            return False
+
+        clean_rubric = _strip_html(str(arc.get("rubric") or "")).upper()[:60]
+        clean_q = _strip_html(str(arc.get("open_questions") or ""))[:300]
+        clean_incoming_state = _strip_html(str(arc.get("current_state") or ""))[:300]
+        if self._is_prompt_injection(clean_q, clean_incoming_state):
+            return False
+
+        norm_status = str(arc.get("status") or "active").lower()
+        if norm_status not in _VALID_ARC_STATUSES:
+            norm_status = "active"
+
+        aid = _validate_doc_id(
+            str(arc.get("arc_id") or "").strip()
+            or slugify_arc_id(clean_title)
+            or f"arc-{uuid.uuid4().hex[:8]}"
+        )
+        path = f"users/{u}/story_arcs/{aid}"
+        existing = self.db.get_doc(path) or {}
+        if not existing:
+            all_arcs = self.db.list_docs(f"users/{u}/story_arcs", page_size=250)
+            if len(all_arcs) >= MAX_STORY_ARCS_PER_USER:
+                evictable = [
+                    (doc_id, d)
+                    for doc_id, d in all_arcs
+                    if str(d.get("status") or "active").lower() != "active"
+                ]
+                evictable.sort(key=lambda pair: str(pair[1].get("updated_at") or ""))
+                if evictable:
+                    self.db.delete_doc(f"users/{u}/story_arcs/{evictable[0][0]}")
+                else:
+                    raise ValueError(
+                        f"Story Arc limit reached ({MAX_STORY_ARCS_PER_USER} active arcs). "
+                        "Archive or delete old arcs before creating new ones."
+                    )
+
+        milestones: list[dict[str, Any]] = list(existing.get("milestones") or [])
+        existing_by_key: dict[tuple[str, str], int] = {}
+        by_dest_id: dict[int, dict[str, Any]] = {}
+        for m in milestones:
+            if not isinstance(m, dict):
+                continue
+            mid = int(m.get("milestone_id") or 0)
+            if mid > 0:
+                by_dest_id[mid] = m
+                key = (str(m.get("event_date") or m.get("date") or "")[:10], str(m.get("headline") or "").lower())
+                existing_by_key.setdefault(key, mid)
+
+        next_id = max(by_dest_id.keys(), default=0)
+        raw_incoming = [m for m in (arc.get("milestones") or []) if isinstance(m, dict)]
+
+        def _parse_int_id(val: Any) -> int | None:
+            if val is None or isinstance(val, bool):
+                return None
+            try:
+                parsed = int(val)
+                return parsed if parsed > 0 else None
+            except (TypeError, ValueError):
+                return None
+
+        raw_incoming.sort(
+            key=lambda m: (
+                str(m.get("event_date") or m.get("date") or "")[:10],
+                _parse_int_id(m.get("milestone_id")) or 0,
+            )
+        )
+
+        id_map: dict[int, int] = {}
+        pending_supersessions: list[tuple[int, int]] = []
+        max_incoming_ev_date = ""
+
+        for m in raw_incoming:
+            clean_hl = _strip_html(str(m.get("headline") or clean_title))[:200]
+            clean_delta = _strip_html(str(m.get("delta") or clean_hl))[:600]
+            if not clean_hl or self._is_prompt_injection(clean_hl, clean_delta):
+                continue
+            raw_date = str(m.get("event_date") or m.get("date") or "").strip()
+            ev_date = raw_date[:10] if len(raw_date) >= 10 else now[:10]
+            if ev_date > max_incoming_ev_date:
+                max_incoming_ev_date = ev_date
+
+            norm_kind = str(m.get("kind") or "update").lower()
+            if norm_kind not in _VALID_MILESTONE_KINDS:
+                norm_kind = "update"
+            clean_srcs = self._clean_sources(m.get("sources") if isinstance(m.get("sources"), list) else None)
+            orig_id = _parse_int_id(m.get("milestone_id"))
+            orig_sup = _parse_int_id(m.get("supersedes_milestone_id"))
+
+            key = (ev_date, clean_hl.lower())
+            if key in existing_by_key:
+                dest_id = existing_by_key[key]
+                if orig_id is not None:
+                    id_map[orig_id] = dest_id
+                if orig_sup is not None and by_dest_id[dest_id].get("supersedes_milestone_id") is None:
+                    pending_supersessions.append((dest_id, orig_sup))
+            else:
+                next_id += 1
+                dest_id = next_id
+                ms_kind = "origin" if not milestones and norm_kind == "update" else norm_kind
+                new_m = {
+                    "milestone_id": dest_id,
+                    "event_date": ev_date,
+                    "date": ev_date,
+                    "kind": ms_kind,
+                    "headline": clean_hl,
+                    "delta": clean_delta or clean_hl,
+                    "sources": clean_srcs,
+                    "supersedes_milestone_id": None,
+                }
+                milestones.append(new_m)
+                existing_by_key[key] = dest_id
+                by_dest_id[dest_id] = new_m
+                if orig_id is not None:
+                    id_map[orig_id] = dest_id
+                if orig_sup is not None:
+                    pending_supersessions.append((dest_id, orig_sup))
+
+        # Pass 2: restore remapped supersedes_milestone_id relationships
+        for dest_id, orig_sup in pending_supersessions:
+            mapped_sup = id_map.get(orig_sup)
+            if mapped_sup is not None and mapped_sup != dest_id and dest_id in by_dest_id:
+                by_dest_id[dest_id]["supersedes_milestone_id"] = mapped_sup
+
+        milestones.sort(key=lambda m: (str(m.get("event_date") or ""), int(m.get("milestone_id") or 0)))
+        if len(milestones) > 100:
+            milestones = milestones[-100:]
+
+        ex_aliases = list(existing.get("aliases") or [])
+        ex_entities = list(existing.get("entities") or [])
+        inc_aliases = [_strip_html(str(a))[:120] for a in (arc.get("aliases") or []) if str(a).strip()]
+        inc_entities = [_strip_html(str(e))[:60] for e in (arc.get("entities") or []) if str(e).strip()]
+        merged_aliases = list(dict.fromkeys(ex_aliases + inc_aliases))[:25]
+        merged_entities = list(dict.fromkeys(ex_entities + inc_entities))[:40]
+
+        raw_inc_last = str(arc.get("last_milestone_at") or arc.get("updated_at") or "").strip()
+        if raw_inc_last:
+            incoming_last = _utc_iso(raw_inc_last)
+        elif max_incoming_ev_date:
+            incoming_last = _utc_iso(f"{max_incoming_ev_date}T12:00:00Z")
+        else:
+            incoming_last = now
+        raw_inc_updated = str(arc.get("updated_at") or "").strip()
+        incoming_updated = _utc_iso(raw_inc_updated) if raw_inc_updated else incoming_last
+        raw_inc_created = str(arc.get("created_at") or "").strip()
+        incoming_created = _utc_iso(raw_inc_created) if raw_inc_created else incoming_last
+
+        existing_last = str(existing.get("last_milestone_at") or existing.get("updated_at") or "")
+        existing_updated = str(existing.get("updated_at") or "")
+        existing_created = str(existing.get("created_at") or "")
+        incoming_is_newer = (not existing) or (not existing_last) or (incoming_last >= existing_last)
+
+        superseded_ids = {
+            int(m["supersedes_milestone_id"])
+            for m in milestones
+            if isinstance(m, dict) and m.get("supersedes_milestone_id") is not None
+        }
+        active_ms = [m for m in milestones if int(m.get("milestone_id") or -1) not in superseded_ids]
+        derived_latest_state = ""
+        if active_ms:
+            latest_m = active_ms[-1]
+            derived_latest_state = _truncate_words(
+                str(latest_m.get("delta") or latest_m.get("headline") or ""), 30
+            )
+
+        if incoming_is_newer:
+            eff_updated = max(existing_updated, incoming_updated) if existing_updated else incoming_updated
+            eff_last = max(existing_last, incoming_last) if existing_last else incoming_last
+            eff_status = norm_status
+            eff_open_q = clean_q or str(existing.get("open_questions") or "")
+            eff_rubric = clean_rubric or str(existing.get("rubric") or "")
+            eff_state = (
+                _truncate_words(clean_incoming_state, 30)
+                if clean_incoming_state
+                else (derived_latest_state or str(existing.get("current_state") or ""))
+            )
+        else:
+            eff_updated = existing_updated or incoming_updated
+            eff_last = existing_last or incoming_last
+            eff_status = str(existing.get("status") or norm_status)
+            eff_open_q = str(existing.get("open_questions") or "") or clean_q
+            eff_rubric = str(existing.get("rubric") or "") or clean_rubric
+            eff_state = str(existing.get("current_state") or "") or (
+                _truncate_words(clean_incoming_state, 30) if clean_incoming_state else derived_latest_state
+            )
+
+        eff_created = min(existing_created, incoming_created) if existing_created else incoming_created
+
+        doc_payload = {
+            "uid": u,
+            "arc_id": aid,
+            "title": str(existing.get("title") or clean_title),
+            "aliases": merged_aliases,
+            "rubric": eff_rubric,
+            "entities": merged_entities,
+            "status": eff_status,
+            "created_at": eff_created,
+            "updated_at": eff_updated,
+            "last_milestone_at": eff_last,
+            "open_questions": eff_open_q,
+            "current_state": eff_state,
+            "milestones": milestones,
+        }
+        self.db.set_doc(path, doc_payload)
+        return True
+
     def import_snapshot(self, uid: str, snapshot: dict[str, Any]) -> dict[str, Any]:
         """Merge a portable v2.0 JSON snapshot (e.g. from `cli.py memory-export`) into `users/{uid}`."""
         u = validate_uid(uid)
         if not isinstance(snapshot, dict):
             raise ValueError("'snapshot' must be a JSON object.")
 
+        # Validate per-call limits BEFORE writing anything so large snapshots are never silently truncated.
+        section_errors: list[str] = []
+        sections: dict[str, list[Any]] = {}
+        for sec in ("digested_sources", "seen_urls", "story_arcs", "saved_dispatches"):
+            raw_sec = snapshot.get(sec)
+            if raw_sec is None:
+                sections[sec] = []
+            elif not isinstance(raw_sec, list):
+                raise ValueError(f"Snapshot field '{sec}' must be a JSON array.")
+            else:
+                if len(raw_sec) > MAX_IMPORT_ITEMS_PER_CALL:
+                    section_errors.append(f"{sec} ({len(raw_sec)} items, max {MAX_IMPORT_ITEMS_PER_CALL})")
+                sections[sec] = raw_sec
+
+        for idx, arc in enumerate(sections["story_arcs"]):
+            if isinstance(arc, dict):
+                raw_ms = arc.get("milestones")
+                if raw_ms is not None and not isinstance(raw_ms, list):
+                    raise ValueError(f"Snapshot story_arcs[{idx}].milestones must be a JSON array.")
+                if isinstance(raw_ms, list) and len(raw_ms) > 100:
+                    arc_label = str(arc.get("arc_id") or arc.get("title") or f"index {idx}")
+                    section_errors.append(f"story_arcs[{arc_label}].milestones ({len(raw_ms)} items, max 100)")
+
+        if section_errors:
+            raise ValueError(
+                "Snapshot exceeds per-call import limits — no data was written: "
+                + "; ".join(section_errors)
+                + f". Split large snapshots into batches of at most {MAX_IMPORT_ITEMS_PER_CALL} items per section "
+                "(and at most 100 milestones per Story Arc) and retry."
+            )
+
         now = _utc_iso()
         default_exp = _expires_iso(now, days=SEEN_TTL_DAYS)
 
         dig_imported = 0
-        for item in (snapshot.get("digested_sources") or [])[:MAX_IMPORT_ITEMS_PER_CALL]:
+        for item in sections["digested_sources"]:
             if not isinstance(item, dict):
                 continue
             sh = str(item.get("source_hash") or "").strip().lower()
@@ -1208,7 +1476,7 @@ class FirestoreMemoryStore:
             dig_imported += 1
 
         urls_imported = 0
-        for item in (snapshot.get("seen_urls") or [])[:MAX_IMPORT_ITEMS_PER_CALL]:
+        for item in sections["seen_urls"]:
             if not isinstance(item, dict):
                 continue
             url = unwrap_url(str(item.get("canonical_url") or item.get("url") or ""))
@@ -1238,57 +1506,17 @@ class FirestoreMemoryStore:
             urls_imported += 1
 
         arcs_imported = 0
-        for arc in (snapshot.get("story_arcs") or [])[:MAX_IMPORT_ITEMS_PER_CALL]:
+        for arc in sections["story_arcs"]:
             if not isinstance(arc, dict):
                 continue
-            title = _strip_html(str(arc.get("title") or ""))[:140]
-            if not title or self._is_prompt_injection(title):
+            try:
+                if self._import_story_arc(u, arc, now=now):
+                    arcs_imported += 1
+            except ValueError:
                 continue
-            aid = str(arc.get("arc_id") or "").strip() or None
-            rubric = str(arc.get("rubric") or "")
-            status = str(arc.get("status") or "active")
-            open_q = str(arc.get("open_questions") or "")
-            aliases = [str(a) for a in (arc.get("aliases") or []) if str(a).strip()]
-            entities = [str(e) for e in (arc.get("entities") or []) if str(e).strip()]
-            milestones = [m for m in (arc.get("milestones") or []) if isinstance(m, dict)]
-            if milestones:
-                for m in milestones[:100]:
-                    try:
-                        self.upsert_arc_milestone(
-                            u,
-                            title,
-                            arc_id=aid,
-                            milestone_headline=str(m.get("headline") or title),
-                            delta=str(m.get("delta") or m.get("headline") or ""),
-                            sources=m.get("sources") if isinstance(m.get("sources"), list) else None,
-                            rubric=rubric,
-                            date_iso=str(m.get("event_date") or m.get("date") or ""),
-                            kind=str(m.get("kind") or "update"),
-                            entities=entities,
-                            aliases=aliases,
-                            status=status,
-                            open_questions=open_q,
-                        )
-                    except ValueError:
-                        continue
-            else:
-                try:
-                    self.upsert_arc_milestone(
-                        u,
-                        title,
-                        arc_id=aid,
-                        rubric=rubric,
-                        entities=entities,
-                        aliases=aliases,
-                        status=status,
-                        open_questions=open_q,
-                    )
-                except ValueError:
-                    continue
-            arcs_imported += 1
 
         saved_imported = 0
-        for item in (snapshot.get("saved_dispatches") or [])[:MAX_IMPORT_ITEMS_PER_CALL]:
+        for item in sections["saved_dispatches"]:
             if not isinstance(item, dict) or not str(item.get("headline") or "").strip():
                 continue
             tags = [str(t) for t in (item.get("tags") or []) if str(t).strip()]
