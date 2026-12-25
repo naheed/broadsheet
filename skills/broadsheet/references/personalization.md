@@ -4,26 +4,33 @@ You can give your issues a title, choose a default reading mode, and save the ne
 
 ## Ask your assistant
 
-The quickest way to set up a profile is to describe what you want. For example:
+The quickest way to set up Broadsheet with Gmail is to run guided onboarding:
 
-- **AI news from Gmail:** "Personalize Broadsheet. Title it 'The AI Pulse', use editorial mode, and set my reader lens to 'Product Leader Lens'. Scan Gmail for `label:Read-AI -label:_Digested`, and ask before you label threads `_Digested`."
+- **Guided Gmail onboarding (read-only):** "Set up Broadsheet with my Gmail." Your assistant inspects your labels and the last 7 days of newsletters without changing anything in Gmail, confirms your reading bucket, favorite publications, and role, saves `~/.config/broadsheet/profile.json`, and builds your first issue.
 - **Engineering blogs:** "Set up my Broadsheet profile for engineering blogs. Use in-depth mode and 'Staff Engineer Lens', and add these RSS feeds: ..."
 - **Markets:** "Set up Broadsheet as 'The Markets Edition' with an 'Investor Lens'. Scan `label:Markets-Newsletters`."
 
 ## Use the command line
 
-To create a profile yourself, run `init-profile`:
+To create or update a profile yourself, run `init-profile`:
 
 ```bash
 python3 scripts/cli.py init-profile \
   --publication "THE MORNING EDITION" \
   --lens "Product Leader Lens" \
   --theme editorial \
-  --gmail-query "label:Newsletters -label:_Broadsheet/Read" \
-  --digested-label "_Broadsheet/Read"
+  --gmail-query "label:Newsletters -category:promotions" \
+  --priority-source "Stratechery" \
+  --priority-source "The Pragmatic Engineer"
 ```
 
-The command writes `~/.config/broadsheet/profile.json`. If a profile already exists there, the command replaces it, and any option you leave out returns to its default. To change one setting and keep the rest, edit the file.
+`init-profile` writes `~/.config/broadsheet/profile.json` and **merges** into an existing profile by default, so updating `--lens` or `--gmail-query` keeps your `last_seen_at`, `rss_feeds`, and other settings intact. Pass `--reset` to overwrite the profile from clean defaults. `--priority-source` accepts publication names only and rejects email addresses.
+
+To inspect your active profile:
+
+```bash
+python3 scripts/cli.py profile show
+```
 
 Commands in this guide run from the `skills/broadsheet` folder.
 
@@ -35,8 +42,7 @@ Commands in this guide run from the `skills/broadsheet` folder.
   "subtitle": "A Daily Chronicle of Technology, Markets & Craft",
   "reader_lens": "Product Leader Lens",
   "theme": "editorial",
-  "gmail_query": "label:Newsletters -label:_Broadsheet/Read",
-  "digested_label": "_Broadsheet/Read",
+  "gmail_query": "label:Newsletters -category:promotions",
   "priority_sources": [
     "Stratechery",
     "SemiAnalysis",
@@ -57,13 +63,14 @@ Commands in this guide run from the `skills/broadsheet` folder.
 | `subtitle` | The short line under the title. |
 | `reader_lens` | Your role or focus — who "Why it matters" is written for (for example, `Product Leader Lens`, `Staff Engineer Lens`, or `Investor Lens`). Shown once in the masthead when customized. |
 | `theme` | The default reading mode: `brief`, `editorial`, or `in-depth`. |
-| `gmail_query` | The Gmail search that finds your newsletters. Broadsheet adds `newer_than:` to match the time since your last visit, unless the search already contains `after:`. |
-| `digested_label` | A Gmail label for threads that Broadsheet has covered, so that you don't see them again. Your assistant asks before it applies the label. To turn this off, leave it empty. |
-| `priority_sources` | Newsletters or senders that your assistant should read first. |
+| `gmail_query` | The read-only Gmail search that finds your newsletters. Broadsheet adds `newer_than:` to match the time since your last visit, unless the search already contains `after:`. |
+| `priority_sources` | Publication names that your assistant should read first (never email addresses). |
 | `rss_feeds` | Feeds to use when you don't name any. |
 | `gemini_share_url` | A public Gemini share link to use when you don't supply one. |
 | `issue_count` | How many issues to include from a Gemini share link. |
 | `last_seen_at` | The time of your last visit, in UTC. `mark-seen` updates this for you. |
+
+Broadsheet keeps Gmail **strictly read-only**—it never changes Gmail labels or marks messages as read. Digested email tracking lives locally in `~/.config/broadsheet/memory.db`.
 
 ## Where Broadsheet looks for a profile
 
@@ -78,7 +85,7 @@ Options such as `--title`, `--theme`, and `--lens` override the profile for a si
 
 In Claude Code, you can also set the default mode, reader lens, and title in the plugin's settings.
 
-## Catch up since your last visit
+## Catch up since your last visit (read-only Gmail)
 
 Broadsheet works out how long you've been away from `last_seen_at`. The window is never shorter than 24 hours or longer than 14 days. To see it, run:
 
@@ -86,11 +93,35 @@ Broadsheet works out how long you've been away from `last_seen_at`. The window i
 python3 scripts/cli.py catchup-window
 ```
 
-After you read an issue, your assistant runs `mark-seen`, which starts the next window:
+To skip emails that Broadsheet already digested without modifying Gmail labels, filter candidate Gmail IDs locally before reading message bodies:
 
 ```bash
-python3 scripts/cli.py mark-seen issue.json
+python3 scripts/cli.py filter-digested --source-id <MSG_ID_1> --source-id <MSG_ID_2> --json
 ```
+
+After you build an issue, run `mark-seen` with the processed Gmail IDs. Broadsheet stores only one-way SHA-256 hashes of those IDs locally, updates `last_seen_at`, and records Story Arc milestones:
+
+```bash
+python3 scripts/cli.py mark-seen issue.json --source-id <MSG_ID_1> --source-id <MSG_ID_2>
+```
+
+On a quiet window with only promos or repeats and no issue to render, mark the scanned IDs digested and advance the window:
+
+```bash
+python3 scripts/cli.py mark-digested --source-id <MSG_ID_1> --advance-window
+```
+
+## Run Broadsheet every morning
+
+Once your profile is saved, you can schedule a daily morning issue:
+
+- **Google Antigravity (Desktop App):** Run `/automation` in chat:
+  ```text
+  /automation every morning at 7am, use Broadsheet to catch me up on my Gmail newsletters from my saved profile, keep Gmail read-only, check Story Arc continuity, pre-run Go Deeper on the top 2 stories, and save my morning issue as an artifact
+  ```
+  Approve the one-time test run so Antigravity records read-only Gmail and local script permissions, then enable the schedule in the **Automations** tab.
+- **Claude Code / OpenAI Codex CLI:** Run your CLI on a local `cron` or `launchd` schedule using the same catch-up prompt.
+- **ChatGPT / Gemini Web:** Pair the hosted MCP server with scheduled Tasks (note that the hosted server is stateless and has no local `memory.db` or Story Arcs).
 
 ## Save and find stories
 
@@ -98,6 +129,8 @@ Broadsheet keeps your reading history in `~/.config/broadsheet/memory.db` (SQLit
 
 | To do this | Run |
 | --- | --- |
+| Inspect your active profile | `python3 scripts/cli.py profile show` |
+| Filter already-digested Gmail IDs locally | `python3 scripts/cli.py filter-digested --source-id <ID1> --json` |
 | Save the first story in an issue | `python3 scripts/cli.py save issue.json --story 1 --tag pricing` |
 | Search saved stories and Story Arcs | `python3 scripts/cli.py recall "open-weight pricing"` *(add `--as-of YYYY-MM-DD` or `--mode reversal`)* |
 | Match a story against active/dormant arcs | `python3 scripts/cli.py arcs match --headline "..." --entity "..." --json` |
