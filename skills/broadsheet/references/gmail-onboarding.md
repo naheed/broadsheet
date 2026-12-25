@@ -19,6 +19,7 @@ If Gmail is not connected:
 - **Claude / Claude Code:** Direct the reader to **Connectors → Gmail** to connect Gmail.
 - **ChatGPT:** Direct the reader to **Settings → Apps** (or Connectors) to connect Gmail.
 - **Gemini:** Direct the reader to **Settings → Connected Apps → Google Workspace** and make sure Gmail is turned on.
+- If the reader's newsletters arrive in Outlook, iCloud, Yahoo, or another inbox, say that Gmail is the only inbox Broadsheet supports today, and follow [Email options beyond Gmail](./email-providers.md).
 - Always offer to build an issue right away from public RSS feeds or pasted newsletter text if they prefer not to connect Gmail yet.
 
 ---

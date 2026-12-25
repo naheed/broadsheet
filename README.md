@@ -108,6 +108,8 @@ Broadsheet has no news of its own, and it can't open your inbox. Your assistant 
 | **Links** | Find each newsletter's public feed. On Substack, add `/feed` to the end of the newsletter's web address. | "Use Broadsheet to make one short issue from these feeds: ..." |
 | **Pasted text** | Copy the text of two or three newsletters. | "Use Broadsheet to turn the newsletters below into one short issue." |
 
+Gmail is the only inbox that Broadsheet supports today. If your newsletters arrive in Outlook, iCloud, Yahoo, or another inbox, use links or pasted text. Claude and ChatGPT can also connect to Outlook, but we haven't tested that with Broadsheet. See [Email options beyond Gmail](skills/broadsheet/references/email-providers.md).
+
 ## Ask for an issue
 
 After you install Broadsheet, ask your assistant for what you need:
@@ -167,6 +169,7 @@ For details, see the [privacy policy](PRIVACY.md), the [security model](docs/SEC
 
 - [Set up Broadsheet](docs/PLATFORM_EXPERIENCE.md) in your app.
 - [Personalize your issues](skills/broadsheet/references/personalization.md) with a title, reader lens, and default sources.
+- [Email options beyond Gmail](skills/broadsheet/references/email-providers.md): what Apple, Microsoft, Yahoo, and others offer.
 - [Create a theme](skills/broadsheet/references/theme-authoring.md) with HTML, CSS, and JavaScript.
 
 **Build and host**

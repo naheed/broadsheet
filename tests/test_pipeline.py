@@ -1264,6 +1264,34 @@ class TestMarketplaceComplianceAndPrivacy(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("Never modify Gmail", claude_skill_md)
 
+    def test_other_inbox_guide_is_linked_and_ids_stay_separate(self) -> None:
+        refs = REPO_ROOT / "skills" / "broadsheet" / "references"
+        guide = (refs / "email-providers.md").read_text(encoding="utf-8")
+        self.assertIn("Gmail is the only inbox that Broadsheet supports and tests", guide)
+        self.assertIn("Only search and read", guide)
+        for path in (
+            REPO_ROOT / "README.md",
+            REPO_ROOT / "docs" / "PLATFORM_EXPERIENCE.md",
+            REPO_ROOT / "docs" / "try" / "index.html",
+            REPO_ROOT / "skills" / "broadsheet" / "SKILL.md",
+            refs / "gmail-onboarding.md",
+        ):
+            self.assertIn("email-providers.md", path.read_text(encoding="utf-8"), path)
+
+        # The guide tells agents to pass --source-kind, so the same ID must not match across inboxes.
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = [sys.executable, str(REPO_ROOT / "skills" / "broadsheet" / "scripts" / "cli.py")]
+            opts = ["--memory", str(Path(tmp) / "memory.db"), "--source-id", "same-id"]
+            subprocess.run(
+                [*cli, "mark-digested", "--source-kind", "outlook", *opts], check=True, capture_output=True
+            )
+            for kind, expected in (("outlook", []), ("gmail", ["same-id"])):
+                out = subprocess.run(
+                    [*cli, "filter-digested", "--source-kind", kind, *opts, "--json"],
+                    check=True, capture_output=True, text=True,
+                ).stdout
+                self.assertEqual(json.loads(out)["new"], expected)
+
 
 class TestReadOnlyGmailOnboardingAndContinuity(unittest.TestCase):
     def test_init_profile_merges_by_default_resets_and_validates_priority_sources(self) -> None:

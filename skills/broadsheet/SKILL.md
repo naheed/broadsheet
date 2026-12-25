@@ -49,6 +49,7 @@ Resolve user preferences in this order (explicit user prompt overrides everythin
 Broadsheet works across Antigravity, Claude Code / Claude.ai / Cowork, OpenAI Codex, Gemini, and standalone terminals. When the user asks for their digest without naming a specific source, check in this order:
 
 1. **Direct Email / Gmail (Primary when connected, strictly read-only)** — If a Gmail tool or MCP connector is connected in your host environment, compute the catch-up window since the user's last check-in (default `48h` on first run; at least `24h` after), scan Gmail read-only, skip already-digested email IDs locally via `filter-digested`, merge repeat coverage into distinct stories, render, and record local hashes via `mark-seen --source-id ...`.
+   - **Other inboxes (Outlook, iCloud, Yahoo):** Gmail is the only inbox that Broadsheet supports and tests. If the user names another inbox, or a mail tool for one is connected and Gmail isn't, follow [references/email-providers.md](./references/email-providers.md).
 2. **RSS / Atom Feeds (Open Web)** — If `rss_feeds` are provided or configured, fetch directly via `--from rss --since-last-seen`. *(If the host cloud sandbox restricts outbound network access, inform the user and offer Gmail or pasted-text mode.)*
 3. **Gemini Share Feed (Optional Upstream / Archive)** — If `gemini_share_url` is provided or configured, extract directly via `--from gemini-share`.
 4. **Pasted Markdown / Notes / Local Files (Offline)** — Format any pasted text or local Markdown file directly via `--from markdown` (or collate multiple days via `cli.py collate day1.json day2.json ...`).
@@ -58,11 +59,12 @@ Broadsheet works across Antigravity, Claude Code / Claude.ai / Cowork, OpenAI Co
 Pick the mode matching the user's request (see [references/aggregation-guide.md](./references/aggregation-guide.md) for source-checking, comparing writers, and no-repeat rules):
 
 ### Mode 1 — Gmail / Newsletter Catch-Up (Strictly Read-Only)
-Requires an active Gmail integration in the user's host environment. If none is connected, follow Step 1 of [references/gmail-onboarding.md](./references/gmail-onboarding.md) to show how to connect read-only Gmail in their host (in Antigravity, emit `<plugin-card catalog-id="gmail"></plugin-card>`) — or offer to run immediately on RSS feeds or pasted digests instead.
+Requires an active Gmail integration in the user's host environment. If none is connected, follow Step 1 of [references/gmail-onboarding.md](./references/gmail-onboarding.md) to show how to connect read-only Gmail in their host (in Antigravity, emit `<plugin-card catalog-id="gmail"></plugin-card>`) — or offer to run immediately on RSS feeds or pasted digests instead. If the user's newsletters aren't in Gmail, follow [references/email-providers.md](./references/email-providers.md) instead of sending `gmail_query` to another provider.
 
 **Strictly Read-Only Gmail & Privacy Contract:**
 - Detect whether a Gmail tool/connector is available before attempting any inbox queries.
 - **Never modify Gmail.** Never create or apply Gmail labels, archive threads, trash messages, mark messages as read, or send email. Broadsheet tracks digested emails locally in `~/.config/broadsheet/memory.db` using one-way SHA-256 hashes.
+- **Apply the same rules to any other inbox.** Only search and read, even if the connected tool can also send, move, or delete mail.
 - **Never write email bodies, raw Gmail IDs, personal/sender email addresses, OAuth tokens, or credentials** into `~/.config/broadsheet/profile.json` or `~/.config/broadsheet/memory.db`. Publication names only (for example, `Stratechery` or `Interconnects`) belong in `priority_sources`.
 
 1. Run `python3 <skill_dir>/scripts/cli.py catchup-window --json` to get the **catch-up window since the user's last visit** (`gmail_query`, `window_label`, `since_hours`, `issue_style`), `profile_configured`, `reader_lens`, `publication`, `theme`, `priority_sources`, and `hot_roster` / `active_arcs`. Never nag about unread counts or missed days.
