@@ -24,3 +24,7 @@ __pycache__/
 /plugin.json
 *.local.json
 .broadsheet.json
+.firebaserc
+firebase-applet-config.json
+firestore.rules
+firebase-blueprint.json

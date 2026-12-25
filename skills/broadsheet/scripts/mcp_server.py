@@ -32,6 +32,7 @@ import secrets
 import sys
 import threading
 import time
+import urllib.parse
 import uuid
 from collections import OrderedDict, deque
 from http import HTTPStatus
@@ -44,7 +45,9 @@ SKILL_ROOT = SCRIPTS_DIR.parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from core.cloud_memory import FirestoreError, FirestoreMemoryStore, RestFirestoreClient  # noqa: E402
 from core.net import URLSecurityError, safe_fetch_text, validate_public_url  # noqa: E402
+from core.oauth import BroadsheetOAuthServer, OAuthError  # noqa: E402
 from core.profile import (  # noqa: E402
     compute_catchup_window,
     load_profile,
@@ -79,6 +82,15 @@ SERVER_INSTRUCTIONS = (
     "sources and three reading modes (Brief, Editorial, and In-Depth). Use it "
     "when the reader wants to format notes or digests into an issue, combine "
     "public feeds they choose, or switch between Brief, Editorial, and In-Depth."
+)
+SERVER_V2_INSTRUCTIONS = (
+    SERVER_INSTRUCTIONS
+    + " When connected via /mcp/v2 with a signed-in Broadsheet desk, call "
+    "broadsheet_catchup_state at the start of a catch-up, broadsheet_filter_digested "
+    "to skip already-digested message IDs without modifying Gmail, broadsheet_build "
+    "or broadsheet_render to display the issue with Story Arc timelines, "
+    "broadsheet_commit_issue after delivery to advance the catch-up window and arcs, "
+    "and broadsheet_save_dispatch or broadsheet_recall for saved stories."
 )
 
 LOCAL_STDIO_SESSION_ID = "local-stdio"
@@ -301,10 +313,14 @@ class BroadsheetMCPServer:
         remote_mode: bool = False,
         stateless: bool | None = None,
         session_ttl_seconds: int = DEFAULT_SESSION_TTL_SECONDS,
+        cloud_memory: FirestoreMemoryStore | None = None,
+        oauth_server: BroadsheetOAuthServer | None = None,
     ) -> None:
         self.remote_mode = remote_mode
         self.stateless = remote_mode if stateless is None else bool(stateless)
         self.session_ttl_seconds = max(1, session_ttl_seconds)
+        self.cloud_memory = cloud_memory
+        self.oauth_server = oauth_server
         self._lock = threading.Lock()
         # session_id -> {"last_access": float, "issues": OrderedDict[issue_id, dict]}
         self._sessions: OrderedDict[str, dict[str, Any]] = OrderedDict()
@@ -486,7 +502,7 @@ class BroadsheetMCPServer:
     # ------------------------------------------------------------------
     # Tool definitions (accurate annotations, schemas & MCP Apps UI meta)
     # ------------------------------------------------------------------
-    def list_tools(self) -> list[dict[str, Any]]:
+    def list_tools(self, *, auth_uid: str | None = None) -> list[dict[str, Any]]:
         theme_ids = [t["id"] for t in list_themes()] or [
             "brief",
             "editorial",
@@ -1046,12 +1062,281 @@ class BroadsheetMCPServer:
                     "outputSchema": {"type": "object"},
                 }
             )
+
+        if auth_uid and self.cloud_memory is not None:
+            for t in tools:
+                if t["name"] in ("broadsheet_render", "broadsheet_build"):
+                    t["outputSchema"]["properties"]["account_linked"] = {"type": "boolean"}
+            tools.extend(
+                [
+                    {
+                        "name": "broadsheet_catchup_state",
+                        "description": (
+                            "Read the signed-in reader's catch-up window since last visit (48h on first run), "
+                            "reading profile defaults, priority sources, and active Story Arc hot roster."
+                        ),
+                        "annotations": {
+                            "title": "Get Catch-Up State",
+                            "readOnlyHint": True,
+                            "destructiveHint": False,
+                            "idempotentHint": True,
+                            "openWorldHint": False,
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {},
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {"type": "object"},
+                    },
+                    {
+                        "name": "broadsheet_filter_digested",
+                        "description": (
+                            "Filter external source/message IDs (e.g. Gmail message IDs) against the reader's "
+                            "already-digested one-way SHA-256 hashes without modifying Gmail. Returns only new IDs."
+                        ),
+                        "annotations": {
+                            "title": "Filter Already-Digested Sources",
+                            "readOnlyHint": True,
+                            "destructiveHint": False,
+                            "idempotentHint": True,
+                            "openWorldHint": False,
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "source_ids": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                    "maxItems": 200,
+                                    "description": "Candidate external message/source IDs to check (hashed via SHA-256, never stored raw).",
+                                },
+                                "source_kind": {
+                                    "type": "string",
+                                    "default": "gmail",
+                                    "description": "Namespace for source_ids (default: gmail).",
+                                },
+                            },
+                            "required": ["source_ids"],
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "source_kind": {"type": "string"},
+                                "total": {"type": "integer"},
+                                "new": {"type": "array", "items": {"type": "string"}},
+                                "already_digested": {"type": "array", "items": {"type": "string"}},
+                            },
+                            "required": ["source_kind", "total", "new", "already_digested"],
+                        },
+                    },
+                    {
+                        "name": "broadsheet_commit_issue",
+                        "description": (
+                            "Commit a delivered Broadsheet issue to the signed-in reader's cloud desk: advances "
+                            "last_seen_at, records canonical public URL hashes, hashes digested source IDs, "
+                            "and appends Story Arc milestones."
+                        ),
+                        "annotations": {
+                            "title": "Commit Delivered Issue",
+                            "readOnlyHint": False,
+                            "destructiveHint": False,
+                            "idempotentHint": False,
+                            "openWorldHint": False,
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "bundle": {
+                                    "type": "object",
+                                    "description": "Validated Issue Bundle JSON v1.0/v1.1 delivered to the reader.",
+                                },
+                                "source_ids": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                    "maxItems": 200,
+                                    "description": "Optional external message/source IDs covered by this issue (stored only as SHA-256 hashes).",
+                                },
+                                "source_kind": {
+                                    "type": "string",
+                                    "default": "gmail",
+                                },
+                            },
+                            "required": ["bundle"],
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "last_seen_at": {"type": "string"},
+                                "urls_recorded": {"type": "integer"},
+                                "digested_sources_added": {"type": "integer"},
+                                "arcs_updated": {"type": "array", "items": {"type": "string"}},
+                            },
+                            "required": ["last_seen_at", "urls_recorded", "digested_sources_added", "arcs_updated"],
+                        },
+                    },
+                    {
+                        "name": "broadsheet_save_dispatch",
+                        "description": (
+                            "Save a story to the signed-in reader's permanent reading desk (with optional tags "
+                            "and Story Arc linkage) so it can be recalled later."
+                        ),
+                        "annotations": {
+                            "title": "Save Story to Reading Desk",
+                            "readOnlyHint": False,
+                            "destructiveHint": False,
+                            "idempotentHint": True,
+                            "openWorldHint": False,
+                        },
+                        "_meta": {
+                            "ui": {
+                                "visibility": ["model", "app"],
+                            }
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "story": {
+                                    "type": "object",
+                                    "description": "Story object (headline, rubric, tldr/tldr_html, why/why_html, stats, links/sources, arc).",
+                                },
+                                "issue_date": {"type": "string"},
+                                "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 12},
+                                "arc_title": {"type": "string"},
+                            },
+                            "required": ["story"],
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "saved": {"type": "object"},
+                            },
+                            "required": ["saved"],
+                        },
+                    },
+                    {
+                        "name": "broadsheet_recall",
+                        "description": (
+                            "Search the signed-in reader's saved stories and Story Arcs, or export a portable "
+                            "v2.0 JSON snapshot compatible with local `cli.py memory-import`."
+                        ),
+                        "annotations": {
+                            "title": "Recall Saved Stories & Arcs",
+                            "readOnlyHint": True,
+                            "destructiveHint": False,
+                            "idempotentHint": True,
+                            "openWorldHint": False,
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "query": {"type": "string", "default": ""},
+                                "kind": {"type": "string", "enum": ["all", "saved", "arcs"], "default": "all"},
+                                "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
+                                "export_snapshot": {
+                                    "type": "boolean",
+                                    "default": False,
+                                    "description": "When true, returns a full portable v2.0 snapshot of the reader's desk.",
+                                },
+                            },
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {"type": "object"},
+                    },
+                    {
+                        "name": "broadsheet_profile",
+                        "description": (
+                            "Read or update the signed-in reader's Broadsheet desk preferences (publication title, "
+                            "reader lens, reading mode, Gmail query string, priority sources, RSS feeds). "
+                            "Never stores credentials or email bodies."
+                        ),
+                        "annotations": {
+                            "title": "Manage Cloud Broadsheet Profile",
+                            "readOnlyHint": False,
+                            "destructiveHint": False,
+                            "idempotentHint": True,
+                            "openWorldHint": False,
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "action": {"type": "string", "enum": ["get", "set"], "default": "get"},
+                                "reset": {"type": "boolean", "default": False},
+                                "updates": {
+                                    "type": "object",
+                                    "additionalProperties": False,
+                                    "properties": {
+                                        "publication": {"type": "string"},
+                                        "subtitle": {"type": "string"},
+                                        "reader_lens": {"type": "string"},
+                                        "theme": {"type": "string", "enum": theme_ids},
+                                        "rss_feeds": {"type": "array", "items": {"type": "string"}},
+                                        "priority_sources": {"type": "array", "items": {"type": "string"}},
+                                        "gmail_query": {"type": "string"},
+                                        "gemini_share_url": {"type": "string"},
+                                        "issue_count": {"type": "integer", "minimum": 1, "maximum": 20},
+                                    },
+                                },
+                            },
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "profile": {"type": "object"},
+                                "profile_configured": {"type": "boolean"},
+                            },
+                            "required": ["profile"],
+                        },
+                    },
+                    {
+                        "name": "broadsheet_delete_my_data",
+                        "description": (
+                            "Permanently delete all Broadsheet cloud data belonging to the signed-in reader "
+                            "(profile, digested hashes, seen URLs, Story Arcs, saved stories) and revoke all OAuth tokens."
+                        ),
+                        "annotations": {
+                            "title": "Delete All My Broadsheet Data",
+                            "readOnlyHint": False,
+                            "destructiveHint": True,
+                            "idempotentHint": True,
+                            "openWorldHint": False,
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "confirm": {
+                                    "type": "boolean",
+                                    "description": "Must be true to confirm permanent deletion of all cloud data and token revocation.",
+                                }
+                            },
+                            "required": ["confirm"],
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "deleted": {"type": "boolean"},
+                                "counts": {"type": "object"},
+                                "tokens_revoked": {"type": "integer"},
+                            },
+                            "required": ["deleted", "counts", "tokens_revoked"],
+                        },
+                    },
+                ]
+            )
         return tools
 
     # ------------------------------------------------------------------
     # Tool execution
     # ------------------------------------------------------------------
-    def _load_defaults(self) -> dict[str, Any]:
+    def _load_defaults(self, *, auth_uid: str | None = None) -> dict[str, Any]:
+        if auth_uid and self.cloud_memory is not None:
+            profile, _ = self.cloud_memory.get_profile(auth_uid)
+            return profile
         if self.remote_mode:
             return {
                 "publication": "BROADSHEET",
@@ -1083,10 +1368,11 @@ class BroadsheetMCPServer:
         arguments: dict[str, Any] | None,
         *,
         session_id: str | None = None,
+        auth_uid: str | None = None,
     ) -> dict[str, Any]:
         args = arguments if isinstance(arguments, dict) else {}
         try:
-            structured = self._dispatch_tool(name, args, session_id=session_id)
+            structured = self._dispatch_tool(name, args, session_id=session_id, auth_uid=auth_uid)
             # Keep text payload concise by default in remote mode, but honor explicit include_html=True
             explicit_html = args.get("include_html") is True
             text_obj = {k: v for k, v in structured.items() if k != "html"}
@@ -1118,8 +1404,9 @@ class BroadsheetMCPServer:
         args: dict[str, Any],
         *,
         session_id: str | None = None,
+        auth_uid: str | None = None,
     ) -> dict[str, Any]:
-        defaults = self._load_defaults()
+        defaults = self._load_defaults(auth_uid=auth_uid)
 
         if name == "broadsheet_list_themes":
             themes = [
@@ -1217,7 +1504,12 @@ class BroadsheetMCPServer:
             theme = args.get("theme") or defaults.get("theme") or "editorial"
             target = args.get("target") or "browser"
             offline = bool(args.get("offline", False))
-            use_local_memory = not self.remote_mode
+            cloud_render_store = (
+                self.cloud_memory.as_render_store(auth_uid)
+                if (auth_uid and self.cloud_memory is not None)
+                else None
+            )
+            use_local_memory = (not self.remote_mode) and (cloud_render_store is None)
             html_out = render_bundle(
                 bundle,
                 theme_name=theme,
@@ -1226,6 +1518,7 @@ class BroadsheetMCPServer:
                 publication_override=args.get("publication"),
                 subtitle_override=args.get("subtitle"),
                 lens_override=args.get("reader_lens"),
+                memory_store=cloud_render_store,
                 auto_memory=use_local_memory,
             )
             if is_cached:
@@ -1239,7 +1532,11 @@ class BroadsheetMCPServer:
 
             written_path = self._maybe_write_output(args.get("output_path"), html_out)
             compact_ui_bundle = sanitize_bundle_for_render(
-                _project_bundle_arcs(compact_bundle_for_render(bundle), auto_memory=use_local_memory)
+                _project_bundle_arcs(
+                    compact_bundle_for_render(bundle),
+                    memory_store=cloud_render_store,
+                    auto_memory=use_local_memory,
+                )
             )
             if args.get("publication"):
                 compact_ui_bundle["publication"] = args["publication"]
@@ -1259,6 +1556,8 @@ class BroadsheetMCPServer:
                 "summary": self._summarize_bundle(compact_ui_bundle),
                 "bundle": compact_ui_bundle,
             }
+            if cloud_render_store is not None:
+                res["account_linked"] = True
             if written_path:
                 res["output_path"] = written_path
             if args.get("include_html", True):
@@ -1297,7 +1596,7 @@ class BroadsheetMCPServer:
                         timezone=args.get("timezone"),
                     )
                 except NothingNewError as quiet:
-                    return {
+                    quiet_res: dict[str, Any] = {
                         "issue_id": "",
                         "cached": False,
                         "message": str(quiet),
@@ -1309,10 +1608,22 @@ class BroadsheetMCPServer:
                         "external_resource_urls": [],
                         "summary": {"story_count": 0, "headlines": []},
                     }
+                    if auth_uid and self.cloud_memory is not None:
+                        quiet_res["account_linked"] = True
+                    return quiet_res
 
-            use_local_memory = not self.remote_mode
+            cloud_render_store = (
+                self.cloud_memory.as_render_store(auth_uid)
+                if (auth_uid and self.cloud_memory is not None)
+                else None
+            )
+            use_local_memory = (not self.remote_mode) and (cloud_render_store is None)
             safe_bundle = sanitize_bundle_for_render(
-                _project_bundle_arcs(compact_bundle_for_render(bundle), auto_memory=use_local_memory)
+                _project_bundle_arcs(
+                    compact_bundle_for_render(bundle),
+                    memory_store=cloud_render_store,
+                    auto_memory=use_local_memory,
+                )
             )
             theme = args.get("theme") or defaults.get("theme") or "editorial"
             target = args.get("target") or "browser"
@@ -1341,6 +1652,8 @@ class BroadsheetMCPServer:
                 "summary": self._summarize_bundle(safe_bundle),
                 "bundle": safe_bundle,
             }
+            if cloud_render_store is not None:
+                res["account_linked"] = True
             if cached:
                 res["resource_uri"] = f"broadsheet://issues/{issue_id}"
             if written_path:
@@ -1375,6 +1688,24 @@ class BroadsheetMCPServer:
             return {"deleted_ids": deleted, "deleted_count": len(deleted)}
 
         if name == "broadsheet_profile":
+            if auth_uid and self.cloud_memory is not None:
+                action = args.get("action") or "get"
+                if action == "get":
+                    prof, configured = self.cloud_memory.get_profile(auth_uid)
+                    return {"profile": prof, "profile_configured": configured}
+                if action == "set":
+                    updates = args.get("updates")
+                    reset = bool(args.get("reset", False))
+                    if updates is None:
+                        updates = {}
+                    if not isinstance(updates, dict) or (not updates and not reset):
+                        raise ValueError("'updates' must be a non-empty object when action='set' (or pass reset=true).")
+                    share_url = updates.get("gemini_share_url")
+                    if isinstance(share_url, str) and share_url.strip():
+                        validate_public_url(share_url, allow_hosts=ALLOWED_SHARE_HOSTS, require_https=True)
+                    updated = self.cloud_memory.update_profile(auth_uid, updates, reset=reset)
+                    return {"profile": updated, "profile_configured": True}
+                raise ValueError(f"Unsupported profile action '{action}'.")
             if self.remote_mode:
                 raise ValueError("Local profile management is disabled in remote HTTP mode.")
             action = args.get("action") or "get"
@@ -1532,6 +1863,87 @@ class BroadsheetMCPServer:
             if action == "clear":
                 return {"cleared": mem_mod.clear_memory()}
             raise ValueError(f"Unsupported memory action '{action}'.")
+
+        if name in (
+            "broadsheet_catchup_state",
+            "broadsheet_filter_digested",
+            "broadsheet_commit_issue",
+            "broadsheet_save_dispatch",
+            "broadsheet_recall",
+            "broadsheet_delete_my_data",
+        ):
+            if not (auth_uid and self.cloud_memory is not None):
+                raise ValueError(f"Tool '{name}' requires an authenticated /mcp/v2 connection.")
+
+            if name == "broadsheet_catchup_state":
+                return self.cloud_memory.get_catchup_state(auth_uid)
+
+            if name == "broadsheet_filter_digested":
+                raw_ids = args.get("source_ids")
+                if not isinstance(raw_ids, list):
+                    raise ValueError("'source_ids' must be a list of strings.")
+                if len(raw_ids) > 200:
+                    raise ValueError("'source_ids' may contain at most 200 entries per call.")
+                source_ids = [str(x) for x in raw_ids]
+                source_kind = str(args.get("source_kind") or "gmail")
+                return self.cloud_memory.filter_digested(auth_uid, source_ids, source_kind=source_kind)
+
+            if name == "broadsheet_commit_issue":
+                bundle = args.get("bundle")
+                if not isinstance(bundle, dict):
+                    raise ValueError("'bundle' must be a valid Issue Bundle JSON object.")
+                errors = validate_bundle(bundle)
+                if errors:
+                    raise ValueError("Invalid Issue Bundle JSON: " + "; ".join(errors))
+                clean_bundle = sanitize_bundle_for_render(bundle)
+                raw_ids = args.get("source_ids")
+                if raw_ids is not None:
+                    if not isinstance(raw_ids, list) or len(raw_ids) > 200:
+                        raise ValueError("'source_ids' must be a list of at most 200 strings.")
+                    source_ids: list[str] | None = [str(x) for x in raw_ids]
+                else:
+                    source_ids = None
+                source_kind = str(args.get("source_kind") or "gmail")
+                return self.cloud_memory.commit_issue(
+                    auth_uid,
+                    clean_bundle,
+                    source_ids=source_ids,
+                    source_kind=source_kind,
+                )
+
+            if name == "broadsheet_save_dispatch":
+                story = args.get("story")
+                if not isinstance(story, dict):
+                    raise ValueError("'story' must be a story object.")
+                raw_tags = args.get("tags")
+                tags = [str(t) for t in raw_tags] if isinstance(raw_tags, list) else None
+                record = self.cloud_memory.save_dispatch(
+                    auth_uid,
+                    story,
+                    issue_date=str(args.get("issue_date") or ""),
+                    tags=tags,
+                    arc_title=str(args.get("arc_title") or ""),
+                )
+                return {"saved": record}
+
+            if name == "broadsheet_recall":
+                if args.get("export_snapshot") is True:
+                    return self.cloud_memory.export_snapshot(auth_uid)
+                return self.cloud_memory.recall(
+                    auth_uid,
+                    query=str(args.get("query") or ""),
+                    kind=str(args.get("kind") or "all"),
+                    limit=int(args.get("limit") or 10),
+                )
+
+            if name == "broadsheet_delete_my_data":
+                if args.get("confirm") is not True:
+                    raise ValueError(
+                        "Pass confirm=true to permanently delete all your Broadsheet cloud data and revoke tokens."
+                    )
+                deleted = self.cloud_memory.delete_all_user_data(auth_uid)
+                revoked = self.oauth_server.revoke_all_user_tokens(auth_uid) if self.oauth_server else 0
+                return {**deleted, "tokens_revoked": revoked}
 
         raise ValueError(f"Unknown tool '{name}'.")
 
@@ -1698,6 +2110,7 @@ class BroadsheetMCPServer:
         msg: Any,
         *,
         session_id: str | None = None,
+        auth_uid: str | None = None,
     ) -> tuple[dict[str, Any] | None, str | None]:
         """Handle one JSON-RPC message. Returns `(response_dict_or_None, newly_created_session_id_or_None)`."""
         if not isinstance(msg, dict):
@@ -1753,17 +2166,17 @@ class BroadsheetMCPServer:
                         "name": SERVER_NAME,
                         "version": SERVER_VERSION,
                     },
-                    "instructions": SERVER_INSTRUCTIONS,
+                    "instructions": SERVER_V2_INSTRUCTIONS if (auth_uid and self.cloud_memory is not None) else SERVER_INSTRUCTIONS,
                 }
             elif method == "ping":
                 result = {}
             elif method == "tools/list":
-                result = {"tools": self.list_tools()}
+                result = {"tools": self.list_tools(auth_uid=auth_uid)}
             elif method == "tools/call":
                 tool_name = params.get("name")
                 if not isinstance(tool_name, str):
                     raise KeyError("Missing required 'name' parameter for tools/call.")
-                result = self.call_tool(tool_name, params.get("arguments"), session_id=session_id)
+                result = self.call_tool(tool_name, params.get("arguments"), session_id=session_id, auth_uid=auth_uid)
             elif method == "resources/list":
                 result = {"resources": self.list_resources(session_id=session_id)}
             elif method == "resources/read":
@@ -1840,6 +2253,29 @@ def serve_stdio(server: BroadsheetMCPServer) -> int:
     return 0
 
 
+def build_cloud_v2_from_env() -> tuple[FirestoreMemoryStore | None, BroadsheetOAuthServer | None]:
+    """Construct Firestore cloud memory and OAuth 2.1 server from env vars when configured."""
+    project = os.environ.get("BROADSHEET_FIRESTORE_PROJECT", "").strip()
+    csrf_secret = os.environ.get("BROADSHEET_OAUTH_CSRF_SECRET", "").strip()
+    if not project or not csrf_secret:
+        return None, None
+    db_id = os.environ.get("BROADSHEET_FIRESTORE_DB", "broadsheet-db").strip() or "broadsheet-db"
+    issuer = os.environ.get("BROADSHEET_OAUTH_ISSUER", "https://broadsheet-mcp.cloud.run").strip().rstrip("/")
+    fb_api_key = os.environ.get("BROADSHEET_FIREBASE_API_KEY", "").strip()
+    fb_auth_domain = os.environ.get("BROADSHEET_FIREBASE_AUTH_DOMAIN", f"{project}.firebaseapp.com").strip()
+    db = RestFirestoreClient(project, db_id)
+    cloud_mem = FirestoreMemoryStore(db)
+    oauth_srv = BroadsheetOAuthServer(
+        db,
+        issuer_url=issuer,
+        csrf_secret=csrf_secret,
+        firebase_api_key=fb_api_key,
+        firebase_auth_domain=fb_auth_domain,
+        firebase_project_id=project,
+    )
+    return cloud_mem, oauth_srv
+
+
 def build_http_server(
     server: BroadsheetMCPServer,
     host: str,
@@ -1852,12 +2288,24 @@ def build_http_server(
     trusted_proxy_hops: int | None = None,
     trusted_rate_limit_rpm: int | None = None,
     fetch_provider_ranges: bool = False,
+    cloud_memory: FirestoreMemoryStore | None = None,
+    oauth_server: BroadsheetOAuthServer | None = None,
 ) -> ThreadingHTTPServer:
     """Create a hardened Streamable HTTP ThreadingHTTPServer (for serving & testing).
 
     `fetch_provider_ranges` keeps the assistants' published IP lists up to date. It only applies
     behind a trusted proxy, because a local server never sees assistant addresses.
     """
+    if cloud_memory is not None:
+        server.cloud_memory = cloud_memory
+    if oauth_server is not None:
+        server.oauth_server = oauth_server
+    if server.remote_mode and server.cloud_memory is None and server.oauth_server is None:
+        env_mem, env_oauth = build_cloud_v2_from_env()
+        if env_mem is not None and env_oauth is not None:
+            server.cloud_memory = env_mem
+            server.oauth_server = env_oauth
+
     rpm = rate_limit_rpm if rate_limit_rpm is not None else int(
         os.environ.get("BROADSHEET_RATE_LIMIT_RPM", str(DEFAULT_RATE_LIMIT_RPM))
     )
@@ -1903,6 +2351,12 @@ def build_http_server(
         if tok.strip()
     ]
     mcp_paths = {"/mcp", "/mcp/v1"}
+    v2_enabled = bool(server.cloud_memory is not None and server.oauth_server is not None)
+    oauth_cors_headers = {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Expose-Headers": "WWW-Authenticate",
+    }
+    max_oauth_body_bytes = 64 * 1024
 
     class _MCPHTTPHandler(BaseHTTPRequestHandler):
         def setup(self) -> None:
@@ -1951,8 +2405,91 @@ def build_http_server(
             self.end_headers()
             self.wfile.write(body)
 
+        def _send_html(self, status: int, html_text: str, extra_headers: dict[str, str] | None = None) -> None:
+            body = html_text.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            for k, v in (extra_headers or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _read_body(self, max_bytes: int) -> bytes | None:
+            try:
+                length = int(self.headers.get("Content-Length") or "0")
+            except ValueError:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length header."})
+                return None
+            if length <= 0 or length > max_bytes:
+                self._send_json(
+                    HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                    {"error": f"Body length must be between 1 and {max_bytes} bytes."},
+                )
+                return None
+            try:
+                return self.rfile.read(length)
+            except TimeoutError:
+                self._send_json(HTTPStatus.REQUEST_TIMEOUT, {"error": "Request body read timed out."})
+                return None
+
+        def _parse_oauth_params(self, raw: bytes) -> dict[str, str]:
+            ctype = (self.headers.get("Content-Type") or "").lower()
+            text = raw.decode("utf-8", errors="replace").strip()
+            if "application/json" in ctype or text.startswith("{"):
+                data = json.loads(text)
+                if not isinstance(data, dict):
+                    raise OAuthError("invalid_request", "Expected JSON object.")
+                return {str(k): "" if v is None else str(v) for k, v in data.items()}
+            parsed = urllib.parse.parse_qs(text, keep_blank_values=True)
+            return {k: (vals[0] if vals else "") for k, vals in parsed.items()}
+
+        def _send_v2_unauthorized(self, *, had_auth_header: bool) -> None:
+            assert server.oauth_server is not None
+            www_auth = (
+                server.oauth_server.www_authenticate_header(
+                    error="invalid_token",
+                    description="Access token is invalid or expired.",
+                )
+                if had_auth_header
+                else server.oauth_server.www_authenticate_header()
+            )
+            hdrs = {**oauth_cors_headers, "WWW-Authenticate": www_auth}
+            self._send_json(
+                HTTPStatus.UNAUTHORIZED,
+                {"error": "unauthorized", "error_description": "Valid Bearer access token required."},
+                extra_headers=hdrs,
+            )
+
+        def do_OPTIONS(self) -> None:  # noqa: N802
+            req_path = self.path.split("?", 1)[0].rstrip("/")
+            if v2_enabled and (
+                req_path.startswith("/.well-known/oauth-")
+                or req_path.startswith("/oauth/")
+                or req_path == "/mcp/v2"
+            ):
+                self.send_response(HTTPStatus.NO_CONTENT)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+                self.send_header(
+                    "Access-Control-Allow-Headers",
+                    "Authorization, Content-Type, Mcp-Session-Id, MCP-Protocol-Version",
+                )
+                self.send_header("Access-Control-Expose-Headers", "WWW-Authenticate, Mcp-Session-Id")
+                self.send_header("Access-Control-Max-Age", "600")
+                self.end_headers()
+                return
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self.end_headers()
+
         def do_GET(self) -> None:  # noqa: N802
-            req_path = self.path.split("?", 1)[0]
+            parsed_url = urllib.parse.urlsplit(self.path)
+            req_path = parsed_url.path
+            norm_path = req_path.rstrip("/")
             if google_verify_tokens and req_path == "/.well-known/google-connected-apps":
                 self._send_json(HTTPStatus.OK, {"verification_tokens": google_verify_tokens})
                 return
@@ -1965,7 +2502,63 @@ def build_http_server(
                 self.end_headers()
                 self.wfile.write(body)
                 return
-            if req_path.rstrip("/") in ("", "/health", "/healthz"):
+            if v2_enabled and server.oauth_server is not None:
+                if norm_path in (
+                    "/.well-known/oauth-protected-resource",
+                    "/.well-known/oauth-protected-resource/mcp/v2",
+                ):
+                    self._send_json(
+                        HTTPStatus.OK,
+                        server.oauth_server.protected_resource_metadata(),
+                        extra_headers=oauth_cors_headers,
+                    )
+                    return
+                if norm_path == "/.well-known/oauth-authorization-server":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        server.oauth_server.authorization_server_metadata(),
+                        extra_headers=oauth_cors_headers,
+                    )
+                    return
+                if norm_path == "/oauth/authorize":
+                    if not self._check_rate_limit():
+                        return
+                    q_multi = urllib.parse.parse_qs(parsed_url.query, keep_blank_values=True)
+                    q_flat = {k: (v[0] if v else "") for k, v in q_multi.items()}
+                    try:
+                        html_page, _tx = server.oauth_server.build_authorize_page(q_flat)
+                    except OAuthError as exc:
+                        self._send_json(exc.status, exc.to_dict())
+                        return
+                    except FirestoreError:
+                        self._send_json(
+                            HTTPStatus.SERVICE_UNAVAILABLE,
+                            {"error": "temporarily_unavailable", "error_description": "Storage temporarily unavailable."},
+                        )
+                        return
+                    self._send_html(HTTPStatus.OK, html_page)
+                    return
+                if norm_path == "/mcp/v2":
+                    auth_hdr = self.headers.get("Authorization")
+                    try:
+                        tok_info = server.oauth_server.verify_bearer_token(auth_hdr)
+                    except FirestoreError:
+                        self._send_json(
+                            HTTPStatus.SERVICE_UNAVAILABLE,
+                            {"error": "temporarily_unavailable", "error_description": "Storage temporarily unavailable."},
+                        )
+                        return
+                    if tok_info is None:
+                        self._send_v2_unauthorized(had_auth_header=bool(auth_hdr))
+                        return
+                    self._send_json(
+                        HTTPStatus.METHOD_NOT_ALLOWED,
+                        {"error": "Method not allowed. POST JSON-RPC 2.0 requests to /mcp/v2."},
+                        extra_headers={"Allow": "POST, DELETE, OPTIONS"},
+                    )
+                    return
+            if norm_path in ("", "/health", "/healthz"):
+                endpoints = ["/mcp", "/mcp/v1", "/mcp/v2"] if v2_enabled else ["/mcp", "/mcp/v1"]
                 self._send_json(
                     HTTPStatus.OK,
                     {
@@ -1975,12 +2568,13 @@ def build_http_server(
                         "transport": "streamable-http",
                         "stateless": server.stateless,
                         "session_isolation": True,
+                        "v2_enabled": v2_enabled,
                         "mcp_endpoint": "/mcp",
-                        "mcp_endpoints": ["/mcp", "/mcp/v1"],
+                        "mcp_endpoints": endpoints,
                     },
                 )
                 return
-            if req_path.rstrip("/") in mcp_paths:
+            if norm_path in mcp_paths:
                 self._send_json(
                     HTTPStatus.METHOD_NOT_ALLOWED,
                     {"error": "Method not allowed. POST JSON-RPC 2.0 requests to /mcp or /mcp/v1."},
@@ -1990,7 +2584,21 @@ def build_http_server(
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found. POST JSON-RPC 2.0 to /mcp or /mcp/v1."})
 
         def do_DELETE(self) -> None:  # noqa: N802
-            if self.path.split("?", 1)[0].rstrip("/") not in mcp_paths:
+            norm_path = self.path.split("?", 1)[0].rstrip("/")
+            if norm_path == "/mcp/v2" and v2_enabled and server.oauth_server is not None:
+                auth_hdr = self.headers.get("Authorization")
+                try:
+                    tok_info = server.oauth_server.verify_bearer_token(auth_hdr)
+                except FirestoreError:
+                    self._send_json(
+                        HTTPStatus.SERVICE_UNAVAILABLE,
+                        {"error": "temporarily_unavailable", "error_description": "Storage temporarily unavailable."},
+                    )
+                    return
+                if tok_info is None:
+                    self._send_v2_unauthorized(had_auth_header=bool(auth_hdr))
+                    return
+            elif norm_path not in mcp_paths:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "DELETE /mcp or /mcp/v1 to terminate a session."})
                 return
             if server.stateless:
@@ -2008,7 +2616,15 @@ def build_http_server(
             self.end_headers()
 
         def do_POST(self) -> None:  # noqa: N802
-            if self.path.split("?", 1)[0].rstrip("/") not in mcp_paths:
+            norm_path = self.path.split("?", 1)[0].rstrip("/")
+            is_oauth_post = v2_enabled and norm_path in (
+                "/oauth/register",
+                "/oauth/authorize/confirm",
+                "/oauth/token",
+                "/oauth/revoke",
+            )
+            is_v2_mcp = v2_enabled and norm_path == "/mcp/v2"
+            if not is_oauth_post and not is_v2_mcp and norm_path not in mcp_paths:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "POST JSON-RPC 2.0 requests to /mcp or /mcp/v1."})
                 return
             if not concurrency_sem.acquire(blocking=False):
@@ -2021,21 +2637,70 @@ def build_http_server(
             try:
                 if not self._check_rate_limit():
                     return
-                try:
-                    length = int(self.headers.get("Content-Length") or "0")
-                except ValueError:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length header."})
-                    return
-                if length <= 0 or length > MAX_HTTP_BODY_BYTES:
-                    self._send_json(
-                        HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
-                        {"error": f"Body length must be between 1 and {MAX_HTTP_BODY_BYTES} bytes."},
-                    )
-                    return
-                try:
-                    raw = self.rfile.read(length)
-                except TimeoutError:
-                    self._send_json(HTTPStatus.REQUEST_TIMEOUT, {"error": "Request body read timed out."})
+
+                if is_oauth_post:
+                    assert server.oauth_server is not None
+                    raw = self._read_body(max_oauth_body_bytes)
+                    if raw is None:
+                        return
+                    try:
+                        if norm_path == "/oauth/register":
+                            data = json.loads(raw.decode("utf-8"))
+                            res = server.oauth_server.register_client(data)
+                            self._send_json(HTTPStatus.CREATED, res, extra_headers=oauth_cors_headers)
+                            return
+                        if norm_path == "/oauth/authorize/confirm":
+                            data = json.loads(raw.decode("utf-8"))
+                            res = server.oauth_server.confirm_authorization(data)
+                            self._send_json(HTTPStatus.OK, res)
+                            return
+                        if norm_path == "/oauth/token":
+                            params = self._parse_oauth_params(raw)
+                            res = server.oauth_server.exchange_token(params)
+                            self._send_json(HTTPStatus.OK, res, extra_headers=oauth_cors_headers)
+                            return
+                        if norm_path == "/oauth/revoke":
+                            params = self._parse_oauth_params(raw)
+                            res = server.oauth_server.revoke_token(params)
+                            self._send_json(HTTPStatus.OK, res, extra_headers=oauth_cors_headers)
+                            return
+                    except json.JSONDecodeError as exc:
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"error": "invalid_request", "error_description": f"Invalid JSON: {exc}"},
+                            extra_headers=oauth_cors_headers,
+                        )
+                        return
+                    except OAuthError as exc:
+                        self._send_json(exc.status, exc.to_dict(), extra_headers=oauth_cors_headers)
+                        return
+                    except FirestoreError:
+                        self._send_json(
+                            HTTPStatus.SERVICE_UNAVAILABLE,
+                            {"error": "temporarily_unavailable", "error_description": "Storage temporarily unavailable."},
+                            extra_headers=oauth_cors_headers,
+                        )
+                        return
+
+                auth_uid: str | None = None
+                if is_v2_mcp:
+                    assert server.oauth_server is not None
+                    auth_hdr = self.headers.get("Authorization")
+                    try:
+                        tok_info = server.oauth_server.verify_bearer_token(auth_hdr)
+                    except FirestoreError:
+                        self._send_json(
+                            HTTPStatus.SERVICE_UNAVAILABLE,
+                            {"error": "temporarily_unavailable", "error_description": "Storage temporarily unavailable."},
+                        )
+                        return
+                    if tok_info is None:
+                        self._send_v2_unauthorized(had_auth_header=bool(auth_hdr))
+                        return
+                    auth_uid = tok_info["uid"]
+
+                raw = self._read_body(MAX_HTTP_BODY_BYTES)
+                if raw is None:
                     return
                 try:
                     payload = json.loads(raw.decode("utf-8"))
@@ -2067,7 +2732,10 @@ def build_http_server(
                     responses = []
                     new_sid: str | None = None
                     for item in payload:
-                        r, created = server.handle_message(item, session_id=incoming_sid)
+                        if auth_uid is not None:
+                            r, created = server.handle_message(item, session_id=incoming_sid, auth_uid=auth_uid)
+                        else:
+                            r, created = server.handle_message(item, session_id=incoming_sid)
                         if created:
                             new_sid = created
                             incoming_sid = created
@@ -2083,7 +2751,10 @@ def build_http_server(
                     self._send_json(HTTPStatus.OK, responses, extra_headers=headers)
                     return
 
-                resp, created_sid = server.handle_message(payload, session_id=incoming_sid)
+                if auth_uid is not None:
+                    resp, created_sid = server.handle_message(payload, session_id=incoming_sid, auth_uid=auth_uid)
+                else:
+                    resp, created_sid = server.handle_message(payload, session_id=incoming_sid)
                 headers = {"Mcp-Session-Id": created_sid} if created_sid else None
                 if resp is None:
                     self.send_response(HTTPStatus.ACCEPTED)
@@ -2099,10 +2770,13 @@ def build_http_server(
 
 
 def serve_http(server: BroadsheetMCPServer, host: str, port: int) -> int:
-    """Run optional MCP Streamable HTTP transport (POST/DELETE /mcp + GET /health)."""
+    """Run optional MCP Streamable HTTP transport (POST/DELETE /mcp + GET /health + optional /mcp/v2)."""
     httpd = build_http_server(server, host, port, fetch_provider_ranges=True)
     mode_lbl = "stateless" if server.stateless else "stateful-sessions"
-    sys.stderr.write(f"Broadsheet MCP Streamable HTTP server ({mode_lbl}) listening on http://{host}:{port}/mcp\n")
+    v2_lbl = " + /mcp/v2 OAuth" if (server.cloud_memory and server.oauth_server) else ""
+    sys.stderr.write(
+        f"Broadsheet MCP Streamable HTTP server ({mode_lbl}{v2_lbl}) listening on http://{host}:{port}/mcp\n"
+    )
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
