@@ -8,12 +8,25 @@ Use this reference when turning raw emails, feeds, or web links into a structure
    ```bash
    python3 <skill_dir>/scripts/cli.py catchup-window --json
    ```
-   Use the returned `gmail_query` (clamped between 24 hours and 14 days) and note any `active_arcs` so ongoing stories connect cleanly. Never nag the user about unread counts or missed days.
+   Use the returned `gmail_query` and note any `active_arcs` so ongoing stories connect cleanly. Never nag the user about unread counts or missed days.
 2. **Quiet-Window Honesty**: If the window only has repeats, promos, or minor chatter with no real news, say so plainly in 1–2 sentences instead of padding an issue.
 3. **Pick What Matters**:
    - Prioritize newsletters listed in `priority_sources` (if configured) and trusted publications.
    - Skip marketing blasts, billing receipts, social notifications, and automated alerts.
    - Non-news housekeeping (e.g., subscription or schedule updates) belongs in a short `*Housekeeping note:*` at the end rather than a full story.
+
+### Issue styles
+
+`catchup-window` returns an `issue_style` that fits how long the reader has been away. Every style is one short issue. Never show a backlog or a list of missed days.
+
+| `issue_style` | When | What to write |
+| --- | --- | --- |
+| `first-issue` | First visit | The last 48 hours, with 3–6 stories. |
+| `catch-up` | Up to 14 days away | 3–6 stories from the whole gap. |
+| `what-still-matters` | 15–60 days away | 5–6 stories that lasted, each written as where it stands now. Scan subject lines across the whole gap first, then open only the messages you need. Leave out launches and claims that nobody followed up. In the Editor's Note, say how long the gap was and roughly how many stories you left out. |
+| `where-things-stand` | More than 60 days away | One short update for each active Story Arc in `hot_roster`, checked against new sources, then the main stories from the last 7 days. Say in the Editor's Note that the issue doesn't cover the whole gap. Offer to trim the newsletter list. |
+
+A story the reader has read comes back only when something important changed. Start it with `Update:`, say what changed, and cite the new source.
 
 ## 2. Check Original Sources & Numbers
 
@@ -103,9 +116,9 @@ Every section has **one job**—never echo facts across layers right next to eac
    ```bash
    python3 <skill_dir>/scripts/cli.py filter-digested --source-id <ID1> --source-id <ID2> --json
    ```
-2. After rendering `issue.json`, record URL hashes, one-way SHA-256 hashes of the processed Gmail IDs, `last_seen_at`, and `**Arc**:` milestones in one call:
+2. After the reader has the issue, record URL hashes, one-way SHA-256 hashes of the processed Gmail IDs, `last_seen_at`, and `**Arc**:` milestones in one call:
    ```bash
    python3 <skill_dir>/scripts/cli.py mark-seen issue.json --source-id <ID1> --source-id <ID2>
    ```
-   This saves only hashes and verified public milestones into `~/.config/broadsheet/memory.db` (never raw Gmail IDs or email bodies) and runs lifecycle/non-destructive compaction automatically (safe to run more than once—it will not create duplicates).
+   This saves only hashes and verified public milestones into `~/.config/broadsheet/memory.db` (never raw Gmail IDs or email bodies) and runs lifecycle/non-destructive compaction automatically (safe to run more than once—it will not create duplicates). Scheduled runs do the same once the issue is delivered.
 3. **Never modify Gmail.** Do not apply Gmail labels, archive threads, or mark messages as read—digested tracking stays strictly local.

@@ -17,6 +17,12 @@ DEFAULT_PROFILE_PATHS = (
     Path.home() / ".config" / "broadsheet" / "profile.json",
 )
 
+# Catch-up windows. Up to 14 days away is a normal issue, up to 60 covers the whole gap but
+# keeps only what lasted, and beyond that the reader gets the current state plus the latest week.
+NORMAL_GAP_DAYS = 14
+LONG_GAP_DAYS = 60
+RESTART_DAYS = 7
+
 DEFAULT_PROFILE: dict[str, Any] = {
     "publication": DEFAULT_PUBLICATION,
     "subtitle": DEFAULT_SUBTITLE,
@@ -105,10 +111,9 @@ def write_profile_template(
     data = dict(DEFAULT_PROFILE)
     if merge and target_path.exists():
         raw = json.loads(target_path.read_text(encoding="utf-8"))
-        if isinstance(raw, dict):
-            for k, v in raw.items():
-                if v is not None:
-                    data[k] = v
+        if not isinstance(raw, dict):
+            raise ValueError(f"{target_path} is not a Broadsheet profile, so it was left unchanged.")
+        data.update({k: v for k, v in raw.items() if v is not None})
     if overrides:
         for k, v in overrides.items():
             if v is None:
@@ -144,9 +149,14 @@ def compute_catchup_window(
     now: dt.datetime | None = None,
     min_hours: int = 24,
     first_run_hours: int = 48,
-    max_days: int = 14,
+    max_days: int = NORMAL_GAP_DAYS,
 ) -> dict[str, Any]:
-    """Compute a guilt-free catch-up window since the reader's last check-in."""
+    """Compute a guilt-free catch-up window since the reader's last check-in.
+
+    `issue_style` tells the writer what kind of issue fits the gap: "first-issue", "catch-up",
+    "what-still-matters" (15 to 60 days) or "where-things-stand" (longer). When the window is
+    shorter than the gap, `window_label` says so.
+    """
     now_utc = (now or dt.datetime.now(dt.timezone.utc))
     if now_utc.tzinfo is None:
         now_utc = now_utc.replace(tzinfo=dt.timezone.utc)
@@ -161,17 +171,26 @@ def compute_catchup_window(
 
     if latest is None:
         since_hours = max(min_hours, first_run_hours)
-        days = max(1, min(max_days, math.ceil(since_hours / 24)))
+        days = max(1, math.ceil(since_hours / 24))
+        days_away = 0
+        issue_style = "first-issue"
         is_first_run = True
-        window_label = "last 24 hours" if since_hours == 24 else f"last {since_hours} hours"
+        window_label = f"last {days} days"
         last_seen_iso = ""
     else:
         elapsed_hours = max(0.0, (now_utc - latest).total_seconds() / 3600.0)
-        clamped_hours = min(float(max_days * 24), max(float(min_hours), elapsed_hours))
-        since_hours = int(math.ceil(clamped_hours))
-        days = max(1, min(max_days, math.ceil(since_hours / 24)))
+        days_away = math.ceil(elapsed_hours / 24)
+        if days_away > LONG_GAP_DAYS:
+            issue_style = "where-things-stand"
+            since_hours = RESTART_DAYS * 24
+        else:
+            issue_style = "catch-up" if days_away <= max_days else "what-still-matters"
+            since_hours = int(math.ceil(max(float(min_hours), elapsed_hours)))
+        days = max(1, math.ceil(since_hours / 24))
         is_first_run = False
-        if days == 1:
+        if issue_style == "where-things-stand":
+            window_label = f"last {days} days, after {days_away} days away"
+        elif days == 1:
             window_label = "last 24 hours"
         else:
             window_label = f"since last check-in ({days} days)"
@@ -189,6 +208,8 @@ def compute_catchup_window(
         "now": now_utc.isoformat().replace("+00:00", "Z"),
         "since_hours": since_hours,
         "days": days,
+        "days_away": days_away,
+        "issue_style": issue_style,
         "is_first_run": is_first_run,
         "window_label": window_label,
         "gmail_query": gmail_query,

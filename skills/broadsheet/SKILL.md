@@ -48,7 +48,7 @@ Resolve user preferences in this order (explicit user prompt overrides everythin
 
 Broadsheet works across Antigravity, Claude Code / Claude.ai / Cowork, OpenAI Codex, Gemini, and standalone terminals. When the user asks for their digest without naming a specific source, check in this order:
 
-1. **Direct Email / Gmail (Primary when connected, strictly read-only)** — If a Gmail tool or MCP connector is connected in your host environment, compute the catch-up window since the user's last check-in (default `48h` on first run; clamped `24h–14d` after), scan Gmail read-only, skip already-digested email IDs locally via `filter-digested`, merge repeat coverage into distinct stories, render, and record local hashes via `mark-seen --source-id ...`.
+1. **Direct Email / Gmail (Primary when connected, strictly read-only)** — If a Gmail tool or MCP connector is connected in your host environment, compute the catch-up window since the user's last check-in (default `48h` on first run; at least `24h` after), scan Gmail read-only, skip already-digested email IDs locally via `filter-digested`, merge repeat coverage into distinct stories, render, and record local hashes via `mark-seen --source-id ...`.
 2. **RSS / Atom Feeds (Open Web)** — If `rss_feeds` are provided or configured, fetch directly via `--from rss --since-last-seen`. *(If the host cloud sandbox restricts outbound network access, inform the user and offer Gmail or pasted-text mode.)*
 3. **Gemini Share Feed (Optional Upstream / Archive)** — If `gemini_share_url` is provided or configured, extract directly via `--from gemini-share`.
 4. **Pasted Markdown / Notes / Local Files (Offline)** — Format any pasted text or local Markdown file directly via `--from markdown` (or collate multiple days via `cli.py collate day1.json day2.json ...`).
@@ -65,8 +65,9 @@ Requires an active Gmail integration in the user's host environment. If none is 
 - **Never modify Gmail.** Never create or apply Gmail labels, archive threads, trash messages, mark messages as read, or send email. Broadsheet tracks digested emails locally in `~/.config/broadsheet/memory.db` using one-way SHA-256 hashes.
 - **Never write email bodies, raw Gmail IDs, personal/sender email addresses, OAuth tokens, or credentials** into `~/.config/broadsheet/profile.json` or `~/.config/broadsheet/memory.db`. Publication names only (for example, `Stratechery` or `Interconnects`) belong in `priority_sources`.
 
-1. Run `python3 <skill_dir>/scripts/cli.py catchup-window --json` to get the **catch-up window since the user's last visit** (`gmail_query`, `window_label`, `since_hours`, clamped 24h–14d), `profile_configured`, `reader_lens`, `publication`, `theme`, `priority_sources`, and `hot_roster` / `active_arcs`. Never nag about unread counts or missed days.
-2. Search Gmail (read-only) using the returned `gmail_query` (or the user's explicit override) to get candidate message or thread IDs.
+1. Run `python3 <skill_dir>/scripts/cli.py catchup-window --json` to get the **catch-up window since the user's last visit** (`gmail_query`, `window_label`, `since_hours`, `issue_style`), `profile_configured`, `reader_lens`, `publication`, `theme`, `priority_sources`, and `hot_roster` / `active_arcs`. Never nag about unread counts or missed days.
+   - **Fit the issue to the gap.** Follow [Issue styles](./references/aggregation-guide.md#issue-styles) for the returned `issue_style`.
+2. Search Gmail (read-only) using the returned `gmail_query` (or the user's explicit override) to get candidate message or thread IDs. If Gmail fails or isn't connected, say so. Never describe a failed search as a quiet period.
 3. **Skip already-digested emails locally (zero Gmail labels needed):** Run:
    ```bash
    python3 <skill_dir>/scripts/cli.py filter-digested --source-id <ID1> --source-id <ID2> ... --json
@@ -78,10 +79,10 @@ Requires an active Gmail integration in the user's host environment. If none is 
    ```
 5. **Check original sources, compare writers & check Story Arc continuity:** When the host allows outbound web fetching and the user has not requested strict offline/no-fetch mode, open up to 3–5 of the publisher's direct URLs (after following redirects and removing tracking parameters like `utm_*`) to verify numbers. Drop any number not backed by a cited source, note where trusted writers agree or disagree, and match candidate stories against `hot_roster` (using `cli.py arcs match` / `cli.py memory-context` when a story continues an active Story Arc).
 6. Merge overlapping coverage into 3–6 distinct stories with no duplicates and write the structured Markdown digest to a scratch file (`digest.md`) tailored to the resolved `reader_lens` and following [references/aggregation-guide.md](./references/aggregation-guide.md) (`## 1. Headline`, `**Beat**:`, optional `**Arc**:`, `**By the Numbers**`, `**What's the TL;DR**`, `**Why It Matters**`, optional `**Pull Quote**`, `**More Details**`, `**Sources**`, and optional `**Housekeeping**`).
-7. Run the pipeline, then mark both the issue and processed Gmail IDs seen locally (hashes URLs + digested Gmail IDs, advances `last_seen_at`, and saves `**Arc**:` milestones into `~/.config/broadsheet/memory.db` with zero Gmail writes):
+7. Run the pipeline. `--since-last-seen` leaves out stories whose links the user has already read. If `ingest` reports that little has changed, it writes no file: treat it as a quiet window (step 4) and stop. After you deliver the issue, mark both the issue and processed Gmail IDs seen locally (hashes URLs + digested Gmail IDs, advances `last_seen_at`, and saves `**Arc**:` milestones into `~/.config/broadsheet/memory.db` with zero Gmail writes):
    ```bash
    python3 <skill_dir>/scripts/cli.py ingest --from markdown digest.md \
-     --source-kind gmail --title "${user_config.publication}" \
+     --source-kind gmail --since-last-seen --title "${user_config.publication}" \
      --lens "${user_config.reader_lens}" -o issue.json
    python3 <skill_dir>/scripts/cli.py render issue.json \
      --theme "${user_config.default_theme}" --target <antigravity|browser> -o broadsheet.html
@@ -89,6 +90,8 @@ Requires an active Gmail integration in the user's host environment. If none is 
      --source-id <ID1> --source-id <ID2> ...
    ```
    *(Omit empty `--title`, `--lens`, or `--theme` flags if not set by the host.)*
+
+   **Scheduled runs:** A delivered issue counts as read, so run `mark-seen` there too. Keep each day's `issue.json` as `YYYY-MM-DD.json` in the user's archive folder. When the user comes back and asks what they missed, combine those files with `cli.py collate` and render the result.
 
 ### Mode 2 — RSS / Atom Feeds
 Fetch one or more public `http://` or `https://` RSS 2.0 / Atom URLs (DNS-pinned SSRF protection with redirect, XXE, and payload caps) from the prompt or `rss_feeds` in `profile.json`:

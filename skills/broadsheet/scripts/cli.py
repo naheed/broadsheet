@@ -37,6 +37,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from core.memory import (  # noqa: E402
     clear_memory,
+    drop_seen_stories,
     export_memory_json,
     filter_undigested_sources,
     filter_unseen_urls,
@@ -184,7 +185,7 @@ def _run_ingest(args: argparse.Namespace, profile: dict) -> dict:
             )
         src = args.sources[0]
         md = sys.stdin.read() if src == "-" else Path(src).read_text(encoding="utf-8")
-        return ingest_markdown(
+        bundle = ingest_markdown(
             md,
             issue_number=args.issue_number,
             timestamp_iso=args.date,
@@ -193,6 +194,16 @@ def _run_ingest(args: argparse.Namespace, profile: dict) -> dict:
             reader_lens=reader_lens,
             source_kind=args.source_kind or "markdown",
         )
+        if not args.since_last_seen:
+            return bundle
+        bundle, dropped = drop_seen_stories(bundle, memory_path=args.memory)
+        if dropped:
+            print(f"Left out {len(dropped)} already-read: " + "; ".join(dropped), file=sys.stderr)
+            if not any(ed["stories"] for ed in bundle["editions"]):
+                # Same contract as a quiet RSS run: exit 0 and write nothing.
+                print("Little has changed: you have already read every story here.", file=sys.stderr)
+                raise SystemExit(0)
+        return bundle
 
     if args.source_type == "gemini-share":
         src = args.sources[0] if args.sources else profile.get("gemini_share_url")
@@ -270,7 +281,7 @@ def _add_ingest_args(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--since-last-seen",
         action="store_true",
-        help="For RSS ingestion, auto-compute since-hours from local last_seen_at (1-14 days) and skip already-seen URLs.",
+        help="Leave out stories you have already read. For RSS, also cover the time since your last visit.",
     )
     p.add_argument("--source-kind", help="Optional source_kind tag (e.g., gmail, markdown).")
 
@@ -451,7 +462,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     # mark-seen
-    p_ms = sub.add_parser("mark-seen", help="Mark Issue Bundle URLs seen, record digested source hashes, and save Story Arc updates.")
+    p_ms = sub.add_parser("mark-seen", help="Record an issue as read: its links, digested source hashes, and save Story Arc updates.")
     p_ms.add_argument("input", help="Path to Issue Bundle JSON file.")
     p_ms.add_argument("--profile", help="Optional personalization profile JSON path.")
     p_ms.add_argument("--memory", help="Optional local memory JSON path.")
@@ -652,6 +663,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
             print(f"Window: {payload['window_label']} (since_hours={payload['since_hours']}, days={payload['days']})")
+            print(f"Issue style: {payload['issue_style']}")
             print(f"Profile configured: {'yes' if configured else 'no (using defaults)'}")
             print(f"Gmail query: {payload['gmail_query']}")
             if payload["reader_lens"]:

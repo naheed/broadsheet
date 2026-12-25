@@ -161,6 +161,8 @@ class TestCoreUtilities(unittest.TestCase):
         self.assertEqual(w_first["since_hours"], 48)
         self.assertEqual(w_first["days"], 2)
         self.assertEqual(w_first["gmail_query"], "newer_than:2d label:Newsletters")
+        self.assertEqual(w_first["issue_style"], "first-issue")
+        self.assertEqual(w_first["window_label"], "last 2 days")
 
         # 4-day gap replaces stale newer_than:1d cleanly
         four_days_ago = (now - dt.timedelta(days=4)).isoformat().replace("+00:00", "Z")
@@ -175,15 +177,80 @@ class TestCoreUtilities(unittest.TestCase):
         self.assertIn("newer_than:4d", w_gap["gmail_query"])
         self.assertNotIn("newer_than:1d", w_gap["gmail_query"])
 
-        # 30-day gap clamps to 14 days
-        old = (now - dt.timedelta(days=30)).isoformat().replace("+00:00", "Z")
-        w_clamp = compute_catchup_window({"gmail_query": "label:Newsletters"}, memory_last_seen=old, now=now)
-        self.assertEqual(w_clamp["days"], 14)
-        self.assertEqual(w_clamp["since_hours"], 14 * 24)
+        # Longer gaps change the kind of issue, and the label never hides time that was skipped
+        for away, style, days, label in (
+            (0.2, "catch-up", 1, "last 24 hours"),
+            (14, "catch-up", 14, "since last check-in (14 days)"),
+            (15, "what-still-matters", 15, "since last check-in (15 days)"),
+            (60, "what-still-matters", 60, "since last check-in (60 days)"),
+            (61, "where-things-stand", 7, "last 7 days, after 61 days away"),
+        ):
+            with self.subTest(days_away=away):
+                last = (now - dt.timedelta(days=away)).isoformat().replace("+00:00", "Z")
+                w = compute_catchup_window({"gmail_query": "label:Newsletters"}, memory_last_seen=last, now=now)
+                self.assertEqual((w["issue_style"], w["days"], w["window_label"]), (style, days, label))
+                self.assertEqual(w["since_hours"], days * 24)
+                self.assertEqual(w["gmail_query"], f"newer_than:{days}d label:Newsletters")
 
         # Explicit after: filter is preserved
         w_after = compute_catchup_window({"gmail_query": "after:2026/12/01 label:Newsletters"}, memory_last_seen=four_days_ago, now=now)
         self.assertEqual(w_after["gmail_query"], "after:2026/12/01 label:Newsletters")
+
+    def _cli(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "cli.py"), *args], capture_output=True, text=True, check=check
+        )
+
+    def test_init_profile_changes_only_what_you_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            prof = Path(td) / "profile.json"
+            self._cli("init-profile", "-o", str(prof), "--gmail-query", "from:a@example.com", "--rss-feed", "https://example.com/feed")
+            self._cli("init-profile", "-o", str(prof), "--lens", "Investor Lens")
+            saved = json.loads(prof.read_text(encoding="utf-8"))
+            self.assertEqual(saved["reader_lens"], "Investor Lens")
+            self.assertEqual(saved["gmail_query"], "from:a@example.com")
+            self.assertEqual(saved["rss_feeds"], ["https://example.com/feed"])
+
+            prof.write_text("{broken", encoding="utf-8")
+            failed = self._cli("init-profile", "-o", str(prof), "--lens", "X", check=False)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertNotIn("Traceback", failed.stderr)
+            self.assertEqual(prof.read_text(encoding="utf-8"), "{broken")
+
+    def test_email_issue_leaves_out_stories_already_read(self) -> None:
+        def digest(*stories: tuple[str, str]) -> str:
+            return "\n\n".join(
+                f"## {i}. {title}\n\n**What's the TL;DR**\nSomething happened [1]({links.split('](')[1].split(')')[0]}).\n\n**Why It Matters**\nIt matters."
+                f"\n\n**Sources**\n{links}"
+                for i, (title, links) in enumerate(stories, start=1)
+            )
+
+        old = ("Old story here", "- [A](https://example.com/a?utm_source=x) — Reporting")
+        updated = ("Old story moves on", "- [A](https://example.com/a) — Reporting\n- [B](https://example.org/b) — Primary")
+        homepage = ("Homepage only story", "- [Home](https://example.net/) — Analysis")
+        with tempfile.TemporaryDirectory() as td:
+            mem, md, issue = str(Path(td) / "memory.db"), Path(td) / "digest.md", Path(td) / "issue.json"
+            ingest = ("ingest", "--from", "markdown", str(md), "--memory", mem, "--since-last-seen", "-o", str(issue))
+            md.write_text(digest(old, homepage), encoding="utf-8")
+            self._cli(*ingest)
+            self._cli("mark-seen", str(issue), "--memory", mem)
+
+            md.write_text(digest(old, updated, homepage), encoding="utf-8")
+            run = self._cli(*ingest)
+            self.assertIn("Old story here", run.stderr)
+            edition = json.loads(issue.read_text(encoding="utf-8"))["editions"][0]
+            self.assertEqual([(s["number"], s["headline"]) for s in edition["stories"]], [("1", updated[0]), ("2", homepage[0])])
+            for story in edition["stories"]:
+                self.assertIn(f'data-cite-ref="1:{story["number"]}:1"', story["tldr_html"])
+            self.assertEqual({s["story_number"] for s in edition["sources"]}, {"1", "2"})
+            self.assertEqual((edition["story_count"], edition["source_count"]), (2, 3))
+
+            # Nothing new: a calm message, success, and no issue file
+            issue.unlink()
+            md.write_text(digest(old), encoding="utf-8")
+            quiet = self._cli(*ingest)
+            self.assertIn("Little has changed", quiet.stderr)
+            self.assertFalse(issue.exists())
 
     def test_local_memory_saved_recall_arcs_and_cli(self) -> None:
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")

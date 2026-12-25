@@ -87,11 +87,18 @@ In Claude Code, you can also set the default mode, reader lens, and title in the
 
 ## Catch up since your last visit (read-only Gmail)
 
-Broadsheet works out how long you've been away from `last_seen_at`. On your very first run, it defaults to the last 48 hours (`newer_than:2d`) so you get a meaningful first issue; subsequent runs are never shorter than 24 hours or longer than 14 days. To see it, run:
+Broadsheet works out how long you've been away from `last_seen_at`. To see the window, run:
 
 ```bash
 python3 scripts/cli.py catchup-window
 ```
+
+| Time away | What the issue covers |
+| --- | --- |
+| First visit | The last 48 hours |
+| Up to 14 days | Everything since your last visit, and at least the last 24 hours |
+| 15 to 60 days | The whole gap, but only the stories that still matter |
+| More than 60 days | Where your Story Arcs stand now, then the last 7 days |
 
 To skip emails that Broadsheet already digested without modifying Gmail labels, filter candidate Gmail IDs locally before reading message bodies:
 
@@ -99,11 +106,13 @@ To skip emails that Broadsheet already digested without modifying Gmail labels, 
 python3 scripts/cli.py filter-digested --source-id <MSG_ID_1> --source-id <MSG_ID_2> --json
 ```
 
-After you build an issue, run `mark-seen` with the processed Gmail IDs. Broadsheet stores only one-way SHA-256 hashes of those IDs locally, updates `last_seen_at`, and records Story Arc milestones:
+After you read an issue, run `mark-seen` with the processed Gmail IDs. Broadsheet stores only one-way SHA-256 hashes of those IDs locally, updates `last_seen_at`, and records Story Arc milestones:
 
 ```bash
 python3 scripts/cli.py mark-seen issue.json --source-id <MSG_ID_1> --source-id <MSG_ID_2>
 ```
+
+A scheduled issue counts as read once it's delivered, so the next one doesn't repeat it. If you miss a few days, ask your assistant to combine the issues you missed into one.
 
 On a quiet window with only promos or repeats and no issue to render, mark the scanned IDs digested and advance the window:
 

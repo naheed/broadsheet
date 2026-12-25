@@ -21,6 +21,7 @@ import sqlite3
 import uuid
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from .sanitize import is_safe_http_url
 from .urls import publisher_from_url, unwrap_url
@@ -2073,6 +2074,66 @@ def filter_unseen_urls(
             else:
                 unseen.append(raw_url)
     return {"unseen": unseen, "seen": seen}
+
+
+def drop_seen_stories(
+    bundle: dict[str, Any],
+    *,
+    memory_path: str | Path | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Drop stories whose every article link was already read. Returns (bundle, dropped headlines).
+
+    A story with any new link stays, because that link may be an update. Bare homepages don't
+    count either way: a newsletter can cite the same homepage in every issue.
+    """
+
+    def _article_urls(item: dict[str, Any]) -> list[str]:
+        cleaned = [unwrap_url(str(lk.get("url") or "")) for lk in item.get("links") or [] if isinstance(lk, dict)]
+        return [u for u in cleaned if canonical_url_hash(u) and urlsplit(u).path.strip("/")]
+
+    def _all_seen(item: dict[str, Any]) -> bool:
+        urls = _article_urls(item)
+        return bool(urls) and not filter_unseen_urls(urls, memory_path=memory_path)["unseen"]
+
+    def _renumber(story: dict[str, Any], number: int) -> dict[str, Any]:
+        # Citations in the story's HTML are keyed "issue:story:link", so they must move with it.
+        out = {**story, "number": str(number)}
+        for key, value in story.items():
+            if key.endswith("_html") and isinstance(value, str):
+                out[key] = re.sub(r'(data-cite-ref="[^":]*:)[^":]*(:)', rf"\g<1>{number}\g<2>", value)
+        return out
+
+    dropped: list[str] = []
+    editions: list[dict[str, Any]] = []
+    for ed in bundle.get("editions") or []:
+        kept: list[dict[str, Any]] = []
+        for st in ed.get("stories") or []:
+            if _all_seen(st):
+                dropped.append(_strip_html(str(st.get("headline") or "")))
+                continue
+            kept.append(_renumber(st, len(kept) + 1))
+        # The source list credits each link to the first story that cites it, so rebuild it:
+        # a dropped story may have held the credit for a link that a kept story also uses.
+        story_numbers = {str(st.get("number")) for st in ed.get("stories") or []}
+        by_url: dict[str, dict[str, Any]] = {}
+        for st in kept:
+            for lk in st.get("links") or []:
+                by_url.setdefault(str(lk.get("url")), {**lk, "story_number": st["number"]})
+        for src in ed.get("sources") or []:
+            if str(src.get("story_number")) not in story_numbers:
+                by_url.setdefault(str(src.get("url")), src)
+        sources = list(by_url.values())
+        editions.append(
+            {
+                **ed,
+                "stories": kept,
+                "story_count": len(kept),
+                "sources": sources,
+                "source_count": len(sources),
+                "total_read_minutes": sum(int(st.get("read_minutes") or 1) for st in kept),
+            }
+        )
+    return {**bundle, "editions": editions}, dropped
 
 
 def is_seen_or_duplicate(
