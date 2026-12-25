@@ -9,6 +9,8 @@ out/
 *.local.json
 .broadsheet.json
 profile.local.json
+.firebaserc
+firebase-applet-config.json
 evals/results/
 evals/private_corpus/
 

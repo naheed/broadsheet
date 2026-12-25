@@ -366,6 +366,46 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         finally:
             page.close()
 
+    def test_v2_account_linked_persistent_save_button_calls_host_tool(self) -> None:
+        page, errors = self._open_widget(
+            {
+                "structuredContent": {
+                    "theme": "editorial",
+                    "account_linked": True,
+                    "bundle": self._rich_bundle(),
+                }
+            },
+            width=700,
+            bridge="openai",
+        )
+        try:
+            self.assertEqual(errors, [])
+            s1 = page.locator("#story-1")
+            save_btn = s1.locator(".bs-save-btn")
+            self.assertEqual(save_btn.count(), 1)
+            self.assertEqual(save_btn.get_attribute("aria-pressed"), "false")
+
+            page.evaluate(
+                """() => {
+                    window.__savedCalls = [];
+                    window.openai = window.openai || {};
+                    window.openai.callTool = (name, args) => {
+                        window.__savedCalls.push({ name, args });
+                        return Promise.resolve({ ok: true });
+                    };
+                }"""
+            )
+            save_btn.click()
+            page.wait_for_function("() => window.__savedCalls && window.__savedCalls.length === 1")
+            calls = page.evaluate("() => window.__savedCalls")
+            self.assertEqual(calls[0]["name"], "broadsheet_save_dispatch")
+            self.assertTrue(bool(calls[0]["args"]["story"]["headline"]))
+            self.assertEqual(s1.locator(".bs-save-btn.is-saved").count(), 1)
+            self.assertEqual(s1.locator(".bs-save-btn").get_attribute("aria-pressed"), "true")
+            self.assertIn("SAVED", s1.locator(".bs-save-btn").inner_text().upper())
+        finally:
+            page.close()
+
     def test_v2_all_three_modes_across_mobile_split_and_fullscreen_viewports(self) -> None:
         bundle = self._rich_bundle()
         modes = ["brief", "editorial", "in-depth"]

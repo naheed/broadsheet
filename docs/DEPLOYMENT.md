@@ -90,6 +90,13 @@ For the full list of controls, see the [security model](SECURITY.md).
 | `BROADSHEET_VERIFY_PATH` | Not set | A path that returns a verification token as plain text, such as `/.well-known/openai-apps-challenge`. |
 | `BROADSHEET_VERIFY_TOKEN` | Not set | The token to return at `BROADSHEET_VERIFY_PATH`. |
 | `BROADSHEET_GOOGLE_CONNECTED_APPS_TOKENS` | Not set | Google domain verification tokens, separated by commas. The server returns them as JSON at `/.well-known/google-connected-apps`. |
+| `BROADSHEET_FIRESTORE_PROJECT` | Not set | Optional GCP project ID to enable `/mcp/v2` authenticated cloud memory (requires `BROADSHEET_OAUTH_CSRF_SECRET`). |
+| `BROADSHEET_FIRESTORE_DB` | `broadsheet-db` | Named Firestore database ID used by `/mcp/v2`. |
+| `BROADSHEET_OAUTH_ISSUER` | `https://broadsheet-mcp.cloud.run` | Public HTTPS issuer URL advertised in RFC 9728 / RFC 8414 OAuth metadata for `/mcp/v2`. |
+| `BROADSHEET_OAUTH_CSRF_SECRET` | Not set | Secret Manager–mounted random secret (32+ chars) used to HMAC-sign `/oauth/authorize` consent transactions. Never store in plaintext. |
+| `BROADSHEET_FIREBASE_API_KEY` | Not set | Firebase Web App API key used by the `/oauth/authorize` Google Sign-In page and server-side `accounts:lookup` token verification. |
+| `BROADSHEET_FIREBASE_AUTH_DOMAIN` | `<project>.firebaseapp.com` | Firebase Auth domain for Google Sign-In popup/redirect flows on `/oauth/authorize`. |
+| `BROADSHEET_OAUTH_ALLOWED_REDIRECT_HOSTS` | Not set | Optional comma-separated extra redirect hosts allowed during RFC 7591 client registration (no wildcards). |
 
 ## Rate limits for shared assistant addresses
 

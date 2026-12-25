@@ -813,6 +813,24 @@
       font-size: 13.5px;
       color: var(--muted);
     }
+    .bs-save-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 0;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .bs-save-btn:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+    .bs-save-btn.is-saved { color: var(--accent); }
+    .bs-save-btn:disabled { opacity: 0.6; cursor: default; text-decoration: none; }
     @media (max-width: 560px) {
       .bs-timeline-row { grid-template-columns: 1fr; gap: 2px; }
     }
@@ -883,9 +901,15 @@
         theme: "editorial",
         mode: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
         modeExplicit: false,
+        accountLinked: false,
         expanded: new Set(),
         deeperExpanded: new Set(),
-        arcExpanded: new Set()
+        arcExpanded: new Set(),
+        savedKeys: new Set(),
+        savingKeys: new Set(),
+        storyByKey: new Map(),
+        pendingSaveRpc: new Map(),
+        nextRpcId: 100
       };
 
       function esc(str) {
@@ -1199,6 +1223,16 @@
             </button>
           `);
         }
+        if (state.accountLinked) {
+          const isSaved = state.savedKeys.has(key);
+          const isSaving = state.savingKeys.has(key);
+          const saveLabel = isSaving ? "Saving&hellip;" : (isSaved ? "Saved &#10003;" : "Save");
+          railBtns.push(`
+            <button class="bs-save-btn${isSaved ? " is-saved" : ""}" data-save="${esc(key)}" type="button" aria-pressed="${isSaved ? "true" : "false"}"${isSaving ? " disabled" : ""}>
+              ${saveLabel}
+            </button>
+          `);
+        }
         const actionRailHtml = railBtns.length ? `<div class="bs-action-rail">${railBtns.join("")}</div>` : "";
         const arcPanelHtml = (arcObj && isArcOpen) ? `
           <div class="bs-arc-panel">
@@ -1248,6 +1282,60 @@
         `;
       }
 
+      function saveStoryToDesk(key) {
+        if (!state.accountLinked || state.savingKeys.has(key)) return;
+        const entry = state.storyByKey.get(key);
+        if (!entry || !entry.st) return;
+        const st = entry.st;
+        const toolArgs = {
+          story: {
+            headline: String(st.headline || ""),
+            rubric: String(st.rubric || ""),
+            tldr: plainText(st.tldr_html || ""),
+            why: plainText(st.why_html || ""),
+            stats: Array.isArray(st.stats) ? st.stats : [],
+            links: Array.isArray(st.links) ? st.links : [],
+            arc: String(st.arc || ""),
+            arc_id: String(st.arc_id || "")
+          },
+          issue_date: String(entry.issueDate || ""),
+          arc_title: String(st.arc || "")
+        };
+        if (window.openai && typeof window.openai.callTool === "function") {
+          state.savingKeys.add(key);
+          render();
+          Promise.resolve(window.openai.callTool("broadsheet_save_dispatch", toolArgs))
+            .then(() => {
+              state.savingKeys.delete(key);
+              state.savedKeys.add(key);
+              render();
+            })
+            .catch(() => {
+              state.savingKeys.delete(key);
+              render();
+            });
+          return;
+        }
+        if (window.parent && window.parent !== window) {
+          const rpcId = state.nextRpcId++;
+          state.savingKeys.add(key);
+          state.pendingSaveRpc.set(rpcId, key);
+          render();
+          window.parent.postMessage({
+            jsonrpc: "2.0",
+            id: rpcId,
+            method: "tools/call",
+            params: {
+              name: "broadsheet_save_dispatch",
+              arguments: toolArgs
+            }
+          }, "*");
+          return;
+        }
+        state.savedKeys.add(key);
+        render();
+      }
+
       function render() {
         applySurface();
 
@@ -1270,6 +1358,7 @@
         const sub = String(state.bundle.subtitle || "");
         const lens = String(state.bundle.reader_lens || "Strategic Lens");
 
+        state.storyByKey.clear();
         let rolledEntries = [];
         let devEntries = [];
         let alsoEntries = [];
@@ -1277,6 +1366,7 @@
           const seenArc = new Set();
           editions.forEach(edition => {
             const eNum = edition.issue_number || 1;
+            const eDate = String(edition.date_iso || "");
             (Array.isArray(edition.stories) ? edition.stories : []).forEach(st => {
               const arcObj = resolveArcForStory(st);
               const dedupKey = (arcObj && arcObj.arc_id) || String((st && st.arc_id) || "").trim() || (st && st.arc ? slugifyArc(st.arc) : "");
@@ -1284,6 +1374,8 @@
                 if (seenArc.has(dedupKey)) return;
                 seenArc.add(dedupKey);
               }
+              const sNum = st && st.number != null ? st.number : 1;
+              state.storyByKey.set(`${eNum}:${sNum}`, { st, issueDate: eDate });
               const entry = { st, issueNum: eNum, arcObj };
               if (arcObj) devEntries.push(entry);
               else alsoEntries.push(entry);
@@ -1291,11 +1383,16 @@
           });
           rolledEntries = [...devEntries, ...alsoEntries];
         } else {
-          rolledEntries = (Array.isArray(ed.stories) ? ed.stories : []).map(st => ({
-            st,
-            issueNum,
-            arcObj: resolveArcForStory(st)
-          }));
+          const eDate = String(ed.date_iso || "");
+          rolledEntries = (Array.isArray(ed.stories) ? ed.stories : []).map(st => {
+            const sNum = st && st.number != null ? st.number : 1;
+            state.storyByKey.set(`${issueNum}:${sNum}`, { st, issueDate: eDate });
+            return {
+              st,
+              issueNum,
+              arcObj: resolveArcForStory(st)
+            };
+          });
         }
 
         const allStories = rolledEntries.map(e => e.st);
@@ -1417,6 +1514,12 @@
           });
         });
 
+        root.querySelectorAll("[data-save]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            saveStoryToDesk(btn.dataset.save);
+          });
+        });
+
         root.querySelectorAll("[data-deeper-toggle]").forEach(btn => {
           btn.addEventListener("click", () => {
             const k = btn.dataset.deeperToggle;
@@ -1505,6 +1608,7 @@
       function ingestPayload(payload) {
         const sc = extractToolObject(payload);
         if (!sc) return;
+        state.accountLinked = Boolean(sc.account_linked === true);
         const incomingTheme = sc.theme || (sc.bundle && sc.bundle.theme);
         if (incomingTheme && VALID_THEMES.has(incomingTheme)) {
           state.theme = incomingTheme;
@@ -1514,12 +1618,16 @@
           state.expanded.clear();
           state.deeperExpanded.clear();
           state.arcExpanded.clear();
+          state.savedKeys.clear();
+          state.savingKeys.clear();
           render();
         } else if (Array.isArray(sc.editions)) {
           state.bundle = sc;
           state.expanded.clear();
           state.deeperExpanded.clear();
           state.arcExpanded.clear();
+          state.savedKeys.clear();
+          state.savingKeys.clear();
           render();
         } else if (incomingTheme && VALID_THEMES.has(incomingTheme)) {
           render();
@@ -1573,7 +1681,15 @@
         const data = event.data;
         if (!data || typeof data !== "object") return;
         if (data.jsonrpc === "2.0") {
-          if (data.method === "ui/notifications/tool-result" && data.params) {
+          if (data.id != null && state.pendingSaveRpc.has(data.id)) {
+            const savedKey = state.pendingSaveRpc.get(data.id);
+            state.pendingSaveRpc.delete(data.id);
+            state.savingKeys.delete(savedKey);
+            if (!data.error && !(data.result && data.result.isError)) {
+              state.savedKeys.add(savedKey);
+            }
+            render();
+          } else if (data.method === "ui/notifications/tool-result" && data.params) {
             ingestPayload(data.params);
           } else if (data.method === "ui/notifications/host-context-changed" && data.params) {
             if (data.params.theme === "dark" || data.params.theme === "light") {

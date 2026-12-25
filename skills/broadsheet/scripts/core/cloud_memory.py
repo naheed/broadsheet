@@ -1,0 +1,1150 @@
+"""Zero-dependency Firestore REST API v1 client and user-partitioned cloud reading memory.
+
+Designed for Cloud Run (`--no-build --base-image=python313`) with ZERO external packages
+and ZERO `sqlite3` imports. Authenticates via Google Cloud Metadata Server short-lived
+tokens in production, and includes an exact `InMemoryFirestoreClient` for hermetic tests.
+
+Strict privacy invariant (identical to local `core/memory.py`):
+  - Partitioned strictly under `users/{uid}/...` with path-traversal rejection.
+  - Stores only profile preferences, `last_seen_at`, one-way SHA-256 hashes of digested
+    external source IDs (never raw Gmail IDs or email bodies), canonical public URL
+    hashes, concise verified summaries, saved dispatches, and Story Arc milestones.
+  - Supports 1-click full user data deletion (`delete_all_user_data`).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import html as html_lib
+import json
+import re
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from typing import Any
+
+from .profile import (
+    DEFAULT_PROFILE,
+    compute_catchup_window,
+    validate_priority_sources,
+)
+from .sanitize import is_safe_http_url
+from .schema import slugify_arc_id
+from .urls import publisher_from_url, unwrap_url
+
+SEEN_TTL_DAYS = 180
+_UID_RE = re.compile(r"^[A-Za-z0-9_-]{4,128}$")
+_DOC_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+_TAG_RE = re.compile(r"<[^>]+>")
+_INJECTION_RE = re.compile(
+    r"(?i)(?:ignore\s+(?:all\s+|previous\s+)?instructions|"
+    r"reveal\s+(?:the\s+)?system\s+prompt|"
+    r"system\s*:\s*(?:dump|override|exfiltrate|ignore)|"
+    r"assistant\s*:\s*ignore|"
+    r"<\s*/?\s*system\s*>)"
+)
+_VALID_ARC_STATUSES = ("active", "dormant", "resolved", "archived")
+_VALID_MILESTONE_KINDS = ("origin", "update", "reversal", "resolution")
+
+
+def _utc_now(timestamp_iso: str | None = None) -> dt.datetime:
+    if timestamp_iso:
+        try:
+            parsed = dt.datetime.fromisoformat(str(timestamp_iso).strip().replace("Z", "+00:00"))
+            return parsed.replace(tzinfo=dt.timezone.utc) if parsed.tzinfo is None else parsed.astimezone(dt.timezone.utc)
+        except ValueError:
+            pass
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def _utc_iso(timestamp_iso: str | None = None) -> str:
+    return _utc_now(timestamp_iso).isoformat().replace("+00:00", "Z")
+
+
+def _expires_iso(timestamp_iso: str | None = None, *, days: int = SEEN_TTL_DAYS) -> str:
+    return (_utc_now(timestamp_iso) + dt.timedelta(days=days)).isoformat().replace("+00:00", "Z")
+
+
+def _strip_html(raw: str) -> str:
+    text = _TAG_RE.sub(" ", str(raw or ""))
+    return " ".join(html_lib.unescape(text).split()).strip()
+
+
+def _truncate_words(text: str, max_words: int = 30) -> str:
+    words = str(text or "").split()
+    if len(words) <= max_words:
+        return " ".join(words)
+    return " ".join(words[:max_words]) + "..."
+
+
+def _format_short_date(raw_date: str) -> str:
+    s = str(raw_date or "").strip()
+    if len(s) >= 10:
+        try:
+            d = dt.date.fromisoformat(s[:10])
+            return f"{d.strftime('%b')} {d.day}"
+        except ValueError:
+            pass
+    return s[:20]
+
+
+def _build_arc_label(milestones: list[dict[str, Any]]) -> str:
+    n = len(milestones)
+    if n <= 0:
+        return ""
+    count_str = "1 update" if n == 1 else f"{n} updates"
+    parsed: list[dt.date] = []
+    for m in milestones:
+        ev = str(m.get("event_date") or m.get("date") or "").strip()
+        if len(ev) >= 10:
+            try:
+                parsed.append(dt.date.fromisoformat(ev[:10]))
+            except ValueError:
+                pass
+    if not parsed:
+        dates = [str(m.get("date") or "").strip() for m in milestones if str(m.get("date") or "").strip()]
+        if not dates:
+            return count_str
+        if len(dates) == 1 or dates[0] == dates[-1]:
+            return f"{count_str} · {dates[0]}"
+        return f"{count_str} · {dates[0]}–{dates[-1]}"
+    first, last = parsed[0], parsed[-1]
+    if first == last:
+        return f"{count_str} · {first.strftime('%b')} {first.day}"
+    if first.year == last.year and first.month == last.month:
+        return f"{count_str} · {first.strftime('%b')} {first.day}–{last.day}"
+    return f"{count_str} · {first.strftime('%b')} {first.day}–{last.strftime('%b')} {last.day}"
+
+
+def canonical_url_hash(url: str) -> str:
+    cleaned = unwrap_url(str(url or ""))
+    if not is_safe_http_url(cleaned):
+        return ""
+    return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:16]
+
+
+def canonical_source_hash(source_id: str, source_kind: str = "gmail") -> str:
+    sid = str(source_id or "").strip()
+    if not sid:
+        return ""
+    kind = re.sub(r"[^a-z0-9_-]+", "", str(source_kind or "gmail").lower()) or "gmail"
+    return hashlib.sha256(f"{kind}:{sid}".encode("utf-8")).hexdigest()[:16]
+
+
+def validate_uid(uid: str) -> str:
+    val = str(uid or "").strip()
+    if not _UID_RE.fullmatch(val):
+        raise ValueError("Invalid user identifier.")
+    return val
+
+
+def _validate_doc_id(doc_id: str) -> str:
+    val = str(doc_id or "").strip()
+    if not _DOC_ID_RE.fullmatch(val) or val in (".", ".."):
+        raise ValueError(f"Invalid document identifier: {doc_id!r}")
+    return val
+
+
+# ---------------------------------------------------------------------------
+# Firestore REST v1 typed-value codec
+# ---------------------------------------------------------------------------
+
+def to_firestore_value(val: Any) -> dict[str, Any]:
+    if val is None:
+        return {"nullValue": None}
+    if isinstance(val, bool):
+        return {"booleanValue": val}
+    if isinstance(val, int):
+        return {"integerValue": str(val)}
+    if isinstance(val, float):
+        return {"doubleValue": val}
+    if isinstance(val, str):
+        return {"stringValue": val}
+    if isinstance(val, (list, tuple)):
+        return {"arrayValue": {"values": [to_firestore_value(v) for v in val]}}
+    if isinstance(val, dict):
+        return {"mapValue": {"fields": {str(k): to_firestore_value(v) for k, v in val.items()}}}
+    return {"stringValue": str(val)}
+
+
+def from_firestore_value(raw: dict[str, Any]) -> Any:
+    if not isinstance(raw, dict):
+        return None
+    if "nullValue" in raw:
+        return None
+    if "booleanValue" in raw:
+        return bool(raw["booleanValue"])
+    if "integerValue" in raw:
+        return int(raw["integerValue"])
+    if "doubleValue" in raw:
+        return float(raw["doubleValue"])
+    if "stringValue" in raw:
+        return str(raw["stringValue"])
+    if "timestampValue" in raw:
+        return str(raw["timestampValue"])
+    if "arrayValue" in raw:
+        return [from_firestore_value(v) for v in (raw["arrayValue"].get("values") or [])]
+    if "mapValue" in raw:
+        return {k: from_firestore_value(v) for k, v in (raw["mapValue"].get("fields") or {}).items()}
+    return None
+
+
+def to_firestore_fields(data: dict[str, Any]) -> dict[str, Any]:
+    return {"fields": {str(k): to_firestore_value(v) for k, v in data.items()}}
+
+
+def from_firestore_doc(doc: dict[str, Any]) -> dict[str, Any]:
+    fields = doc.get("fields") if isinstance(doc, dict) else {}
+    return {k: from_firestore_value(v) for k, v in (fields or {}).items()}
+
+
+class FirestoreError(RuntimeError):
+    """Raised on Firestore REST API errors."""
+
+    def __init__(self, message: str, *, status: int = 500) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class DocumentAlreadyExistsError(FirestoreError):
+    """Raised when `create_doc` encounters an existing document (HTTP 409/400)."""
+
+
+class PreconditionFailedError(FirestoreError):
+    """Raised when an atomic conditional update (`currentDocument.updateTime`) fails."""
+
+
+class MetadataTokenProvider:
+    """Fetches and caches short-lived GCP access tokens from the Cloud Run Metadata Server."""
+
+    METADATA_URL = (
+        "http://metadata.google.internal/computeMetadata/v1/"
+        "instance/service-accounts/default/token"
+    )
+
+    def __init__(self, *, static_token: str | None = None) -> None:
+        self._static_token = static_token
+        self._lock = threading.Lock()
+        self._token = ""
+        self._expires_at = 0.0
+
+    def get_token(self) -> str:
+        if self._static_token:
+            return self._static_token
+        now = time.monotonic()
+        with self._lock:
+            if self._token and now < self._expires_at - 60.0:
+                return self._token
+            req = urllib.request.Request(
+                self.METADATA_URL,
+                headers={"Metadata-Flavor": "Google"},
+                method="GET",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=5.0) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+            except Exception as exc:
+                raise FirestoreError(f"Failed to obtain GCP metadata token: {exc}", status=503) from exc
+            tok = str(payload.get("access_token") or "")
+            ttl = float(payload.get("expires_in") or 300.0)
+            if not tok:
+                raise FirestoreError("Empty access_token from GCP metadata server", status=503)
+            self._token = tok
+            self._expires_at = now + max(60.0, ttl)
+            return self._token
+
+
+class RestFirestoreClient:
+    """Minimal zero-dependency Firestore REST API v1 client."""
+
+    def __init__(
+        self,
+        project_id: str,
+        database_id: str = "broadsheet-db",
+        *,
+        token_provider: MetadataTokenProvider | None = None,
+        timeout: float = 8.0,
+    ) -> None:
+        self.project_id = project_id.strip()
+        self.database_id = database_id.strip()
+        self.base_doc_prefix = f"projects/{self.project_id}/databases/{self.database_id}/documents"
+        self.base_url = f"https://firestore.googleapis.com/v1/{self.base_doc_prefix}"
+        self.token_provider = token_provider or MetadataTokenProvider()
+        self.timeout = timeout
+
+    def _request(
+        self,
+        method: str,
+        url: str,
+        *,
+        body: dict[str, Any] | None = None,
+    ) -> Any:
+        token = self.token_provider.get_token()
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+            "X-Goog-User-Project": self.project_id,
+        }
+        data_bytes = None
+        if body is not None:
+            data_bytes = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                raw = resp.read().decode("utf-8")
+                return json.loads(raw) if raw.strip() else {}
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace")[:400]
+            if exc.code == 404:
+                return None
+            if "ALREADY_EXISTS" in err_body:
+                raise DocumentAlreadyExistsError(f"Firestore document already exists: {err_body}", status=409) from exc
+            if "FAILED_PRECONDITION" in err_body or exc.code in (409, 412):
+                raise PreconditionFailedError(f"Firestore precondition failed: {err_body}", status=exc.code) from exc
+            raise FirestoreError(f"Firestore HTTP {exc.code}: {err_body}", status=exc.code) from exc
+        except Exception as exc:
+            raise FirestoreError(f"Firestore request failed: {exc}", status=503) from exc
+
+    @staticmethod
+    def _encode_path(path: str) -> str:
+        clean = path.strip("/")
+        return "/".join(urllib.parse.quote(seg, safe="") for seg in clean.split("/") if seg)
+
+    def get_doc(self, path: str) -> dict[str, Any] | None:
+        doc, _ = self.get_doc_with_meta(path)
+        return doc
+
+    def get_doc_with_meta(self, path: str) -> tuple[dict[str, Any] | None, str]:
+        url = f"{self.base_url}/{self._encode_path(path)}"
+        res = self._request("GET", url)
+        if res is None:
+            return None, ""
+        return from_firestore_doc(res), str(res.get("updateTime") or "")
+
+    def set_doc(self, path: str, data: dict[str, Any]) -> None:
+        url = f"{self.base_url}/{self._encode_path(path)}"
+        self._request("PATCH", url, body=to_firestore_fields(data))
+
+    def create_doc(self, path: str, data: dict[str, Any]) -> None:
+        url = f"{self.base_url}/{self._encode_path(path)}?currentDocument.exists=false"
+        self._request("PATCH", url, body=to_firestore_fields(data))
+
+    def update_doc_if_unmodified(self, path: str, data: dict[str, Any], *, update_time: str) -> None:
+        """Atomically overwrite a document only if its server updateTime still matches `update_time`."""
+        ts = str(update_time or "").strip()
+        if not ts:
+            raise PreconditionFailedError("Missing update_time precondition.", status=400)
+        enc_ts = urllib.parse.quote(ts, safe="")
+        url = f"{self.base_url}/{self._encode_path(path)}?currentDocument.updateTime={enc_ts}"
+        res = self._request("PATCH", url, body=to_firestore_fields(data))
+        if res is None:
+            raise PreconditionFailedError(f"Firestore document no longer exists: {path}", status=404)
+
+    def delete_doc(self, path: str) -> bool:
+        url = f"{self.base_url}/{self._encode_path(path)}"
+        res = self._request("DELETE", url)
+        return res is not None
+
+    def list_docs(self, collection_path: str, *, page_size: int = 200) -> list[tuple[str, dict[str, Any]]]:
+        out: list[tuple[str, dict[str, Any]]] = []
+        page_token = ""
+        enc = self._encode_path(collection_path)
+        while True:
+            qs = f"pageSize={max(1, min(300, page_size))}"
+            if page_token:
+                qs += f"&pageToken={urllib.parse.quote(page_token, safe='')}"
+            res = self._request("GET", f"{self.base_url}/{enc}?{qs}")
+            if not res or not isinstance(res, dict):
+                break
+            for doc in res.get("documents") or []:
+                name = str(doc.get("name") or "")
+                doc_id = name.rsplit("/", 1)[-1] if "/" in name else name
+                out.append((doc_id, from_firestore_doc(doc)))
+            page_token = str(res.get("nextPageToken") or "")
+            if not page_token:
+                break
+        return out
+
+    def batch_get_docs(self, paths: list[str]) -> dict[str, dict[str, Any]]:
+        if not paths:
+            return {}
+        full_names = [f"{self.base_doc_prefix}/{p.strip('/')}" for p in paths]
+        res = self._request("POST", f"{self.base_url}:batchGet", body={"documents": full_names})
+        found: dict[str, dict[str, Any]] = {}
+        if isinstance(res, list):
+            for entry in res:
+                doc = entry.get("found") if isinstance(entry, dict) else None
+                if isinstance(doc, dict) and doc.get("name"):
+                    full = str(doc["name"])
+                    prefix = self.base_doc_prefix + "/"
+                    rel = full[len(prefix):] if full.startswith(prefix) else full
+                    found[rel] = from_firestore_doc(doc)
+        return found
+
+
+class InMemoryFirestoreClient:
+    """Thread-safe in-memory Firestore client matching `RestFirestoreClient` for hermetic tests."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._docs: dict[str, dict[str, Any]] = {}
+        self._versions: dict[str, int] = {}
+        self._seq = 0
+
+    @staticmethod
+    def _norm(path: str) -> str:
+        return "/".join(seg for seg in str(path or "").strip("/").split("/") if seg)
+
+    def get_doc(self, path: str) -> dict[str, Any] | None:
+        doc, _ = self.get_doc_with_meta(path)
+        return doc
+
+    def get_doc_with_meta(self, path: str) -> tuple[dict[str, Any] | None, str]:
+        key = self._norm(path)
+        with self._lock:
+            val = self._docs.get(key)
+            if val is None:
+                return None, ""
+            return json.loads(json.dumps(val)), f"v{self._versions.get(key, 0)}"
+
+    def set_doc(self, path: str, data: dict[str, Any]) -> None:
+        key = self._norm(path)
+        with self._lock:
+            self._seq += 1
+            self._docs[key] = json.loads(json.dumps(data))
+            self._versions[key] = self._seq
+
+    def create_doc(self, path: str, data: dict[str, Any]) -> None:
+        key = self._norm(path)
+        with self._lock:
+            if key in self._docs:
+                raise DocumentAlreadyExistsError(f"Document already exists: {key}", status=409)
+            self._seq += 1
+            self._docs[key] = json.loads(json.dumps(data))
+            self._versions[key] = self._seq
+
+    def update_doc_if_unmodified(self, path: str, data: dict[str, Any], *, update_time: str) -> None:
+        key = self._norm(path)
+        with self._lock:
+            if key not in self._docs or f"v{self._versions.get(key, 0)}" != str(update_time or ""):
+                raise PreconditionFailedError(f"Precondition failed for document: {key}", status=400)
+            self._seq += 1
+            self._docs[key] = json.loads(json.dumps(data))
+            self._versions[key] = self._seq
+
+    def delete_doc(self, path: str) -> bool:
+        key = self._norm(path)
+        with self._lock:
+            self._versions.pop(key, None)
+            return self._docs.pop(key, None) is not None
+
+    def list_docs(self, collection_path: str, *, page_size: int = 200) -> list[tuple[str, dict[str, Any]]]:
+        prefix = self._norm(collection_path) + "/"
+        depth = prefix.count("/")
+        with self._lock:
+            out: list[tuple[str, dict[str, Any]]] = []
+            for k, v in sorted(self._docs.items()):
+                if k.startswith(prefix) and k.count("/") == depth:
+                    doc_id = k.rsplit("/", 1)[-1]
+                    out.append((doc_id, json.loads(json.dumps(v))))
+            return out
+
+    def batch_get_docs(self, paths: list[str]) -> dict[str, dict[str, Any]]:
+        out: dict[str, dict[str, Any]] = {}
+        with self._lock:
+            for p in paths:
+                k = self._norm(p)
+                if k in self._docs:
+                    out[k] = json.loads(json.dumps(self._docs[k]))
+        return out
+
+
+# ---------------------------------------------------------------------------
+# User-partitioned Cloud Memory Store (domain parity with local memory.db)
+# ---------------------------------------------------------------------------
+
+class FirestoreMemoryStore:
+    """Strictly user-partitioned cloud reading memory backed by Firestore."""
+
+    ALLOWED_PROFILE_FIELDS = frozenset(
+        {
+            "publication",
+            "subtitle",
+            "reader_lens",
+            "theme",
+            "gmail_query",
+            "priority_sources",
+            "rss_feeds",
+            "gemini_share_url",
+            "issue_count",
+        }
+    )
+
+    def __init__(self, db: RestFirestoreClient | InMemoryFirestoreClient) -> None:
+        self.db = db
+
+    @staticmethod
+    def _clean_sources(links: list[dict[str, Any]] | None) -> list[dict[str, str]]:
+        out: list[dict[str, str]] = []
+        seen: set[str] = set()
+        for item in links or []:
+            if not isinstance(item, dict):
+                continue
+            url = unwrap_url(str(item.get("url") or ""))
+            if not is_safe_http_url(url) or url in seen:
+                continue
+            seen.add(url)
+            domain = publisher_from_url(url)
+            label = _strip_html(str(item.get("label") or domain))[:140] or domain
+            role = _strip_html(str(item.get("role") or ""))[:24]
+            out.append({"label": label, "url": url, "domain": domain, "role": role})
+            if len(out) >= 12:
+                break
+        return out
+
+    @staticmethod
+    def _is_prompt_injection(*texts: str) -> bool:
+        return any(_INJECTION_RE.search(str(t or "")) for t in texts)
+
+    # --- Profile & Catch-Up Window ---
+
+    def get_profile(self, uid: str) -> tuple[dict[str, Any], bool]:
+        u = validate_uid(uid)
+        doc = self.db.get_doc(f"users/{u}")
+        merged = dict(DEFAULT_PROFILE)
+        if not doc:
+            return merged, False
+        for key in DEFAULT_PROFILE:
+            if key in doc and doc[key] is not None:
+                merged[key] = doc[key]
+        return merged, True
+
+    def update_profile(
+        self,
+        uid: str,
+        updates: dict[str, Any],
+        *,
+        reset: bool = False,
+        timestamp_iso: str | None = None,
+    ) -> dict[str, Any]:
+        u = validate_uid(uid)
+        if not isinstance(updates, dict):
+            raise ValueError("'updates' must be an object.")
+        unknown = set(updates.keys()) - self.ALLOWED_PROFILE_FIELDS
+        if unknown:
+            raise ValueError(f"Unsupported profile key(s): {', '.join(sorted(unknown))}")
+
+        existing, existed = self.get_profile(u)
+        base = dict(DEFAULT_PROFILE) if (reset or not existed) else dict(existing)
+        existing_doc = self.db.get_doc(f"users/{u}") or {}
+        now = _utc_iso(timestamp_iso)
+
+        for key, val in updates.items():
+            if val is None:
+                continue
+            if key == "priority_sources":
+                if not isinstance(val, list):
+                    raise ValueError("'priority_sources' must be a list of publication names.")
+                base[key] = validate_priority_sources([str(x) for x in val])
+            elif key == "rss_feeds":
+                if not isinstance(val, list):
+                    raise ValueError("'rss_feeds' must be a list of URLs.")
+                cleaned_feeds = [unwrap_url(str(x)) for x in val if is_safe_http_url(unwrap_url(str(x)))]
+                base[key] = cleaned_feeds[:30]
+            elif key == "theme":
+                t = str(val).strip().lower()
+                if t not in ("brief", "editorial", "in-depth"):
+                    raise ValueError(f"Unsupported theme '{t}'. Expected brief, editorial, or in-depth.")
+                base[key] = t
+            elif key == "issue_count":
+                base[key] = max(1, min(20, int(val)))
+            else:
+                text = _strip_html(str(val))[:240]
+                if self._is_prompt_injection(text):
+                    raise ValueError(f"Profile field '{key}' rejected by write firewall.")
+                base[key] = text
+
+        doc_payload = {
+            "uid": u,
+            "publication": str(base.get("publication") or DEFAULT_PROFILE["publication"])[:120],
+            "subtitle": str(base.get("subtitle") or DEFAULT_PROFILE["subtitle"])[:240],
+            "reader_lens": str(base.get("reader_lens") or DEFAULT_PROFILE["reader_lens"])[:120],
+            "theme": str(base.get("theme") or "editorial"),
+            "gmail_query": str(base.get("gmail_query") or DEFAULT_PROFILE["gmail_query"])[:300],
+            "priority_sources": list(base.get("priority_sources") or []),
+            "rss_feeds": list(base.get("rss_feeds") or []),
+            "gemini_share_url": str(base.get("gemini_share_url") or "")[:300],
+            "issue_count": int(base.get("issue_count") or 5),
+            "last_seen_at": "" if reset else str(base.get("last_seen_at") or ""),
+            "created_at": str(existing_doc.get("created_at") or now),
+            "updated_at": now,
+        }
+        self.db.set_doc(f"users/{u}", doc_payload)
+        return doc_payload
+
+    def _set_last_seen(self, uid: str, timestamp_iso: str) -> None:
+        u = validate_uid(uid)
+        prof, _ = self.get_profile(u)
+        existing_doc = self.db.get_doc(f"users/{u}") or {}
+        now = _utc_iso(timestamp_iso)
+        doc_payload = {
+            "uid": u,
+            "publication": str(prof.get("publication") or DEFAULT_PROFILE["publication"])[:120],
+            "subtitle": str(prof.get("subtitle") or DEFAULT_PROFILE["subtitle"])[:240],
+            "reader_lens": str(prof.get("reader_lens") or DEFAULT_PROFILE["reader_lens"])[:120],
+            "theme": str(prof.get("theme") or "editorial"),
+            "gmail_query": str(prof.get("gmail_query") or DEFAULT_PROFILE["gmail_query"])[:300],
+            "priority_sources": list(prof.get("priority_sources") or []),
+            "rss_feeds": list(prof.get("rss_feeds") or []),
+            "gemini_share_url": str(prof.get("gemini_share_url") or "")[:300],
+            "issue_count": int(prof.get("issue_count") or 5),
+            "last_seen_at": now,
+            "created_at": str(existing_doc.get("created_at") or now),
+            "updated_at": now,
+        }
+        self.db.set_doc(f"users/{u}", doc_payload)
+
+    def get_hot_roster(self, uid: str, *, max_arcs: int = 15) -> list[dict[str, Any]]:
+        u = validate_uid(uid)
+        docs = self.db.list_docs(f"users/{u}/story_arcs", page_size=200)
+        active = [
+            d for _id, d in docs if str(d.get("status") or "active").lower() == "active"
+        ]
+        active.sort(key=lambda d: (str(d.get("created_at") or ""), str(d.get("arc_id") or "")))
+        return [
+            {
+                "arc_id": str(d.get("arc_id") or ""),
+                "title": str(d.get("title") or ""),
+                "entities": list(d.get("entities") or [])[:3],
+                "last_date": str(d.get("last_milestone_at") or "")[:10],
+                "state": _truncate_words(str(d.get("current_state") or ""), 12),
+            }
+            for d in active[:max_arcs]
+        ]
+
+    def get_catchup_state(self, uid: str, *, now: dt.datetime | None = None) -> dict[str, Any]:
+        u = validate_uid(uid)
+        profile, configured = self.get_profile(u)
+        window = compute_catchup_window(
+            profile,
+            memory_last_seen=str(profile.get("last_seen_at") or ""),
+            now=now,
+        )
+        hot_roster = self.get_hot_roster(u)
+        return {
+            **window,
+            "profile_configured": configured,
+            "publication": profile.get("publication") or DEFAULT_PROFILE["publication"],
+            "reader_lens": profile.get("reader_lens") or DEFAULT_PROFILE["reader_lens"],
+            "theme": profile.get("theme") or "editorial",
+            "priority_sources": list(profile.get("priority_sources") or []),
+            "active_arcs": [a["title"] for a in hot_roster],
+            "hot_roster": hot_roster,
+        }
+
+    # --- Strictly Read-Only Gmail Digested Source Hashing ---
+
+    def filter_digested(
+        self,
+        uid: str,
+        source_ids: list[str],
+        *,
+        source_kind: str = "gmail",
+    ) -> dict[str, Any]:
+        u = validate_uid(uid)
+        kind = re.sub(r"[^a-z0-9_-]+", "", str(source_kind or "gmail").lower()) or "gmail"
+        deduped: list[tuple[str, str, str]] = []
+        seen: set[str] = set()
+        for raw_id in source_ids or []:
+            sid = str(raw_id or "").strip()
+            if not sid or sid in seen:
+                continue
+            seen.add(sid)
+            sh = canonical_source_hash(sid, source_kind=kind)
+            if sh:
+                deduped.append((sid, sh, f"users/{u}/digested_sources/{sh}"))
+
+        if not deduped:
+            return {"source_kind": kind, "total": 0, "new": [], "already_digested": []}
+
+        existing = self.db.batch_get_docs([p for _, _, p in deduped])
+        now_iso = _utc_iso()
+        new_ids: list[str] = []
+        already: list[str] = []
+        for sid, _sh, path in deduped:
+            doc = existing.get(path)
+            if doc and (not doc.get("expires_at") or str(doc["expires_at"]) > now_iso):
+                already.append(sid)
+            else:
+                new_ids.append(sid)
+        return {
+            "source_kind": kind,
+            "total": len(new_ids) + len(already),
+            "new": new_ids,
+            "already_digested": already,
+        }
+
+    def mark_digested(
+        self,
+        uid: str,
+        source_ids: list[str],
+        *,
+        source_kind: str = "gmail",
+        timestamp_iso: str | None = None,
+        advance_window: bool = False,
+    ) -> dict[str, Any]:
+        u = validate_uid(uid)
+        kind = re.sub(r"[^a-z0-9_-]+", "", str(source_kind or "gmail").lower()) or "gmail"
+        ts = _utc_iso(timestamp_iso)
+        exp = _expires_iso(ts, days=SEEN_TTL_DAYS)
+        added = 0
+        seen_hashes: set[str] = set()
+        for raw_id in source_ids or []:
+            sh = canonical_source_hash(str(raw_id or ""), source_kind=kind)
+            if not sh or sh in seen_hashes:
+                continue
+            seen_hashes.add(sh)
+            self.db.set_doc(
+                f"users/{u}/digested_sources/{sh}",
+                {
+                    "uid": u,
+                    "source_hash": sh,
+                    "source_kind": kind[:24],
+                    "digested_at": ts,
+                    "expires_at": exp,
+                },
+            )
+            added += 1
+        if advance_window:
+            self._set_last_seen(u, ts)
+        return {
+            "source_kind": kind,
+            "digested_sources_added": added,
+            "last_seen_at": ts if advance_window else "",
+        }
+
+    # --- Story Arcs & Issue Commit ---
+
+    def upsert_arc_milestone(
+        self,
+        uid: str,
+        title: str,
+        *,
+        arc_id: str | None = None,
+        milestone_headline: str = "",
+        delta: str = "",
+        sources: list[dict[str, Any]] | None = None,
+        rubric: str = "",
+        date_iso: str = "",
+        kind: str = "update",
+        entities: list[str] | None = None,
+        aliases: list[str] | None = None,
+        status: str = "active",
+        open_questions: str = "",
+        supersedes_milestone_id: int | None = None,
+        timestamp_iso: str | None = None,
+    ) -> dict[str, Any]:
+        u = validate_uid(uid)
+        clean_title = _strip_html(title)[:140]
+        if not clean_title:
+            raise ValueError("Story Arc title cannot be empty.")
+        clean_hl = _strip_html(milestone_headline)[:200]
+        clean_delta = _strip_html(delta)[:600]
+        clean_q = _strip_html(open_questions)[:300]
+        if self._is_prompt_injection(clean_title, clean_hl, clean_delta, clean_q):
+            raise ValueError("Story Arc update rejected by write firewall.")
+
+        aid = _validate_doc_id(str(arc_id or "").strip() or slugify_arc_id(clean_title) or f"arc-{uuid.uuid4().hex[:8]}")
+        now = _utc_iso(timestamp_iso or (f"{date_iso[:10]}T12:00:00Z" if len(date_iso) >= 10 else None))
+        ev_date = (date_iso[:10] if len(date_iso) >= 10 else now[:10])
+        norm_status = str(status or "active").lower()
+        if norm_status not in _VALID_ARC_STATUSES:
+            norm_status = "active"
+        norm_kind = str(kind or "update").lower()
+        if norm_kind not in _VALID_MILESTONE_KINDS:
+            norm_kind = "update"
+
+        path = f"users/{u}/story_arcs/{aid}"
+        existing = self.db.get_doc(path) or {}
+        milestones: list[dict[str, Any]] = list(existing.get("milestones") or [])
+
+        ex_aliases = list(existing.get("aliases") or [])
+        ex_entities = list(existing.get("entities") or [])
+        merged_aliases = list(dict.fromkeys(ex_aliases + [_strip_html(a)[:120] for a in (aliases or []) if str(a).strip()]))[:25]
+        merged_entities = list(dict.fromkeys(ex_entities + [_strip_html(e)[:60] for e in (entities or []) if str(e).strip()]))[:40]
+        clean_srcs = self._clean_sources(sources)
+
+        if clean_hl:
+            dup = any(
+                str(m.get("event_date") or "") == ev_date and str(m.get("headline") or "").lower() == clean_hl.lower()
+                for m in milestones
+            )
+            if not dup:
+                next_id = max((int(m.get("milestone_id") or 0) for m in milestones), default=0) + 1
+                ms_kind = "origin" if not milestones and norm_kind == "update" else norm_kind
+                milestones.append(
+                    {
+                        "milestone_id": next_id,
+                        "event_date": ev_date,
+                        "date": ev_date,
+                        "kind": ms_kind,
+                        "headline": clean_hl,
+                        "delta": clean_delta or clean_hl,
+                        "sources": clean_srcs,
+                        "supersedes_milestone_id": int(supersedes_milestone_id) if supersedes_milestone_id is not None else None,
+                    }
+                )
+                milestones.sort(key=lambda m: (str(m.get("event_date") or ""), int(m.get("milestone_id") or 0)))
+
+        # Bound milestones per arc document to protect Firestore 1 MiB doc limit
+        if len(milestones) > 100:
+            milestones = milestones[-100:]
+
+        current_state = _truncate_words(clean_delta or clean_hl, 30) if (clean_delta or clean_hl) else str(existing.get("current_state") or "")
+        doc_payload = {
+            "uid": u,
+            "arc_id": aid,
+            "title": str(existing.get("title") or clean_title),
+            "aliases": merged_aliases,
+            "rubric": _strip_html(rubric).upper()[:60] or str(existing.get("rubric") or ""),
+            "entities": merged_entities,
+            "status": norm_status,
+            "created_at": str(existing.get("created_at") or now),
+            "updated_at": now,
+            "last_milestone_at": now,
+            "open_questions": clean_q or str(existing.get("open_questions") or ""),
+            "current_state": current_state,
+            "milestones": milestones,
+        }
+        self.db.set_doc(path, doc_payload)
+        return doc_payload
+
+    def commit_issue(
+        self,
+        uid: str,
+        bundle: dict[str, Any],
+        *,
+        source_ids: list[str] | None = None,
+        source_kind: str = "gmail",
+        timestamp_iso: str | None = None,
+    ) -> dict[str, Any]:
+        u = validate_uid(uid)
+        ts = _utc_iso(timestamp_iso)
+        exp = _expires_iso(ts, days=SEEN_TTL_DAYS)
+        urls_added = 0
+        arcs_updated: list[str] = []
+
+        for ed in bundle.get("editions") or []:
+            ed_date = str(ed.get("date_iso") or ts[:10])[:10]
+            for st in ed.get("stories") or []:
+                hl = _strip_html(str(st.get("headline") or ""))[:200]
+                tldr = _strip_html(str(st.get("tldr_html") or st.get("tldr") or ""))[:600]
+                rubric = _strip_html(str(st.get("rubric") or "")).upper()[:60]
+                links = self._clean_sources(st.get("links") or [])
+                for lk in links:
+                    uh = canonical_url_hash(lk["url"])
+                    if not uh:
+                        continue
+                    self.db.set_doc(
+                        f"users/{u}/seen_urls/{uh}",
+                        {
+                            "uid": u,
+                            "url_hash": uh,
+                            "canonical_url": lk["url"],
+                            "domain": lk["domain"],
+                            "headline": hl,
+                            "seen_at": ts,
+                            "expires_at": exp,
+                        },
+                    )
+                    urls_added += 1
+
+                arc_title = _strip_html(str(st.get("arc") or ""))[:140]
+                arc_id = str(st.get("arc_id") or "").strip() or (slugify_arc_id(arc_title) if arc_title else "")
+                if arc_title or arc_id:
+                    arc_doc = self.upsert_arc_milestone(
+                        u,
+                        arc_title or arc_id.replace("-", " ").title(),
+                        arc_id=arc_id or None,
+                        milestone_headline=hl,
+                        delta=_strip_html(str(st.get("delta") or "")) or _truncate_words(tldr or hl, 35),
+                        sources=links,
+                        rubric=rubric,
+                        date_iso=ed_date,
+                        timestamp_iso=ts,
+                    )
+                    if arc_doc["arc_id"] not in arcs_updated:
+                        arcs_updated.append(arc_doc["arc_id"])
+
+        digested_added = 0
+        if source_ids:
+            dig_res = self.mark_digested(u, source_ids, source_kind=source_kind, timestamp_iso=ts, advance_window=False)
+            digested_added = int(dig_res["digested_sources_added"])
+
+        self._set_last_seen(u, ts)
+        return {
+            "last_seen_at": ts,
+            "urls_recorded": urls_added,
+            "digested_sources_added": digested_added,
+            "arcs_updated": arcs_updated,
+        }
+
+    def project_arcs_for_render(self, uid: str, arc_refs: list[str] | set[str]) -> dict[str, dict[str, Any]]:
+        """Project referenced Story Arcs into v1.1 reader timeline dicts (excluding superseded milestones)."""
+        u = validate_uid(uid)
+        refs = [str(r or "").strip() for r in (arc_refs or []) if str(r or "").strip()]
+        if not refs:
+            return {}
+        all_arcs = self.db.list_docs(f"users/{u}/story_arcs", page_size=200)
+        by_id: dict[str, dict[str, Any]] = {}
+        by_low: dict[str, dict[str, Any]] = {}
+        for doc_id, doc in all_arcs:
+            aid = str(doc.get("arc_id") or doc_id)
+            by_id[aid] = doc
+            title_low = str(doc.get("title") or "").strip().lower()
+            if title_low:
+                by_low[title_low] = doc
+            for al in doc.get("aliases") or []:
+                al_low = str(al or "").strip().lower()
+                if al_low:
+                    by_low[al_low] = doc
+
+        projected: dict[str, dict[str, Any]] = {}
+        for ref in refs:
+            doc = by_id.get(ref) or by_id.get(slugify_arc_id(ref)) or by_low.get(ref.lower())
+            if not doc:
+                continue
+            aid = str(doc.get("arc_id") or "")
+            if not aid or aid in projected:
+                continue
+            raw_ms = list(doc.get("milestones") or [])
+            superseded = {
+                int(m["supersedes_milestone_id"])
+                for m in raw_ms
+                if isinstance(m, dict) and m.get("supersedes_milestone_id") is not None
+            }
+            active_ms = [
+                m for m in raw_ms
+                if isinstance(m, dict) and int(m.get("milestone_id") or -1) not in superseded
+            ]
+            active_ms.sort(key=lambda m: (str(m.get("event_date") or ""), int(m.get("milestone_id") or 0)))
+            out_ms: list[dict[str, str]] = []
+            for m in active_ms:
+                ev = str(m.get("event_date") or m.get("date") or "")[:10]
+                txt = str(m.get("delta") or "").strip() or str(m.get("headline") or "").strip()
+                if not txt:
+                    continue
+                out_ms.append({"date": _format_short_date(ev), "event_date": ev, "text": txt})
+            if not out_ms:
+                continue
+            raw_q = str(doc.get("open_questions") or "").strip()
+            top_q = ""
+            for line in raw_q.splitlines():
+                cleaned = line.strip().lstrip("-•* ").strip()
+                if cleaned:
+                    top_q = cleaned
+                    break
+            projected[aid] = {
+                "arc_id": aid,
+                "title": str(doc.get("title") or aid),
+                "status": str(doc.get("status") or "active"),
+                "label": _build_arc_label(out_ms),
+                "milestones": out_ms,
+                "question": top_q,
+            }
+        return projected
+
+    def as_render_store(self, uid: str) -> "_UserRenderStoreAdapter":
+        """Return a tiny adapter compatible with `render_bundle(..., memory_store=...)`."""
+        return _UserRenderStoreAdapter(self, validate_uid(uid))
+
+    # --- Saved Dispatches & Recall ---
+
+    def save_dispatch(
+        self,
+        uid: str,
+        story: dict[str, Any],
+        *,
+        issue_date: str = "",
+        tags: list[str] | None = None,
+        arc_title: str = "",
+        timestamp_iso: str | None = None,
+    ) -> dict[str, Any]:
+        u = validate_uid(uid)
+        hl = _strip_html(str(story.get("headline") or ""))[:200]
+        if not hl:
+            raise ValueError("Cannot save a dispatch without a headline.")
+        tldr = _strip_html(str(story.get("tldr_html") or story.get("tldr") or ""))[:600]
+        why = _strip_html(str(story.get("why_html") or story.get("why") or ""))[:600]
+        if self._is_prompt_injection(hl, tldr, why):
+            raise ValueError("Dispatch rejected by write firewall.")
+
+        now = _utc_iso(timestamp_iso)
+        clean_date = (issue_date or now[:10])[:10]
+        sid = f"saved-{hashlib.sha256(f'{clean_date}:{hl.lower()}'.encode('utf-8')).hexdigest()[:12]}"
+        rubric = _strip_html(str(story.get("rubric") or "")).upper()[:60]
+        stats = [
+            {"value": _strip_html(str(s.get("value") or ""))[:40], "label": _strip_html(str(s.get("label") or ""))[:80]}
+            for s in (story.get("stats") or [])
+            if isinstance(s, dict) and s.get("value")
+        ][:5]
+        sources = self._clean_sources(story.get("links") or story.get("sources") or [])
+        clean_tags = sorted({_strip_html(str(t)).lower()[:32] for t in (tags or []) if str(t).strip()})[:12]
+        eff_arc = _strip_html(arc_title or str(story.get("arc") or ""))[:140]
+        arc_id = str(story.get("arc_id") or "").strip() or (slugify_arc_id(eff_arc) if eff_arc else "")
+
+        if eff_arc:
+            self.upsert_arc_milestone(
+                u,
+                eff_arc,
+                arc_id=arc_id or None,
+                milestone_headline=hl,
+                delta=_truncate_words(tldr or hl, 35),
+                sources=sources,
+                rubric=rubric,
+                date_iso=clean_date,
+                timestamp_iso=now,
+            )
+
+        record = {
+            "uid": u,
+            "id": sid,
+            "headline": hl,
+            "rubric": rubric,
+            "tldr": tldr,
+            "why": why,
+            "stats": stats,
+            "sources": sources,
+            "tags": clean_tags,
+            "arc_id": arc_id,
+            "issue_date": clean_date,
+            "saved_at": now,
+        }
+        self.db.set_doc(f"users/{u}/saved_dispatches/{sid}", record)
+        return record
+
+    def recall(
+        self,
+        uid: str,
+        query: str = "",
+        *,
+        kind: str = "all",
+        limit: int = 10,
+    ) -> dict[str, Any]:
+        u = validate_uid(uid)
+        want = str(kind or "all").lower()
+        cap = max(1, min(50, int(limit or 10)))
+        profile, _ = self.get_profile(u)
+        tokens = [t for t in re.findall(r"[a-z0-9.%$-]+", str(query or "").lower()) if len(t) >= 2]
+
+        saved_docs = [d for _, d in self.db.list_docs(f"users/{u}/saved_dispatches")] if want in ("all", "saved") else []
+        arc_docs = [d for _, d in self.db.list_docs(f"users/{u}/story_arcs")] if want in ("all", "arcs") else []
+
+        if not tokens:
+            saved_docs.sort(key=lambda d: str(d.get("saved_at") or ""), reverse=True)
+            arc_docs.sort(key=lambda d: str(d.get("updated_at") or ""), reverse=True)
+            return {
+                "query": query,
+                "last_seen_at": str(profile.get("last_seen_at") or ""),
+                "saved_dispatches": saved_docs[:cap],
+                "story_arcs": arc_docs[:cap],
+            }
+
+        def _score(blob: str, title: str) -> float:
+            b_low = blob.lower()
+            t_low = title.lower()
+            sc = 0.0
+            for tok in tokens:
+                if tok in t_low:
+                    sc += 3.0
+                elif tok in b_low:
+                    sc += 1.5
+            return sc
+
+        scored_saved: list[tuple[float, dict[str, Any]]] = []
+        for s in saved_docs:
+            blob = " ".join(
+                [
+                    str(s.get("headline") or ""),
+                    str(s.get("tldr") or ""),
+                    str(s.get("why") or ""),
+                    " ".join(s.get("tags") or []),
+                    " ".join(f"{x.get('value', '')} {x.get('label', '')}" for x in (s.get("stats") or [])),
+                ]
+            )
+            sc = _score(blob, str(s.get("headline") or ""))
+            if sc > 0:
+                scored_saved.append((sc, s))
+
+        scored_arcs: list[tuple[float, dict[str, Any]]] = []
+        for a in arc_docs:
+            ms_txt = " ".join(f"{m.get('headline', '')} {m.get('delta', '')}" for m in (a.get("milestones") or []))
+            blob = " ".join(
+                [
+                    str(a.get("title") or ""),
+                    " ".join(a.get("aliases") or []),
+                    " ".join(a.get("entities") or []),
+                    str(a.get("current_state") or ""),
+                    ms_txt,
+                ]
+            )
+            sc = _score(blob, str(a.get("title") or ""))
+            if sc > 0:
+                scored_arcs.append((sc, a))
+
+        scored_saved.sort(key=lambda pair: (pair[0], str(pair[1].get("saved_at") or "")), reverse=True)
+        scored_arcs.sort(key=lambda pair: (pair[0], str(pair[1].get("updated_at") or "")), reverse=True)
+        return {
+            "query": query,
+            "last_seen_at": str(profile.get("last_seen_at") or ""),
+            "saved_dispatches": [d for _, d in scored_saved[:cap]],
+            "story_arcs": [d for _, d in scored_arcs[:cap]],
+        }
+
+    def export_snapshot(self, uid: str) -> dict[str, Any]:
+        """Export user's cloud memory in portable v2.0 JSON format compatible with `cli.py memory-import`."""
+        u = validate_uid(uid)
+        profile, _ = self.get_profile(u)
+        seen = [d for _, d in self.db.list_docs(f"users/{u}/seen_urls")]
+        digested = [d for _, d in self.db.list_docs(f"users/{u}/digested_sources")]
+        saved = [d for _, d in self.db.list_docs(f"users/{u}/saved_dispatches")]
+        arcs = [d for _, d in self.db.list_docs(f"users/{u}/story_arcs")]
+        return {
+            "schema_version": "2.0",
+            "last_seen_at": str(profile.get("last_seen_at") or ""),
+            "seen_urls": seen,
+            "digested_sources": digested,
+            "saved_dispatches": saved,
+            "story_arcs": arcs,
+        }
+
+    def delete_all_user_data(self, uid: str) -> dict[str, Any]:
+        """Permanently purge all Broadsheet data belonging to `uid`."""
+        u = validate_uid(uid)
+        deleted_counts: dict[str, int] = {}
+        for sub in ("digested_sources", "seen_urls", "story_arcs", "saved_dispatches"):
+            docs = self.db.list_docs(f"users/{u}/{sub}", page_size=250)
+            cnt = 0
+            for doc_id, _ in docs:
+                if self.db.delete_doc(f"users/{u}/{sub}/{doc_id}"):
+                    cnt += 1
+            deleted_counts[sub] = cnt
+        root_deleted = self.db.delete_doc(f"users/{u}")
+        deleted_counts["profile"] = 1 if root_deleted else 0
+        return {"deleted": True, "counts": deleted_counts}
+
+
+class _UserRenderStoreAdapter:
+    """Binds a `FirestoreMemoryStore` to one authenticated `uid` for `render_bundle`."""
+
+    def __init__(self, store: FirestoreMemoryStore, uid: str) -> None:
+        self._store = store
+        self._uid = uid
+
+    def project_arcs_for_render(self, arc_refs: list[str] | set[str]) -> dict[str, dict[str, Any]]:
+        return self._store.project_arcs_for_render(self._uid, arc_refs)

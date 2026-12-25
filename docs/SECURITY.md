@@ -68,6 +68,16 @@ These controls apply when the server runs with `--transport http`. For the setti
 - **Response headers:** Responses include `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - **Logs:** The server logs the HTTP method, path, and status code. It doesn't log request bodies, newsletter text, or tokens.
 
+## Authenticated personal desk (`/mcp/v2`, optional)
+
+When `BROADSHEET_FIRESTORE_PROJECT` and `BROADSHEET_OAUTH_CSRF_SECRET` are configured, the server also exposes `/mcp/v2` protected by MCP OAuth 2.1 + PKCE (`core/oauth.py`) and backed by a user-partitioned Firestore store (`core/cloud_memory.py`). `/mcp` and `/mcp/v1` remain 100% stateless and unauthenticated.
+
+- **OAuth 2.1 + PKCE `S256`:** Implements RFC 9728 (`/.well-known/oauth-protected-resource`), RFC 8414 (`/.well-known/oauth-authorization-server`), RFC 7591 public PKCE client registration (`/oauth/register`), and RFC 7009 revocation (`/oauth/revoke`).
+- **Strict redirect URI allowlist:** Rejects wildcards, non-HTTPS non-loopback URIs, fragments, and unknown hosts.
+- **Identity-only Google Sign-In:** The consent page (`/oauth/authorize`, served with `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and an HMAC-signed 10-minute `tx` token) verifies Firebase Auth ID tokens server-side via Google Identity Toolkit (`accounts:lookup`) and requests zero Gmail scopes.
+- **Hash-only secret storage:** Auth codes (5 min, single-use), access tokens (1h), and rotating refresh tokens (30d) are stored in Firestore only as SHA-256 hashes. Reusing a rotated refresh token immediately revokes the entire token family.
+- **Strict per-user isolation & write firewall:** All `/mcp/v2` tool calls derive `uid` solely from the verified Bearer token and partition Firestore under `users/{uid}/...` with UID regex validation, HTML stripping, prompt-injection blocking, and explicit `allow read, write: if false;` Firestore rules on all `oauth_*` collections.
+
 ## Security tests
 
 GitHub Actions runs these tests on every pull request. To run them yourself, see [Run the tests](../CONTRIBUTING.md#run-the-tests).
@@ -79,5 +89,6 @@ GitHub Actions runs these tests on every pull request. To run them yourself, see
 | Size limits, XML safety, and local files | `test_streaming_byte_cap_aborts_oversized_chunked_payload`, `test_xxe_and_doctype_rejected_in_rss`, `test_rss_allow_local_files_false_blocks_filesystem_paths` |
 | HTML and link safety | `test_html_sanitizer_strips_xss_and_unsafe_urls`, `test_render_bundle_sanitizes_untrusted_json_and_supports_offline_mode`, `test_unwrap_url_rejects_unsafe_schemes_offline` |
 | Statelessness and session isolation | `test_http_stateless_multi_instance_workflow`, `test_http_cross_user_session_isolation_delete_and_stateless_fallback`, `test_http_stateful_session_ttl_expiry` |
+| OAuth 2.1, PKCE, token rotation, & `/mcp/v2` isolation | `test_discovery_metadata_cors_and_health`, `test_dcr_redirect_allowlist_enforcement`, `test_oauth_pkce_hash_only_storage_code_replay_and_tx_tamper`, `test_refresh_rotation_reuse_revokes_family_and_rfc7009_revoke`, `test_v2_auth_gate_and_v1_remains_stateless`, `test_end_to_end_continuity_isolation_arc_projection_and_delete` |
 | Rate limits, forged addresses, and overload | `test_http_trusted_proxy_spoofed_xff_cannot_evade_rate_limit`, `test_http_trusted_provider_ip_gets_higher_limit_and_unknown_ip_stays_limited`, `test_trusted_provider_ranges_refresh_and_reject_bad_lists`, `test_http_concurrency_overload_and_malformed_requests` |
 | Personal data in the repository | `test_zero_personal_data_leakage` |

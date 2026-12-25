@@ -1,0 +1,271 @@
+rules_version = '2';
+
+// Assumed Data Model (Broadsheet Cloud Reading Desk — Firestore database `broadsheet-db`):
+//
+// 1. users/{userId}
+//    - Owner: Firebase Auth user whose UID equals {userId}.
+//    - Fields: uid, publication, subtitle, reader_lens, theme, gmail_query,
+//              priority_sources, rss_feeds, gemini_share_url, issue_count,
+//              last_seen_at, created_at, updated_at.
+//
+// 2. users/{userId}/digested_sources/{sourceHash}
+//    - Owner: {userId}. Stores 16-char SHA-256 hashes of digested source IDs (never raw IDs).
+//    - Fields: uid, source_hash, source_kind, digested_at, expires_at.
+//
+// 3. users/{userId}/seen_urls/{urlHash}
+//    - Owner: {userId}. Stores canonical public HTTP(S) URLs already covered.
+//    - Fields: uid, url_hash, canonical_url, domain, headline, seen_at, expires_at.
+//
+// 4. users/{userId}/story_arcs/{arcId}
+//    - Owner: {userId}. Stores developing Story Arc timelines and milestones.
+//    - Fields: uid, arc_id, title, aliases, rubric, entities, status, created_at,
+//              updated_at, last_milestone_at, open_questions, current_state, milestones.
+//
+// 5. users/{userId}/saved_dispatches/{dispatchId}
+//    - Owner: {userId}. Stores reader-saved stories for later recall.
+//    - Fields: uid, id, headline, rubric, tldr, why, stats, sources, tags,
+//              arc_id, issue_date, saved_at.
+//
+// 6. Server-only OAuth 2.1 collections (accessed strictly by Cloud Run backend IAM):
+//    - oauth_clients/{clientId}
+//    - oauth_codes/{codeHash}
+//    - oauth_tokens/{tokenHash}
+//    Direct client SDK access is unconditionally denied.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null && request.auth.uid is string && request.auth.uid.size() > 0;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasExactFields(data, fields) {
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields);
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isIsoLikeTimestamp(val) {
+      return val is string
+        && val.size() >= 10
+        && val.size() <= 64
+        && val.matches('^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2}))?$');
+    }
+
+    function isBoundedStringList(val, maxItems, maxTotalChars) {
+      return val is list
+        && val.size() <= maxItems
+        && val.join('').size() <= maxTotalChars;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return hasExactFields(data, [
+          'uid',
+          'publication',
+          'subtitle',
+          'reader_lens',
+          'theme',
+          'gmail_query',
+          'priority_sources',
+          'rss_feeds',
+          'gemini_share_url',
+          'issue_count',
+          'last_seen_at',
+          'created_at',
+          'updated_at'
+        ])
+        && data.uid == userId
+        && isNonEmptyString(data.publication, 120)
+        && isBoundedString(data.subtitle, 240)
+        && isNonEmptyString(data.reader_lens, 120)
+        && data.theme in ['brief', 'editorial', 'in-depth']
+        && isBoundedString(data.gmail_query, 300)
+        && isBoundedStringList(data.priority_sources, 30, 3000)
+        && isBoundedStringList(data.rss_feeds, 30, 12000)
+        && isBoundedString(data.gemini_share_url, 300)
+        && (data.gemini_share_url == '' || data.gemini_share_url.matches('^https://.*'))
+        && data.issue_count is int && data.issue_count >= 1 && data.issue_count <= 20
+        && (data.last_seen_at == '' || isIsoLikeTimestamp(data.last_seen_at))
+        && isIsoLikeTimestamp(data.created_at)
+        && isIsoLikeTimestamp(data.updated_at);
+    }
+
+    function isValidDigestedSource(data, userId, sourceHash) {
+      return hasExactFields(data, [
+          'uid',
+          'source_hash',
+          'source_kind',
+          'digested_at',
+          'expires_at'
+        ])
+        && data.uid == userId
+        && data.source_hash == sourceHash
+        && data.source_hash is string && data.source_hash.matches('^[a-f0-9]{16}$')
+        && data.source_kind is string && data.source_kind.matches('^[a-z0-9_-]{1,24}$')
+        && isIsoLikeTimestamp(data.digested_at)
+        && isIsoLikeTimestamp(data.expires_at);
+    }
+
+    function isValidSeenUrl(data, userId, urlHash) {
+      return hasExactFields(data, [
+          'uid',
+          'url_hash',
+          'canonical_url',
+          'domain',
+          'headline',
+          'seen_at',
+          'expires_at'
+        ])
+        && data.uid == userId
+        && data.url_hash == urlHash
+        && data.url_hash is string && data.url_hash.matches('^[a-f0-9]{16}$')
+        && isNonEmptyString(data.canonical_url, 2048)
+        && data.canonical_url.matches('^https?://.*')
+        && isBoundedString(data.domain, 255)
+        && isBoundedString(data.headline, 200)
+        && isIsoLikeTimestamp(data.seen_at)
+        && isIsoLikeTimestamp(data.expires_at);
+    }
+
+    function isValidStoryArc(data, userId, arcId) {
+      return hasExactFields(data, [
+          'uid',
+          'arc_id',
+          'title',
+          'aliases',
+          'rubric',
+          'entities',
+          'status',
+          'created_at',
+          'updated_at',
+          'last_milestone_at',
+          'open_questions',
+          'current_state',
+          'milestones'
+        ])
+        && data.uid == userId
+        && data.arc_id == arcId
+        && data.arc_id is string && data.arc_id.matches('^[A-Za-z0-9._-]{1,128}$')
+        && isNonEmptyString(data.title, 140)
+        && isBoundedStringList(data.aliases, 25, 3000)
+        && isBoundedString(data.rubric, 60)
+        && isBoundedStringList(data.entities, 40, 2400)
+        && data.status in ['active', 'dormant', 'resolved', 'archived']
+        && isIsoLikeTimestamp(data.created_at)
+        && isIsoLikeTimestamp(data.updated_at)
+        && isIsoLikeTimestamp(data.last_milestone_at)
+        && isBoundedString(data.open_questions, 300)
+        && isBoundedString(data.current_state, 400)
+        && data.milestones is list && data.milestones.size() <= 100;
+    }
+
+    function isValidSavedDispatch(data, userId, dispatchId) {
+      return hasExactFields(data, [
+          'uid',
+          'id',
+          'headline',
+          'rubric',
+          'tldr',
+          'why',
+          'stats',
+          'sources',
+          'tags',
+          'arc_id',
+          'issue_date',
+          'saved_at'
+        ])
+        && data.uid == userId
+        && data.id == dispatchId
+        && data.id is string && data.id.matches('^[A-Za-z0-9._-]{1,128}$')
+        && isNonEmptyString(data.headline, 200)
+        && isBoundedString(data.rubric, 60)
+        && isBoundedString(data.tldr, 600)
+        && isBoundedString(data.why, 600)
+        && data.stats is list && data.stats.size() <= 5
+        && data.sources is list && data.sources.size() <= 12
+        && isBoundedStringList(data.tags, 12, 400)
+        && (data.arc_id == '' || data.arc_id.matches('^[A-Za-z0-9._-]{1,128}$'))
+        && (data.issue_date == '' || data.issue_date.matches('^\\d{4}-\\d{2}-\\d{2}$'))
+        && isIsoLikeTimestamp(data.saved_at);
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && isValidUserProfile(request.resource.data, userId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.created_at == resource.data.created_at;
+      allow delete: if isOwner(userId);
+
+      match /digested_sources/{sourceHash} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidDigestedSource(request.resource.data, userId, sourceHash);
+        allow update: if isOwner(userId)
+          && isValidDigestedSource(request.resource.data, userId, sourceHash)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.source_hash == resource.data.source_hash;
+        allow delete: if isOwner(userId);
+      }
+
+      match /seen_urls/{urlHash} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidSeenUrl(request.resource.data, userId, urlHash);
+        allow update: if isOwner(userId)
+          && isValidSeenUrl(request.resource.data, userId, urlHash)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.url_hash == resource.data.url_hash;
+        allow delete: if isOwner(userId);
+      }
+
+      match /story_arcs/{arcId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidStoryArc(request.resource.data, userId, arcId);
+        allow update: if isOwner(userId)
+          && isValidStoryArc(request.resource.data, userId, arcId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.arc_id == resource.data.arc_id
+          && request.resource.data.created_at == resource.data.created_at;
+        allow delete: if isOwner(userId);
+      }
+
+      match /saved_dispatches/{dispatchId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidSavedDispatch(request.resource.data, userId, dispatchId);
+        allow update: if isOwner(userId)
+          && isValidSavedDispatch(request.resource.data, userId, dispatchId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.id == resource.data.id;
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Server-only OAuth 2.1 state (Cloud Run backend IAM only; never client-accessible)
+    match /oauth_clients/{clientId} {
+      allow read, write: if false;
+    }
+
+    match /oauth_codes/{codeHash} {
+      allow read, write: if false;
+    }
+
+    match /oauth_tokens/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
