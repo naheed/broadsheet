@@ -9,26 +9,26 @@ Text that you paste into a form, such as listings, prompts, and data-handling an
 | Directory | What we submit | Status | Next step |
 | --- | --- | --- | --- |
 | [Google Antigravity](#google-antigravity) | This repository | Submitted and validated | None |
-| [Anthropic](#anthropic-directory) | The hosted MCP server and `claude-directory-plugin/` | Both live | Check the status after each new version |
-| [OpenAI](#openai-plugin-directory) | A ZIP file that points to the hosted MCP server | Server live, not submitted | Record the demo video, build the ZIP, verify the domain, and submit |
-| [Google Connected Apps](#google-connected-apps) | The hosted MCP server at `/mcp/v1` | Ready for Developer Mode | Apply for console access, test in Gemini, and submit for review |
+| [Anthropic](#anthropic-directory) | The hosted MCP v2 server (`/mcp/v2`) and `claude-directory-plugin/` | Live (legacy `/mcp` live; upgrade connector to `/mcp/v2`) | Update MCP connector URL to `/mcp/v2` with OAuth 2.1 + PKCE |
+| [OpenAI](#openai-plugin-directory) | A ZIP file that points to the hosted MCP v2 server (`/mcp/v2`) | Server live, not submitted | Record the demo video, build the ZIP against `/mcp/v2`, verify the domain, and submit |
+| [Google Connected Apps](#google-connected-apps) | The hosted MCP v2 server at `/mcp/v2` (OAuth 2.1 + PKCE) | Ready for Developer Mode | Apply for console access, test `/mcp/v2` in Gemini, and submit for review |
 
 ## Before every submission
 
-1. Run the tests. They check the manifests, the packages, and the security controls:
+1. Run the tests. They check the manifests, the packages, OAuth 2.1 + PKCE, and the security controls:
 
    ```bash
    python3 -m unittest discover -s tests -v
    ```
 
 2. Check that the version matches in `plugin.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, and `claude-directory-plugin/.claude-plugin/plugin.json`.
-3. Check that the hosted server runs the same version:
+3. Check that the hosted server runs the same version with `/mcp/v2` enabled:
 
    ```bash
    curl -sS https://broadsheet-mcp.cloud.run/health
    ```
 
-   The response includes `"stateless": true` and the version number. To deploy a new version, see [Deploy the Broadsheet MCP server](DEPLOYMENT.md).
+   The response includes `"v2_enabled": true` and the version number. To deploy a new version, see [Deploy the Broadsheet MCP server](DEPLOYMENT.md).
 
 Reviewers might ask about data and security. Refer them to the [privacy policy](../PRIVACY.md), the [terms of service](../TERMS.md), and the [security model](SECURITY.md).
 
@@ -48,9 +48,9 @@ agy plugin validate --strict .
 
 The Anthropic directory covers Claude Code, Cowork, and Claude.ai. Broadsheet has two separate submissions there:
 
-| Submission | What it carries | Status on December 23, 2026 |
+| Submission | What it carries | Status |
 | --- | --- | --- |
-| **MCP connector** | The hosted server at `https://broadsheet-mcp.cloud.run/mcp` | Live |
+| **MCP connector** | The hosted v2 server at `https://broadsheet-mcp.cloud.run/mcp/v2` (legacy `/mcp` remains online for compatibility) | Live |
 | **Plugin bundle** | The skill, from `claude-directory-plugin/` | Published, as reported by the maintainer |
 
 The plugin bundle is in its own folder because the directory accepts local scripts only from verified organizations. The folder contains Markdown, JSON, a license, and an icon, and relies on the hosted server to build issues. People who install with `claude plugin marketplace add naheed/broadsheet` still get the full version, with the Python scripts.
@@ -87,16 +87,16 @@ For each new version, watch for these plugin statuses ([full list](https://claud
 
 Use these details to answer reviewers or to submit again.
 
-- **MCP connector:** `https://broadsheet-mcp.cloud.run/mcp`, over Streamable HTTP, with no authentication.
+- **MCP connector:** `https://broadsheet-mcp.cloud.run/mcp/v2`, over Streamable HTTP, authenticated via MCP OAuth 2.1 + PKCE (`S256`) with Dynamic Client Registration (`/oauth/register`) and identity-only Google Sign-In. *(Legacy `/mcp` and `/mcp/v1` remain online as deprecated stateless compatibility endpoints.)*
 - **Plugin repository:** `naheed/broadsheet`
 - **Plugin path:** `claude-directory-plugin`
 
 Data-handling and compliance answers:
 
-- *Reads or stores personal data?* **Yes (opt-in via Claude's Gmail connector):** Gmail content is read only when explicitly requested through Claude's Gmail connector and treated strictly as untrusted data. Display preferences (`default_theme`, `reader_lens`, `publication`) are stored in Claude's plugin settings. Broadsheet stores zero credentials or email bodies.
-- *Sends data to external services?* **Declared Broadsheet remote MCP + user-specified public RSS URLs + optional canonical link verification:** Synthesized digests, Issue Bundle JSON, and user-provided public RSS/Atom URLs are sent over HTTPS to the declared stateless Broadsheet MCP server (`https://broadsheet-mcp.cloud.run/mcp`). RSS fetching is DNS-pinned and blocks private/metadata networks. In Gmail mode, Claude may optionally verify 3–5 canonical primary publisher links.
-- *Performs write actions?* **Confirmation-gated Gmail labels only:** The skill instructs Claude to ask for explicit user confirmation before changing any Gmail labels or read state. All five Broadsheet MCP tools are stateless and read-only.
-- *Data retention:* **Zero developer retention.** The hosted Broadsheet MCP server runs 100% statelessly on Cloud Run and discards request data immediately after each response completes.
+- *Reads or stores personal data?* **Yes (opt-in via Claude's Gmail connector + identity-only Google Sign-In for `/mcp/v2`):** Gmail content is read only when explicitly requested through Claude's Gmail connector and treated strictly as untrusted data. On `/mcp/v2`, Broadsheet stores only the reader's personal desk (preferences, catch-up timestamp, one-way SHA-256 hashes of digested source IDs, canonical public URL hashes, saved stories, and Story Arc milestones) partitioned under `users/{uid}` in Firestore. Broadsheet has zero Gmail OAuth scopes and never stores raw Gmail IDs, email bodies, or credentials.
+- *Sends data to external services?* **Declared Broadsheet remote MCP + user-specified public RSS URLs + optional canonical link verification:** Synthesized digests, Issue Bundle JSON, and user-provided public RSS/Atom URLs are sent over HTTPS to the declared Broadsheet MCP v2 server (`https://broadsheet-mcp.cloud.run/mcp/v2`). RSS fetching is DNS-pinned and blocks private/metadata networks. In Gmail mode, Claude may optionally verify 3–5 canonical primary publisher links.
+- *Performs write actions?* **Personal reading desk only (strictly read-only Gmail):** Broadsheet never modifies Gmail labels or read status. `/mcp/v2` write tools (`broadsheet_profile`, `broadsheet_commit_issue`, `broadsheet_save_story`, `broadsheet_import_snapshot`, `broadsheet_delete_my_data`) require the `broadsheet:write` OAuth scope and modify only the authenticated user's own `users/{uid}` reading desk.
+- *Data retention:* **180-day native Firestore TTL on seen URLs and digested-source hashes; instant 1-click deletion.** Readers can export a full JSON snapshot (`broadsheet_recall(export_snapshot=true)`) or permanently erase all cloud data and revoke all tokens at any time (`broadsheet_delete_my_data(confirm=true)`).
 - *Intended for users under 18?* **No.** General-purpose productivity and newsletter-reading tool for adult professionals.
 
 ## OpenAI plugin directory
@@ -113,11 +113,12 @@ The OpenAI directory covers ChatGPT on the web and Codex.
    npx @modelcontextprotocol/inspector
    ```
 
-2. Connect to `https://broadsheet-mcp.cloud.run/mcp` over Streamable HTTP.
+2. Connect to `https://broadsheet-mcp.cloud.run/mcp/v2` over Streamable HTTP with OAuth 2.1 + PKCE enabled.
 3. Check that:
-   - `tools/list` returns five tools, each with `readOnlyHint: true`.
+   - Unauthenticated `POST /mcp/v2` returns `401` with `WWW-Authenticate` pointing to `/.well-known/oauth-protected-resource/mcp/v2`.
+   - After Google Sign-In, `tools/list` returns 13 tools (5 core rendering/RSS tools + 8 personal continuity tools).
    - `resources/read` returns `ui://broadsheet/magazine`.
-   - `broadsheet_build` and `broadsheet_render` return an issue.
+   - `broadsheet_build`, `broadsheet_render`, `broadsheet_commit_issue`, and `broadsheet_save_story` work end-to-end.
    - A feed at a private network address is rejected.
 
 ### Step 2: Record the demo video
@@ -126,18 +127,18 @@ Record a 60-second video, and upload it where reviewers can open it.
 
 | Time | Show |
 | --- | --- |
-| 0:00–0:15 | Newsletters that repeat each other, then a request that calls `broadsheet_build` |
-| 0:15–0:35 | The Editorial issue inside ChatGPT: the title, "Why it matters", "By the numbers", a Story Arc label, and numbered sources |
-| 0:35–0:50 | The same issue in Brief mode, then in In-Depth mode |
-| 0:50–1:00 | The privacy policy, offline mode, and the request for confirmation before a Gmail label changes |
+| 0:00–0:15 | Sign in once with Google (identity only, zero Gmail scopes), then ask to catch up on overlapping newsletters via `broadsheet_catchup_window` + `broadsheet_build` |
+| 0:15–0:35 | The Editorial issue inside ChatGPT: the title, "Why it matters", "By the numbers", a Story Arc timeline badge, numbered sources, and clicking **Save** (`broadsheet_save_story`) |
+| 0:35–0:50 | Switching between Brief, Editorial, and In-Depth modes, then asking to recall a saved story in a new chat |
+| 0:50–1:00 | The privacy policy, strictly read-only Gmail, and 1-click export/delete (`broadsheet_delete_my_data`) |
 
 ### Step 3: Build the ZIP file
 
-1. Build the package. The builder requires both URLs:
+1. Build the package pointing to `/mcp/v2`. The builder requires both URLs:
 
    ```bash
    python3 tools/build_openai_zip.py \
-     --mcp-url https://broadsheet-mcp.cloud.run/mcp \
+     --mcp-url https://broadsheet-mcp.cloud.run/mcp/v2 \
      --demo-url https://YOUR-DEMO-VIDEO-URL
    ```
 
@@ -159,7 +160,7 @@ It also adds the server configuration (`.mcp.json`), the review test cases, and 
 
 1. In the OpenAI Platform plugins dashboard, upload the ZIP file and wait for validation. Your account needs a verified individual or business identity.
 2. Copy the domain verification token, and [set it on the server](DEPLOYMENT.md#openai).
-3. Run **Scan Tools**, and check that all eight test cases imported.
+3. Run **Scan Tools**, verify OAuth discovery (`/.well-known/oauth-authorization-server/mcp/v2`), and check that all review test cases imported.
 4. Complete the policy statements, then select **Submit for review**.
 
 ### Review test cases
@@ -186,35 +187,36 @@ Google Connected Apps covers the Gemini app (`@Broadsheet`) and AI Mode in Googl
 
 ### Check that the server is ready
 
-- `initialize` returns the server instructions (`SERVER_INSTRUCTIONS` in [`mcp_server.py`](../skills/broadsheet/scripts/mcp_server.py)).
-- The endpoint `https://broadsheet-mcp.cloud.run/mcp/v1` responds. The version in the path protects the published listing from later changes to the tools.
+- `initialize` on `/mcp/v2` returns the v2 continuity instructions (`SERVER_V2_INSTRUCTIONS` in [`mcp_server.py`](../skills/broadsheet/scripts/mcp_server.py)).
+- The endpoint `https://broadsheet-mcp.cloud.run/mcp/v2` responds with RFC 9728 OAuth 2.1 + PKCE discovery (`/.well-known/oauth-protected-resource/mcp/v2` and `/.well-known/oauth-authorization-server/mcp/v2`). *(Legacy `/mcp/v1` remains online for compatibility only.)*
 - `/.well-known/google-connected-apps` returns the domain verification token as JSON, with status 200 and no redirect. To set the token, see [Verify your domain](DEPLOYMENT.md#google-connected-apps).
-- The [magazine viewer](../skills/broadsheet/assets/mcp_app/magazine.html) works when the host sends only text content. It uses buttons rather than a menu for reading modes, sizes itself to its content, and marks links to publishers with `↗`.
+- The [magazine viewer](../skills/broadsheet/assets/mcp_app/magazine.html) works when the host sends only text content. It uses buttons rather than a menu for reading modes, includes an active **Save** button when signed in on `/mcp/v2`, sizes itself to its content, and marks links to publishers with `↗`.
 - The [icon](../assets/icon-512.png) is a 512×512 PNG with a transparent background.
 
 ### Test in Gemini Developer Mode
 
 1. [Deploy the current version](DEPLOYMENT.md#deploy-to-cloud-run).
-2. Open `https://gemini.google.com/devmode`, select **+ Create new**, and enter `https://broadsheet-mcp.cloud.run/mcp/v1`.
-3. Under **Tool Schemas**, check the server instructions, safety badges, and tool inputs.
-4. Run a prompt. Under **Event Log**, check that requests return 200 and that the magazine appears in the chat.
-5. Apply for access to Google Connected Console at `https://developers.google.com/connected-apps`.
+2. Open `https://gemini.google.com/devmode`, select **+ Create new**, and enter `https://broadsheet-mcp.cloud.run/mcp/v2`.
+3. Complete the OAuth 2.1 + PKCE Google Sign-In flow when prompted (identity only, zero Gmail scopes).
+4. Under **Tool Schemas**, check the server instructions, safety badges, and all 13 tool inputs.
+5. Run a prompt (for example, catching up on a feed or digest and saving a story). Under **Event Log**, check that requests return 200 and that the magazine appears in the chat.
+6. Apply for access to Google Connected Console at `https://developers.google.com/connected-apps`.
 
 ### Enter the listing
 
-This listing covers only what the five stateless `/mcp/v1` tools do. Google's [console steps](https://developers.google.com/connected-apps/gpc/perform-the-steps) accept **No** for "Does your server require authorization?", so choose **No**. OAuth and Firestore belong to v2 ([#3](https://github.com/naheed/broadsheet/issues/3)) and don't block this review.
+This listing targets `/mcp/v2` with OAuth 2.1 + PKCE enabled (**Does your server require authorization? → Yes**).
 
 - **Category:** Productivity *(cannot be changed after creation)*.
-- **Description** *(one sentence, under 30 words)*: *"Combine the public feeds you choose, or notes you paste, into one magazine issue with links to the original sources and three reading modes."* (24 words)
+- **Description** *(one sentence, under 30 words)*: *"Turn your newsletters, public feeds, or notes into a calm catch-up magazine with Story Arcs, saved stories, original sources, and three reading modes."* (24 words)
 - **Icon:** [`assets/icon-512.png`](../assets/icon-512.png) (512×512 PNG).
 - **Capabilities** *(at least 3, one per entry, no leading numbers)*:
-  - `Combine the public RSS or Atom feeds you choose into one magazine issue`
-  - `Turn a pasted news digest or reading notes into a magazine issue`
-  - `Switch an issue between Brief, Editorial and In-Depth reading modes`
-  - `Explain the three reading modes and what each one is best for`
+  - `Catch up on newsletters and public RSS or Atom feeds since your last visit without duplicates`
+  - `Track developing Story Arcs across days and recall saved stories from your reading desk`
+  - `Turn a pasted news digest or reading notes into a calm magazine issue with original sources`
+  - `Switch any issue between Brief, Editorial, and In-Depth reading modes`
 - **Example prompts** *(at least 3: two or more start with `@Broadsheet`, one or more uses the name mid-sentence; enter them without quotation marks)*:
-  - `@Broadsheet build an in-depth mode issue from https://blog.python.org/feeds/posts/default`
-  - `@Broadsheet make a brief mode issue from https://www.nasa.gov/feed/ and https://www.sciencedaily.com/rss/top/science.xml`
-  - `Show me the reading modes in Broadsheet and pick one for a 90-second scan`
-- **Keep out of the v1 listing:** catch-up since the last visit, saved stories and reading history. They need accounts, so their prompts are kept in [#3](https://github.com/naheed/broadsheet/issues/3).
+  - `@Broadsheet catch me up on my newsletters since my last visit in editorial mode`
+  - `@Broadsheet build an in-depth issue from https://blog.python.org/feeds/posts/default`
+  - `What Story Arcs am I following in Broadsheet, and what changed since last week?`
 - **Privacy / Terms URLs:** `https://github.com/naheed/broadsheet/blob/main/PRIVACY.md` and `TERMS.md`.
+

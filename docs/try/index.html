@@ -63,9 +63,10 @@ details.more[open] summary{margin-bottom:12px}
 <li><b>Your AI app reads them.</b> Broadsheet has no news of its own and never changes your inbox.</li>
 <li><b>Broadsheet makes the issue.</b> You get one page, like the one above.</li></ol>
 <h2>Which app do you use?</h2>
+<p class="snag">Connect once with Google Sign-In (identity only—never asks for Gmail permissions). Your catch-up window, Story Arcs, and saved stories stay synced across chats and devices.</p>
 <div class="pick" id="apps"></div>
-<h3>Or run it on your computer (recommended for daily use)</h3>
-<p class="snag">These save your reading bucket, skip already-digested emails locally without touching Gmail, and follow ongoing Story Arcs across days.</p>
+<h3>Or run it 100% locally on your computer</h3>
+<p class="snag">Prefer everything strictly on your own machine, offline HTML exports, or local morning automations? Install the local plugin—it stores history only in <code>~/.config/broadsheet/memory.db</code>.</p>
 <div class="pick" id="agents"></div>
 <p class="note">Using Claude Desktop, Cursor, Windsurf, or a terminal? Follow the <a href="https://github.com/naheed/broadsheet/blob/main/docs/PLATFORM_EXPERIENCE.md">full setup guide</a>.</p>
 </div></section>
@@ -75,24 +76,25 @@ details.more[open] summary{margin-bottom:12px}
 
 <div data-step="setup"><h2 tabindex="-1">Add Broadsheet to <span class="app"></span></h2>
 <p data-kind="chat">Do this on a computer, in a web browser, with your personal account. Work accounts often block add-ons.</p>
-<div class="box" data-kind="chat"><p>You'll paste this address:</p><pre id="addr">https://broadsheet-mcp.cloud.run/mcp</pre><button class="main" data-copy="addr">Copy address</button></div>
+<div class="box" data-kind="chat"><p>You'll paste this address (Broadsheet MCP v2):</p><pre id="addr">https://broadsheet-mcp.cloud.run/mcp/v2</pre><button class="main" data-copy="addr">Copy address</button></div>
 
-<div data-app="claude"><p>Claude needs two pieces. The plugin teaches Claude how to write an issue. The connector displays it.</p>
+<div data-app="claude"><p>Claude needs two pieces. The plugin teaches Claude how to write an issue. The connector displays it and remembers your catch-up desk.</p>
 <ol class="do"><li><b>Add the plugin.</b> Open <a href="https://claude.ai/customize">claude.ai/customize</a>, then <b>Plugins</b>, then <b>Discover</b>. Find <b>Broadsheet</b> and select <b>Add</b>.</li>
-<li><b>Add the connector.</b> Open <a href="https://claude.ai/customize/connectors">Connectors</a> and select <b>Add custom connector</b>. Name it Broadsheet, paste the address, and select <b>Add</b>. If it asks about sign-in, choose <b>No sign-in</b>.</li></ol>
+<li><b>Add the connector.</b> Open <a href="https://claude.ai/customize/connectors">Connectors</a> and select <b>Add custom connector</b>. Name it Broadsheet, paste the address, and select <b>Add</b>.</li>
+<li><b>Sign in once.</b> When Claude prompts you to connect Broadsheet, click <b>Continue with Google</b>. This verifies your identity only (zero Gmail scopes) so Broadsheet can save your reading lens, Story Arcs, and saved stories.</li></ol>
 <p class="snag"><b>If you get stuck:</b> the Free plan allows one custom connector, so you may need to remove another one first.</p></div>
 
 <div data-app="chatgpt"><ol class="do"><li>At <a href="https://chatgpt.com">chatgpt.com</a>, open <b>Settings</b>, then <b>Security and login</b>. Turn on <b>Developer mode</b>.</li>
 <li>Open <a href="https://chatgpt.com/plugins">chatgpt.com/plugins</a> and select the plus button. Choose <b>Add custom MCP server</b>. Some accounts call it <b>Create MCP App</b>.</li>
-<li>Name it Broadsheet and paste the address. For authentication, choose <b>No authentication</b>.</li>
-<li>Accept the warning, create the plugin, and install it if ChatGPT asks.</li></ol>
+<li>Name it Broadsheet, paste the address, and choose <b>OAuth</b> authentication (ChatGPT discovers the endpoints automatically).</li>
+<li>Accept the warning, create the connector, and complete the one-time <b>Continue with Google</b> sign-in (identity only—never asks for Gmail permissions).</li></ol>
 <p class="snag"><b>About the warning:</b> ChatGPT shows it when you add a server yourself. Broadsheet isn't in its store yet. You can turn Developer mode off when you finish testing.</p></div>
 
 <div data-app="gemini"><ol class="do"><li>Open <a href="https://gemini.google.com/customize/connectors">Gemini's Connectors page</a> and select <b>Custom</b>. If you don't see it, open <b>Settings</b>, then <b>Connected Apps</b> (or <b>Personal Intelligence</b> first), and select <b>Add a custom app</b>.</li>
-<li>Paste the address and select <b>Next</b>. Skip <b>Advanced features</b>.</li>
+<li>Paste the address and select <b>Next</b>. When prompted for authorization, choose <b>OAuth</b> and complete the one-time <b>Continue with Google</b> sign-in (identity only—zero Gmail scopes).</li>
 <li>Accept the warning and select <b>Connect</b>. Gemini shows it for any app you add yourself.</li></ol>
 <p class="snag"><b>If there's no Custom option:</b> check that Gemini is set to English and that History is on. Some free accounts don't have it yet.</p>
-<p class="snag"><b>Have Google AI Pro?</b> <a href="#antigravity">Try Antigravity instead</a>—it's included in your plan, opens issues in its own reading pane, remembers past issues locally, and supports daily morning schedules.</p></div>
+<p class="snag"><b>Have Google AI Pro?</b> <a href="#antigravity">Antigravity</a> is also included in your plan if you prefer 100% local files, offline HTML issues, and desktop morning schedules.</p></div>
 
 <div data-app="claude-code"><p>Run these in your terminal, then start a new session:</p><div class="box"><pre class="cmd" id="cc">claude plugin marketplace add naheed/broadsheet
 claude plugin install broadsheet@naheed-broadsheet</pre><button class="main" data-copy="cc">Copy commands</button></div></div>
@@ -116,8 +118,8 @@ https://heatmap.news/feeds/feed.rss
 https://www.technologyreview.com/feed/
 
 Pick the 4 stories most worth my time, and open the articles to get the facts right. If two writers cover the same topic, combine them and say where they differ. For each story, write a two-sentence summary, why it matters to a product manager, and a few more details. Link the originals. Then show me the finished issue in Broadsheet.</pre><button class="main" data-copy="first">Copy prompt</button></div>
-<p data-kind="chat"><b>What you should see:</b> <span class="app"></span> may ask before it uses Broadsheet. Allow it. An issue like the one above then opens in the chat.</p>
-<p data-app="gemini">Gemini starts new custom apps on <b>Always ask</b>—allow it when prompted (you can switch it to <b>Always allow</b> on its connector page). Once connected on the web, Broadsheet also works in the Gemini phone app.</p>
+<p data-kind="chat"><b>What you should see:</b> <span class="app"></span> may ask before it uses Broadsheet. Allow it. An issue like the one above opens in the chat—with a <b>Save</b> button on every story so you can keep anything worth recalling later.</p>
+<p data-app="gemini">Gemini starts new custom apps on <b>Always ask</b>—allow it when prompted (you can switch it to <b>Always allow</b> on its connector page). Once connected on the web, Broadsheet also works in the Gemini phone app with the same synced reading desk.</p>
 <p data-kind="chat"><b>If you only get plain text,</b> reply "Show it in Broadsheet." If that doesn't work, stop there and tell us. You haven't done anything wrong.</p>
 <p data-app="claude-code codex"><b>What you should see:</b> your agent saves the issue as an HTML file and offers to open it in your browser. It may ask permission to run commands and fetch the feeds.</p>
 <p data-app="antigravity"><b>What you should see:</b> the issue opens in a pane beside the chat. It may ask permission to run commands and fetch the feeds—allow it. On Google AI Pro or Ultra, picking <b>Orchestrator</b> in the model selector gives the best speed and writing.</p>
@@ -145,9 +147,10 @@ Pick the 4 stories most worth my time, and open the articles to get the facts ri
 <div class="box"><pre id="onboard-local">Set up Broadsheet with my Gmail. Keep Gmail read-only—don't change any labels or mark anything as read. Check my labels and the last 7 days of newsletters, suggest a clean reading bucket and my favorite publications, ask my role for "Why it matters", save my profile, and build my first issue.</pre><button class="main" data-copy="onboard-local">Copy prompt</button></div>
 <p class="snag"><b>Next time you check in:</b> Broadsheet tracks digested emails locally (as one-way hashes in <code>~/.config/broadsheet/memory.db</code>), skips what you already read, and follows ongoing Story Arcs. Just ask: <i>"Catch me up on my Gmail newsletters with Broadsheet since my last check-in."</i></p></div>
 
-<div data-kind="chat"><p>Paste this to inspect your labels and recent newsletters (read-only), get a clean Gmail search for future check-ins, and build your first issue:</p>
+<div data-kind="chat"><p>Paste this once. <span class="app"></span> checks your Gmail labels and the last 7 days of newsletters (read-only), confirms your reading bucket, favorite publications, and role, saves them to your Broadsheet desk, and builds your first real issue:</p>
 <p data-app="gemini" class="snag">If Gemini doesn't check your inbox on its own, include <b>@Gmail</b> alongside <b>@Broadsheet</b>.</p>
-<div class="box"><pre id="onboard-chat">Set up Broadsheet with my Gmail. Keep Gmail read-only—don't change any labels or mark anything as read. Check my labels and the last 7 days of newsletters, suggest a clean Gmail search or label for them, ask my role for "Why it matters", and build my first short issue in Broadsheet. Merge repeats, skip promotions and receipts, and link the originals.</pre><button class="main" data-copy="onboard-chat">Copy prompt</button></div>
+<div class="box"><pre id="onboard-chat">Set up Broadsheet with my Gmail. Keep Gmail read-only—don't change any labels or mark anything as read. Check my labels and the last 7 days of newsletters, suggest a clean reading bucket and my favorite publications, ask my role for "Why it matters", save my Broadsheet profile, and build my first issue in Broadsheet. Then commit the issue so future check-ins skip repeats and follow Story Arcs.</pre><button class="main" data-copy="onboard-chat">Copy prompt</button></div>
+<p class="snag"><b>Next time you check in (from any chat or device):</b> Broadsheet remembers your last visit, skips already-digested emails via one-way hashes without modifying Gmail, and unfolds Story Arc timelines. Just ask: <i>"Catch me up on my Gmail newsletters with Broadsheet since my last check-in."</i></p>
 <details class="more"><summary>Or skip setup and do a quick 3-day scan</summary>
 <div class="box"><pre id="mine">Read the newsletters in my Gmail from the last 3 days, then use Broadsheet to turn them into one short issue. Merge stories that repeat, and link the originals. Skip promotions and receipts. Don't change any labels or mark anything as read.</pre><button class="main" data-copy="mine">Copy prompt</button></div>
 </details></div>
@@ -160,9 +163,9 @@ Pick the 4 stories most worth my time, and open the articles to get the facts ri
 <div class="box"><pre class="cmd" id="auto-cc">claude -p "Catch me up on my Gmail newsletters with Broadsheet since my last check-in, keep Gmail read-only, and check Story Arc continuity."</pre><button class="main" data-copy="auto-cc">Copy command</button></div></div>
 <div data-app="codex"><p>To run automatically each morning, add a <code>cron</code> / <code>launchd</code> job on your computer:</p>
 <div class="box"><pre class="cmd" id="auto-cx">codex exec "Catch me up on my Gmail newsletters with Broadsheet since my last check-in, keep Gmail read-only, and check Story Arc continuity."</pre><button class="main" data-copy="auto-cx">Copy command</button></div></div>
-<p data-app="chatgpt">You can pair Gmail and <b>@Broadsheet</b> with a daily <b>ChatGPT Task</b>. Hosted runs don't keep Story Arc memory across days—for automatic catch-up memory, try <a href="#codex">Codex</a> or <a href="#antigravity">Antigravity</a> on your computer.</p>
-<p data-app="gemini">Where available on your plan, you can pair <b>@Gmail</b> and <b>@Broadsheet</b> with a daily <b>Scheduled Action</b> in Gemini (if your agent has a Google Drive archive folder, it can persist <code>broadsheet-memory.json</code> between runs for Story Arc timelines). For automatic local catch-up memory, Story Arcs, and scheduled morning artifacts, try <a href="#antigravity">Antigravity</a> (included with Google AI Pro).</p>
-<p data-app="claude">Claude on the web runs on demand when you check in. For scheduled morning runs with local reading memory and Story Arcs, try <a href="#claude-code">Claude Code</a> or <a href="#antigravity">Antigravity</a> on your computer.</p>
+<p data-app="chatgpt">Pair Gmail and <b>@Broadsheet</b> with a daily <b>ChatGPT Task</b>: <i>"Every morning at 7am, catch me up on my Gmail newsletters with @Broadsheet since my last check-in, keep Gmail read-only, and commit the issue."</i> Your Broadsheet v2 desk keeps your catch-up window, Story Arcs, and saved stories synced across every run.</p>
+<p data-app="gemini">Where available on your plan, pair <b>@Gmail</b> and <b>@Broadsheet</b> with a daily <b>Scheduled Action</b> in Gemini. Your signed-in Broadsheet v2 desk keeps your catch-up window, Story Arc timelines, and saved stories synced automatically across web and mobile.</p>
+<p data-app="claude">Claude on the web runs on demand whenever you check in, with full catch-up memory, Story Arcs, and saved stories synced to your Broadsheet v2 desk. For unattended local morning schedules, you can also use <a href="#claude-code">Claude Code</a> or <a href="#antigravity">Antigravity</a>.</p>
 </div>
 
 <div data-from="links"><p>Most newsletters have a public feed. For one on Substack, add <b>/feed</b> to the end of its web address. For others, paste the web address and let <span class="app"></span> look for the feed.</p>
@@ -179,7 +182,7 @@ PASTE YOUR NEWSLETTERS HERE</pre><button class="main" data-copy="paste">Copy pro
 <p data-app="chatgpt gemini">Before you send any of these prompts, type <b>@</b> and pick <b>Broadsheet</b>.</p>
 <h3>What happens to your newsletters</h3>
 <p><span class="app"></span> reads the newsletters and writes the summaries, under its own privacy terms.</p>
-<p data-kind="chat">It sends those summaries, with any short quotes and links, to Broadsheet's server to be laid out. The server doesn't keep them after it replies, so it can't remember past issues.</p>
+<p data-kind="chat">With Broadsheet MCP v2, your signed-in personal desk stores only your reading preferences, last check-in time, one-way SHA-256 hashes of digested email IDs (never raw IDs or email bodies), canonical public links, saved stories, and Story Arc milestones—isolated under your account ID. You can export your desk or delete everything in one step anytime by asking <span class="app"></span> to delete your Broadsheet data.</p>
 <p data-kind="code">Broadsheet builds the issue on your computer and sends us nothing. It keeps a local reading history (seen links, one-way hashes of digested email IDs, and Story Arcs) so later issues skip repeats and follow ongoing stories—without ever storing your emails or changing Gmail.</p>
 <p><a href="https://github.com/naheed/broadsheet/blob/main/PRIVACY.md">Read the privacy policy</a></p>
 </div>

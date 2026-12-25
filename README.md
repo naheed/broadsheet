@@ -45,13 +45,13 @@ python3 skills/broadsheet/scripts/cli.py build \
 
 ## Install Broadsheet
 
-Choose the one option that matches where you read. If you install the plugin, skip both MCP server options.
+Choose the option that matches how you read. **Hosted MCP v2** is the fastest way to get started across web and mobile AI apps with synced cross-device continuity; **Local Plugin** keeps everything 100% on your own computer with offline HTML exports.
 
 | Where you read | What to install | Gmail | Remembers past issues |
 | --- | --- | --- | --- |
-| Google Antigravity, Claude Code, or Codex | [Plugin](#install-the-plugin) | Through your assistant's Gmail connection | Yes |
-| Claude Desktop, Cursor, or the OpenAI Agents SDK | [Local MCP server](#run-the-local-mcp-server) | Through your app's Gmail connection, if it has one | Yes |
-| ChatGPT or Claude on the web | [Hosted MCP server](#connect-to-the-hosted-mcp-server) | Through your assistant's Gmail connection | No |
+| ChatGPT, Claude, or Gemini on the web / mobile | [Hosted MCP v2 server](#connect-to-the-hosted-mcp-server) *(fastest setup)* | Through your assistant's Gmail connection | Yes (synced across chats & devices via Google Sign-In) |
+| Google Antigravity, Claude Code, or Codex | [Local Plugin](#install-the-plugin) *(100% local & offline HTML)* | Through your assistant's Gmail connection | Yes (`~/.config/broadsheet/memory.db`) |
+| Claude Desktop, Cursor, or the OpenAI Agents SDK | [Local MCP server](#run-the-local-mcp-server) | Through your app's Gmail connection, if it has one | Yes (`~/.config/broadsheet/memory.db`) |
 
 For step-by-step instructions for each app, see [Set up Broadsheet](docs/PLATFORM_EXPERIENCE.md).
 
@@ -88,15 +88,15 @@ The Model Context Protocol (MCP) server lets other AI apps call Broadsheet as a 
 
 ### Connect to the hosted MCP server
 
-Skip this section if you installed the plugin.
+Skip this section if you installed the plugin and want everything strictly local.
 
-Add this address to any client that supports Streamable HTTP:
+Add this address to any client that supports Streamable HTTP + MCP OAuth 2.1 (ChatGPT, Claude Web, Gemini, MCP Inspector):
 
 ```text
-https://broadsheet-mcp.cloud.run/mcp
+https://broadsheet-mcp.cloud.run/mcp/v2
 ```
 
-You don't need an account. The server doesn't keep your content after it responds, so catch-up history, saved stories, and Story Arcs aren't available there.
+Sign in once with Google (identity only—Broadsheet never requests Gmail scopes or stores email bodies). Your catch-up window, reading lens, one-way hashed digested IDs, saved stories, and Story Arc timelines stay synced across chats and devices—matching the local plugin experience, with 1-click export or full deletion anytime. *(Both local `memory.db` and hosted `/mcp/v2` share the same portable v2.0 snapshot format so you can migrate freely between them.)*
 
 ## Choose where your news comes from
 
@@ -122,7 +122,7 @@ After you install Broadsheet, ask your assistant for what you need:
 | Start with stories expanded | "Re-render today's Broadsheet in in-depth mode." |
 | Find a story you saved | "Find my saved Broadsheet stories and Story Arcs about open-weight inference pricing." |
 
-A **Story Arc** links related updates over weeks, so you can see how a story developed. Story Arcs and saved stories are kept on your computer and need the plugin or the local MCP server.
+A **Story Arc** links related updates over weeks, so you can see how a story developed. Story Arcs and saved stories work both in the **Hosted MCP v2** personal desk (synced across devices) and in the **Local Plugin / Local MCP server** (`~/.config/broadsheet/memory.db`).
 
 ## One calm layered reader
 

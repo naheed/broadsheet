@@ -7,8 +7,8 @@ Broadsheet is an open-source plugin, Agent Skill, and Model Context Protocol (MC
 ## Summary
 
 - **On your computer:** Broadsheet's scripts send no analytics, telemetry, or content to the maintainer.
-- **On the hosted server (`/mcp` and `/mcp/v1` — stateless):** The server processes the content you send in memory and discards it after it responds. It doesn't write your content to a disk or a database.
-- **On the hosted server (`/mcp/v2` — optional signed-in personal desk):** If you choose to connect with Google Sign-In, Broadsheet stores only your personal reading desk (preferences, catch-up timestamp, one-way SHA-256 hashes of digested source IDs, canonical public URL hashes, saved stories, and Story Arc milestones) isolated under your account ID (`users/{uid}`). You can delete everything in one step at any time.
+- **On the hosted server (`/mcp/v2` — primary signed-in personal desk):** When you connect with Google Sign-In, Broadsheet stores only your personal reading desk (preferences, catch-up timestamp, one-way SHA-256 hashes of digested source IDs, canonical public URL hashes, saved stories, and Story Arc milestones) isolated under your account ID (`users/{uid}`). You can export a portable JSON snapshot or delete everything in one step at any time.
+- **On legacy stateless endpoints (`/mcp` and `/mcp/v1`):** Kept online for backward compatibility. The server processes the content you send in memory and discards it after it responds, without writing to disk or a database.
 - **In your AI assistant:** Your AI provider processes whatever you share in a conversation. Its privacy policy applies to that content, not this one.
 - **Gmail (read-only):** Broadsheet has no Gmail OAuth scopes, never receives your Gmail credentials, and never modifies Gmail labels or read status.
 
@@ -33,27 +33,30 @@ These files never contain email bodies, raw Gmail message IDs, personal email ad
 
 This section applies when you connect an app, such as ChatGPT, Gemini, or Claude, to a Broadsheet server over the internet.
 
-### Stateless endpoints (`/mcp` and `/mcp/v1`)
+### Signed-in personal desk (`/mcp/v2` — primary hosted endpoint)
+
+When you connect your assistant to `https://broadsheet-mcp.cloud.run/mcp/v2`, you sign in once with Google Sign-In via OAuth 2.1 + PKCE so your catch-up window, Story Arcs, and saved stories stay consistent across chats and devices.
+
+- **Identity only (zero Gmail scopes):** Sign-in verifies only your Google identity (Firebase Auth UID). Broadsheet never requests Gmail permissions, never accesses your inbox directly, and never receives Gmail tokens.
+- **What is stored in Firestore (`users/{uid}/...`):**
+  - Your reading preferences (publication title, subtitle, reading lens, preferred mode, priority publication names, RSS feed URLs, read-only Gmail search string, and `last_seen_at`).
+  - One-way SHA-256 hashes of digested external source IDs (`digested_sources`, automatically removed after 180 days via native Firestore TTL on `ttl_at`) — raw Gmail message IDs, email subjects, senders, and bodies are never stored.
+  - Canonical public HTTP(S) URLs already covered (`seen_urls`, automatically removed after 180 days via native Firestore TTL on `ttl_at`).
+  - Developing Story Arc titles, concise deltas, and public source links (`story_arcs`, soft-capped at 200 per reader with automatic pruning of oldest non-active arcs).
+  - Stories you explicitly save (`saved_dispatches`, soft-capped at 500 per reader).
+- **Portability:** You can move your reading desk freely between Local (`cli.py memory-export` / `memory-import`) and Hosted MCP v2 (`broadsheet_recall(export_snapshot=true)` / `broadsheet_import_snapshot`).
+- **OAuth token safety:** Authorization codes, access tokens (1-hour lifetime), and rotating refresh tokens (30-day lifetime) are stored only as one-way SHA-256 hashes and expire automatically via native Firestore TTL. Reusing a rotated refresh token immediately revokes the entire token family.
+- **Isolation:** Every `/mcp/v2` tool call derives your account ID strictly from your verified Bearer token, enforces OAuth scopes (`broadsheet:read` / `broadsheet:write`), and scopes all reads and writes to `users/{uid}/...`.
+
+### Legacy stateless endpoints (`/mcp` and `/mcp/v1`)
+
+Kept online for backward compatibility with older stateless connectors:
 
 - **What the server receives:** The Markdown digests, issue data, and public feed addresses that your assistant sends in tool calls, over HTTPS. The server uses them to build your issue.
 - **What the server keeps:** Nothing you send is kept after the response. The server doesn't cache your content, share it between readers, or write it to a disk or a database. Local profiles, reading memory, and file output are turned off.
 - **What the server logs:** The time, HTTP method, path, and response status of each request, to monitor uptime and abuse. The server doesn't log request bodies, newsletter text, or session tokens.
 
 Someone who hosts their own copy can turn on `--stateful-sessions`. That option keeps issues in memory, tied to a random session ID, until 30 minutes pass without activity or the session is deleted.
-
-### Optional signed-in personal desk (`/mcp/v2`)
-
-When you connect your assistant to `/mcp/v2`, you sign in once with Google Sign-In via OAuth 2.1 + PKCE so your catch-up window, Story Arcs, and saved stories stay consistent across chats and devices.
-
-- **Identity only (zero Gmail scopes):** Sign-in verifies only your Google identity (Firebase Auth UID). Broadsheet never requests Gmail permissions, never accesses your inbox directly, and never receives Gmail tokens.
-- **What is stored in Firestore (`users/{uid}/...`):**
-  - Your reading preferences (publication title, subtitle, reading lens, preferred mode, priority publication names, RSS feed URLs, read-only Gmail search string, and `last_seen_at`).
-  - One-way SHA-256 hashes of digested external source IDs (`digested_sources`, 180-day TTL) — raw Gmail message IDs, email subjects, senders, and bodies are never stored.
-  - Canonical public HTTP(S) URLs already covered (`seen_urls`, 180-day TTL).
-  - Developing Story Arc titles, concise deltas, and public source links (`story_arcs`).
-  - Stories you explicitly save (`saved_dispatches`).
-- **OAuth token safety:** Authorization codes, access tokens (1-hour lifetime), and rotating refresh tokens (30-day lifetime) are stored only as one-way SHA-256 hashes. Reusing a rotated refresh token immediately revokes the entire token family.
-- **Isolation:** Every `/mcp/v2` tool call derives your account ID strictly from your verified Bearer token and scopes all reads and writes to `users/{uid}/...`.
 
 ## What Broadsheet accesses
 

@@ -153,6 +153,16 @@ def _validate_doc_id(doc_id: str) -> str:
 # Firestore REST v1 typed-value codec
 # ---------------------------------------------------------------------------
 
+MAX_STORY_ARCS_PER_USER = 200
+MAX_SAVED_DISPATCHES_PER_USER = 500
+MAX_IMPORT_ITEMS_PER_CALL = 200
+_HEX16_RE = re.compile(r"^[a-f0-9]{16}$")
+
+
+class FirestoreTimestamp(str):
+    """ISO-8601 UTC string serialized as a Firestore native `timestampValue` (for TTL policies)."""
+
+
 def to_firestore_value(val: Any) -> dict[str, Any]:
     if val is None:
         return {"nullValue": None}
@@ -162,6 +172,8 @@ def to_firestore_value(val: Any) -> dict[str, Any]:
         return {"integerValue": str(val)}
     if isinstance(val, float):
         return {"doubleValue": val}
+    if isinstance(val, FirestoreTimestamp):
+        return {"timestampValue": str(val)}
     if isinstance(val, str):
         return {"stringValue": val}
     if isinstance(val, (list, tuple)):
@@ -185,7 +197,7 @@ def from_firestore_value(raw: dict[str, Any]) -> Any:
     if "stringValue" in raw:
         return str(raw["stringValue"])
     if "timestampValue" in raw:
-        return str(raw["timestampValue"])
+        return FirestoreTimestamp(str(raw["timestampValue"]))
     if "arrayValue" in raw:
         return [from_firestore_value(v) for v in (raw["arrayValue"].get("values") or [])]
     if "mapValue" in raw:
@@ -400,6 +412,10 @@ class InMemoryFirestoreClient:
     def _norm(path: str) -> str:
         return "/".join(seg for seg in str(path or "").strip("/").split("/") if seg)
 
+    @staticmethod
+    def _clone(data: dict[str, Any]) -> dict[str, Any]:
+        return from_firestore_doc(to_firestore_fields(data))
+
     def get_doc(self, path: str) -> dict[str, Any] | None:
         doc, _ = self.get_doc_with_meta(path)
         return doc
@@ -410,13 +426,13 @@ class InMemoryFirestoreClient:
             val = self._docs.get(key)
             if val is None:
                 return None, ""
-            return json.loads(json.dumps(val)), f"v{self._versions.get(key, 0)}"
+            return self._clone(val), f"v{self._versions.get(key, 0)}"
 
     def set_doc(self, path: str, data: dict[str, Any]) -> None:
         key = self._norm(path)
         with self._lock:
             self._seq += 1
-            self._docs[key] = json.loads(json.dumps(data))
+            self._docs[key] = self._clone(data)
             self._versions[key] = self._seq
 
     def create_doc(self, path: str, data: dict[str, Any]) -> None:
@@ -425,7 +441,7 @@ class InMemoryFirestoreClient:
             if key in self._docs:
                 raise DocumentAlreadyExistsError(f"Document already exists: {key}", status=409)
             self._seq += 1
-            self._docs[key] = json.loads(json.dumps(data))
+            self._docs[key] = self._clone(data)
             self._versions[key] = self._seq
 
     def update_doc_if_unmodified(self, path: str, data: dict[str, Any], *, update_time: str) -> None:
@@ -434,7 +450,7 @@ class InMemoryFirestoreClient:
             if key not in self._docs or f"v{self._versions.get(key, 0)}" != str(update_time or ""):
                 raise PreconditionFailedError(f"Precondition failed for document: {key}", status=400)
             self._seq += 1
-            self._docs[key] = json.loads(json.dumps(data))
+            self._docs[key] = self._clone(data)
             self._versions[key] = self._seq
 
     def delete_doc(self, path: str) -> bool:
@@ -451,7 +467,7 @@ class InMemoryFirestoreClient:
             for k, v in sorted(self._docs.items()):
                 if k.startswith(prefix) and k.count("/") == depth:
                     doc_id = k.rsplit("/", 1)[-1]
-                    out.append((doc_id, json.loads(json.dumps(v))))
+                    out.append((doc_id, self._clone(v)))
             return out
 
     def batch_get_docs(self, paths: list[str]) -> dict[str, dict[str, Any]]:
@@ -460,7 +476,7 @@ class InMemoryFirestoreClient:
             for p in paths:
                 k = self._norm(p)
                 if k in self._docs:
-                    out[k] = json.loads(json.dumps(self._docs[k]))
+                    out[k] = self._clone(self._docs[k])
         return out
 
 
@@ -717,6 +733,7 @@ class FirestoreMemoryStore:
                     "source_kind": kind[:24],
                     "digested_at": ts,
                     "expires_at": exp,
+                    "ttl_at": FirestoreTimestamp(exp),
                 },
             )
             added += 1
@@ -771,6 +788,23 @@ class FirestoreMemoryStore:
 
         path = f"users/{u}/story_arcs/{aid}"
         existing = self.db.get_doc(path) or {}
+        if not existing:
+            all_arcs = self.db.list_docs(f"users/{u}/story_arcs", page_size=250)
+            if len(all_arcs) >= MAX_STORY_ARCS_PER_USER:
+                # Prune oldest non-active arc to stay within soft storage cap
+                evictable = [
+                    (doc_id, d)
+                    for doc_id, d in all_arcs
+                    if str(d.get("status") or "active").lower() != "active"
+                ]
+                evictable.sort(key=lambda pair: str(pair[1].get("updated_at") or ""))
+                if evictable:
+                    self.db.delete_doc(f"users/{u}/story_arcs/{evictable[0][0]}")
+                else:
+                    raise ValueError(
+                        f"Story Arc limit reached ({MAX_STORY_ARCS_PER_USER} active arcs). "
+                        "Archive or delete old arcs before creating new ones."
+                    )
         milestones: list[dict[str, Any]] = list(existing.get("milestones") or [])
 
         ex_aliases = list(existing.get("aliases") or [])
@@ -827,10 +861,11 @@ class FirestoreMemoryStore:
     def commit_issue(
         self,
         uid: str,
-        bundle: dict[str, Any],
+        bundle: dict[str, Any] | None = None,
         *,
         source_ids: list[str] | None = None,
         source_kind: str = "gmail",
+        advance_window: bool = True,
         timestamp_iso: str | None = None,
     ) -> dict[str, Any]:
         u = validate_uid(uid)
@@ -839,7 +874,7 @@ class FirestoreMemoryStore:
         urls_added = 0
         arcs_updated: list[str] = []
 
-        for ed in bundle.get("editions") or []:
+        for ed in (bundle or {}).get("editions") or []:
             ed_date = str(ed.get("date_iso") or ts[:10])[:10]
             for st in ed.get("stories") or []:
                 hl = _strip_html(str(st.get("headline") or ""))[:200]
@@ -860,6 +895,7 @@ class FirestoreMemoryStore:
                             "headline": hl,
                             "seen_at": ts,
                             "expires_at": exp,
+                            "ttl_at": FirestoreTimestamp(exp),
                         },
                     )
                     urls_added += 1
@@ -886,9 +922,10 @@ class FirestoreMemoryStore:
             dig_res = self.mark_digested(u, source_ids, source_kind=source_kind, timestamp_iso=ts, advance_window=False)
             digested_added = int(dig_res["digested_sources_added"])
 
-        self._set_last_seen(u, ts)
+        if advance_window:
+            self._set_last_seen(u, ts)
         return {
-            "last_seen_at": ts,
+            "last_seen_at": ts if advance_window else "",
             "urls_recorded": urls_added,
             "digested_sources_added": digested_added,
             "arcs_updated": arcs_updated,
@@ -987,6 +1024,13 @@ class FirestoreMemoryStore:
         now = _utc_iso(timestamp_iso)
         clean_date = (issue_date or now[:10])[:10]
         sid = f"saved-{hashlib.sha256(f'{clean_date}:{hl.lower()}'.encode('utf-8')).hexdigest()[:12]}"
+        if self.db.get_doc(f"users/{u}/saved_dispatches/{sid}") is None:
+            existing_saved = self.db.list_docs(f"users/{u}/saved_dispatches", page_size=300)
+            if len(existing_saved) >= MAX_SAVED_DISPATCHES_PER_USER:
+                raise ValueError(
+                    f"Saved stories limit reached ({MAX_SAVED_DISPATCHES_PER_USER}). "
+                    "Export or clear older saved stories before saving more."
+                )
         rubric = _strip_html(str(story.get("rubric") or "")).upper()[:60]
         stats = [
             {"value": _strip_html(str(s.get("value") or ""))[:40], "label": _strip_html(str(s.get("label") or ""))[:80]}
@@ -1110,8 +1154,14 @@ class FirestoreMemoryStore:
         """Export user's cloud memory in portable v2.0 JSON format compatible with `cli.py memory-import`."""
         u = validate_uid(uid)
         profile, _ = self.get_profile(u)
-        seen = [d for _, d in self.db.list_docs(f"users/{u}/seen_urls")]
-        digested = [d for _, d in self.db.list_docs(f"users/{u}/digested_sources")]
+        seen = [
+            {k: v for k, v in d.items() if k != "ttl_at"}
+            for _, d in self.db.list_docs(f"users/{u}/seen_urls")
+        ]
+        digested = [
+            {k: v for k, v in d.items() if k != "ttl_at"}
+            for _, d in self.db.list_docs(f"users/{u}/digested_sources")
+        ]
         saved = [d for _, d in self.db.list_docs(f"users/{u}/saved_dispatches")]
         arcs = [d for _, d in self.db.list_docs(f"users/{u}/story_arcs")]
         return {
@@ -1121,6 +1171,158 @@ class FirestoreMemoryStore:
             "digested_sources": digested,
             "saved_dispatches": saved,
             "story_arcs": arcs,
+        }
+
+    def import_snapshot(self, uid: str, snapshot: dict[str, Any]) -> dict[str, Any]:
+        """Merge a portable v2.0 JSON snapshot (e.g. from `cli.py memory-export`) into `users/{uid}`."""
+        u = validate_uid(uid)
+        if not isinstance(snapshot, dict):
+            raise ValueError("'snapshot' must be a JSON object.")
+
+        now = _utc_iso()
+        default_exp = _expires_iso(now, days=SEEN_TTL_DAYS)
+
+        dig_imported = 0
+        for item in (snapshot.get("digested_sources") or [])[:MAX_IMPORT_ITEMS_PER_CALL]:
+            if not isinstance(item, dict):
+                continue
+            sh = str(item.get("source_hash") or "").strip().lower()
+            if not _HEX16_RE.fullmatch(sh):
+                continue
+            kind = re.sub(r"[^a-z0-9_-]+", "", str(item.get("source_kind") or "gmail").lower()) or "gmail"
+            dig_at = _utc_iso(str(item.get("digested_at") or "") or None)
+            exp = _utc_iso(str(item.get("expires_at") or "") or None) if item.get("expires_at") else default_exp
+            if exp <= now:
+                continue
+            self.db.set_doc(
+                f"users/{u}/digested_sources/{sh}",
+                {
+                    "uid": u,
+                    "source_hash": sh,
+                    "source_kind": kind[:24],
+                    "digested_at": dig_at,
+                    "expires_at": exp,
+                    "ttl_at": FirestoreTimestamp(exp),
+                },
+            )
+            dig_imported += 1
+
+        urls_imported = 0
+        for item in (snapshot.get("seen_urls") or [])[:MAX_IMPORT_ITEMS_PER_CALL]:
+            if not isinstance(item, dict):
+                continue
+            url = unwrap_url(str(item.get("canonical_url") or item.get("url") or ""))
+            uh = canonical_url_hash(url)
+            if not uh:
+                continue
+            seen_at = _utc_iso(str(item.get("seen_at") or "") or None)
+            exp = _utc_iso(str(item.get("expires_at") or "") or None) if item.get("expires_at") else default_exp
+            if exp <= now:
+                continue
+            hl = _strip_html(str(item.get("headline") or ""))[:200]
+            if self._is_prompt_injection(hl):
+                continue
+            self.db.set_doc(
+                f"users/{u}/seen_urls/{uh}",
+                {
+                    "uid": u,
+                    "url_hash": uh,
+                    "canonical_url": url,
+                    "domain": publisher_from_url(url),
+                    "headline": hl,
+                    "seen_at": seen_at,
+                    "expires_at": exp,
+                    "ttl_at": FirestoreTimestamp(exp),
+                },
+            )
+            urls_imported += 1
+
+        arcs_imported = 0
+        for arc in (snapshot.get("story_arcs") or [])[:MAX_IMPORT_ITEMS_PER_CALL]:
+            if not isinstance(arc, dict):
+                continue
+            title = _strip_html(str(arc.get("title") or ""))[:140]
+            if not title or self._is_prompt_injection(title):
+                continue
+            aid = str(arc.get("arc_id") or "").strip() or None
+            rubric = str(arc.get("rubric") or "")
+            status = str(arc.get("status") or "active")
+            open_q = str(arc.get("open_questions") or "")
+            aliases = [str(a) for a in (arc.get("aliases") or []) if str(a).strip()]
+            entities = [str(e) for e in (arc.get("entities") or []) if str(e).strip()]
+            milestones = [m for m in (arc.get("milestones") or []) if isinstance(m, dict)]
+            if milestones:
+                for m in milestones[:100]:
+                    try:
+                        self.upsert_arc_milestone(
+                            u,
+                            title,
+                            arc_id=aid,
+                            milestone_headline=str(m.get("headline") or title),
+                            delta=str(m.get("delta") or m.get("headline") or ""),
+                            sources=m.get("sources") if isinstance(m.get("sources"), list) else None,
+                            rubric=rubric,
+                            date_iso=str(m.get("event_date") or m.get("date") or ""),
+                            kind=str(m.get("kind") or "update"),
+                            entities=entities,
+                            aliases=aliases,
+                            status=status,
+                            open_questions=open_q,
+                        )
+                    except ValueError:
+                        continue
+            else:
+                try:
+                    self.upsert_arc_milestone(
+                        u,
+                        title,
+                        arc_id=aid,
+                        rubric=rubric,
+                        entities=entities,
+                        aliases=aliases,
+                        status=status,
+                        open_questions=open_q,
+                    )
+                except ValueError:
+                    continue
+            arcs_imported += 1
+
+        saved_imported = 0
+        for item in (snapshot.get("saved_dispatches") or [])[:MAX_IMPORT_ITEMS_PER_CALL]:
+            if not isinstance(item, dict) or not str(item.get("headline") or "").strip():
+                continue
+            tags = [str(t) for t in (item.get("tags") or []) if str(t).strip()]
+            try:
+                self.save_dispatch(
+                    u,
+                    item,
+                    issue_date=str(item.get("issue_date") or ""),
+                    tags=tags,
+                    arc_title=str(item.get("arc") or ""),
+                    timestamp_iso=str(item.get("saved_at") or "") or None,
+                )
+                saved_imported += 1
+            except ValueError:
+                continue
+
+        # Advance last_seen_at only if snapshot timestamp is strictly newer
+        prof, _ = self.get_profile(u)
+        cur_seen = str(prof.get("last_seen_at") or "")
+        snap_seen = str(snapshot.get("last_seen_at") or "").strip()
+        effective_seen = cur_seen
+        if snap_seen:
+            norm_snap_seen = _utc_iso(snap_seen)
+            if not cur_seen or norm_snap_seen > cur_seen:
+                self._set_last_seen(u, norm_snap_seen)
+                effective_seen = norm_snap_seen
+
+        return {
+            "imported": True,
+            "digested_sources_imported": dig_imported,
+            "seen_urls_imported": urls_imported,
+            "story_arcs_imported": arcs_imported,
+            "saved_dispatches_imported": saved_imported,
+            "last_seen_at": effective_seen,
         }
 
     def delete_all_user_data(self, uid: str) -> dict[str, Any]:

@@ -38,7 +38,9 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from core.cloud_memory import (  # noqa: E402
     FirestoreMemoryStore,
+    FirestoreTimestamp,
     InMemoryFirestoreClient,
+    to_firestore_value,
     validate_uid,
 )
 from core.oauth import BroadsheetOAuthServer, compute_pkce_s256  # noqa: E402
@@ -181,6 +183,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         status, hdrs, html_body = self._http("GET", f"/oauth/authorize?{qs}")
         self.assertEqual(status, 200)
         self.assertEqual(hdrs.get("x-frame-options"), "DENY")
+        self.assertEqual(hdrs.get("cross-origin-opener-policy"), "same-origin-allow-popups")
         self.assertEqual(hdrs.get("referrer-policy"), "no-referrer")
         self.assertIn("no-store", hdrs.get("cache-control", ""))
 
@@ -262,12 +265,16 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
             self.assertEqual(meta["resource"], "https://broadsheet-test.cloud.run/mcp/v2")
             self.assertEqual(meta["authorization_servers"], ["https://broadsheet-test.cloud.run"])
 
-        st, hdrs, body = self._http("GET", "/.well-known/oauth-authorization-server")
-        self.assertEqual(st, 200)
-        as_meta = json.loads(body)
-        self.assertEqual(as_meta["code_challenge_methods_supported"], ["S256"])
-        self.assertEqual(as_meta["registration_endpoint"], "https://broadsheet-test.cloud.run/oauth/register")
-        self.assertEqual(as_meta["revocation_endpoint"], "https://broadsheet-test.cloud.run/oauth/revoke")
+        for as_path in (
+            "/.well-known/oauth-authorization-server",
+            "/.well-known/oauth-authorization-server/mcp/v2",
+        ):
+            st, hdrs, body = self._http("GET", as_path)
+            self.assertEqual(st, 200)
+            as_meta = json.loads(body)
+            self.assertEqual(as_meta["code_challenge_methods_supported"], ["S256"])
+            self.assertEqual(as_meta["registration_endpoint"], "https://broadsheet-test.cloud.run/oauth/register")
+            self.assertEqual(as_meta["revocation_endpoint"], "https://broadsheet-test.cloud.run/oauth/revoke")
 
         st, hdrs, _ = self._http("OPTIONS", "/mcp/v2")
         self.assertEqual(st, 204)
@@ -440,13 +447,15 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         self.assertEqual(st, 401)
 
     def test_v2_auth_gate_and_v1_remains_stateless(self) -> None:
-        # Unauthenticated /mcp/v2 -> 401 with RFC 9728 WWW-Authenticate header
+        # Unauthenticated /mcp/v2 -> 401 with RFC 9728 WWW-Authenticate header + scope
         st, hdrs, _ = self._mcp_call("/mcp/v2", "tools/list", bearer=None)
         self.assertEqual(st, 401)
+        www_auth = hdrs.get("www-authenticate", "")
         self.assertIn(
             'resource_metadata="https://broadsheet-test.cloud.run/.well-known/oauth-protected-resource"',
-            hdrs.get("www-authenticate", ""),
+            www_auth,
         )
+        self.assertIn('scope="broadsheet:read broadsheet:write"', www_auth)
 
         # Unauthenticated /mcp/v1 -> 200 with exact 5 stateless tools
         st, _h, resp = self._mcp_call("/mcp/v1", "tools/list", bearer=None)
@@ -456,18 +465,19 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         self.assertNotIn("broadsheet_catchup_state", v1_names)
         self.assertNotIn("broadsheet_save_dispatch", v1_names)
 
-        # Authenticated /mcp/v2 -> 12 tools (5 core + 7 continuity)
+        # Authenticated /mcp/v2 -> 13 tools (5 core + 8 continuity)
         alice = self._register_and_authorize(fb_token="fb-token-alice")
         st, _h, resp = self._mcp_call("/mcp/v2", "tools/list", bearer=alice["access_token"])
         self.assertEqual(st, 200)
         v2_names = {t["name"] for t in resp["result"]["tools"]}
-        self.assertEqual(len(v2_names), 12)
+        self.assertEqual(len(v2_names), 13)
         for expected in (
             "broadsheet_catchup_state",
             "broadsheet_filter_digested",
             "broadsheet_commit_issue",
             "broadsheet_save_dispatch",
             "broadsheet_recall",
+            "broadsheet_import_snapshot",
             "broadsheet_profile",
             "broadsheet_delete_my_data",
         ):
@@ -725,6 +735,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         self.assertIn("broadsheet_recall", ro_names)
         self.assertNotIn("broadsheet_commit_issue", ro_names)
         self.assertNotIn("broadsheet_save_dispatch", ro_names)
+        self.assertNotIn("broadsheet_import_snapshot", ro_names)
         self.assertNotIn("broadsheet_delete_my_data", ro_names)
 
         # Read calls succeed; broadsheet_build does NOT advertise account_linked Save UI
@@ -751,6 +762,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
             ("broadsheet_profile", {"action": "set", "updates": {"publication": "HACKED"}}),
             ("broadsheet_commit_issue", {"bundle": bundle}),
             ("broadsheet_save_dispatch", {"story": {"headline": "Should not save"}}),
+            ("broadsheet_import_snapshot", {"snapshot": {"schema_version": "2.0"}}),
             ("broadsheet_delete_my_data", {"confirm": True}),
         ]
         for tname, targs in write_calls:
@@ -918,6 +930,136 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
             st, _h, _ = self._mcp_call("/mcp/v2", "ping", bearer=tok_body["access_token"])
             self.assertEqual(st, 401, "Replacement access token from raced family must be revoked")
 
+    def test_quiet_commit_snapshot_import_v2_prompt_and_firestore_timestamp(self) -> None:
+        # 1) FirestoreTimestamp serializes to native Firestore timestampValue
+        ts_val = FirestoreTimestamp("2027-06-01T00:00:00Z")
+        self.assertEqual(to_firestore_value(ts_val), {"timestampValue": "2027-06-01T00:00:00Z"})
+
+        alice = self._register_and_authorize(fb_token="fb-token-alice")
+        bob = self._register_and_authorize(fb_token="fb-token-bob")
+        a_tok = alice["access_token"]
+        b_tok = bob["access_token"]
+
+        # 2) Quiet-window commit without bundle records hashed source IDs + advances last_seen_at
+        st, _h, resp = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {
+                "name": "broadsheet_commit_issue",
+                "arguments": {"source_ids": ["quiet_msg_001"], "advance_window": True},
+            },
+            bearer=a_tok,
+        )
+        self.assertEqual(st, 200)
+        self.assertFalse(resp["result"]["isError"])
+        q_sc = resp["result"]["structuredContent"]
+        self.assertEqual(q_sc["digested_sources_added"], 1)
+        self.assertTrue(bool(q_sc["last_seen_at"]))
+
+        # Verify ttl_at is written as a FirestoreTimestamp on digested_sources doc
+        ds_docs = [
+            doc
+            for path, doc in self.db._docs.items()
+            if path.startswith("users/uid_alice_001/digested_sources/")
+        ]
+        self.assertEqual(len(ds_docs), 1)
+        self.assertIsInstance(ds_docs[0].get("ttl_at"), FirestoreTimestamp)
+
+        # Build, commit, and save one story on Alice's desk, then export snapshot
+        st, _h, built = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {"name": "broadsheet_build", "arguments": {"markdown": SAMPLE_MD_DAY1, "date": "2026-12-20"}},
+            bearer=a_tok,
+        )
+        bundle = built["result"]["structuredContent"]["bundle"]
+        self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {"name": "broadsheet_commit_issue", "arguments": {"bundle": bundle, "source_ids": ["alice_msg_2"]}},
+            bearer=a_tok,
+        )
+        self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {
+                "name": "broadsheet_save_dispatch",
+                "arguments": {
+                    "story": bundle["editions"][0]["stories"][0],
+                    "issue_date": "2026-12-20",
+                    "tags": ["portable"],
+                },
+            },
+            bearer=a_tok,
+        )
+
+        st, _h, exp_resp = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {"name": "broadsheet_recall", "arguments": {"export_snapshot": True}},
+            bearer=a_tok,
+        )
+        snap = exp_resp["result"]["structuredContent"]
+        self.assertEqual(snap["schema_version"], "2.0")
+        # ttl_at internal field must be stripped from exported snapshot items
+        for item in snap["digested_sources"]:
+            self.assertNotIn("ttl_at", item)
+
+        # 3) Import Alice's exported v2.0 snapshot into Bob's desk via broadsheet_import_snapshot
+        st, _h, imp_resp = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {"name": "broadsheet_import_snapshot", "arguments": {"snapshot": snap}},
+            bearer=b_tok,
+        )
+        self.assertEqual(st, 200)
+        self.assertFalse(imp_resp["result"]["isError"])
+        imp_sc = imp_resp["result"]["structuredContent"]
+        self.assertEqual(imp_sc["digested_sources_imported"], 2)
+        self.assertEqual(imp_sc["story_arcs_imported"], 1)
+        self.assertEqual(imp_sc["saved_dispatches_imported"], 1)
+
+        # Bob now skips quiet_msg_001 and recalls the imported arc and saved dispatch
+        st, _h, b_filt = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {"name": "broadsheet_filter_digested", "arguments": {"source_ids": ["quiet_msg_001", "fresh_bob"]}},
+            bearer=b_tok,
+        )
+        self.assertEqual(b_filt["result"]["structuredContent"]["already_digested"], ["quiet_msg_001"])
+        self.assertEqual(b_filt["result"]["structuredContent"]["new"], ["fresh_bob"])
+
+        st, _h, b_rec = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {"name": "broadsheet_recall", "arguments": {"query": "inference"}},
+            bearer=b_tok,
+        )
+        self.assertEqual(len(b_rec["result"]["structuredContent"]["saved_dispatches"]), 1)
+        self.assertEqual(len(b_rec["result"]["structuredContent"]["story_arcs"]), 1)
+
+        # 4) prompts/get("morning-briefing") returns v2 continuity prompt on /mcp/v2 vs stateless on /mcp/v1
+        st, _h, p_v2 = self._mcp_call(
+            "/mcp/v2",
+            "prompts/get",
+            {"name": "morning-briefing", "arguments": {"theme": "editorial"}},
+            bearer=a_tok,
+        )
+        self.assertEqual(st, 200)
+        v2_prompt_text = p_v2["result"]["messages"][0]["content"]["text"]
+        self.assertIn("broadsheet_catchup_state", v2_prompt_text)
+        self.assertIn("broadsheet_commit_issue", v2_prompt_text)
+
+        st, _h, p_v1 = self._mcp_call(
+            "/mcp/v1",
+            "prompts/get",
+            {"name": "morning-briefing", "arguments": {"theme": "editorial"}},
+            bearer=None,
+        )
+        self.assertEqual(st, 200)
+        v1_prompt_text = p_v1["result"]["messages"][0]["content"]["text"]
+        self.assertNotIn("broadsheet_commit_issue", v1_prompt_text)
+
     def test_cloud_v2_imports_and_runs_without_sqlite3(self) -> None:
         code = (
             "import sys, json; "
@@ -935,7 +1077,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         )
         proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
         out = json.loads(proc.stdout.strip())
-        self.assertEqual(out["count"], 12)
+        self.assertEqual(out["count"], 13)
         self.assertFalse(out["has_sqlite3"])
 
 
