@@ -637,6 +637,12 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                             page.evaluate("document.documentElement.scrollWidth > window.innerWidth"),
                             f"{label}/{app}/{step}: horizontal overflow",
                         )
+                        if is_chat and step == "setup":
+                            self.assertEqual(
+                                page.locator("#addr").inner_text().strip(),
+                                "https://broadsheet-mcp.cloud.run/mcp/v2",
+                                f"{label}/{app}/setup: #addr must advertise /mcp/v2",
+                            )
                         for btn in page.locator("[data-copy]:visible").all():
                             tid = btn.get_attribute("data-copy")
                             self.assertTrue(tid)

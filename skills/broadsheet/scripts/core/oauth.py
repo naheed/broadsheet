@@ -34,6 +34,7 @@ import urllib.request
 from typing import Any, Callable
 
 from .cloud_memory import (
+    FirestoreTimestamp,
     InMemoryFirestoreClient,
     PreconditionFailedError,
     RestFirestoreClient,
@@ -220,7 +221,10 @@ class BroadsheetOAuthServer:
         }
 
     def www_authenticate_header(self, *, error: str = "", description: str = "") -> str:
-        parts = [f'resource_metadata="{self.issuer_url}/.well-known/oauth-protected-resource"']
+        parts = [
+            f'resource_metadata="{self.issuer_url}/.well-known/oauth-protected-resource"',
+            f'scope="{" ".join(SUPPORTED_SCOPES)}"',
+        ]
         if error:
             parts.append(f'error="{error}"')
         if description:
@@ -499,6 +503,7 @@ class BroadsheetOAuthServer:
         auth_code = secrets.token_urlsafe(32)
         code_hash = _sha256_hex(auth_code)
         now = _utc_now()
+        code_exp = _utc_iso(now + dt.timedelta(seconds=AUTH_CODE_TTL_SECONDS))
         self.db.create_doc(
             f"oauth_codes/{code_hash}",
             {
@@ -510,7 +515,8 @@ class BroadsheetOAuthServer:
                 "scope": tx_data["scope"],
                 "used": False,
                 "created_at": _utc_iso(now),
-                "expires_at": _utc_iso(now + dt.timedelta(seconds=AUTH_CODE_TTL_SECONDS)),
+                "expires_at": code_exp,
+                "ttl_at": FirestoreTimestamp(code_exp),
             },
         )
         qs = {"code": auth_code}
@@ -557,6 +563,8 @@ class BroadsheetOAuthServer:
         refresh_tok = f"bs_rt_{secrets.token_urlsafe(32)}"
         at_hash = _sha256_hex(access_tok)
         rt_hash = _sha256_hex(refresh_tok)
+        at_exp = _utc_iso(now + dt.timedelta(seconds=ACCESS_TOKEN_TTL_SECONDS))
+        rt_exp = _utc_iso(now + dt.timedelta(seconds=REFRESH_TOKEN_TTL_SECONDS))
 
         at_doc = {
             "token_hash": at_hash,
@@ -567,7 +575,8 @@ class BroadsheetOAuthServer:
             "family_id": fam,
             "revoked": False,
             "created_at": _utc_iso(now),
-            "expires_at": _utc_iso(now + dt.timedelta(seconds=ACCESS_TOKEN_TTL_SECONDS)),
+            "expires_at": at_exp,
+            "ttl_at": FirestoreTimestamp(at_exp),
         }
         rt_doc = {
             "token_hash": rt_hash,
@@ -578,7 +587,8 @@ class BroadsheetOAuthServer:
             "family_id": fam,
             "revoked": False,
             "created_at": _utc_iso(now),
-            "expires_at": _utc_iso(now + dt.timedelta(seconds=REFRESH_TOKEN_TTL_SECONDS)),
+            "expires_at": rt_exp,
+            "ttl_at": FirestoreTimestamp(rt_exp),
         }
         self.db.create_doc(f"oauth_tokens/{at_hash}", at_doc)
         self.db.create_doc(f"oauth_tokens/{rt_hash}", rt_doc)
@@ -603,6 +613,8 @@ class BroadsheetOAuthServer:
     def _revoke_family(self, family_id: str) -> None:
         if not family_id:
             return
+        now = _utc_now()
+        sentinel_exp = _utc_iso(now + dt.timedelta(seconds=REFRESH_TOKEN_TTL_SECONDS + 86400))
         # Write the family-revocation sentinel FIRST so any concurrent winner still
         # creating replacement tokens sees it in its post-write check and self-revokes.
         self.db.set_doc(
@@ -611,7 +623,8 @@ class BroadsheetOAuthServer:
                 "token_type": "family_revocation",
                 "family_id": family_id,
                 "revoked": True,
-                "revoked_at": _utc_iso(),
+                "revoked_at": _utc_iso(now),
+                "ttl_at": FirestoreTimestamp(sentinel_exp),
             },
         )
         for doc_id, doc in self.db.list_docs("oauth_tokens", page_size=250):

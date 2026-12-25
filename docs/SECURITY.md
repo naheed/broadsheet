@@ -16,7 +16,8 @@ What Broadsheet can reach depends on where it runs.
 | --- | --- | --- |
 | **Your computer:** command line, skill, or local MCP server | Reads and writes your profile and reading memory in `~/.config/broadsheet/`. Writes issues where you choose. | Fetches the public feeds and share links that you request. |
 | **Your AI provider's sandbox:** Claude.ai or Cowork | Uses temporary storage that might not last between sessions. | Follows the sandbox's own network rules. |
-| **Hosted HTTP server:** `https://broadsheet-mcp.cloud.run/mcp` | Can't read or write local files through its tools. Keeps no content after a response. | Fetches the public feeds that you request. |
+| **Hosted HTTP server (primary):** `https://broadsheet-mcp.cloud.run/mcp/v2` | Can't read or write local files. Stores only the signed-in reader's partitioned reading desk in Firestore (`users/{uid}/...`). | Fetches the public feeds that you request. |
+| **Legacy stateless endpoints:** `/mcp` and `/mcp/v1` | Can't read or write local files. Keeps no content after a response. | Fetches the public feeds that you request. |
 
 The hosted server runs on Google Cloud Run, behind Google's front end, with `mcp_server.py --transport http`.
 
@@ -68,15 +69,15 @@ These controls apply when the server runs with `--transport http`. For the setti
 - **Response headers:** Responses include `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - **Logs:** The server logs the HTTP method, path, and status code. It doesn't log request bodies, newsletter text, or tokens.
 
-## Authenticated personal desk (`/mcp/v2`, optional)
+## Authenticated personal desk (`/mcp/v2` — primary hosted endpoint)
 
-When `BROADSHEET_FIRESTORE_PROJECT` and `BROADSHEET_OAUTH_CSRF_SECRET` are configured, the server also exposes `/mcp/v2` protected by MCP OAuth 2.1 + PKCE (`core/oauth.py`) and backed by a user-partitioned Firestore store (`core/cloud_memory.py`). `/mcp` and `/mcp/v1` remain 100% stateless and unauthenticated.
+When `BROADSHEET_FIRESTORE_PROJECT` and `BROADSHEET_OAUTH_CSRF_SECRET` are configured, `/mcp/v2` is the primary hosted endpoint, protected by MCP OAuth 2.1 + PKCE (`core/oauth.py`) and backed by a user-partitioned Firestore store (`core/cloud_memory.py`). Legacy `/mcp` and `/mcp/v1` remain 100% stateless and unauthenticated for backward compatibility.
 
-- **OAuth 2.1 + PKCE `S256`:** Implements RFC 9728 (`/.well-known/oauth-protected-resource`), RFC 8414 (`/.well-known/oauth-authorization-server`), RFC 7591 public PKCE client registration (`/oauth/register`), and RFC 7009 revocation (`/oauth/revoke`).
+- **OAuth 2.1 + PKCE `S256`:** Implements RFC 9728 (`/.well-known/oauth-protected-resource`), RFC 8414 (`/.well-known/oauth-authorization-server` and `/mcp/v2` alias), RFC 7591 public PKCE client registration (`/oauth/register`), RFC 7009 revocation (`/oauth/revoke`), and `WWW-Authenticate` scope advertising (`broadsheet:read broadsheet:write`).
 - **Strict redirect URI allowlist:** Rejects wildcards, non-HTTPS non-loopback URIs, fragments, and unknown hosts.
-- **Identity-only Google Sign-In:** The consent page (`/oauth/authorize`, served with `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and an HMAC-signed 10-minute `tx` token) verifies Firebase Auth ID tokens server-side via Google Identity Toolkit (`accounts:lookup`) and requests zero Gmail scopes.
-- **Hash-only secret storage:** Auth codes (5 min, single-use), access tokens (1h), and rotating refresh tokens (30d) are stored in Firestore only as SHA-256 hashes. Reusing a rotated refresh token immediately revokes the entire token family.
-- **Strict per-user isolation & write firewall:** All `/mcp/v2` tool calls derive `uid` solely from the verified Bearer token and partition Firestore under `users/{uid}/...` with UID regex validation, HTML stripping, prompt-injection blocking, and explicit `allow read, write: if false;` Firestore rules on all `oauth_*` collections.
+- **Identity-only Google Sign-In:** The consent page (`/oauth/authorize`, served with `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `Referrer-Policy: no-referrer`, and an HMAC-signed 10-minute `tx` token) verifies Firebase Auth ID tokens server-side via Google Identity Toolkit (`accounts:lookup`) and requests zero Gmail scopes.
+- **Hash-only secret storage & atomic consumption:** Auth codes (5 min, single-use), access tokens (1h), and rotating refresh tokens (30d) are stored in Firestore only as SHA-256 hashes with native Firestore TTL (`ttl_at`). Authorization code redemption and refresh-token rotation use atomic `currentDocument.updateTime` compare-and-swap (CAS) plus a 31-day family revocation sentinel (`oauth_tokens/fam_<family_id>`), so concurrent or replayed reuse immediately revokes the entire token family.
+- **Strict per-user isolation, scope enforcement, & write firewall:** All `/mcp/v2` tool calls derive `uid` and `scopes` solely from the verified Bearer token, enforce `broadsheet:read` / `broadsheet:write` per tool (and filter `tools/list`), partition Firestore under `users/{uid}/...` with UID regex validation, HTML stripping, prompt-injection blocking, native 180-day Firestore TTL (`ttl_at`), soft per-user caps (200 Story Arcs, 500 saved stories), and explicit `allow read, write: if false;` Firestore rules on all `oauth_*` collections.
 
 ## Security tests
 

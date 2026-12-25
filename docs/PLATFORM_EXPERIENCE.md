@@ -6,11 +6,11 @@ This guide helps you choose how to run Broadsheet, install it in your app, and b
 
 | Option | Choose it if | What you get |
 | --- | --- | --- |
-| **Plugin or command line** (recommended) | You use Antigravity, Claude Code, Codex, or a terminal | Catch-up history, saved stories, Story Arcs, and issues that you can read offline. The scripts run on your computer. |
-| **Local MCP server** | You use Claude Desktop, Cursor, Windsurf, or the OpenAI Agents SDK | The same history and saved stories, offered to your app as tools. The server runs on your computer. |
-| **Hosted MCP server** | You use ChatGPT or Claude on the web | An interactive magazine inside the chat, with nothing to install. The server doesn't remember past issues. |
+| **Hosted MCP v2 server** *(fastest setup)* | You use ChatGPT, Claude, or Gemini on the web or mobile (or switch between devices) | Interactive magazine inside the chat, synced catch-up window, Story Arcs, and saved stories across chats and devices after a one-time Google Sign-In (identity only—zero Gmail scopes). |
+| **Local plugin or command line** *(100% local)* | You use Antigravity, Claude Code, Codex, or a terminal and want everything strictly on your computer | The same catch-up history, saved stories, and Story Arcs in `~/.config/broadsheet/memory.db`, plus standalone offline HTML exports and local schedules. |
+| **Local MCP server** | You use Claude Desktop, Cursor, Windsurf, or the OpenAI Agents SDK | Local `memory.db` history and saved stories exposed to your app over stdio. |
 
-Choose one option. If you install the plugin, you don't need to set up an MCP server.
+Choose one option. Both **Hosted MCP v2** and the **Local plugin** support the same portable v2.0 JSON snapshot format (`broadsheet_recall(export_snapshot=true)` / `broadsheet_import_snapshot` ↔ `cli.py memory-export` / `memory-import`), so you can move your reading history between them anytime.
 
 The local options need Python 3.10 or later. They have no other dependencies.
 
@@ -18,13 +18,14 @@ The local options need Python 3.10 or later. They have no other dependencies.
 
 | App | How to connect | Where you read | Gmail |
 | --- | --- | --- | --- |
-| [Google Antigravity](#google-antigravity) | Plugin | Artifact pane | Antigravity Gmail plugin |
-| [Claude Code](#claude-code) | Plugin | Your browser | Claude Gmail connector |
+| [ChatGPT on the web](#chatgpt-on-the-web) | Hosted MCP v2 server | Inside the chat (with persistent Save) | ChatGPT Gmail app |
+| [Claude.ai and Cowork](#claudeai-and-cowork) | Directory plugin + Hosted MCP v2 server | Inside the chat (with persistent Save) | Claude Gmail connector |
+| [Gemini on the web & mobile](#gemini-on-the-web-and-mobile) | Hosted MCP v2 server | Inside the chat | Google Workspace connector |
+| [Google Antigravity](#google-antigravity) | Local plugin | Artifact pane | Antigravity Gmail plugin |
+| [Claude Code](#claude-code) | Local plugin | Your browser | Claude Gmail connector |
+| [OpenAI Codex](#openai-codex) | Local plugin or local MCP server | Your browser | Codex or ChatGPT Gmail app |
 | [Claude Desktop](#claude-desktop) | Local MCP server | Your browser or a preview | Claude Gmail connector |
-| [Claude.ai and Cowork](#claudeai-and-cowork) | Directory plugin or hosted MCP server | A download, or inside the chat | Claude Gmail connector |
-| [OpenAI Codex](#openai-codex) | Plugin or local MCP server | Your browser | Codex or ChatGPT Gmail app |
 | [OpenAI Agents SDK](#openai-agents-sdk) | Local MCP server | HTML or JSON that your code receives | A Gmail tool that you supply |
-| [ChatGPT on the web](#chatgpt-on-the-web) | Hosted MCP server | Inside the chat | ChatGPT Gmail app |
 | [Cursor and Windsurf](#cursor-and-windsurf) | Local MCP server | Your browser | Not required |
 | [Terminal](#terminal) | Command line | Your browser | Not available |
 
@@ -34,7 +35,7 @@ Gmail is the only inbox that Broadsheet supports today. For Outlook, iCloud, Yah
 
 ## Connect Gmail
 
-Connect Gmail to your assistant, not to Broadsheet. Your assistant reads the newsletters and passes what it finds to Broadsheet. Broadsheet keeps Gmail **strictly read-only**—it never changes labels or marks messages as read, and tracks digested emails locally in `~/.config/broadsheet/memory.db` as one-way hashes. If you'd rather not connect Gmail, use public feeds or pasted text.
+Connect Gmail to your assistant, not to Broadsheet. Your assistant reads the newsletters and passes what it finds to Broadsheet. Broadsheet keeps Gmail **strictly read-only**—it never changes labels or marks messages as read, and tracks digested emails only as one-way SHA-256 hashes (locally in `~/.config/broadsheet/memory.db` or in your signed-in `/mcp/v2` desk). If you'd rather not connect Gmail, use public feeds or pasted text.
 
 | App | How to connect Gmail |
 | --- | --- |
@@ -49,7 +50,7 @@ After connecting Gmail, start with guided onboarding:
 
 > Set up Broadsheet with my Gmail.
 
-Broadsheet inspects your labels and the last 7 days of newsletters (read-only), confirms your reading bucket, favorite publications, and role, saves your local profile, and builds your first issue.
+Broadsheet inspects your labels and the last 7 days of newsletters (read-only), confirms your reading bucket, favorite publications, and role, saves your profile, and builds your first issue.
 
 Gmail sign-in from the Antigravity command line has open problem reports: [redirect error on Linux](https://github.com/google-antigravity/antigravity-cli/issues/1820) and [missing credentials on Windows](https://github.com/google-antigravity/antigravity-cli/issues/1569). If it fails for you, use feeds or pasted text.
 
@@ -139,16 +140,13 @@ Claude saves the issue as an HTML file and offers to open it in your browser.
 
 ## Claude.ai and Cowork
 
-Install **Broadsheet** from the Claude directory, or add the hosted MCP server as a connector:
+Install **Broadsheet** from the Claude directory and connect the Hosted MCP v2 server:
 
 ```text
-https://broadsheet-mcp.cloud.run/mcp
+https://broadsheet-mcp.cloud.run/mcp/v2
 ```
 
-Skills on Claude.ai and Cowork run in a temporary cloud sandbox, which has two limits:
-
-- Your profile and reading history might not be there the next time you visit.
-- The sandbox might block RSS feeds. If it does, use the hosted MCP server, Gmail, or pasted text.
+When prompted, sign in once with Google (identity only—zero Gmail scopes). Connecting `/mcp/v2` gives Claude.ai and Cowork persistent catch-up windows, Story Arc timelines, and saved stories across chats—even when the Claude cloud sandbox resets between sessions.
 
 ## OpenAI Codex
 
@@ -168,15 +166,27 @@ Start from the example in [`openai-agents-sdk.py`](mcp-configs/openai-agents-sdk
 
 ## ChatGPT on the web
 
-1. Add the hosted MCP server as a connector. It doesn't need authentication.
+1. Add the Hosted MCP v2 server as a connector using OAuth authentication:
 
    ```text
-   https://broadsheet-mcp.cloud.run/mcp
+   https://broadsheet-mcp.cloud.run/mcp/v2
    ```
 
-2. Ask ChatGPT to build an issue from pasted notes, public RSS feeds, or your connected Gmail app.
+2. Complete the one-time **Continue with Google** sign-in (identity only—Broadsheet never asks for Gmail permissions).
+3. Ask ChatGPT to set up Broadsheet with your connected Gmail app, public RSS feeds, or pasted notes.
 
-The issue opens as a magazine inside the chat. You can switch depth levels, turn on Focus Mode, and open the original sources there.
+The issue opens as an interactive magazine inside the chat with a persistent **Save** button on every story, automatic Story Arc timelines, and synced catch-up memory across chats.
+
+## Gemini on the web and mobile
+
+1. Open **Settings > Connected Apps** (or **Connectors > Custom**), add the Hosted MCP v2 server:
+
+   ```text
+   https://broadsheet-mcp.cloud.run/mcp/v2
+   ```
+
+2. Complete the one-time **Continue with Google** sign-in (identity only—zero Gmail scopes).
+3. Type `@Broadsheet` (alongside `@Gmail` if reading newsletters from Gmail) to catch up, save stories, and follow Story Arcs across web and mobile.
 
 ## Cursor and Windsurf
 

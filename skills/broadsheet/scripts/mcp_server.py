@@ -85,12 +85,19 @@ SERVER_INSTRUCTIONS = (
 )
 SERVER_V2_INSTRUCTIONS = (
     SERVER_INSTRUCTIONS
-    + " When connected via /mcp/v2 with a signed-in Broadsheet desk, call "
-    "broadsheet_catchup_state at the start of a catch-up, broadsheet_filter_digested "
-    "to skip already-digested message IDs without modifying Gmail, broadsheet_build "
-    "or broadsheet_render to display the issue with Story Arc timelines, "
-    "broadsheet_commit_issue after delivery to advance the catch-up window and arcs, "
-    "and broadsheet_save_dispatch or broadsheet_recall for saved stories."
+    + " When connected via /mcp/v2 with a signed-in Broadsheet desk, follow this continuity loop: "
+    "(1) Call broadsheet_catchup_state first to get the reader's profile, priority sources, catch-up window "
+    "(issue_style, days, gmail_query), and active Story Arc hot roster. If profile_configured is false, "
+    "offer a quick 30-second setup (reading lens, RSS feeds or read-only Gmail label/query) and save it with "
+    "broadsheet_profile(action='set'). "
+    "(2) Gather matching emails (strictly read-only — never modify Gmail labels or read status) or RSS feeds, "
+    "then pass candidate message IDs to broadsheet_filter_digested so already-covered emails are skipped. "
+    "(3) Synthesize distinct stories (tag continuing stories with matching '**Arc**: <Title>' from hot_roster) "
+    "and display the issue with broadsheet_build or broadsheet_render. "
+    "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
+    "(passing bundle and/or source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
+    "(5) Use broadsheet_save_dispatch, broadsheet_recall, broadsheet_import_snapshot, and broadsheet_delete_my_data "
+    "to save stories, search history, migrate local memory.db snapshots, or clear all cloud data."
 )
 
 LOCAL_STDIO_SESSION_ID = "local-stdio"
@@ -1139,12 +1146,12 @@ class BroadsheetMCPServer:
                     {
                         "name": "broadsheet_commit_issue",
                         "description": (
-                            "Commit a delivered Broadsheet issue to the signed-in reader's cloud desk: advances "
-                            "last_seen_at, records canonical public URL hashes, hashes digested source IDs, "
-                            "and appends Story Arc milestones."
+                            "Commit a delivered Broadsheet issue (or a quiet check-in window with 0 new items) "
+                            "to the signed-in reader's cloud desk: advances last_seen_at, records canonical public "
+                            "URL hashes, hashes digested source IDs, and appends Story Arc milestones."
                         ),
                         "annotations": {
-                            "title": "Commit Delivered Issue",
+                            "title": "Commit Delivered Issue or Quiet Window",
                             "readOnlyHint": False,
                             "destructiveHint": False,
                             "idempotentHint": False,
@@ -1155,20 +1162,24 @@ class BroadsheetMCPServer:
                             "properties": {
                                 "bundle": {
                                     "type": "object",
-                                    "description": "Validated Issue Bundle JSON v1.0/v1.1 delivered to the reader.",
+                                    "description": "Validated Issue Bundle JSON v1.0/v1.1 delivered to the reader (omit for a quiet-window check-in).",
                                 },
                                 "source_ids": {
                                     "type": "array",
                                     "items": {"type": "string"},
                                     "maxItems": 200,
-                                    "description": "Optional external message/source IDs covered by this issue (stored only as SHA-256 hashes).",
+                                    "description": "Optional external message/source IDs covered by this check-in (stored only as SHA-256 hashes).",
                                 },
                                 "source_kind": {
                                     "type": "string",
                                     "default": "gmail",
                                 },
+                                "advance_window": {
+                                    "type": "boolean",
+                                    "default": True,
+                                    "description": "Advance last_seen_at to now (default: true).",
+                                },
                             },
-                            "required": ["bundle"],
                             "additionalProperties": False,
                         },
                         "outputSchema": {
@@ -1250,6 +1261,44 @@ class BroadsheetMCPServer:
                             "additionalProperties": False,
                         },
                         "outputSchema": {"type": "object"},
+                    },
+                    {
+                        "name": "broadsheet_import_snapshot",
+                        "description": (
+                            "Import a portable v2.0 JSON snapshot (e.g. from local `cli.py memory-export`) "
+                            "into the signed-in reader's cloud desk, merging digested hashes, seen URLs, "
+                            "Story Arcs, and saved stories."
+                        ),
+                        "annotations": {
+                            "title": "Import Portable Memory Snapshot",
+                            "readOnlyHint": False,
+                            "destructiveHint": False,
+                            "idempotentHint": True,
+                            "openWorldHint": False,
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "snapshot": {
+                                    "type": "object",
+                                    "description": "Portable Broadsheet v2.0 memory JSON object.",
+                                }
+                            },
+                            "required": ["snapshot"],
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "imported": {"type": "boolean"},
+                                "digested_sources_imported": {"type": "integer"},
+                                "seen_urls_imported": {"type": "integer"},
+                                "story_arcs_imported": {"type": "integer"},
+                                "saved_dispatches_imported": {"type": "integer"},
+                                "last_seen_at": {"type": "string"},
+                            },
+                            "required": ["imported"],
+                        },
                     },
                     {
                         "name": "broadsheet_profile",
@@ -1335,7 +1384,12 @@ class BroadsheetMCPServer:
             )
             if auth_scopes is not None:
                 read_only_tools = {"broadsheet_catchup_state", "broadsheet_filter_digested", "broadsheet_recall"}
-                write_only_tools = {"broadsheet_commit_issue", "broadsheet_save_dispatch", "broadsheet_delete_my_data"}
+                write_only_tools = {
+                    "broadsheet_commit_issue",
+                    "broadsheet_save_dispatch",
+                    "broadsheet_import_snapshot",
+                    "broadsheet_delete_my_data",
+                }
                 can_read = "broadsheet:read" in auth_scopes
                 can_write = "broadsheet:write" in auth_scopes
                 tools = [
@@ -1914,6 +1968,7 @@ class BroadsheetMCPServer:
             "broadsheet_commit_issue",
             "broadsheet_save_dispatch",
             "broadsheet_recall",
+            "broadsheet_import_snapshot",
             "broadsheet_delete_my_data",
         ):
             if not (auth_uid and self.cloud_memory is not None):
@@ -1937,12 +1992,14 @@ class BroadsheetMCPServer:
             if name == "broadsheet_commit_issue":
                 self._require_scope(auth_scopes, "broadsheet:write", name)
                 bundle = args.get("bundle")
-                if not isinstance(bundle, dict):
-                    raise ValueError("'bundle' must be a valid Issue Bundle JSON object.")
-                errors = validate_bundle(bundle)
-                if errors:
-                    raise ValueError("Invalid Issue Bundle JSON: " + "; ".join(errors))
-                clean_bundle = sanitize_bundle_for_render(bundle)
+                clean_bundle: dict[str, Any] | None = None
+                if bundle is not None:
+                    if not isinstance(bundle, dict):
+                        raise ValueError("'bundle' must be a valid Issue Bundle JSON object.")
+                    errors = validate_bundle(bundle)
+                    if errors:
+                        raise ValueError("Invalid Issue Bundle JSON: " + "; ".join(errors))
+                    clean_bundle = sanitize_bundle_for_render(bundle)
                 raw_ids = args.get("source_ids")
                 if raw_ids is not None:
                     if not isinstance(raw_ids, list) or len(raw_ids) > 200:
@@ -1950,12 +2007,16 @@ class BroadsheetMCPServer:
                     source_ids: list[str] | None = [str(x) for x in raw_ids]
                 else:
                     source_ids = None
+                advance_window = bool(args.get("advance_window", True))
+                if clean_bundle is None and not source_ids and not advance_window:
+                    raise ValueError("Provide 'bundle', 'source_ids', or advance_window=true.")
                 source_kind = str(args.get("source_kind") or "gmail")
                 return self.cloud_memory.commit_issue(
                     auth_uid,
                     clean_bundle,
                     source_ids=source_ids,
                     source_kind=source_kind,
+                    advance_window=advance_window,
                 )
 
             if name == "broadsheet_save_dispatch":
@@ -1984,6 +2045,13 @@ class BroadsheetMCPServer:
                     kind=str(args.get("kind") or "all"),
                     limit=int(args.get("limit") or 10),
                 )
+
+            if name == "broadsheet_import_snapshot":
+                self._require_scope(auth_scopes, "broadsheet:write", name)
+                snap = args.get("snapshot")
+                if not isinstance(snap, dict):
+                    raise ValueError("'snapshot' must be a portable Broadsheet v2.0 JSON object.")
+                return self.cloud_memory.import_snapshot(auth_uid, snap)
 
             if name == "broadsheet_delete_my_data":
                 self._require_scope(auth_scopes, "broadsheet:write", name)
@@ -2132,21 +2200,43 @@ class BroadsheetMCPServer:
             }
         ]
 
-    def get_prompt(self, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
+    def get_prompt(
+        self,
+        name: str,
+        arguments: dict[str, Any] | None,
+        *,
+        auth_uid: str | None = None,
+    ) -> dict[str, Any]:
         if name != "morning-briefing":
             raise ValueError(f"Unknown prompt '{name}'.")
         args = arguments if isinstance(arguments, dict) else {}
         theme = args.get("theme") or "editorial"
         lens = args.get("reader_lens") or "Strategic Lens"
-        instructions = (
-            f"Format today's Broadsheet morning briefing using the '{theme}' reading mode and '{lens}' perspective.\n\n"
-            "Writing rules:\n"
-            "1. Group related coverage into 3-6 distinct stories with plain headlines.\n"
-            "2. Do not repeat points across sections: What's the TL;DR states facts; Why It Matters states role-specific impact; "
-            "By the Numbers lists unique numbers from the sources; More Details adds new details without recapping TL;DR.\n"
-            "3. Attach clean original source URLs tagged as Primary, Paper, Reporting, or Analysis.\n"
-            "4. Format the digest as structured Markdown so it can be rendered as an interactive Broadsheet issue."
-        )
+        if auth_uid and self.cloud_memory is not None:
+            instructions = (
+                f"Run today's Broadsheet catch-up using the '{theme}' reading mode and '{lens}' perspective.\n\n"
+                "Continuity workflow (/mcp/v2):\n"
+                "1. Call broadsheet_catchup_state to fetch the reader's profile, catch-up window, gmail_query, "
+                "priority sources, and active Story Arc hot_roster.\n"
+                "2. Gather matching newsletters from Gmail (strictly read-only — never alter labels or read status) "
+                "or the reader's public RSS feeds, then call broadsheet_filter_digested with candidate message IDs.\n"
+                "3. Synthesize 3-6 distinct stories with plain headlines, tagging continuing stories with matching "
+                "'**Arc**: <Title>' from hot_roster. Do not repeat points across TL;DR, Why It Matters, By the Numbers, "
+                "and More Details. Attach clean original source URLs tagged Primary, Paper, Reporting, or Analysis.\n"
+                "4. Render the issue with broadsheet_build (or broadsheet_render) in the MCP Apps viewer.\n"
+                "5. Immediately call broadsheet_commit_issue with the delivered bundle and digested source_ids "
+                "(or source_ids + advance_window=true on a quiet window) so tomorrow's issue picks up cleanly."
+            )
+        else:
+            instructions = (
+                f"Format today's Broadsheet morning briefing using the '{theme}' reading mode and '{lens}' perspective.\n\n"
+                "Writing rules:\n"
+                "1. Group related coverage into 3-6 distinct stories with plain headlines.\n"
+                "2. Do not repeat points across sections: What's the TL;DR states facts; Why It Matters states role-specific impact; "
+                "By the Numbers lists unique numbers from the sources; More Details adds new details without recapping TL;DR.\n"
+                "3. Attach clean original source URLs tagged as Primary, Paper, Reporting, or Analysis.\n"
+                "4. Format the digest as structured Markdown so it can be rendered as an interactive Broadsheet issue."
+            )
         return {
             "description": "Broadsheet morning briefing formatting guide",
             "messages": [{"role": "user", "content": {"type": "text", "text": instructions}}],
@@ -2247,7 +2337,7 @@ class BroadsheetMCPServer:
                 pname = params.get("name")
                 if not isinstance(pname, str):
                     raise KeyError("Missing required 'name' parameter for prompts/get.")
-                result = self.get_prompt(pname, params.get("arguments"))
+                result = self.get_prompt(pname, params.get("arguments"), auth_uid=auth_uid)
             else:
                 return (
                     {
@@ -2570,7 +2660,10 @@ def build_http_server(
                         extra_headers=oauth_cors_headers,
                     )
                     return
-                if norm_path == "/.well-known/oauth-authorization-server":
+                if norm_path in (
+                    "/.well-known/oauth-authorization-server",
+                    "/.well-known/oauth-authorization-server/mcp/v2",
+                ):
                     self._send_json(
                         HTTPStatus.OK,
                         server.oauth_server.authorization_server_metadata(),
@@ -2593,7 +2686,11 @@ def build_http_server(
                             {"error": "temporarily_unavailable", "error_description": "Storage temporarily unavailable."},
                         )
                         return
-                    self._send_html(HTTPStatus.OK, html_page)
+                    self._send_html(
+                        HTTPStatus.OK,
+                        html_page,
+                        extra_headers={"Cross-Origin-Opener-Policy": "same-origin-allow-popups"},
+                    )
                     return
                 if norm_path == "/mcp/v2":
                     auth_hdr = self.headers.get("Authorization")

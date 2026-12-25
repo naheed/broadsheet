@@ -2,7 +2,7 @@
 
 This guide shows you how to host the Broadsheet MCP server on Google Cloud Run, verify your domain, and test the result.
 
-You need your own server only if you want to control the endpoint, for example to publish it in a plugin directory. To use Broadsheet, you can [run it locally](PLATFORM_EXPERIENCE.md) or connect to the public server at `https://broadsheet-mcp.cloud.run/mcp`.
+You need your own server only if you want to control the endpoint, for example to publish it in a plugin directory. To use Broadsheet, you can [run it locally](PLATFORM_EXPERIENCE.md) or connect to the public server at `https://broadsheet-mcp.cloud.run/mcp/v2` *(legacy stateless `/mcp` and `/mcp/v1` remain online for backward compatibility)*.
 
 ## Before you begin
 
@@ -34,29 +34,41 @@ CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy broadsheet-mcp \
 
 This service accepts requests from anyone. With `--min-instances 0`, Cloud Run stops every instance when there is no traffic.
 
+To enable `/mcp/v2` (OAuth 2.1 + PKCE and personal cloud reading desks), also set `BROADSHEET_FIRESTORE_PROJECT`, `BROADSHEET_FIRESTORE_DB`, `BROADSHEET_OAUTH_ISSUER`, `BROADSHEET_FIREBASE_API_KEY`, `BROADSHEET_FIREBASE_AUTH_DOMAIN`, mount `BROADSHEET_OAUTH_CSRF_SECRET` from Secret Manager, release [`firestore.rules`](../firestore.rules), and enable native Firestore TTL on the `ttl_at` field:
+
+```bash
+for cg in digested_sources seen_urls oauth_codes oauth_tokens; do
+  gcloud firestore fields ttls update ttl_at \
+    --collection-group="$cg" \
+    --database="broadsheet-db" \
+    --enable-ttl --async --quiet
+done
+```
+
 To use another container platform, build the included [`Dockerfile`](../Dockerfile).
 
 ## Test the server
 
-1. Check that the server is running:
+1. Check that the server is running and `/mcp/v2` is active:
 
    ```bash
    curl -sS https://YOUR-DOMAIN/health
    ```
 
-   The response includes `"status": "ok"`, `"stateless": true`, and the version number. Use `/health` or `/`, because Google reserves `/healthz` on `*.run.app` domains.
+   The response includes `"status": "ok"`, `"v2_enabled": true`, and the version number. Use `/health` or `/`, because Google reserves `/healthz` on `*.run.app` domains.
 
-2. List the tools:
+2. Verify OAuth 2.1 + PKCE discovery and the `/mcp/v2` auth challenge:
 
    ```bash
-   curl -sS -X POST https://YOUR-DOMAIN/mcp \
+   curl -sS https://YOUR-DOMAIN/.well-known/oauth-authorization-server/mcp/v2
+   curl -i -sS -X POST https://YOUR-DOMAIN/mcp/v2 \
      -H 'Content-Type: application/json' \
      -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
    ```
 
-   The response lists five tools.
+   Discovery returns `200` JSON metadata; unauthenticated `POST /mcp/v2` returns `401` with `WWW-Authenticate` pointing to `/.well-known/oauth-protected-resource/mcp/v2` and `scope="broadsheet:read broadsheet:write"`.
 
-3. To try the tools and the magazine viewer, open MCP Inspector and connect to `https://YOUR-DOMAIN/mcp`:
+3. To try all 13 `/mcp/v2` tools (including OAuth sign-in and the magazine viewer), open MCP Inspector and connect to `https://YOUR-DOMAIN/mcp/v2`:
 
    ```bash
    npx @modelcontextprotocol/inspector
@@ -66,12 +78,12 @@ To use another container platform, build the included [`Dockerfile`](../Dockerfi
 
 When you start the server with `--transport http`, it changes these defaults:
 
-- **It keeps no content between requests.** Any instance can answer any request. To switch reading modes, the client sends the issue back or switches inside the viewer.
-- **It doesn't write files.** The `output_path` option, the profile tool, and the reading memory tool are turned off.
+- **Personal continuity lives in Firestore (`/mcp/v2`).** Signed-in readers get full profile, catch-up window, digested-source deduplication, Story Arcs, saved stories, and snapshot import/export under `users/{uid}` without touching local disk. Legacy `/mcp` and `/mcp/v1` remain 100% stateless.
+- **It doesn't write local files.** The `output_path` option is disabled in HTTP mode.
 - **It doesn't read local files.** RSS tools accept only public `http://` and `https://` addresses.
 - **It limits traffic.** The server caps request size, request time, requests per minute, and concurrent requests.
 
-If you run a single instance for development, you can keep issues in memory between requests with `--stateful-sessions`.
+If you run a single instance for development on the legacy stateless endpoint, you can keep issues in memory between requests with `--stateful-sessions`.
 
 For the full list of controls, see the [security model](SECURITY.md).
 
@@ -154,7 +166,7 @@ First, map your domain to the `broadsheet-mcp` service in `us-east1` with a Goog
    curl -sS https://YOUR-DOMAIN/.well-known/google-connected-apps
    ```
 
-3. Register `https://YOUR-DOMAIN/mcp/v1` in the console. The version in the path protects a published listing from later changes to the tools.
+3. Register `https://YOUR-DOMAIN/mcp/v2` in the console with OAuth 2.1 + PKCE enabled. *(Legacy `/mcp/v1` remains online for backward compatibility only.)*
 
 ## Next steps
 

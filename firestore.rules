@@ -106,14 +106,16 @@ service cloud.firestore {
           'source_hash',
           'source_kind',
           'digested_at',
-          'expires_at'
+          'expires_at',
+          'ttl_at'
         ])
         && data.uid == userId
         && data.source_hash == sourceHash
         && data.source_hash is string && data.source_hash.matches('^[a-f0-9]{16}$')
         && data.source_kind is string && data.source_kind.matches('^[a-z0-9_-]{1,24}$')
         && isIsoLikeTimestamp(data.digested_at)
-        && isIsoLikeTimestamp(data.expires_at);
+        && isIsoLikeTimestamp(data.expires_at)
+        && data.ttl_at is timestamp;
     }
 
     function isValidSeenUrl(data, userId, urlHash) {
@@ -124,7 +126,8 @@ service cloud.firestore {
           'domain',
           'headline',
           'seen_at',
-          'expires_at'
+          'expires_at',
+          'ttl_at'
         ])
         && data.uid == userId
         && data.url_hash == urlHash
@@ -134,7 +137,8 @@ service cloud.firestore {
         && isBoundedString(data.domain, 255)
         && isBoundedString(data.headline, 200)
         && isIsoLikeTimestamp(data.seen_at)
-        && isIsoLikeTimestamp(data.expires_at);
+        && isIsoLikeTimestamp(data.expires_at)
+        && data.ttl_at is timestamp;
     }
 
     function isValidStoryArc(data, userId, arcId) {
@@ -155,7 +159,7 @@ service cloud.firestore {
         ])
         && data.uid == userId
         && data.arc_id == arcId
-        && data.arc_id is string && data.arc_id.matches('^[A-Za-z0-9._-]{1,128}$')
+        && data.arc_id is string && data.arc_id != '.' && data.arc_id != '..' && data.arc_id.matches('^[A-Za-z0-9._-]{1,128}$')
         && isNonEmptyString(data.title, 140)
         && isBoundedStringList(data.aliases, 25, 3000)
         && isBoundedString(data.rubric, 60)
@@ -186,7 +190,7 @@ service cloud.firestore {
         ])
         && data.uid == userId
         && data.id == dispatchId
-        && data.id is string && data.id.matches('^[A-Za-z0-9._-]{1,128}$')
+        && data.id is string && data.id != '.' && data.id != '..' && data.id.matches('^[A-Za-z0-9._-]{1,128}$')
         && isNonEmptyString(data.headline, 200)
         && isBoundedString(data.rubric, 60)
         && isBoundedString(data.tldr, 600)
@@ -194,7 +198,9 @@ service cloud.firestore {
         && data.stats is list && data.stats.size() <= 5
         && data.sources is list && data.sources.size() <= 12
         && isBoundedStringList(data.tags, 12, 400)
-        && (data.arc_id == '' || data.arc_id.matches('^[A-Za-z0-9._-]{1,128}$'))
+        && data.arc_id is string
+        && (data.arc_id == '' || (data.arc_id != '.' && data.arc_id != '..' && data.arc_id.matches('^[A-Za-z0-9._-]{1,128}$')))
+        && data.issue_date is string
         && (data.issue_date == '' || data.issue_date.matches('^\\d{4}-\\d{2}-\\d{2}$'))
         && isIsoLikeTimestamp(data.saved_at);
     }
