@@ -217,52 +217,6 @@ class TestCoreUtilities(unittest.TestCase):
             self.assertNotIn("Traceback", failed.stderr)
             self.assertEqual(prof.read_text(encoding="utf-8"), "{broken")
 
-    def test_unread_issue_does_not_move_the_catchup_window(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            mem, issue = str(Path(td) / "memory.db"), str(Path(td) / "issue.json")
-            opts = ("--memory", mem, "--profile", str(Path(td) / "none.json"))
-            self._cli("ingest", "--from", "markdown", str(REPO_ROOT / "examples" / "sample-digest.md"), "-o", issue)
-
-            def window() -> dict:
-                return json.loads(self._cli("catchup-window", *opts, "--json").stdout)
-
-            now = dt.datetime.now(dt.timezone.utc)
-            built = (now - dt.timedelta(hours=30)).isoformat()
-            # Never read anything: an unattended build must not end the first run
-            self._cli("mark-built", issue, "--memory", mem, "--timestamp", built)
-            before = window()
-            self.assertTrue(before["is_first_run"])
-            self.assertEqual(before["unread_issue"]["issue_path"], str(Path(issue).resolve()))
-            # Nor does it mark links as seen
-            again = self._cli("ingest", "--from", "markdown", str(REPO_ROOT / "examples" / "sample-digest.md"), "--memory", mem, "--since-last-seen")
-            self.assertEqual(len(json.loads(again.stdout)["editions"][0]["stories"]), 3)
-
-            # Reading it later starts the next window when it was built. Repeating that is safe.
-            for _ in range(2):
-                self._cli("mark-seen", issue, "--memory", mem)
-                after = window()
-                self.assertFalse(after["is_first_run"])
-                self.assertIsNone(after["unread_issue"])
-                self.assertIn(after["since_hours"], (30, 31))
-
-            # Reading a different, newer issue retires one that was still waiting
-            other = json.loads(Path(issue).read_text(encoding="utf-8"))
-            other["editions"][0]["stories"][0]["headline"] = "Another issue"
-            newer = Path(td) / "newer.json"
-            newer.write_text(json.dumps(other), encoding="utf-8")
-            recent = (now - dt.timedelta(hours=2)).isoformat()
-            self._cli("mark-built", issue, "--memory", mem, "--timestamp", recent)
-            self.assertIsNotNone(window()["unread_issue"])
-            self._cli("mark-seen", str(newer), "--memory", mem, "--timestamp", built)
-            self.assertIsNotNone(window()["unread_issue"])  # older than the waiting issue
-            self._cli("mark-seen", str(newer), "--memory", mem, "--timestamp", now.isoformat())
-            self.assertIsNone(window()["unread_issue"])
-            self._cli("mark-seen", str(newer), "--memory", mem, "--timestamp", built)
-
-            # A later build leaves the earlier visit in place
-            self._cli("mark-built", issue, "--memory", mem)
-            self.assertIn(window()["since_hours"], (30, 31))
-
     def test_email_issue_leaves_out_stories_already_read(self) -> None:
         def digest(*stories: tuple[str, str]) -> str:
             return "\n\n".join(

@@ -2210,49 +2210,6 @@ def list_story_arcs(
         return store.list_arcs(status=status)
 
 
-def _issue_fingerprint(bundle: dict[str, Any]) -> str:
-    """Identify an issue by its headlines and links, so rendering it again doesn't change it."""
-    parts = [
-        [str(st.get("headline") or ""), sorted(str(lk.get("url") or "") for lk in st.get("links") or [])]
-        for ed in bundle.get("editions") or []
-        for st in ed.get("stories") or []
-    ]
-    return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
-
-
-def mark_edition_built(
-    bundle: dict[str, Any],
-    *,
-    issue_path: str = "",
-    memory_path: str | Path | None = None,
-    timestamp_iso: str | None = None,
-) -> dict[str, Any]:
-    """Record that an issue is ready but unread. The catch-up window and seen links don't move."""
-    built_at = _utc_now_iso(timestamp_iso)
-    store = _open_store(memory_path, create=True)
-    assert store is not None
-    with store:
-        store._set_meta("last_built_at", built_at)
-        store._set_meta("last_built_fingerprint", _issue_fingerprint(bundle))
-        store._set_meta("last_built_issue", issue_path)
-        store._set_meta("last_built_read", "")
-        store.conn.commit()
-        last_seen_at = store._get_meta("last_seen_at")
-    return {"last_built_at": built_at, "issue_path": issue_path, "last_seen_at": last_seen_at}
-
-
-def get_unread_issue(memory_path: str | Path | None = None) -> dict[str, str] | None:
-    """Return the latest issue that was built but not yet read, or None."""
-    store = _open_store(memory_path, create=False)
-    if store is None:
-        return None
-    with store:
-        built_at = store._get_meta("last_built_at")
-        if not built_at or store._get_meta("last_built_read"):
-            return None
-        return {"built_at": built_at, "issue_path": store._get_meta("last_built_issue")}
-
-
 def filter_undigested_sources(
     source_ids: list[str] | tuple[str, ...],
     *,
@@ -2318,12 +2275,7 @@ def mark_edition_seen(
     source_ids: list[str] | tuple[str, ...] | None = None,
     source_kind: str = "gmail",
 ) -> dict[str, Any]:
-    """Record that the reader read an issue: seen links, `last_seen_at`, digested source hashes, Story Arcs
-    and lifecycle.
-
-    If the issue was built earlier with `mark_edition_built`, the next window starts from when it
-    was built, so nothing that arrived between building and reading is missed.
-    """
+    """Record URLs + headline fingerprints + digested source hashes, update `last_seen_at`, and sync Story Arcs."""
     now_iso = _utc_now_iso(timestamp_iso)
     store = _open_store(memory_path, create=True)
     assert store is not None
@@ -2388,16 +2340,7 @@ def mark_edition_seen(
             )
 
         lifecycle = store.run_lifecycle(now_iso, commit=False)
-        last_seen_at = now_iso
-        if store._get_meta("last_built_fingerprint") == _issue_fingerprint(bundle):
-            if timestamp_iso is None:
-                visits = [store._get_meta("last_built_at"), store._get_meta("last_seen_at")]
-                last_seen_at = max((v for v in visits if v), key=_parse_iso)
-        built_at = store._get_meta("last_built_at")
-        if built_at and _parse_iso(built_at) <= _parse_iso(last_seen_at):
-            # Reading a newer issue also retires an older one that was still waiting.
-            store._set_meta("last_built_read", "1")
-        store._set_meta("last_seen_at", last_seen_at, commit=False)
+        store._set_meta("last_seen_at", now_iso, commit=False)
         store.conn.commit()
         store._sync_mirror()
         total_seen = store.conn.execute("SELECT COUNT(*) FROM seen_items").fetchone()[0]
@@ -2406,7 +2349,7 @@ def mark_edition_seen(
     db_path, _ = _resolve_paths(memory_path)
     return {
         "memory_path": str(db_path),
-        "last_seen_at": last_seen_at,
+        "last_seen_at": now_iso,
         "urls_added": urls_added,
         "total_seen_urls": total_seen,
         "digested_sources_added": digested_added,

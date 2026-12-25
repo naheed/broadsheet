@@ -986,7 +986,6 @@ class BroadsheetMCPServer:
                                 "type": "string",
                                 "enum": [
                                     "catchup_window",
-                                    "mark_built",
                                     "filter_digested",
                                     "mark_digested",
                                     "mark_seen",
@@ -1001,7 +1000,7 @@ class BroadsheetMCPServer:
                                     "clear",
                                 ],
                             },
-                            "bundle": {"type": "object", "description": "Issue Bundle JSON for mark_built (ready but unread) or mark_seen (read)."},
+                            "bundle": {"type": "object", "description": "Issue Bundle JSON for mark_seen."},
                             "source_ids": {
                                 "type": "array",
                                 "items": {"type": "string"},
@@ -1410,7 +1409,6 @@ class BroadsheetMCPServer:
                 active_arcs = [a["title"] for a in hot_roster]
                 return {
                     **window,
-                    "unread_issue": mem_mod.get_unread_issue(),
                     "profile_configured": profile_exists(),
                     "priority_sources": list(profile.get("priority_sources") or []),
                     "active_arcs": active_arcs,
@@ -1441,15 +1439,13 @@ class BroadsheetMCPServer:
                     if updated_prof is not None:
                         res["profile_updated"] = str(updated_prof)
                 return res
-            if action in ("mark_built", "mark_seen"):
+            if action == "mark_seen":
                 bundle = args.get("bundle")
                 if not isinstance(bundle, dict):
                     raise ValueError("'bundle' must be a valid Issue Bundle JSON object.")
                 errors = validate_bundle(bundle)
                 if errors:
                     raise ValueError("Invalid Issue Bundle JSON: " + "; ".join(errors))
-                if action == "mark_built":
-                    return mem_mod.mark_edition_built(bundle)
                 raw_ids = args.get("source_ids")
                 source_ids = [str(x) for x in raw_ids] if isinstance(raw_ids, list) else None
                 source_kind = str(args.get("source_kind") or "gmail")

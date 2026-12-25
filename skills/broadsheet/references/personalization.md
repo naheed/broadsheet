@@ -112,7 +112,7 @@ After you read an issue, run `mark-seen` with the processed Gmail IDs. Broadshee
 python3 scripts/cli.py mark-seen issue.json --source-id <MSG_ID_1> --source-id <MSG_ID_2>
 ```
 
-If a schedule builds the issue while you're away, it should run `mark-built` instead. The issue then waits for you as unread, and your window doesn't move.
+A scheduled issue counts as read once it's delivered, so the next one doesn't repeat it. If you miss a few days, ask your assistant to combine the issues you missed into one.
 
 On a quiet window with only promos or repeats and no issue to render, mark the scanned IDs digested and advance the window:
 

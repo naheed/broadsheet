@@ -65,8 +65,7 @@ Requires an active Gmail integration in the user's host environment. If none is 
 - **Never modify Gmail.** Never create or apply Gmail labels, archive threads, trash messages, mark messages as read, or send email. Broadsheet tracks digested emails locally in `~/.config/broadsheet/memory.db` using one-way SHA-256 hashes.
 - **Never write email bodies, raw Gmail IDs, personal/sender email addresses, OAuth tokens, or credentials** into `~/.config/broadsheet/profile.json` or `~/.config/broadsheet/memory.db`. Publication names only (for example, `Stratechery` or `Interconnects`) belong in `priority_sources`.
 
-1. Run `python3 <skill_dir>/scripts/cli.py catchup-window --json` to get the **catch-up window since the user's last visit** (`gmail_query`, `window_label`, `since_hours`, `issue_style`), any `unread_issue`, `profile_configured`, `reader_lens`, `publication`, `theme`, `priority_sources`, and `hot_roster` / `active_arcs`. Never nag about unread counts or missed days.
-   - **Unread issue:** If `unread_issue` is set, a scheduled run already prepared one. If its file still exists and was built in the last 24 hours, render and deliver that issue, then run `mark-seen` on it. Otherwise build a new one.
+1. Run `python3 <skill_dir>/scripts/cli.py catchup-window --json` to get the **catch-up window since the user's last visit** (`gmail_query`, `window_label`, `since_hours`, `issue_style`), `profile_configured`, `reader_lens`, `publication`, `theme`, `priority_sources`, and `hot_roster` / `active_arcs`. Never nag about unread counts or missed days.
    - **Fit the issue to the gap.** Follow [Issue styles](./references/aggregation-guide.md#issue-styles) for the returned `issue_style`.
 2. Search Gmail (read-only) using the returned `gmail_query` (or the user's explicit override) to get candidate message or thread IDs. If Gmail fails or isn't connected, say so. Never describe a failed search as a quiet period.
 3. **Skip already-digested emails locally (zero Gmail labels needed):** Run:
@@ -92,7 +91,7 @@ Requires an active Gmail integration in the user's host environment. If none is 
    ```
    *(Omit empty `--title`, `--lens`, or `--theme` flags if not set by the host.)*
 
-   **On a scheduled or unattended run, run `mark-built issue.json` instead of `mark-seen`.** The user hasn't read the issue yet. Marking it seen would hide everything since their last real visit. Skip `mark-digested` too, for the same reason.
+   **Scheduled runs:** A delivered issue counts as read, so run `mark-seen` there too. Keep each day's `issue.json` as `YYYY-MM-DD.json` in the user's archive folder. When the user comes back and asks what they missed, combine those files with `cli.py collate` and render the result.
 
 ### Mode 2 — RSS / Atom Feeds
 Fetch one or more public `http://` or `https://` RSS 2.0 / Atom URLs (DNS-pinned SSRF protection with redirect, XXE, and payload caps) from the prompt or `rss_feeds` in `profile.json`:
@@ -101,7 +100,6 @@ python3 <skill_dir>/scripts/cli.py build --from rss <feed-url-1> [feed-url-2 ...
   --since-last-seen --save-json issue.json --theme editorial --target <antigravity|browser> -o broadsheet.html
 python3 <skill_dir>/scripts/cli.py mark-seen issue.json
 ```
-On a scheduled or unattended run, use `mark-built` instead of `mark-seen`, as in Mode 1.
 
 ### Mode 3 — Gemini Shared Digest URL
 Extract directly from public Gemini shared conversations without loading heavy browser pages:

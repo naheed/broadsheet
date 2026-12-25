@@ -11,7 +11,6 @@ Commands:
   init-profile    Create or merge updates into a local personalization profile (~/.config/broadsheet/profile.json).
   profile         Inspect the active local personalization profile (`profile show`).
   catchup-window  Figure out the catch-up window since your last check-in.
-  mark-built      Record an issue that is ready but unread, such as one from a scheduled run.
   filter-digested Split candidate external source IDs (e.g., Gmail IDs) into new vs already digested locally.
   mark-digested   Record hashed external source IDs locally (zero Gmail mutations; useful on quiet windows).
   mark-seen       Record URL hashes, digested source hashes, and Story Arc updates from an Issue Bundle.
@@ -45,11 +44,9 @@ from core.memory import (  # noqa: E402
     get_hot_arc_roster,
     get_issue_memory_context,
     get_story_go_deeper_context,
-    get_unread_issue,
     import_memory_json,
     list_story_arcs,
     load_memory,
-    mark_edition_built,
     mark_edition_seen,
     mark_sources_digested,
     match_story_arc,
@@ -420,12 +417,6 @@ def main(argv: list[str] | None = None) -> int:
     p_cw.add_argument("--memory", help="Optional local memory JSON path.")
     p_cw.add_argument("--json", action="store_true", help="Output structured JSON.")
 
-    # mark-built
-    p_mb = sub.add_parser("mark-built", help="Record an issue as ready but unread. Your catch-up window doesn't move.")
-    p_mb.add_argument("input", help="Path to Issue Bundle JSON file.")
-    p_mb.add_argument("--memory", help="Optional local memory JSON path.")
-    p_mb.add_argument("--timestamp", help="Optional ISO-8601 timestamp override.")
-
     # filter-digested
     p_fd = sub.add_parser(
         "filter-digested",
@@ -664,7 +655,6 @@ def main(argv: list[str] | None = None) -> int:
             "reader_lens": profile.get("reader_lens") or "",
             "publication": profile.get("publication") or "",
             "theme": profile.get("theme") or "editorial",
-            "unread_issue": get_unread_issue(args.memory),
             "priority_sources": priority_sources,
             "active_arcs": active_arcs,
             "hot_roster": hot_roster,
@@ -676,8 +666,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Issue style: {payload['issue_style']}")
             print(f"Profile configured: {'yes' if configured else 'no (using defaults)'}")
             print(f"Gmail query: {payload['gmail_query']}")
-            if payload["unread_issue"]:
-                print(f"Unread issue: {payload['unread_issue']['issue_path']} (built {payload['unread_issue']['built_at']})")
             if payload["reader_lens"]:
                 print(f"Reader lens: {payload['reader_lens']}")
             if priority_sources:
@@ -685,22 +673,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Last seen: {payload['last_seen_at'] or '(first check-in)'}")
             if active_arcs:
                 print(f"Active arcs ({len(active_arcs)}): " + "; ".join(active_arcs))
-        return 0
-
-    if args.command == "mark-built":
-        bundle = json.loads(Path(args.input).read_text(encoding="utf-8"))
-        errors = validate_bundle(bundle)
-        if errors:
-            for err in errors:
-                print(f"ERROR: {err}", file=sys.stderr)
-            return 1
-        result = mark_edition_built(
-            bundle,
-            issue_path=str(Path(args.input).resolve()),
-            memory_path=args.memory,
-            timestamp_iso=args.timestamp,
-        )
-        print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
 
     if args.command == "filter-digested":
