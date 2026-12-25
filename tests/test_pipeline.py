@@ -1182,6 +1182,490 @@ class TestMarketplaceComplianceAndPrivacy(unittest.TestCase):
                 m = re.search(pat, text)
                 self.assertIsNone(m, f"Potential {label} ({m.group(0) if m else ''}) found in {path}")
 
+    def test_gmail_onboarding_skill_and_docs_contract(self) -> None:
+        onboarding_doc = REPO_ROOT / "skills" / "broadsheet" / "references" / "gmail-onboarding.md"
+        self.assertTrue(onboarding_doc.is_file(), "gmail-onboarding.md must exist")
+        skill_md = (REPO_ROOT / "skills" / "broadsheet" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("references/gmail-onboarding.md", skill_md)
+        self.assertIn("Never modify Gmail", skill_md)
+        self.assertIn("filter-digested", skill_md)
+        self.assertIn("mark-seen issue.json", skill_md)
+
+        claude_skill_md = (
+            REPO_ROOT / "claude-directory-plugin" / "skills" / "broadsheet" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Never modify Gmail", claude_skill_md)
+
+
+class TestReadOnlyGmailOnboardingAndContinuity(unittest.TestCase):
+    def test_init_profile_merges_by_default_resets_and_validates_priority_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            prof_path = Path(td) / "profile.json"
+            mem_path = Path(td) / "memory.db"
+            cli = [sys.executable, str(CLI)]
+
+            # Before profile exists: profile_configured is False
+            cw_before = subprocess.run(
+                cli + ["catchup-window", "--profile", str(prof_path), "--memory", str(mem_path), "--json"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            cw0 = json.loads(cw_before.stdout)
+            self.assertFalse(cw0["profile_configured"])
+            self.assertEqual(cw0["priority_sources"], [])
+
+            ps_before = subprocess.run(
+                cli + ["profile", "show", "--profile", str(prof_path), "--json"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertFalse(json.loads(ps_before.stdout)["profile_configured"])
+
+            # Create initial profile with gmail_query, priority sources, RSS feed, and title
+            subprocess.run(
+                cli
+                + [
+                    "init-profile",
+                    "-o",
+                    str(prof_path),
+                    "--publication",
+                    "THE MORNING BRIEF",
+                    "--lens",
+                    "Product Leader Lens",
+                    "--gmail-query",
+                    "label:Newsletters -category:promotions",
+                    "--priority-source",
+                    "Interconnects",
+                    "--priority-source",
+                    "Stratechery",
+                    "--priority-source",
+                    "interconnects",  # case-insensitive duplicate should dedupe
+                    "--rss-feed",
+                    "https://example.com/feed.xml",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+
+            # Seed last_seen_at so we verify merge preserves it
+            raw = json.loads(prof_path.read_text(encoding="utf-8"))
+            raw["last_seen_at"] = "2026-12-23T14:00:00Z"
+            prof_path.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+
+            # Updating only --lens must merge and preserve every other field
+            subprocess.run(
+                cli + ["init-profile", "-o", str(prof_path), "--lens", "Staff Engineer Lens"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            merged = json.loads(prof_path.read_text(encoding="utf-8"))
+            self.assertEqual(merged["reader_lens"], "Staff Engineer Lens")
+            self.assertEqual(merged["publication"], "THE MORNING BRIEF")
+            self.assertEqual(merged["gmail_query"], "label:Newsletters -category:promotions")
+            self.assertEqual(merged["priority_sources"], ["Interconnects", "Stratechery"])
+            self.assertEqual(merged["rss_feeds"], ["https://example.com/feed.xml"])
+            self.assertEqual(merged["last_seen_at"], "2026-12-23T14:00:00Z")
+
+            # Reject email addresses / angle-bracket headers in --priority-source
+            for bad in ("writer@newsletter.example", "Daily News <news@example.com>"):
+                bad_run = subprocess.run(
+                    cli + ["init-profile", "-o", str(prof_path), "--priority-source", bad],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(bad_run.returncode, 0)
+                self.assertIn("publication names only", bad_run.stderr)
+
+            # Profile remains untouched after rejected writes
+            after_bad = json.loads(prof_path.read_text(encoding="utf-8"))
+            self.assertEqual(after_bad["priority_sources"], ["Interconnects", "Stratechery"])
+
+            # catchup-window and profile show report configured state & priority sources
+            cw_after = subprocess.run(
+                cli + ["catchup-window", "--profile", str(prof_path), "--memory", str(mem_path), "--json"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            cw1 = json.loads(cw_after.stdout)
+            self.assertTrue(cw1["profile_configured"])
+            self.assertEqual(cw1["priority_sources"], ["Interconnects", "Stratechery"])
+            self.assertIn("label:Newsletters", cw1["gmail_query"])
+
+            ps_after = subprocess.run(
+                cli + ["profile", "show", "--profile", str(prof_path), "--json"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            ps1 = json.loads(ps_after.stdout)
+            self.assertTrue(ps1["profile_configured"])
+            self.assertEqual(ps1["profile_path"], str(prof_path))
+
+            # Explicit --reset overwrites back to defaults + supplied overrides
+            subprocess.run(
+                cli + ["init-profile", "-o", str(prof_path), "--reset", "--lens", "Investor Lens"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            reset_data = json.loads(prof_path.read_text(encoding="utf-8"))
+            self.assertEqual(reset_data["reader_lens"], "Investor Lens")
+            self.assertEqual(reset_data["priority_sources"], [])
+            self.assertEqual(reset_data["last_seen_at"], "")
+            self.assertNotIn("label:Newsletters", reset_data["gmail_query"])
+
+    def test_readonly_gmail_digested_tracking_privacy_ttl_and_multiday_continuity(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            prof_path = Path(td) / "profile.json"
+            mem_path = Path(td) / "memory.db"
+            cli = [sys.executable, str(CLI)]
+
+            # Step 1: Onboard profile
+            subprocess.run(
+                cli
+                + [
+                    "init-profile",
+                    "-o",
+                    str(prof_path),
+                    "--publication",
+                    "DAILY SIGNAL",
+                    "--lens",
+                    "Product Leader Lens",
+                    "--gmail-query",
+                    "label:AI-Reading -category:promotions",
+                    "--priority-source",
+                    "Interconnects",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+
+            # Day 1: Filter candidate Gmail IDs before reading -> all new
+            f1 = subprocess.run(
+                cli
+                + [
+                    "filter-digested",
+                    "--memory",
+                    str(mem_path),
+                    "--source-id",
+                    "19b4a001day1msgA",
+                    "--source-id",
+                    "19b4a001day1msgB",
+                    "--json",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            f1_data = json.loads(f1.stdout)
+            self.assertEqual(f1_data["new"], ["19b4a001day1msgA", "19b4a001day1msgB"])
+            self.assertEqual(f1_data["already_digested"], [])
+
+            # Day 1: Ingest, render, and mark-seen with digested Gmail IDs
+            day1_md = Path(td) / "day1.md"
+            day1_md.write_text(
+                "> **Editor's Note:** Inference API pricing dropped across open-weight providers.\n\n"
+                "## 1. Open-Weight Providers Cut Inference Prices by 40%\n\n"
+                "**Beat**: TECHNOLOGY & AI\n\n"
+                "**Arc**: Open-Weight Inference Economics\n\n"
+                "**By the Numbers**\n"
+                "- `40%` — Average input token price cut across three major hosts\n"
+                "- `$0.30` — New per-million input token floor\n\n"
+                "**What's the TL;DR**\n"
+                "Three major inference hosts cut open-weight token pricing by 40% today, setting a $0.30 floor.\n\n"
+                "**Why It Matters**\n"
+                "Re-price batch agent jobs and stop locking into annual reserved-capacity contracts until rates settle.\n\n"
+                "**More Details**\n"
+                "New quantized serving stacks reduced idle GPU overhead during off-peak hours.\n\n"
+                "**Sources**\n"
+                "1. [Provider Pricing Update](https://example.com/pricing-cut-day1) — Primary\n",
+                encoding="utf-8",
+            )
+            day1_json = Path(td) / "day1.json"
+            day1_html = Path(td) / "day1.html"
+            subprocess.run(
+                cli
+                + [
+                    "ingest",
+                    "--from",
+                    "markdown",
+                    str(day1_md),
+                    "--profile",
+                    str(prof_path),
+                    "--source-kind",
+                    "gmail",
+                    "--date",
+                    "2026-12-23",
+                    "-o",
+                    str(day1_json),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            subprocess.run(
+                cli
+                + [
+                    "render",
+                    str(day1_json),
+                    "--profile",
+                    str(prof_path),
+                    "--target",
+                    "antigravity",
+                    "-o",
+                    str(day1_html),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            ms1 = subprocess.run(
+                cli
+                + [
+                    "mark-seen",
+                    str(day1_json),
+                    "--profile",
+                    str(prof_path),
+                    "--memory",
+                    str(mem_path),
+                    "--timestamp",
+                    "2026-12-23T15:00:00Z",
+                    "--source-id",
+                    "19b4a001day1msgA",
+                    "--source-id",
+                    "19b4a001day1msgB",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            ms1_data = json.loads(ms1.stdout)
+            self.assertEqual(ms1_data["digested_sources_added"], 2)
+            self.assertEqual(ms1_data["total_digested_sources"], 2)
+            self.assertEqual(ms1_data["arcs_updated"], ["open-weight-inference-economics"])
+
+            # Privacy invariant: raw Gmail IDs must NEVER appear anywhere in SQLite bytes or export JSON
+            db_bytes = mem_path.read_bytes()
+            self.assertNotIn(b"19b4a001day1msgA", db_bytes)
+            self.assertNotIn(b"19b4a001day1msgB", db_bytes)
+            exported = subprocess.run(
+                cli + ["memory-export", "--memory", str(mem_path)],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertNotIn("19b4a001day1msgA", exported.stdout)
+            exp_data = json.loads(exported.stdout)
+            self.assertEqual(len(exp_data["digested_sources"]), 2)
+
+            # Day 2: Overlapping Gmail query returns Day 1 IDs + 1 new Day 2 ID
+            ids_file = Path(td) / "cand_ids.txt"
+            ids_file.write_text("19b4a001day1msgA\n19b4a001day1msgB\n19b4a002day2msgC\n", encoding="utf-8")
+            f2 = subprocess.run(
+                cli + ["filter-digested", "--memory", str(mem_path), "--source-ids-file", str(ids_file), "--json"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            f2_data = json.loads(f2.stdout)
+            self.assertEqual(f2_data["new"], ["19b4a002day2msgC"])
+            self.assertEqual(f2_data["already_digested"], ["19b4a001day1msgA", "19b4a001day1msgB"])
+
+            # Day 2 continuity: catchup-window surfaces hot_roster, arcs match links to Day 1 arc, memory-context gives history
+            cw2 = json.loads(
+                subprocess.run(
+                    cli + ["catchup-window", "--profile", str(prof_path), "--memory", str(mem_path), "--json"],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                ).stdout
+            )
+            self.assertFalse(cw2["is_first_run"])
+            self.assertIn("Open-Weight Inference Economics", cw2["active_arcs"])
+
+            m2 = json.loads(
+                subprocess.run(
+                    cli
+                    + [
+                        "arcs",
+                        "match",
+                        "--memory",
+                        str(mem_path),
+                        "--headline",
+                        "Open-weight inference economics: rival cloud hosts match the $0.30 floor",
+                        "--json",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                ).stdout
+            )
+            self.assertEqual(m2["arc_id"], "open-weight-inference-economics")
+            self.assertIn(m2["confidence"], ("high", "medium"))
+
+            ctx2 = json.loads(
+                subprocess.run(
+                    cli
+                    + [
+                        "memory-context",
+                        "--memory",
+                        str(mem_path),
+                        "--depth",
+                        "go-deeper",
+                        "--arc",
+                        "open-weight-inference-economics",
+                        "--json",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                ).stdout
+            )
+            self.assertEqual(ctx2["title"], "Open-Weight Inference Economics")
+            self.assertGreaterEqual(len(ctx2["milestones"]), 1)
+
+            # Day 2: Render continuation story and verify Ongoing arc badge in Broadsheet view
+            day2_md = Path(td) / "day2.md"
+            day2_md.write_text(
+                "> **Editor's Note:** Rival hosts matched yesterday's open-weight token price cuts.\n\n"
+                "## 1. Update: Rival Cloud Hosts Match the $0.30 Open-Weight Floor\n\n"
+                "**Beat**: TECHNOLOGY & AI\n\n"
+                "**Arc**: Open-Weight Inference Economics\n\n"
+                "**What's the TL;DR**\n"
+                "Update: Two additional cloud hosts matched yesterday's $0.30 open-weight token floor within 24 hours.\n\n"
+                "**Why It Matters**\n"
+                "Keep routing portable across two providers so you capture spot reductions without rewriting prompts.\n\n"
+                "**More Details**\n"
+                "Benchmarks show tail latency stayed flat even as batch traffic doubled overnight.\n\n"
+                "**Sources**\n"
+                "1. [Second Host Announcement](https://example.com/pricing-cut-day2) — Primary\n",
+                encoding="utf-8",
+            )
+            day2_json = Path(td) / "day2.json"
+            day2_html = Path(td) / "day2.html"
+            subprocess.run(
+                cli
+                + [
+                    "ingest",
+                    "--from",
+                    "markdown",
+                    str(day2_md),
+                    "--profile",
+                    str(prof_path),
+                    "--source-kind",
+                    "gmail",
+                    "--date",
+                    "2026-12-24",
+                    "-o",
+                    str(day2_json),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            subprocess.run(
+                cli
+                + [
+                    "render",
+                    str(day2_json),
+                    "--profile",
+                    str(prof_path),
+                    "--target",
+                    "browser",
+                    "--offline",
+                    "-o",
+                    str(day2_html),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            html2 = day2_html.read_text(encoding="utf-8")
+            self.assertIn("DAILY SIGNAL", html2)
+            self.assertIn("Product Leader Lens", html2)
+            self.assertIn("Open-Weight Inference Economics", html2)
+            subprocess.run(
+                cli
+                + [
+                    "mark-seen",
+                    str(day2_json),
+                    "--profile",
+                    str(prof_path),
+                    "--memory",
+                    str(mem_path),
+                    "--timestamp",
+                    "2026-12-24T15:00:00Z",
+                    "--source-id",
+                    "19b4a002day2msgC",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+
+            # Quiet-window mark-digested records promo ID & advances window
+            md_res = json.loads(
+                subprocess.run(
+                    cli
+                    + [
+                        "mark-digested",
+                        "--memory",
+                        str(mem_path),
+                        "--profile",
+                        str(prof_path),
+                        "--source-id",
+                        "19b4a003promoX",
+                        "--timestamp",
+                        "2026-12-25T07:00:00Z",
+                        "--advance-window",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                ).stdout
+            )
+            self.assertEqual(md_res["digested_sources_added"], 1)
+            self.assertEqual(md_res["last_seen_at"], "2026-12-25T07:00:00Z")
+
+            f3 = json.loads(
+                subprocess.run(
+                    cli + ["filter-digested", "--memory", str(mem_path), "--source-id", "19b4a003promoX", "--json"],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                ).stdout
+            )
+            self.assertEqual(f3["new"], [])
+            self.assertEqual(f3["already_digested"], ["19b4a003promoX"])
+
+            # TTL pruning: >180 days later, old digested hashes are pruned during lifecycle
+            pruned = json.loads(
+                subprocess.run(
+                    cli
+                    + [
+                        "mark-digested",
+                        "--memory",
+                        str(mem_path),
+                        "--source-id",
+                        "19b9futureMsg",
+                        "--timestamp",
+                        "2027-08-01T07:00:00Z",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                ).stdout
+            )
+            self.assertEqual(pruned["lifecycle"]["digested_pruned"], 4)
+            self.assertEqual(pruned["total_digested_sources"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

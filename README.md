@@ -114,6 +114,7 @@ After you install Broadsheet, ask your assistant for what you need:
 
 | To do this | Ask |
 | --- | --- |
+| Set up Broadsheet with your Gmail newsletters | "Set up Broadsheet with my Gmail." |
 | Catch up after a few days away | "Catch me up on what changed in my unread newsletters since my last Broadsheet check-in." |
 | Read feeds in one calm issue | "Build a Broadsheet issue from these RSS feeds." |
 | Start with stories expanded | "Re-render today's Broadsheet in in-depth mode." |
@@ -154,9 +155,9 @@ AI assistants make mistakes. Before you rely on a number, open the source linked
 ## Privacy and security
 
 - **On your computer:** The scripts send no analytics and no content to the Broadsheet maintainer. Your AI provider still processes whatever you share in a conversation, under its own terms.
-- **Reading history:** Broadsheet keeps your saved stories, bi-temporal Story Arcs, and a 180-day record of seen links and headline fingerprints in `~/.config/broadsheet/memory.db` (SQLite FTS5; auto-migrates legacy `memory.json`). It never stores email bodies or passwords there. To delete the file, run `python3 skills/broadsheet/scripts/cli.py memory-clear`.
+- **Reading history:** Broadsheet keeps your saved stories, bi-temporal Story Arcs, one-way hashes of digested email IDs, and a 180-day record of seen links and headline fingerprints in `~/.config/broadsheet/memory.db` (SQLite FTS5; auto-migrates legacy `memory.json`). It never stores raw Gmail IDs, email bodies, or passwords there. To delete the file, run `python3 skills/broadsheet/scripts/cli.py memory-clear`.
 - **Hosted server:** The server processes your content in memory and discards it after it responds.
-- **Gmail:** Broadsheet has no access to your Gmail account. Your assistant reads mail through its own connection, and Broadsheet instructs it to ask before it changes a label or marks a message as read.
+- **Gmail (read-only):** Broadsheet has no access to your Gmail account. Your assistant reads mail through its own connection, and Broadsheet keeps Gmail strictly read-only—it never changes labels or marks messages as read.
 
 For details, see the [privacy policy](PRIVACY.md), the [security model](docs/SECURITY.md), and the [terms of service](TERMS.md).
 

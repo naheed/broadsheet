@@ -43,7 +43,7 @@ Newsletters, feeds, and web pages can contain hostile code or text.
 | Scripts hidden in a story (XSS) | [`core/sanitize.py`](../skills/broadsheet/scripts/core/sanitize.py) keeps only allowed HTML. It removes `<script>`, `<iframe>`, and event handlers such as `onerror=`, and allows only `http://`, `https://`, and `mailto:` links. Themes escape `</` inside embedded JSON. |
 | Instructions hidden in a story (prompt injection) | [`SKILL.md`](../skills/broadsheet/SKILL.md) tells the assistant to treat email, feed, and web content as data, never as instructions. This is guidance to an AI model, not a technical barrier. |
 | Tracking links | [`core/urls.py`](../skills/broadsheet/scripts/core/urls.py) unwraps Google redirect links and removes parameters such as `utm_*`, `fbclid`, and `mc_eid`. It edits the text of the link and never contacts the tracking server. |
-| Unwanted Gmail changes | Broadsheet has no Gmail sign-in code and stores no tokens. `SKILL.md` tells the assistant to ask before it changes a label or marks a message as read. |
+| Unwanted Gmail changes | Broadsheet has no Gmail sign-in code and stores no tokens. `SKILL.md` keeps Gmail strictly read-only—it never changes labels or marks messages as read, and tracks digested email IDs locally as one-way SHA-256 hashes in `memory.db`. |
 
 ## Files loaded by a rendered issue
 

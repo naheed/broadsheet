@@ -1,6 +1,6 @@
 # Broadsheet privacy policy
 
-*Last updated: December 23, 2026*
+*Last updated: December 24, 2026*
 
 Broadsheet is an open-source plugin, Agent Skill, and Model Context Protocol (MCP) server, maintained at [github.com/naheed/broadsheet](https://github.com/naheed/broadsheet). This policy explains what Broadsheet reads, stores, and sends.
 
@@ -9,7 +9,7 @@ Broadsheet is an open-source plugin, Agent Skill, and Model Context Protocol (MC
 - **On your computer:** Broadsheet's scripts send no analytics, telemetry, or content to the maintainer.
 - **On the hosted server:** The server processes the content you send in memory and discards it after it responds. It doesn't write your content to a disk or a database.
 - **In your AI assistant:** Your AI provider processes whatever you share in a conversation. Its privacy policy applies to that content, not this one.
-- **Gmail:** Broadsheet has no Gmail sign-in and never receives your Gmail credentials.
+- **Gmail (read-only):** Broadsheet has no Gmail sign-in, never receives your Gmail credentials, and never modifies Gmail labels or read status.
 
 Which sections apply to you depends on how you run Broadsheet. If you're not sure, see [Choose how to run Broadsheet](docs/PLATFORM_EXPERIENCE.md#choose-how-to-run-broadsheet).
 
@@ -23,10 +23,10 @@ Broadsheet stores two files on your computer:
 
 | File | Contains | Written when |
 | --- | --- | --- |
-| `~/.config/broadsheet/profile.json` | Your display preferences, feeds, preferred sources, Gmail search text, Gmail label name, Gemini share link, and the time of your last visit | You run `init-profile` or `mark-seen`, or your assistant saves your preferences |
-| `~/.config/broadsheet/memory.db` | Local SQLite FTS5 database (auto-migrates legacy `memory.json`). For links you've seen: a hash of the link, its canonical public URL, domain, headline fingerprint, extracted entities, and date. For saved stories and Story Arcs: short verified summaries, key numbers, writer stances, aliases, and source links. Also the time of your last visit. | You or your assistant run `mark-seen`, `save`, or `arcs`, or use the reading memory tool |
+| `~/.config/broadsheet/profile.json` | Your display preferences, feeds, preferred publication names (never email addresses), read-only Gmail search text, Gemini share link, and the time of your last visit | You run `init-profile` or `mark-seen`, or your assistant saves your preferences |
+| `~/.config/broadsheet/memory.db` | Local SQLite FTS5 database (auto-migrates legacy `memory.json`). For links you've seen: a hash of the link, its canonical public URL, domain, headline fingerprint, extracted entities, and date. For digested emails: one-way SHA-256 hashes of processed message IDs (never raw IDs, subjects, bodies, or addresses). For saved stories and Story Arcs: short verified summaries, key numbers, writer stances, aliases, and source links. Also the time of your last visit. | You or your assistant run `mark-seen`, `mark-digested`, `save`, or `arcs`, or use the reading memory tool |
 
-These files never contain email bodies, passwords, API keys, or sign-in tokens. Seen links expire automatically after 180 days; idle Story Arcs move to `dormant` after 21 days and `archived` after 90 days while keeping verified milestones intact until you delete them with `memory-clear`.
+These files never contain email bodies, raw Gmail message IDs, personal email addresses, passwords, API keys, or sign-in tokens. Seen links and digested-email hashes expire automatically after 180 days; idle Story Arcs move to `dormant` after 21 days and `archived` after 90 days while keeping verified milestones intact until you delete them with `memory-clear`.
 
 ## When you use the hosted server
 
@@ -42,8 +42,7 @@ Someone who hosts their own copy can turn on `--stateful-sessions`. That option 
 
 | Activity | When it happens | What is accessed | Protections |
 | --- | --- | --- | --- |
-| **Read Gmail** (optional) | You ask your assistant to read newsletters, and you've connected Gmail to it | Subjects, senders, and bodies of matching emails, inside your assistant's session | Broadsheet has no Gmail sign-in code. It tells the assistant to treat email text as data, never as instructions. |
-| **Change Gmail labels or read status** (optional) | You ask to mark emails as processed, or you set `digested_label` | The label or read status, through your assistant's Gmail connection | Broadsheet tells the assistant to ask you first, unless you requested the change in your message. |
+| **Read Gmail (strictly read-only)** | You ask your assistant to onboard or read newsletters, and you've connected Gmail to it | Labels, subjects, and bodies of matching emails, inside your assistant's session | Broadsheet has no Gmail sign-in code, never changes Gmail labels or read status, tracks digested emails locally as one-way hashes, and tells the assistant to treat email text as data, never as instructions. |
 | **Check articles** (optional) | Your assistant builds an issue from Gmail, can browse the web, and you haven't asked it not to | Usually 3 to 5 publisher pages linked from your newsletters | Broadsheet tells the assistant to remove tracking parameters first. If an email hides the address behind a tracking redirect, that tracking service might see the assistant's visit. |
 | **Fetch feeds** | You supply feed addresses or save them in your profile | The public RSS or Atom feeds at those addresses | Broadsheet blocks private network addresses and limits redirects and size. |
 | **Fetch a Gemini shared digest** (optional) | You supply a public Gemini share link or save one in your profile | The public page at `share.gemini.google`, `gemini.google.com`, or `g.co` | HTTPS only, limited to those hosts, with limits on redirects and size. |

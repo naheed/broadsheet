@@ -32,6 +32,30 @@ DEFAULT_PROFILE: dict[str, Any] = {
 }
 
 
+def validate_priority_sources(sources: list[str] | tuple[str, ...] | None) -> list[str]:
+    """Normalize publication names and reject raw email addresses or angle-bracket headers."""
+    if not sources:
+        return []
+    cleaned: list[str] = []
+    seen_lower: set[str] = set()
+    for raw in sources:
+        name = re.sub(r"\s+", " ", str(raw or "")).strip()
+        if not name:
+            continue
+        if "@" in name or "<" in name or ">" in name:
+            raise ValueError(
+                f"Priority source '{name}' looks like an email address. "
+                "Store publication names only (never email addresses or raw sender headers)."
+            )
+        if len(name) > 100:
+            name = name[:100].strip()
+        key = name.lower()
+        if key not in seen_lower:
+            seen_lower.add(key)
+            cleaned.append(name)
+    return cleaned
+
+
 def resolve_profile_path(explicit_path: str | None = None) -> Path | None:
     """Return the first existing profile JSON path (explicit > env > local > ~/.config)."""
     if explicit_path:
@@ -50,6 +74,11 @@ def resolve_profile_path(explicit_path: str | None = None) -> Path | None:
     return None
 
 
+def profile_exists(explicit_path: str | None = None) -> bool:
+    """Return True when a local Broadsheet profile file exists on disk."""
+    return resolve_profile_path(explicit_path) is not None
+
+
 def load_profile(explicit_path: str | None = None) -> dict[str, Any]:
     """Load personalization preferences merged over safe generic defaults."""
     merged = dict(DEFAULT_PROFILE)
@@ -65,14 +94,29 @@ def load_profile(explicit_path: str | None = None) -> dict[str, Any]:
     return merged
 
 
-def write_profile_template(target_path: Path, overrides: dict[str, Any] | None = None) -> Path:
-    """Write a clean personalization profile JSON file."""
+def write_profile_template(
+    target_path: Path,
+    overrides: dict[str, Any] | None = None,
+    *,
+    merge: bool = True,
+) -> Path:
+    """Write a clean personalization profile JSON file (merging existing fields by default)."""
+    target_path = target_path.expanduser()
     data = dict(DEFAULT_PROFILE)
+    if merge and target_path.exists():
+        raw = json.loads(target_path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            for k, v in raw.items():
+                if v is not None:
+                    data[k] = v
     if overrides:
         for k, v in overrides.items():
-            if v is not None:
+            if v is None:
+                continue
+            if k == "priority_sources":
+                data[k] = validate_priority_sources(list(v))
+            else:
                 data[k] = v
-    target_path = target_path.expanduser()
     target_path.parent.mkdir(parents=True, exist_ok=True)
     target_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return target_path
