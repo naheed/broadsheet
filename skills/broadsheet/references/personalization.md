@@ -95,7 +95,7 @@ python3 scripts/cli.py catchup-window
 
 | Time away | What the issue covers |
 | --- | --- |
-| First visit | The last 7 days |
+| First visit | The last 48 hours |
 | Up to 14 days | Everything since your last visit, and at least the last 24 hours |
 | 15 to 60 days | The whole gap, but only the stories that still matter |
 | More than 60 days | Where your Story Arcs stand now, then the last 7 days |
@@ -130,7 +130,8 @@ Once your profile is saved, you can schedule a daily morning issue:
   ```
   Approve the one-time test run so Antigravity records read-only Gmail and local script permissions, then enable the schedule in the **Automations** tab.
 - **Claude Code / OpenAI Codex CLI:** Run your CLI on a local `cron` or `launchd` schedule using the same catch-up prompt.
-- **ChatGPT / Gemini Web:** Pair the hosted MCP server with scheduled Tasks (note that the hosted server is stateless and has no local `memory.db` or Story Arcs).
+- **Cloud AI Agents with Drive / Cloud Folder (e.g., Gemini scheduled tasks):** Save `broadsheet-memory.json` in your archive folder using `cli.py memory-import` at the start of each run and `cli.py memory-export` at the end so Story Arcs and digested-email tracking persist across ephemeral sandboxes.
+- **ChatGPT / Claude Web (hosted MCP server):** Pair the hosted MCP server with scheduled Tasks (note that the hosted server is stateless and has no local `memory.db`).
 
 ## Save and find stories
 
@@ -145,7 +146,9 @@ Broadsheet keeps your reading history in `~/.config/broadsheet/memory.db` (SQLit
 | Match a story against active/dormant arcs | `python3 scripts/cli.py arcs match --headline "..." --entity "..." --json` |
 | Fetch depth-adaptive memory context | `python3 scripts/cli.py memory-context --depth <brief\|editorial\|go-deeper> --arc <arc_id>` |
 | List your Story Arcs | `python3 scripts/cli.py arcs list --status active` *(or `dormant`, `resolved`, `archived`, `all`)* |
-| Export reading memory as JSON | `python3 scripts/cli.py memory-export -o backup.json` |
+| Collate daily issues into a multi-day rollup | `python3 scripts/cli.py collate day1.json day2.json -o weekly.json` |
+| Export reading memory as JSON | `python3 scripts/cli.py memory-export -o broadsheet-memory.json` |
+| Import a JSON memory snapshot | `python3 scripts/cli.py memory-import broadsheet-memory.json --merge` *(or `--replace`)* |
 | Delete your reading history | `python3 scripts/cli.py memory-clear` |
 
 The **Save** button on an issue page works separately. It remembers your choice in that browser and doesn't add the story to this file.

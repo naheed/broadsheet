@@ -12,6 +12,7 @@ can be rendered against any v1.0 Issue Bundle JSON.
 
 from __future__ import annotations
 
+import datetime as dt
 import html
 import json
 import re
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from core.sanitize import sanitize_bundle_for_render
-from core.schema import compact_bundle_for_render
+from core.schema import compact_bundle_for_render, slugify_arc_id
 
 SKILL_ROOT = Path(__file__).resolve().parents[2]
 THEMES_ROOT = SKILL_ROOT / "assets" / "themes"
@@ -36,6 +37,229 @@ _EXTERNAL_TAG_URL_RE = re.compile(
     re.I,
 )
 _CSS_EXTERNAL_URL_RE = re.compile(r"""(?i)url\(\s*["']?(https?://[^"')]+)["']?\s*\)""")
+
+
+def _format_short_date(raw_date: str) -> str:
+    s = str(raw_date or "").strip()
+    if len(s) >= 10:
+        try:
+            d = dt.date.fromisoformat(s[:10])
+            return f"{d.strftime('%b')} {d.day}"
+        except ValueError:
+            pass
+    return s[:20]
+
+
+def _build_arc_label(milestones: list[dict[str, Any]]) -> str:
+    n = len(milestones)
+    if n <= 0:
+        return ""
+    count_str = "1 update" if n == 1 else f"{n} updates"
+    parsed: list[dt.date] = []
+    for m in milestones:
+        ev = str(m.get("event_date") or m.get("date") or "").strip()
+        if len(ev) >= 10:
+            try:
+                parsed.append(dt.date.fromisoformat(ev[:10]))
+            except ValueError:
+                pass
+    if not parsed:
+        dates = [str(m.get("date") or "").strip() for m in milestones if str(m.get("date") or "").strip()]
+        if not dates:
+            return count_str
+        if len(dates) == 1 or dates[0] == dates[-1]:
+            return f"{count_str} · {dates[0]}"
+        return f"{count_str} · {dates[0]}–{dates[-1]}"
+    first, last = parsed[0], parsed[-1]
+    if first == last:
+        return f"{count_str} · {first.strftime('%b')} {first.day}"
+    if first.year == last.year and first.month == last.month:
+        return f"{count_str} · {first.strftime('%b')} {first.day}–{last.day}"
+    return f"{count_str} · {first.strftime('%b')} {first.day}–{last.strftime('%b')} {last.day}"
+
+
+def _first_sentence(text: str) -> str:
+    cleaned = " ".join(str(text or "").split()).strip()
+    if not cleaned:
+        return ""
+    parts = re.split(r"(?<=[.!?])\s+", cleaned, maxsplit=1)
+    return parts[0].strip()
+
+
+def _project_bundle_arcs(
+    payload: dict[str, Any],
+    *,
+    memory_store: Any | None = None,
+    memory_path: str | Path | None = None,
+    auto_memory: bool = False,
+) -> dict[str, Any]:
+    """Populate `payload['arcs']` from SQLite memory or stateless multi-day synthesis.
+
+    Note: `core.memory` (which imports `sqlite3`) is ONLY imported lazily when
+    `memory_store` is absent and `auto_memory=True`, keeping remote HTTP MCP
+    deployments 100% independent of `sqlite3`.
+    """
+    editions = payload.get("editions") or []
+    existing_arcs = payload.get("arcs") if isinstance(payload.get("arcs"), dict) else {}
+    arcs_map: dict[str, dict[str, Any]] = {}
+    for aid, entry in existing_arcs.items():
+        if not isinstance(entry, dict):
+            continue
+        ms = [m for m in (entry.get("milestones") or []) if isinstance(m, dict) and str(m.get("text") or "").strip()]
+        if not ms:
+            continue
+        norm_ms = []
+        for m in ms:
+            ev = str(m.get("event_date") or "").strip()[:10]
+            norm_ms.append(
+                {
+                    "date": str(m.get("date") or _format_short_date(ev)).strip(),
+                    "event_date": ev,
+                    "text": str(m.get("text") or "").strip(),
+                }
+            )
+        key = str(entry.get("arc_id") or aid).strip()
+        if not key:
+            continue
+        arcs_map[key] = {
+            "arc_id": key,
+            "title": str(entry.get("title") or key).strip(),
+            "status": str(entry.get("status") or "active").strip(),
+            "label": str(entry.get("label") or _build_arc_label(norm_ms)).strip(),
+            "milestones": norm_ms,
+            "question": str(entry.get("question") or "").strip(),
+        }
+
+    # Collect referenced arc keys across all editions
+    raw_refs: list[str] = []
+    story_ref_pairs: list[tuple[dict[str, Any], str, str]] = []
+    for ed in editions:
+        for st in ed.get("stories") or []:
+            raw_aid = str(st.get("arc_id") or "").strip()
+            raw_arc = str(st.get("arc") or "").strip()
+            slug = raw_aid or slugify_arc_id(raw_arc)
+            if raw_aid:
+                raw_refs.append(raw_aid)
+            if raw_arc:
+                raw_refs.append(raw_arc)
+            if slug and slug not in (raw_aid, raw_arc):
+                raw_refs.append(slug)
+            if slug or raw_arc:
+                story_ref_pairs.append((st, raw_aid, raw_arc))
+
+    # Step 1: Project from SQLite memory if store provided or auto_memory enabled
+    if raw_refs and (memory_store is not None or auto_memory):
+        db_projected: dict[str, dict[str, Any]] = {}
+        alias_to_canonical: dict[str, str] = {}
+        if memory_store is not None:
+            db_projected = memory_store.project_arcs_for_render(raw_refs)
+            resolver = getattr(memory_store, "_resolve_arc_row", None)
+            if callable(resolver):
+                for ref in set(raw_refs):
+                    row = resolver(ref)
+                    if row is not None:
+                        alias_to_canonical[ref] = str(row["arc_id"])
+        else:
+            try:
+                from core.memory import project_arcs_for_render as _project_from_db
+            except ImportError:
+                _project_from_db = None
+            if _project_from_db is not None:
+                db_projected = _project_from_db(raw_refs, memory_path=memory_path)
+
+        for aid, proj in db_projected.items():
+            if aid not in arcs_map:
+                arcs_map[aid] = proj
+            alias_to_canonical.setdefault(aid, aid)
+            title_low = str(proj.get("title") or "").strip().lower()
+            if title_low:
+                alias_to_canonical.setdefault(title_low, aid)
+                alias_to_canonical.setdefault(slugify_arc_id(proj.get("title") or ""), aid)
+
+        # Normalize story.arc_id to canonical DB arc_id when resolved
+        for st, raw_aid, raw_arc in story_ref_pairs:
+            resolved = (
+                alias_to_canonical.get(raw_aid)
+                or alias_to_canonical.get(raw_arc)
+                or alias_to_canonical.get(raw_arc.lower())
+                or alias_to_canonical.get(slugify_arc_id(raw_arc))
+            )
+            if resolved and resolved in arcs_map:
+                st["arc_id"] = resolved
+
+    # Step 2: Stateless multi-day fallback synthesis when len(editions) > 1
+    if len(editions) > 1:
+        grouped: dict[str, list[tuple[str, int, int, str, dict[str, Any]]]] = {}
+        for ed_idx, ed in enumerate(editions):
+            ev_date = str(ed.get("date_iso") or "").strip()[:10]
+            date_short = _format_short_date(ev_date) or str(ed.get("date_short") or "").strip()
+            issue_num = int(ed.get("issue_number") or (len(editions) - ed_idx))
+            for st_idx, st in enumerate(ed.get("stories") or []):
+                aid = str(st.get("arc_id") or "").strip() or slugify_arc_id(str(st.get("arc") or ""))
+                if not aid:
+                    continue
+                if not st.get("arc_id"):
+                    st["arc_id"] = aid
+                if aid in arcs_map:
+                    continue
+                grouped.setdefault(aid, []).append((ev_date, issue_num, st_idx, date_short, st))
+
+        for aid, items in grouped.items():
+            if len(items) < 2:
+                continue
+            items.sort(key=lambda row: (row[0], row[1], row[2]))
+            milestones: list[dict[str, str]] = []
+            seen_keys: set[tuple[str, str]] = set()
+            title = ""
+            for ev_date, _inum, _sidx, date_short, st in items:
+                if not title and str(st.get("arc") or "").strip():
+                    title = str(st.get("arc")).strip()
+                tldr_plain = str(st.get("tldr") or "").strip() or re.sub(r"<[^>]+>", " ", str(st.get("tldr_html") or ""))
+                text = (
+                    str(st.get("delta") or "").strip()
+                    or _first_sentence(tldr_plain)
+                    or str(st.get("headline") or "").strip()
+                )
+                if not text:
+                    continue
+                dedup_k = (ev_date, text.lower())
+                if dedup_k in seen_keys:
+                    continue
+                seen_keys.add(dedup_k)
+                milestones.append(
+                    {
+                        "date": date_short or _format_short_date(ev_date),
+                        "event_date": ev_date,
+                        "text": text,
+                    }
+                )
+            if len(milestones) >= 2:
+                arcs_map[aid] = {
+                    "arc_id": aid,
+                    "title": title or aid.replace("-", " ").title(),
+                    "status": "active",
+                    "label": _build_arc_label(milestones),
+                    "milestones": milestones,
+                    "question": "",
+                }
+
+    # Ensure stories with `arc` matching an existing `arcs_map` key get `arc_id` linked
+    title_to_aid = {str(v.get("title") or "").strip().lower(): k for k, v in arcs_map.items()}
+    for st, raw_aid, raw_arc in story_ref_pairs:
+        if raw_aid and raw_aid in arcs_map:
+            st["arc_id"] = raw_aid
+        elif raw_arc:
+            slug = slugify_arc_id(raw_arc)
+            if slug in arcs_map:
+                st["arc_id"] = slug
+            elif raw_arc.lower() in title_to_aid:
+                st["arc_id"] = title_to_aid[raw_arc.lower()]
+
+    if arcs_map:
+        payload["arcs"] = arcs_map
+    else:
+        payload.pop("arcs", None)
+    return payload
 
 
 def scan_external_resource_urls(html_text: str) -> list[str]:
@@ -198,8 +422,11 @@ def render_bundle(
     publication_override: str | None = None,
     subtitle_override: str | None = None,
     lens_override: str | None = None,
+    memory_store: Any | None = None,
+    memory_path: str | Path | None = None,
+    auto_memory: bool = False,
 ) -> str:
-    """Render a v1.0 Issue Bundle dict into a single self-contained HTML string.
+    """Render a v1.0/v1.1 Issue Bundle dict into a single self-contained HTML string.
 
     Args:
         target: ``"antigravity"`` (default — honors host-injected semantic CSS tokens with
@@ -209,6 +436,12 @@ def render_bundle(
         offline: When True, strips all external CDN scripts (including Tailwind runtime)
             and Google Fonts links, inlines precompiled static utility CSS, and enforces
             zero remaining external resource dependencies.
+        memory_store: Optional open ``TieredMemoryStore`` used to project Story Arc
+            timelines into ``bundle["arcs"]``.
+        memory_path: Optional explicit path to a local SQLite memory DB when
+            ``auto_memory=True``.
+        auto_memory: When True (used by CLI unless ``--no-memory`` is set), lazily opens
+            the local SQLite memory DB if present to project referenced Story Arcs.
     """
     if target not in ("antigravity", "browser"):
         raise ValueError(f"Unsupported render target '{target}'. Expected 'antigravity' or 'browser'.")
@@ -221,7 +454,14 @@ def render_bundle(
     spots_path = tdir / "spots.json"
     spots = json.loads(spots_path.read_text(encoding="utf-8")) if spots_path.exists() else {}
 
-    payload = sanitize_bundle_for_render(compact_bundle_for_render(bundle))
+    compacted = compact_bundle_for_render(bundle)
+    projected = _project_bundle_arcs(
+        compacted,
+        memory_store=memory_store,
+        memory_path=memory_path,
+        auto_memory=auto_memory,
+    )
+    payload = sanitize_bundle_for_render(projected)
     payload["initial_depth"] = INITIAL_DEPTH_BY_MODE.get(theme_name, 0)
     if publication_override:
         payload["publication"] = publication_override
@@ -259,3 +499,4 @@ def render_bundle(
             raise RuntimeError(f"Offline render still contains external resource dependencies: {', '.join(leaked)}")
 
     return out
+

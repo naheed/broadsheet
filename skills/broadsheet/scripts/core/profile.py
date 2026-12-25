@@ -17,10 +17,8 @@ DEFAULT_PROFILE_PATHS = (
     Path.home() / ".config" / "broadsheet" / "profile.json",
 )
 
-# Catch-up windows. A first issue needs a week to have enough to merge. Up to 14 days away
-# is a normal issue, up to 60 covers the whole gap but keeps only what lasted, and beyond
-# that the reader gets the current state plus the latest week.
-FIRST_RUN_DAYS = 7
+# Catch-up windows. Up to 14 days away is a normal issue, up to 60 covers the whole gap but
+# keeps only what lasted, and beyond that the reader gets the current state plus the latest week.
 NORMAL_GAP_DAYS = 14
 LONG_GAP_DAYS = 60
 RESTART_DAYS = 7
@@ -150,6 +148,7 @@ def compute_catchup_window(
     memory_last_seen: str = "",
     now: dt.datetime | None = None,
     min_hours: int = 24,
+    first_run_hours: int = 48,
     max_days: int = NORMAL_GAP_DAYS,
 ) -> dict[str, Any]:
     """Compute a guilt-free catch-up window since the reader's last check-in.
@@ -171,8 +170,8 @@ def compute_catchup_window(
     latest = max(candidates) if candidates else None
 
     if latest is None:
-        days = FIRST_RUN_DAYS
-        since_hours = days * 24
+        since_hours = max(min_hours, first_run_hours)
+        days = max(1, math.ceil(since_hours / 24))
         days_away = 0
         issue_style = "first-issue"
         is_first_run = True
