@@ -214,6 +214,10 @@ class DocumentAlreadyExistsError(FirestoreError):
     """Raised when `create_doc` encounters an existing document (HTTP 409/400)."""
 
 
+class PreconditionFailedError(FirestoreError):
+    """Raised when an atomic conditional update (`currentDocument.updateTime`) fails."""
+
+
 class MetadataTokenProvider:
     """Fetches and caches short-lived GCP access tokens from the Cloud Run Metadata Server."""
 
@@ -298,8 +302,10 @@ class RestFirestoreClient:
             err_body = exc.read().decode("utf-8", errors="replace")[:400]
             if exc.code == 404:
                 return None
-            if exc.code == 409 or (exc.code == 400 and "ALREADY_EXISTS" in err_body):
+            if "ALREADY_EXISTS" in err_body:
                 raise DocumentAlreadyExistsError(f"Firestore document already exists: {err_body}", status=409) from exc
+            if "FAILED_PRECONDITION" in err_body or exc.code in (409, 412):
+                raise PreconditionFailedError(f"Firestore precondition failed: {err_body}", status=exc.code) from exc
             raise FirestoreError(f"Firestore HTTP {exc.code}: {err_body}", status=exc.code) from exc
         except Exception as exc:
             raise FirestoreError(f"Firestore request failed: {exc}", status=503) from exc
@@ -310,11 +316,15 @@ class RestFirestoreClient:
         return "/".join(urllib.parse.quote(seg, safe="") for seg in clean.split("/") if seg)
 
     def get_doc(self, path: str) -> dict[str, Any] | None:
+        doc, _ = self.get_doc_with_meta(path)
+        return doc
+
+    def get_doc_with_meta(self, path: str) -> tuple[dict[str, Any] | None, str]:
         url = f"{self.base_url}/{self._encode_path(path)}"
         res = self._request("GET", url)
         if res is None:
-            return None
-        return from_firestore_doc(res)
+            return None, ""
+        return from_firestore_doc(res), str(res.get("updateTime") or "")
 
     def set_doc(self, path: str, data: dict[str, Any]) -> None:
         url = f"{self.base_url}/{self._encode_path(path)}"
@@ -323,6 +333,17 @@ class RestFirestoreClient:
     def create_doc(self, path: str, data: dict[str, Any]) -> None:
         url = f"{self.base_url}/{self._encode_path(path)}?currentDocument.exists=false"
         self._request("PATCH", url, body=to_firestore_fields(data))
+
+    def update_doc_if_unmodified(self, path: str, data: dict[str, Any], *, update_time: str) -> None:
+        """Atomically overwrite a document only if its server updateTime still matches `update_time`."""
+        ts = str(update_time or "").strip()
+        if not ts:
+            raise PreconditionFailedError("Missing update_time precondition.", status=400)
+        enc_ts = urllib.parse.quote(ts, safe="")
+        url = f"{self.base_url}/{self._encode_path(path)}?currentDocument.updateTime={enc_ts}"
+        res = self._request("PATCH", url, body=to_firestore_fields(data))
+        if res is None:
+            raise PreconditionFailedError(f"Firestore document no longer exists: {path}", status=404)
 
     def delete_doc(self, path: str) -> bool:
         url = f"{self.base_url}/{self._encode_path(path)}"
@@ -372,32 +393,54 @@ class InMemoryFirestoreClient:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._docs: dict[str, dict[str, Any]] = {}
+        self._versions: dict[str, int] = {}
+        self._seq = 0
 
     @staticmethod
     def _norm(path: str) -> str:
         return "/".join(seg for seg in str(path or "").strip("/").split("/") if seg)
 
     def get_doc(self, path: str) -> dict[str, Any] | None:
+        doc, _ = self.get_doc_with_meta(path)
+        return doc
+
+    def get_doc_with_meta(self, path: str) -> tuple[dict[str, Any] | None, str]:
         key = self._norm(path)
         with self._lock:
             val = self._docs.get(key)
-            return json.loads(json.dumps(val)) if val is not None else None
+            if val is None:
+                return None, ""
+            return json.loads(json.dumps(val)), f"v{self._versions.get(key, 0)}"
 
     def set_doc(self, path: str, data: dict[str, Any]) -> None:
         key = self._norm(path)
         with self._lock:
+            self._seq += 1
             self._docs[key] = json.loads(json.dumps(data))
+            self._versions[key] = self._seq
 
     def create_doc(self, path: str, data: dict[str, Any]) -> None:
         key = self._norm(path)
         with self._lock:
             if key in self._docs:
                 raise DocumentAlreadyExistsError(f"Document already exists: {key}", status=409)
+            self._seq += 1
             self._docs[key] = json.loads(json.dumps(data))
+            self._versions[key] = self._seq
+
+    def update_doc_if_unmodified(self, path: str, data: dict[str, Any], *, update_time: str) -> None:
+        key = self._norm(path)
+        with self._lock:
+            if key not in self._docs or f"v{self._versions.get(key, 0)}" != str(update_time or ""):
+                raise PreconditionFailedError(f"Precondition failed for document: {key}", status=400)
+            self._seq += 1
+            self._docs[key] = json.loads(json.dumps(data))
+            self._versions[key] = self._seq
 
     def delete_doc(self, path: str) -> bool:
         key = self._norm(path)
         with self._lock:
+            self._versions.pop(key, None)
             return self._docs.pop(key, None) is not None
 
     def list_docs(self, collection_path: str, *, page_size: int = 200) -> list[tuple[str, dict[str, Any]]]:

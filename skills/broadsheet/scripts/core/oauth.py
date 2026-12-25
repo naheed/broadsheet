@@ -33,12 +33,19 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable
 
-from .cloud_memory import InMemoryFirestoreClient, RestFirestoreClient, validate_uid
+from .cloud_memory import (
+    InMemoryFirestoreClient,
+    PreconditionFailedError,
+    RestFirestoreClient,
+    validate_uid,
+)
 
 ACCESS_TOKEN_TTL_SECONDS = 3600  # 1 hour
 REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 3600  # 30 days
 AUTH_CODE_TTL_SECONDS = 300  # 5 minutes
 TX_TTL_SECONDS = 600  # 10 minutes
+SUPPORTED_SCOPES = ("broadsheet:read", "broadsheet:write")
+SUPPORTED_SCOPE_SET = frozenset(SUPPORTED_SCOPES)
 
 DEFAULT_ALLOWED_REDIRECT_HOSTS = frozenset(
     {
@@ -337,7 +344,8 @@ class BroadsheetOAuthServer:
             raise OAuthError("invalid_target", "Requested resource does not match this Broadsheet server.")
 
         state = str(query_params.get("state") or "")[:256]
-        scope = str(query_params.get("scope") or "broadsheet:read broadsheet:write").strip()[:120]
+        raw_scope = str(query_params.get("scope") or "").strip()[:120]
+        scope = self._normalize_scopes(raw_scope)
         tx_payload = {
             "client_id": client["client_id"],
             "client_name": str(client.get("client_name") or "MCP Client"),
@@ -513,6 +521,26 @@ class BroadsheetOAuthServer:
 
     # --- Token Exchange & Refresh Rotation (`POST /oauth/token`) ---
 
+    @staticmethod
+    def _normalize_scopes(raw_scope: str, *, default_all: bool = True) -> str:
+        parts = [s.strip() for s in str(raw_scope or "").split() if s.strip()]
+        if not parts:
+            return " ".join(SUPPORTED_SCOPES) if default_all else ""
+        unknown = [s for s in parts if s not in SUPPORTED_SCOPE_SET]
+        if unknown:
+            raise OAuthError(
+                "invalid_scope",
+                f"Unsupported scope(s): {', '.join(sorted(set(unknown)))}.",
+            )
+        ordered = [s for s in SUPPORTED_SCOPES if s in parts]
+        return " ".join(ordered)
+
+    def _is_family_revoked(self, family_id: str) -> bool:
+        if not family_id:
+            return False
+        sentinel = self.db.get_doc(f"oauth_tokens/fam_{family_id}")
+        return bool(sentinel and sentinel.get("revoked"))
+
     def _issue_token_pair(
         self,
         *,
@@ -522,40 +550,48 @@ class BroadsheetOAuthServer:
         family_id: str | None = None,
     ) -> dict[str, Any]:
         fam = family_id or secrets.token_hex(12)
+        if self._is_family_revoked(fam):
+            raise OAuthError("invalid_grant", "Token family was revoked.")
         now = _utc_now()
         access_tok = f"bs_at_{secrets.token_urlsafe(32)}"
         refresh_tok = f"bs_rt_{secrets.token_urlsafe(32)}"
         at_hash = _sha256_hex(access_tok)
         rt_hash = _sha256_hex(refresh_tok)
 
-        self.db.create_doc(
-            f"oauth_tokens/{at_hash}",
-            {
-                "token_hash": at_hash,
-                "token_type": "access",
-                "uid": uid,
-                "client_id": client_id,
-                "scope": scope,
-                "family_id": fam,
-                "revoked": False,
-                "created_at": _utc_iso(now),
-                "expires_at": _utc_iso(now + dt.timedelta(seconds=ACCESS_TOKEN_TTL_SECONDS)),
-            },
-        )
-        self.db.create_doc(
-            f"oauth_tokens/{rt_hash}",
-            {
-                "token_hash": rt_hash,
-                "token_type": "refresh",
-                "uid": uid,
-                "client_id": client_id,
-                "scope": scope,
-                "family_id": fam,
-                "revoked": False,
-                "created_at": _utc_iso(now),
-                "expires_at": _utc_iso(now + dt.timedelta(seconds=REFRESH_TOKEN_TTL_SECONDS)),
-            },
-        )
+        at_doc = {
+            "token_hash": at_hash,
+            "token_type": "access",
+            "uid": uid,
+            "client_id": client_id,
+            "scope": scope,
+            "family_id": fam,
+            "revoked": False,
+            "created_at": _utc_iso(now),
+            "expires_at": _utc_iso(now + dt.timedelta(seconds=ACCESS_TOKEN_TTL_SECONDS)),
+        }
+        rt_doc = {
+            "token_hash": rt_hash,
+            "token_type": "refresh",
+            "uid": uid,
+            "client_id": client_id,
+            "scope": scope,
+            "family_id": fam,
+            "revoked": False,
+            "created_at": _utc_iso(now),
+            "expires_at": _utc_iso(now + dt.timedelta(seconds=REFRESH_TOKEN_TTL_SECONDS)),
+        }
+        self.db.create_doc(f"oauth_tokens/{at_hash}", at_doc)
+        self.db.create_doc(f"oauth_tokens/{rt_hash}", rt_doc)
+
+        # Post-write check: if a concurrent reuse-detection loser flagged this family while
+        # we were writing the replacement pair, immediately revoke both and fail closed.
+        if self._is_family_revoked(fam):
+            at_doc["revoked"] = True
+            rt_doc["revoked"] = True
+            self.db.set_doc(f"oauth_tokens/{at_hash}", at_doc)
+            self.db.set_doc(f"oauth_tokens/{rt_hash}", rt_doc)
+            raise OAuthError("invalid_grant", "Refresh token family was revoked due to concurrent reuse.")
+
         return {
             "access_token": access_tok,
             "token_type": "Bearer",
@@ -567,6 +603,17 @@ class BroadsheetOAuthServer:
     def _revoke_family(self, family_id: str) -> None:
         if not family_id:
             return
+        # Write the family-revocation sentinel FIRST so any concurrent winner still
+        # creating replacement tokens sees it in its post-write check and self-revokes.
+        self.db.set_doc(
+            f"oauth_tokens/fam_{family_id}",
+            {
+                "token_type": "family_revocation",
+                "family_id": family_id,
+                "revoked": True,
+                "revoked_at": _utc_iso(),
+            },
+        )
         for doc_id, doc in self.db.list_docs("oauth_tokens", page_size=250):
             if doc.get("family_id") == family_id and not doc.get("revoked"):
                 doc["revoked"] = True
@@ -588,7 +635,7 @@ class BroadsheetOAuthServer:
                 raise OAuthError("invalid_request", "code, code_verifier, and redirect_uri are required.")
 
             code_hash = _sha256_hex(code)
-            doc = self.db.get_doc(f"oauth_codes/{code_hash}")
+            doc, update_time = self.db.get_doc_with_meta(f"oauth_codes/{code_hash}")
             if not doc:
                 raise OAuthError("invalid_grant", "Authorization code is invalid or expired.")
             if doc.get("used"):
@@ -601,13 +648,19 @@ class BroadsheetOAuthServer:
             if not verify_pkce_s256(verifier, str(doc.get("code_challenge") or "")):
                 raise OAuthError("invalid_grant", "PKCE code_verifier verification failed.")
 
-            # Mark single-use immediately before issuing tokens
+            # Atomically consume single-use code via server-side updateTime precondition
+            # before issuing tokens (protects against concurrent Cloud Run requests).
             doc["used"] = True
-            self.db.set_doc(f"oauth_codes/{code_hash}", doc)
+            try:
+                self.db.update_doc_if_unmodified(f"oauth_codes/{code_hash}", doc, update_time=update_time)
+            except PreconditionFailedError as exc:
+                raise OAuthError("invalid_grant", "Authorization code has already been used.") from exc
+
+            granted_scope = self._normalize_scopes(str(doc.get("scope") or ""))
             return self._issue_token_pair(
                 uid=validate_uid(str(doc["uid"])),
                 client_id=client_id,
-                scope=str(doc.get("scope") or "broadsheet:read broadsheet:write"),
+                scope=granted_scope,
             )
 
         if grant_type == "refresh_token":
@@ -615,25 +668,43 @@ class BroadsheetOAuthServer:
             if not refresh_tok:
                 raise OAuthError("invalid_request", "refresh_token is required.")
             rt_hash = _sha256_hex(refresh_tok)
-            doc = self.db.get_doc(f"oauth_tokens/{rt_hash}")
+            doc, update_time = self.db.get_doc_with_meta(f"oauth_tokens/{rt_hash}")
             if not doc or doc.get("token_type") != "refresh":
                 raise OAuthError("invalid_grant", "Invalid refresh token.")
             if doc.get("client_id") != client_id:
                 raise OAuthError("invalid_grant", "Refresh token does not belong to this client.")
-            if doc.get("revoked"):
+            family_id = str(doc.get("family_id") or "")
+            if doc.get("revoked") or self._is_family_revoked(family_id):
                 # Reuse of rotated refresh token -> revoke entire token family!
-                self._revoke_family(str(doc.get("family_id") or ""))
+                self._revoke_family(family_id)
                 raise OAuthError("invalid_grant", "Refresh token was already rotated or revoked.")
             if str(doc.get("expires_at") or "") <= now_iso:
                 raise OAuthError("invalid_grant", "Refresh token has expired.")
 
+            original_scope = self._normalize_scopes(str(doc.get("scope") or ""))
+            req_scope_raw = str(params.get("scope") or "").strip()
+            if req_scope_raw:
+                req_scope = self._normalize_scopes(req_scope_raw, default_all=False)
+                if not set(req_scope.split()).issubset(set(original_scope.split())):
+                    raise OAuthError("invalid_scope", "Requested scope exceeds original grant.")
+                effective_scope = req_scope
+            else:
+                effective_scope = original_scope
+
+            # Atomically consume refresh token via server-side updateTime precondition
+            # before issuing replacements. A lost race signals concurrent reuse -> revoke family!
             doc["revoked"] = True
-            self.db.set_doc(f"oauth_tokens/{rt_hash}", doc)
+            try:
+                self.db.update_doc_if_unmodified(f"oauth_tokens/{rt_hash}", doc, update_time=update_time)
+            except PreconditionFailedError as exc:
+                self._revoke_family(family_id)
+                raise OAuthError("invalid_grant", "Refresh token was already rotated or revoked.") from exc
+
             return self._issue_token_pair(
                 uid=validate_uid(str(doc["uid"])),
                 client_id=client_id,
-                scope=str(doc.get("scope") or "broadsheet:read broadsheet:write"),
-                family_id=str(doc.get("family_id") or ""),
+                scope=effective_scope,
+                family_id=family_id,
             )
 
         raise OAuthError("unsupported_grant_type", f"Unsupported grant_type '{grant_type}'.")
@@ -657,7 +728,7 @@ class BroadsheetOAuthServer:
         u = validate_uid(uid)
         count = 0
         for doc_id, doc in self.db.list_docs("oauth_tokens", page_size=250):
-            if doc.get("uid") == u and not doc.get("revoked"):
+            if doc.get("token_type") in ("access", "refresh") and doc.get("uid") == u and not doc.get("revoked"):
                 doc["revoked"] = True
                 self.db.set_doc(f"oauth_tokens/{doc_id}", doc)
                 count += 1

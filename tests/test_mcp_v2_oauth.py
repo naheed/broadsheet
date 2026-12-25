@@ -150,6 +150,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         fb_token: str,
         redirect_uri: str = "https://claude.ai/api/mcp/auth_callback",
         client_name: str = "Claude Test Client",
+        scope: str = "broadsheet:read broadsheet:write",
     ) -> dict[str, Any]:
         status, _hdrs, raw = self._http(
             "POST",
@@ -174,7 +175,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
                 "code_challenge": challenge,
                 "code_challenge_method": "S256",
                 "state": state_val,
-                "scope": "broadsheet:read broadsheet:write",
+                "scope": scope,
             }
         )
         status, hdrs, html_body = self._http("GET", f"/oauth/authorize?{qs}")
@@ -688,6 +689,234 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         # Bob's token still works fine
         st, _h, _ = self._mcp_call("/mcp/v2", "ping", bearer=b_tok)
         self.assertEqual(st, 200)
+
+    def test_scope_enforcement_single_and_batch_and_no_escalation(self) -> None:
+        # Unknown scope rejected at /oauth/authorize
+        st, _h, reg_raw = self._http(
+            "POST",
+            "/oauth/register",
+            json_body={"redirect_uris": ["https://claude.ai/api/mcp/auth_callback"]},
+        )
+        self.assertEqual(st, 201)
+        cid = json.loads(reg_raw)["client_id"]
+        qs = urllib.parse.urlencode(
+            {
+                "response_type": "code",
+                "client_id": cid,
+                "redirect_uri": "https://claude.ai/api/mcp/auth_callback",
+                "code_challenge": compute_pkce_s256(secrets.token_urlsafe(48)),
+                "code_challenge_method": "S256",
+                "scope": "broadsheet:admin",
+            }
+        )
+        st, _h, raw = self._http("GET", f"/oauth/authorize?{qs}")
+        self.assertEqual(st, 400)
+        self.assertEqual(json.loads(raw)["error"], "invalid_scope")
+
+        # Read-only token (broadsheet:read only)
+        ro = self._register_and_authorize(fb_token="fb-token-alice", scope="broadsheet:read")
+        ro_tok = ro["access_token"]
+
+        # tools/list omits write-only tools
+        st, _h, resp = self._mcp_call("/mcp/v2", "tools/list", bearer=ro_tok)
+        self.assertEqual(st, 200)
+        ro_names = {t["name"] for t in resp["result"]["tools"]}
+        self.assertIn("broadsheet_catchup_state", ro_names)
+        self.assertIn("broadsheet_recall", ro_names)
+        self.assertNotIn("broadsheet_commit_issue", ro_names)
+        self.assertNotIn("broadsheet_save_dispatch", ro_names)
+        self.assertNotIn("broadsheet_delete_my_data", ro_names)
+
+        # Read calls succeed; broadsheet_build does NOT advertise account_linked Save UI
+        st, _h, resp = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {"name": "broadsheet_profile", "arguments": {"action": "get"}},
+            bearer=ro_tok,
+        )
+        self.assertFalse(resp["result"]["isError"])
+
+        st, _h, built = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {"name": "broadsheet_build", "arguments": {"markdown": SAMPLE_MD_DAY1}},
+            bearer=ro_tok,
+        )
+        self.assertFalse(built["result"]["isError"])
+        self.assertNotIn("account_linked", built["result"]["structuredContent"])
+        bundle = built["result"]["structuredContent"]["bundle"]
+
+        # Every mutating tool is rejected with insufficient_scope
+        write_calls = [
+            ("broadsheet_profile", {"action": "set", "updates": {"publication": "HACKED"}}),
+            ("broadsheet_commit_issue", {"bundle": bundle}),
+            ("broadsheet_save_dispatch", {"story": {"headline": "Should not save"}}),
+            ("broadsheet_delete_my_data", {"confirm": True}),
+        ]
+        for tname, targs in write_calls:
+            st, _h, r = self._mcp_call(
+                "/mcp/v2",
+                "tools/call",
+                {"name": tname, "arguments": targs},
+                bearer=ro_tok,
+            )
+            self.assertEqual(st, 200)
+            self.assertTrue(r["result"]["isError"], f"Expected insufficient_scope for {tname}")
+            err = json.loads(r["result"]["content"][0]["text"])
+            self.assertEqual(err["error_type"], "insufficient_scope")
+
+        # JSON-RPC batch request: read succeeds while write fails insufficient_scope
+        st, _h, raw_batch = self._http(
+            "POST",
+            "/mcp/v2",
+            json_body=[
+                {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "broadsheet_catchup_state", "arguments": {}}},
+                {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "broadsheet_profile", "arguments": {"action": "set", "updates": {"publication": "BATCH"}}}},
+            ],
+            headers={"Authorization": f"Bearer {ro_tok}"},
+        )
+        self.assertEqual(st, 200)
+        batch_res = {item["id"]: item for item in json.loads(raw_batch)}
+        self.assertFalse(batch_res[10]["result"]["isError"])
+        self.assertTrue(batch_res[11]["result"]["isError"])
+        self.assertEqual(json.loads(batch_res[11]["result"]["content"][0]["text"])["error_type"], "insufficient_scope")
+
+        # Refresh cannot escalate scope from broadsheet:read to broadsheet:write
+        st, _h, raw = self._http(
+            "POST",
+            "/oauth/token",
+            form_body={
+                "grant_type": "refresh_token",
+                "client_id": ro["client_id"],
+                "refresh_token": ro["refresh_token"],
+                "scope": "broadsheet:read broadsheet:write",
+            },
+        )
+        self.assertEqual(st, 400)
+        self.assertEqual(json.loads(raw)["error"], "invalid_scope")
+
+        # Write-only token cannot invoke read tools
+        wo = self._register_and_authorize(fb_token="fb-token-alice", scope="broadsheet:write")
+        st, _h, r_wo = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {"name": "broadsheet_catchup_state", "arguments": {}},
+            bearer=wo["access_token"],
+        )
+        self.assertTrue(r_wo["result"]["isError"])
+        self.assertEqual(json.loads(r_wo["result"]["content"][0]["text"])["error_type"], "insufficient_scope")
+
+    def test_concurrent_refresh_and_auth_code_exchange_are_atomic(self) -> None:
+        # 1) Overlapping authorization_code exchanges reading used=False simultaneously
+        st, _h, reg_raw = self._http(
+            "POST",
+            "/oauth/register",
+            json_body={"redirect_uris": ["https://claude.ai/api/mcp/auth_callback"]},
+        )
+        cid = json.loads(reg_raw)["client_id"]
+        verifier = secrets.token_urlsafe(48)
+        qs = urllib.parse.urlencode(
+            {
+                "response_type": "code",
+                "client_id": cid,
+                "redirect_uri": "https://claude.ai/api/mcp/auth_callback",
+                "code_challenge": compute_pkce_s256(verifier),
+                "code_challenge_method": "S256",
+            }
+        )
+        st, _h, html_body = self._http("GET", f"/oauth/authorize?{qs}")
+        tx = re.search(r'const tx = "([^"]+)";', html_body).group(1)
+        st, _h, conf_raw = self._http(
+            "POST",
+            "/oauth/authorize/confirm",
+            json_body={"tx": tx, "id_token": "fb-token-alice"},
+        )
+        code = urllib.parse.parse_qs(urllib.parse.urlsplit(json.loads(conf_raw)["redirect_to"]).query)["code"][0]
+
+        orig_get_meta = self.db.get_doc_with_meta
+        code_barrier = threading.Barrier(2, timeout=5)
+
+        def barrier_get_code(path: str):
+            res = orig_get_meta(path)
+            if path.startswith("oauth_codes/"):
+                code_barrier.wait()
+            return res
+
+        code_results: list[tuple[int, str]] = []
+        self.db.get_doc_with_meta = barrier_get_code  # type: ignore[method-assign]
+        try:
+            def run_code():
+                s, _, r = self._http(
+                    "POST",
+                    "/oauth/token",
+                    form_body={
+                        "grant_type": "authorization_code",
+                        "client_id": cid,
+                        "code": code,
+                        "redirect_uri": "https://claude.ai/api/mcp/auth_callback",
+                        "code_verifier": verifier,
+                    },
+                )
+                code_results.append((s, r))
+
+            t1 = threading.Thread(target=run_code)
+            t2 = threading.Thread(target=run_code)
+            t1.start()
+            t2.start()
+            t1.join(timeout=5)
+            t2.join(timeout=5)
+        finally:
+            self.db.get_doc_with_meta = orig_get_meta  # type: ignore[method-assign]
+
+        statuses = sorted(s for s, _ in code_results)
+        self.assertEqual(statuses, [200, 400], f"Expected exactly one 200 and one 400, got {code_results}")
+
+        # 2) Overlapping refresh_token rotations reading revoked=False simultaneously
+        session = self._register_and_authorize(fb_token="fb-token-alice")
+        rt = session["refresh_token"]
+        rcid = session["client_id"]
+
+        rt_barrier = threading.Barrier(2, timeout=5)
+
+        def barrier_get_rt(path: str):
+            res = orig_get_meta(path)
+            if path.startswith("oauth_tokens/") and not path.startswith("oauth_tokens/fam_"):
+                rt_barrier.wait()
+            return res
+
+        rt_results: list[tuple[int, str]] = []
+        self.db.get_doc_with_meta = barrier_get_rt  # type: ignore[method-assign]
+        try:
+            def run_rt():
+                s, _, r = self._http(
+                    "POST",
+                    "/oauth/token",
+                    form_body={
+                        "grant_type": "refresh_token",
+                        "client_id": rcid,
+                        "refresh_token": rt,
+                    },
+                )
+                rt_results.append((s, r))
+
+            t1 = threading.Thread(target=run_rt)
+            t2 = threading.Thread(target=run_rt)
+            t1.start()
+            t2.start()
+            t1.join(timeout=5)
+            t2.join(timeout=5)
+        finally:
+            self.db.get_doc_with_meta = orig_get_meta  # type: ignore[method-assign]
+
+        # Never two 200s! At most one can return 200, and the losing race revokes the entire family
+        ok_bodies = [json.loads(r) for s, r in rt_results if s == 200]
+        err_statuses = [s for s, _ in rt_results if s != 200]
+        self.assertLessEqual(len(ok_bodies), 1, f"Two concurrent refreshes succeeded: {rt_results}")
+        self.assertGreaterEqual(len(err_statuses), 1)
+        # Because reuse was detected on the concurrent loser, ANY replacement access token must be revoked!
+        for tok_body in ok_bodies:
+            st, _h, _ = self._mcp_call("/mcp/v2", "ping", bearer=tok_body["access_token"])
+            self.assertEqual(st, 401, "Replacement access token from raced family must be revoked")
 
     def test_cloud_v2_imports_and_runs_without_sqlite3(self) -> None:
         code = (

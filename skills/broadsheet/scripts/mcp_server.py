@@ -502,7 +502,12 @@ class BroadsheetMCPServer:
     # ------------------------------------------------------------------
     # Tool definitions (accurate annotations, schemas & MCP Apps UI meta)
     # ------------------------------------------------------------------
-    def list_tools(self, *, auth_uid: str | None = None) -> list[dict[str, Any]]:
+    def list_tools(
+        self,
+        *,
+        auth_uid: str | None = None,
+        auth_scopes: frozenset[str] | None = None,
+    ) -> list[dict[str, Any]]:
         theme_ids = [t["id"] for t in list_themes()] or [
             "brief",
             "editorial",
@@ -1328,13 +1333,38 @@ class BroadsheetMCPServer:
                     },
                 ]
             )
+            if auth_scopes is not None:
+                read_only_tools = {"broadsheet_catchup_state", "broadsheet_filter_digested", "broadsheet_recall"}
+                write_only_tools = {"broadsheet_commit_issue", "broadsheet_save_dispatch", "broadsheet_delete_my_data"}
+                can_read = "broadsheet:read" in auth_scopes
+                can_write = "broadsheet:write" in auth_scopes
+                tools = [
+                    t
+                    for t in tools
+                    if not (
+                        (t["name"] in read_only_tools and not can_read)
+                        or (t["name"] in write_only_tools and not can_write)
+                        or (t["name"] == "broadsheet_profile" and not (can_read or can_write))
+                    )
+                ]
         return tools
 
     # ------------------------------------------------------------------
     # Tool execution
     # ------------------------------------------------------------------
-    def _load_defaults(self, *, auth_uid: str | None = None) -> dict[str, Any]:
-        if auth_uid and self.cloud_memory is not None:
+    @staticmethod
+    def _require_scope(auth_scopes: frozenset[str] | None, required: str, tool_name: str) -> None:
+        granted = auth_scopes if auth_scopes is not None else frozenset()
+        if required not in granted:
+            raise PermissionError(f"Tool '{tool_name}' requires OAuth scope '{required}'.")
+
+    def _load_defaults(
+        self,
+        *,
+        auth_uid: str | None = None,
+        auth_scopes: frozenset[str] | None = None,
+    ) -> dict[str, Any]:
+        if auth_uid and self.cloud_memory is not None and "broadsheet:read" in (auth_scopes or frozenset()):
             profile, _ = self.cloud_memory.get_profile(auth_uid)
             return profile
         if self.remote_mode:
@@ -1369,10 +1399,17 @@ class BroadsheetMCPServer:
         *,
         session_id: str | None = None,
         auth_uid: str | None = None,
+        auth_scopes: frozenset[str] | None = None,
     ) -> dict[str, Any]:
         args = arguments if isinstance(arguments, dict) else {}
         try:
-            structured = self._dispatch_tool(name, args, session_id=session_id, auth_uid=auth_uid)
+            structured = self._dispatch_tool(
+                name,
+                args,
+                session_id=session_id,
+                auth_uid=auth_uid,
+                auth_scopes=auth_scopes,
+            )
             # Keep text payload concise by default in remote mode, but honor explicit include_html=True
             explicit_html = args.get("include_html") is True
             text_obj = {k: v for k, v in structured.items() if k != "html"}
@@ -1391,6 +1428,12 @@ class BroadsheetMCPServer:
             if name in ("broadsheet_build", "broadsheet_render", "broadsheet_get_issue"):
                 result["_meta"] = self._ui_meta()
             return result
+        except PermissionError as exc:
+            err_payload = {"error": str(exc), "error_type": "insufficient_scope"}
+            return {
+                "content": [{"type": "text", "text": json.dumps(err_payload, ensure_ascii=False)}],
+                "isError": True,
+            }
         except (ValueError, FileNotFoundError, RuntimeError, URLSecurityError) as exc:
             err_payload = {"error": str(exc), "error_type": type(exc).__name__}
             return {
@@ -1405,8 +1448,9 @@ class BroadsheetMCPServer:
         *,
         session_id: str | None = None,
         auth_uid: str | None = None,
+        auth_scopes: frozenset[str] | None = None,
     ) -> dict[str, Any]:
-        defaults = self._load_defaults(auth_uid=auth_uid)
+        defaults = self._load_defaults(auth_uid=auth_uid, auth_scopes=auth_scopes)
 
         if name == "broadsheet_list_themes":
             themes = [
@@ -1504,11 +1548,10 @@ class BroadsheetMCPServer:
             theme = args.get("theme") or defaults.get("theme") or "editorial"
             target = args.get("target") or "browser"
             offline = bool(args.get("offline", False))
-            cloud_render_store = (
-                self.cloud_memory.as_render_store(auth_uid)
-                if (auth_uid and self.cloud_memory is not None)
-                else None
-            )
+            granted_scopes = auth_scopes or frozenset()
+            can_read_cloud = bool(auth_uid and self.cloud_memory is not None and "broadsheet:read" in granted_scopes)
+            can_write_cloud = bool(auth_uid and self.cloud_memory is not None and "broadsheet:write" in granted_scopes)
+            cloud_render_store = self.cloud_memory.as_render_store(auth_uid) if can_read_cloud else None
             use_local_memory = (not self.remote_mode) and (cloud_render_store is None)
             html_out = render_bundle(
                 bundle,
@@ -1556,7 +1599,7 @@ class BroadsheetMCPServer:
                 "summary": self._summarize_bundle(compact_ui_bundle),
                 "bundle": compact_ui_bundle,
             }
-            if cloud_render_store is not None:
+            if can_write_cloud:
                 res["account_linked"] = True
             if written_path:
                 res["output_path"] = written_path
@@ -1608,15 +1651,14 @@ class BroadsheetMCPServer:
                         "external_resource_urls": [],
                         "summary": {"story_count": 0, "headlines": []},
                     }
-                    if auth_uid and self.cloud_memory is not None:
+                    if auth_uid and self.cloud_memory is not None and "broadsheet:write" in (auth_scopes or frozenset()):
                         quiet_res["account_linked"] = True
                     return quiet_res
 
-            cloud_render_store = (
-                self.cloud_memory.as_render_store(auth_uid)
-                if (auth_uid and self.cloud_memory is not None)
-                else None
-            )
+            granted_scopes = auth_scopes or frozenset()
+            can_read_cloud = bool(auth_uid and self.cloud_memory is not None and "broadsheet:read" in granted_scopes)
+            can_write_cloud = bool(auth_uid and self.cloud_memory is not None and "broadsheet:write" in granted_scopes)
+            cloud_render_store = self.cloud_memory.as_render_store(auth_uid) if can_read_cloud else None
             use_local_memory = (not self.remote_mode) and (cloud_render_store is None)
             safe_bundle = sanitize_bundle_for_render(
                 _project_bundle_arcs(
@@ -1652,7 +1694,7 @@ class BroadsheetMCPServer:
                 "summary": self._summarize_bundle(safe_bundle),
                 "bundle": safe_bundle,
             }
-            if cloud_render_store is not None:
+            if can_write_cloud:
                 res["account_linked"] = True
             if cached:
                 res["resource_uri"] = f"broadsheet://issues/{issue_id}"
@@ -1691,9 +1733,11 @@ class BroadsheetMCPServer:
             if auth_uid and self.cloud_memory is not None:
                 action = args.get("action") or "get"
                 if action == "get":
+                    self._require_scope(auth_scopes, "broadsheet:read", name)
                     prof, configured = self.cloud_memory.get_profile(auth_uid)
                     return {"profile": prof, "profile_configured": configured}
                 if action == "set":
+                    self._require_scope(auth_scopes, "broadsheet:write", name)
                     updates = args.get("updates")
                     reset = bool(args.get("reset", False))
                     if updates is None:
@@ -1876,9 +1920,11 @@ class BroadsheetMCPServer:
                 raise ValueError(f"Tool '{name}' requires an authenticated /mcp/v2 connection.")
 
             if name == "broadsheet_catchup_state":
+                self._require_scope(auth_scopes, "broadsheet:read", name)
                 return self.cloud_memory.get_catchup_state(auth_uid)
 
             if name == "broadsheet_filter_digested":
+                self._require_scope(auth_scopes, "broadsheet:read", name)
                 raw_ids = args.get("source_ids")
                 if not isinstance(raw_ids, list):
                     raise ValueError("'source_ids' must be a list of strings.")
@@ -1889,6 +1935,7 @@ class BroadsheetMCPServer:
                 return self.cloud_memory.filter_digested(auth_uid, source_ids, source_kind=source_kind)
 
             if name == "broadsheet_commit_issue":
+                self._require_scope(auth_scopes, "broadsheet:write", name)
                 bundle = args.get("bundle")
                 if not isinstance(bundle, dict):
                     raise ValueError("'bundle' must be a valid Issue Bundle JSON object.")
@@ -1912,6 +1959,7 @@ class BroadsheetMCPServer:
                 )
 
             if name == "broadsheet_save_dispatch":
+                self._require_scope(auth_scopes, "broadsheet:write", name)
                 story = args.get("story")
                 if not isinstance(story, dict):
                     raise ValueError("'story' must be a story object.")
@@ -1927,6 +1975,7 @@ class BroadsheetMCPServer:
                 return {"saved": record}
 
             if name == "broadsheet_recall":
+                self._require_scope(auth_scopes, "broadsheet:read", name)
                 if args.get("export_snapshot") is True:
                     return self.cloud_memory.export_snapshot(auth_uid)
                 return self.cloud_memory.recall(
@@ -1937,6 +1986,7 @@ class BroadsheetMCPServer:
                 )
 
             if name == "broadsheet_delete_my_data":
+                self._require_scope(auth_scopes, "broadsheet:write", name)
                 if args.get("confirm") is not True:
                     raise ValueError(
                         "Pass confirm=true to permanently delete all your Broadsheet cloud data and revoke tokens."
@@ -2111,6 +2161,7 @@ class BroadsheetMCPServer:
         *,
         session_id: str | None = None,
         auth_uid: str | None = None,
+        auth_scopes: frozenset[str] | None = None,
     ) -> tuple[dict[str, Any] | None, str | None]:
         """Handle one JSON-RPC message. Returns `(response_dict_or_None, newly_created_session_id_or_None)`."""
         if not isinstance(msg, dict):
@@ -2171,12 +2222,18 @@ class BroadsheetMCPServer:
             elif method == "ping":
                 result = {}
             elif method == "tools/list":
-                result = {"tools": self.list_tools(auth_uid=auth_uid)}
+                result = {"tools": self.list_tools(auth_uid=auth_uid, auth_scopes=auth_scopes)}
             elif method == "tools/call":
                 tool_name = params.get("name")
                 if not isinstance(tool_name, str):
                     raise KeyError("Missing required 'name' parameter for tools/call.")
-                result = self.call_tool(tool_name, params.get("arguments"), session_id=session_id, auth_uid=auth_uid)
+                result = self.call_tool(
+                    tool_name,
+                    params.get("arguments"),
+                    session_id=session_id,
+                    auth_uid=auth_uid,
+                    auth_scopes=auth_scopes,
+                )
             elif method == "resources/list":
                 result = {"resources": self.list_resources(session_id=session_id)}
             elif method == "resources/read":
@@ -2683,6 +2740,7 @@ def build_http_server(
                         return
 
                 auth_uid: str | None = None
+                auth_scopes: frozenset[str] | None = None
                 if is_v2_mcp:
                     assert server.oauth_server is not None
                     auth_hdr = self.headers.get("Authorization")
@@ -2698,6 +2756,7 @@ def build_http_server(
                         self._send_v2_unauthorized(had_auth_header=bool(auth_hdr))
                         return
                     auth_uid = tok_info["uid"]
+                    auth_scopes = frozenset(s for s in str(tok_info.get("scope") or "").split() if s)
 
                 raw = self._read_body(MAX_HTTP_BODY_BYTES)
                 if raw is None:
@@ -2733,7 +2792,12 @@ def build_http_server(
                     new_sid: str | None = None
                     for item in payload:
                         if auth_uid is not None:
-                            r, created = server.handle_message(item, session_id=incoming_sid, auth_uid=auth_uid)
+                            r, created = server.handle_message(
+                                item,
+                                session_id=incoming_sid,
+                                auth_uid=auth_uid,
+                                auth_scopes=auth_scopes,
+                            )
                         else:
                             r, created = server.handle_message(item, session_id=incoming_sid)
                         if created:
@@ -2752,7 +2816,12 @@ def build_http_server(
                     return
 
                 if auth_uid is not None:
-                    resp, created_sid = server.handle_message(payload, session_id=incoming_sid, auth_uid=auth_uid)
+                    resp, created_sid = server.handle_message(
+                        payload,
+                        session_id=incoming_sid,
+                        auth_uid=auth_uid,
+                        auth_scopes=auth_scopes,
+                    )
                 else:
                     resp, created_sid = server.handle_message(payload, session_id=incoming_sid)
                 headers = {"Mcp-Session-Id": created_sid} if created_sid else None
