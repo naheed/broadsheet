@@ -1236,6 +1236,64 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         self.assertEqual(arc_doc["status"], "active")
         self.assertEqual(arc_doc["created_at"], "2026-12-02T12:00:00Z")
 
+        # 4) Mixed fractional-second vs whole-second timestamps compare chronologically, not lexically
+        # ("2026-12-20T12:00:00.500000Z" is 0.5s AFTER "2026-12-20T12:00:00Z", even though '.' < 'Z' in ASCII)
+        newer_frac_snap = {
+            "schema_version": "2.0",
+            "story_arcs": [
+                {
+                    "arc_id": "model-pricing",
+                    "title": "Model Pricing",
+                    "status": "resolved",
+                    "current_state": "Half-second newer pricing resolution",
+                    "created_at": "2026-12-02T12:00:00.250000Z",
+                    "updated_at": "2026-12-20T12:00:00.500000Z",
+                    "last_milestone_at": "2026-12-20T12:00:00.500000Z",
+                    "milestones": [
+                        {
+                            "milestone_id": 2,
+                            "event_date": "2026-12-20",
+                            "kind": "resolution",
+                            "headline": "Dec 20 final pricing resolution",
+                            "delta": "Half-second newer pricing resolution",
+                        }
+                    ],
+                }
+            ],
+        }
+        st, _h, imp_frac = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {"name": "broadsheet_import_snapshot", "arguments": {"snapshot": newer_frac_snap}},
+            bearer=b_tok,
+        )
+        self.assertEqual(st, 200)
+        self.assertFalse(imp_frac["result"]["isError"])
+        arc_frac = self.db.get_doc("users/uid_bob_002/story_arcs/model-pricing")
+        assert arc_frac is not None
+        self.assertEqual(arc_frac["current_state"], "Half-second newer pricing resolution")
+        self.assertEqual(arc_frac["last_milestone_at"], "2026-12-20T12:00:00.500000Z")
+        self.assertEqual(arc_frac["status"], "resolved")
+        # Earlier whole-second created_at stays smaller than created_at + 0.25s
+        self.assertEqual(arc_frac["created_at"], "2026-12-02T12:00:00Z")
+
+        # Reverse direction: whole-second 12:00:00Z must NOT overwrite 12:00:00.500000Z
+        self.cloud_mem.upsert_arc_milestone(
+            "uid_bob_002",
+            "Model Pricing",
+            arc_id="model-pricing",
+            milestone_headline="Older whole-second update",
+            delta="Must not overwrite half-second newer state",
+            status="active",
+            date_iso="2026-12-20",
+            timestamp_iso="2026-12-20T12:00:00Z",
+        )
+        arc_after = self.db.get_doc("users/uid_bob_002/story_arcs/model-pricing")
+        assert arc_after is not None
+        self.assertEqual(arc_after["current_state"], "Half-second newer pricing resolution")
+        self.assertEqual(arc_after["last_milestone_at"], "2026-12-20T12:00:00.500000Z")
+        self.assertEqual(arc_after["status"], "resolved")
+
     def test_cloud_v2_imports_and_runs_without_sqlite3(self) -> None:
         code = (
             "import sys, json; "

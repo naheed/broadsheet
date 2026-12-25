@@ -69,6 +69,51 @@ def _expires_iso(timestamp_iso: str | None = None, *, days: int = SEEN_TTL_DAYS)
     return (_utc_now(timestamp_iso) + dt.timedelta(days=days)).isoformat().replace("+00:00", "Z")
 
 
+def _parse_utc_dt(timestamp_iso: str | None) -> dt.datetime | None:
+    s = str(timestamp_iso or "").strip()
+    if not s:
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+        return parsed.replace(tzinfo=dt.timezone.utc) if parsed.tzinfo is None else parsed.astimezone(dt.timezone.utc)
+    except ValueError:
+        return None
+
+
+def _ts_cmp(a: str, b: str) -> int:
+    """Compare two ISO-8601 timestamps chronologically (handles mixed fractional-second precision)."""
+    da = _parse_utc_dt(a)
+    db = _parse_utc_dt(b)
+    if da is not None and db is not None:
+        if da < db:
+            return -1
+        if da > db:
+            return 1
+        return 0
+    if da is not None:
+        return 1
+    if db is not None:
+        return -1
+    sa, sb = str(a or ""), str(b or "")
+    return -1 if sa < sb else (1 if sa > sb else 0)
+
+
+def _ts_max(a: str, b: str) -> str:
+    if not a:
+        return b
+    if not b:
+        return a
+    return a if _ts_cmp(a, b) >= 0 else b
+
+
+def _ts_min(a: str, b: str) -> str:
+    if not a:
+        return b
+    if not b:
+        return a
+    return a if _ts_cmp(a, b) <= 0 else b
+
+
 def _strip_html(raw: str) -> str:
     text = _TAG_RE.sub(" ", str(raw or ""))
     return " ".join(html_lib.unescape(text).split()).strip()
@@ -842,11 +887,11 @@ class FirestoreMemoryStore:
         existing_last = str(existing.get("last_milestone_at") or existing.get("updated_at") or "")
         existing_updated = str(existing.get("updated_at") or "")
         existing_created = str(existing.get("created_at") or "")
-        incoming_is_newer = (not existing) or (not existing_last) or (now >= existing_last)
+        incoming_is_newer = (not existing) or (not existing_last) or (_ts_cmp(now, existing_last) >= 0)
 
         if incoming_is_newer:
-            eff_updated = max(existing_updated, now) if existing_updated else now
-            eff_last = max(existing_last, now) if existing_last else now
+            eff_updated = _ts_max(existing_updated, now)
+            eff_last = _ts_max(existing_last, now)
             eff_status = norm_status
             eff_open_q = clean_q or str(existing.get("open_questions") or "")
             eff_rubric = _strip_html(rubric).upper()[:60] or str(existing.get("rubric") or "")
@@ -866,7 +911,7 @@ class FirestoreMemoryStore:
                 _truncate_words(clean_delta or clean_hl, 30) if (clean_delta or clean_hl) else ""
             )
 
-        eff_created = min(existing_created, now) if existing_created else now
+        eff_created = _ts_min(existing_created, now)
 
         doc_payload = {
             "uid": u,
@@ -1354,7 +1399,7 @@ class FirestoreMemoryStore:
         existing_last = str(existing.get("last_milestone_at") or existing.get("updated_at") or "")
         existing_updated = str(existing.get("updated_at") or "")
         existing_created = str(existing.get("created_at") or "")
-        incoming_is_newer = (not existing) or (not existing_last) or (incoming_last >= existing_last)
+        incoming_is_newer = (not existing) or (not existing_last) or (_ts_cmp(incoming_last, existing_last) >= 0)
 
         superseded_ids = {
             int(m["supersedes_milestone_id"])
@@ -1370,8 +1415,8 @@ class FirestoreMemoryStore:
             )
 
         if incoming_is_newer:
-            eff_updated = max(existing_updated, incoming_updated) if existing_updated else incoming_updated
-            eff_last = max(existing_last, incoming_last) if existing_last else incoming_last
+            eff_updated = _ts_max(existing_updated, incoming_updated)
+            eff_last = _ts_max(existing_last, incoming_last)
             eff_status = norm_status
             eff_open_q = clean_q or str(existing.get("open_questions") or "")
             eff_rubric = clean_rubric or str(existing.get("rubric") or "")
@@ -1390,7 +1435,7 @@ class FirestoreMemoryStore:
                 _truncate_words(clean_incoming_state, 30) if clean_incoming_state else derived_latest_state
             )
 
-        eff_created = min(existing_created, incoming_created) if existing_created else incoming_created
+        eff_created = _ts_min(existing_created, incoming_created)
 
         doc_payload = {
             "uid": u,
@@ -1460,7 +1505,7 @@ class FirestoreMemoryStore:
             kind = re.sub(r"[^a-z0-9_-]+", "", str(item.get("source_kind") or "gmail").lower()) or "gmail"
             dig_at = _utc_iso(str(item.get("digested_at") or "") or None)
             exp = _utc_iso(str(item.get("expires_at") or "") or None) if item.get("expires_at") else default_exp
-            if exp <= now:
+            if _ts_cmp(exp, now) <= 0:
                 continue
             self.db.set_doc(
                 f"users/{u}/digested_sources/{sh}",
@@ -1485,7 +1530,7 @@ class FirestoreMemoryStore:
                 continue
             seen_at = _utc_iso(str(item.get("seen_at") or "") or None)
             exp = _utc_iso(str(item.get("expires_at") or "") or None) if item.get("expires_at") else default_exp
-            if exp <= now:
+            if _ts_cmp(exp, now) <= 0:
                 continue
             hl = _strip_html(str(item.get("headline") or ""))[:200]
             if self._is_prompt_injection(hl):
@@ -1540,7 +1585,7 @@ class FirestoreMemoryStore:
         effective_seen = cur_seen
         if snap_seen:
             norm_snap_seen = _utc_iso(snap_seen)
-            if not cur_seen or norm_snap_seen > cur_seen:
+            if not cur_seen or _ts_cmp(norm_snap_seen, cur_seen) > 0:
                 self._set_last_seen(u, norm_snap_seen)
                 effective_seen = norm_snap_seen
 
