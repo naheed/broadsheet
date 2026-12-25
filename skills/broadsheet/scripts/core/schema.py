@@ -1,14 +1,24 @@
-"""Versioned Issue Bundle JSON contract (v1.0) between Content and Presentation layers."""
+"""Versioned Issue Bundle JSON contract (v1.0 / v1.1) between Content and Presentation layers."""
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
+SUPPORTED_SCHEMA_VERSIONS = ("1.0", "1.1")
 
 DEFAULT_PUBLICATION = "BROADSHEET"
 DEFAULT_SUBTITLE = "A Morning Chronicle of Technology, Markets, Policy & Craft"
 DEFAULT_READER_LENS = "Strategic Lens"
+
+
+def slugify_arc_id(title: str | None) -> str:
+    """Return a canonical URL-safe arc_id slug for an arc title (empty if blank)."""
+    raw = str(title or "").strip()
+    if not raw:
+        return ""
+    return re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-")[:64]
 
 
 def build_bundle(
@@ -21,9 +31,10 @@ def build_bundle(
     source_title: str = "",
     source_url: str = "",
     total_turns_in_archive: int | None = None,
+    arcs: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Assemble a schema-compliant Issue Bundle dictionary."""
-    return {
+    bundle: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "publication": publication or DEFAULT_PUBLICATION,
         "subtitle": subtitle or DEFAULT_SUBTITLE,
@@ -36,6 +47,9 @@ def build_bundle(
         ),
         "editions": editions,
     }
+    if arcs:
+        bundle["arcs"] = arcs
+    return bundle
 
 
 def validate_bundle(data: Any) -> list[str]:
@@ -45,8 +59,11 @@ def validate_bundle(data: Any) -> list[str]:
         return ["Top-level Issue Bundle must be a JSON object."]
 
     version = data.get("schema_version")
-    if version != SCHEMA_VERSION:
-        errors.append(f"Unsupported or missing schema_version: {version!r} (expected {SCHEMA_VERSION!r}).")
+    if version not in SUPPORTED_SCHEMA_VERSIONS:
+        errors.append(
+            f"Unsupported or missing schema_version: {version!r} "
+            f"(expected one of {', '.join(SUPPORTED_SCHEMA_VERSIONS)})."
+        )
 
     if not isinstance(data.get("publication"), str) or not data["publication"].strip():
         errors.append("Missing non-empty 'publication' string.")
@@ -78,12 +95,26 @@ def validate_bundle(data: Any) -> list[str]:
                     errors.append(f"{sp} missing required field '{req}'.")
             if "links" in st and not isinstance(st["links"], list):
                 errors.append(f"{sp}.links must be a list.")
+            if "arc_id" in st and st["arc_id"] is not None and not isinstance(st["arc_id"], str):
+                errors.append(f"{sp}.arc_id must be a string or null.")
+
+    if "arcs" in data and data["arcs"] is not None:
+        arcs = data["arcs"]
+        if not isinstance(arcs, dict):
+            errors.append("'arcs' must be a JSON object keyed by arc_id.")
+        else:
+            for key, entry in arcs.items():
+                if not isinstance(entry, dict):
+                    errors.append(f"arcs[{key!r}] must be an object.")
+                    continue
+                if "milestones" in entry and not isinstance(entry["milestones"], list):
+                    errors.append(f"arcs[{key!r}].milestones must be a list.")
 
     return errors
 
 
 def compact_bundle_for_render(data: dict[str, Any]) -> dict[str, Any]:
-    """Drop redundant *_md fields before embedding JSON into rendered HTML."""
+    """Drop redundant *_md fields before embedding JSON into rendered HTML while preserving v1.1 arcs."""
     compact_editions = []
     for ed in data.get("editions") or []:
         ed_copy = {k: v for k, v in ed.items() if not k.endswith("_md")}
@@ -99,7 +130,7 @@ def compact_bundle_for_render(data: dict[str, Any]) -> dict[str, Any]:
             ]
         compact_editions.append(ed_copy)
 
-    return {
+    out: dict[str, Any] = {
         "schema_version": data.get("schema_version") or SCHEMA_VERSION,
         "publication": data.get("publication") or DEFAULT_PUBLICATION,
         "subtitle": data.get("subtitle") or DEFAULT_SUBTITLE,
@@ -110,3 +141,6 @@ def compact_bundle_for_render(data: dict[str, Any]) -> dict[str, Any]:
         "total_turns_in_archive": data.get("total_turns_in_archive") or len(compact_editions),
         "editions": compact_editions,
     }
+    if isinstance(data.get("arcs"), dict) and data["arcs"]:
+        out["arcs"] = data["arcs"]
+    return out

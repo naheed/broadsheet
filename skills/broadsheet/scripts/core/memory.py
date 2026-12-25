@@ -119,6 +119,48 @@ def _parse_iso(raw: str | None) -> dt.datetime:
     return dt.datetime.now(dt.timezone.utc)
 
 
+def _format_short_date(raw_date: str) -> str:
+    """Format an ISO YYYY-MM-DD date as compact editorial 'Dec 22'."""
+    s = str(raw_date or "").strip()
+    if len(s) >= 10:
+        try:
+            d = dt.date.fromisoformat(s[:10])
+            return f"{d.strftime('%b')} {d.day}"
+        except ValueError:
+            pass
+    return s[:20]
+
+
+def _build_arc_label(milestones: list[dict[str, Any]]) -> str:
+    """Build compact trigger label like '4 updates · Dec 22–25'."""
+    n = len(milestones)
+    if n <= 0:
+        return ""
+    count_str = "1 update" if n == 1 else f"{n} updates"
+    parsed: list[dt.date] = []
+    for m in milestones:
+        ev = str(m.get("event_date") or m.get("date") or "").strip()
+        if len(ev) >= 10:
+            try:
+                parsed.append(dt.date.fromisoformat(ev[:10]))
+            except ValueError:
+                pass
+    if not parsed:
+        dates = [str(m.get("date") or "").strip() for m in milestones if str(m.get("date") or "").strip()]
+        if not dates:
+            return count_str
+        if len(dates) == 1 or dates[0] == dates[-1]:
+            return f"{count_str} · {dates[0]}"
+        return f"{count_str} · {dates[0]}–{dates[-1]}"
+    first, last = parsed[0], parsed[-1]
+    if first == last:
+        return f"{count_str} · {first.strftime('%b')} {first.day}"
+    if first.year == last.year and first.month == last.month:
+        return f"{count_str} · {first.strftime('%b')} {first.day}–{last.day}"
+    return f"{count_str} · {first.strftime('%b')} {first.day}–{last.strftime('%b')} {last.day}"
+
+
+
 def _utc_now_iso(timestamp_iso: str | None = None) -> str:
     return _parse_iso(timestamp_iso).isoformat().replace("+00:00", "Z")
 
@@ -466,11 +508,44 @@ class TieredMemoryStore:
         self._set_meta("migrated_from", str(json_path), commit=True)
         return True
 
-    def import_dict(self, raw: dict[str, Any]) -> None:
-        """Populate SQLite store from a v1.x/v2.0 JSON dict."""
-        if raw.get("last_seen_at"):
-            self._set_meta("last_seen_at", str(raw["last_seen_at"]))
+    def import_dict(self, raw: dict[str, Any], *, mode: str = "merge") -> dict[str, Any]:
+        """Populate SQLite store from a v1.x/v2.0 JSON snapshot (`merge` or `replace`)."""
+        if not isinstance(raw, dict):
+            raise ValueError("Memory snapshot must be a JSON object.")
+        norm_mode = str(mode or "merge").strip().lower()
+        if norm_mode not in ("merge", "replace"):
+            raise ValueError(f"Unsupported import mode: {mode!r} (expected 'merge' or 'replace').")
+        for list_key in ("seen_urls", "digested_sources", "story_arcs", "saved_dispatches"):
+            val = raw.get(list_key)
+            if val is not None and not isinstance(val, list):
+                raise ValueError(f"Memory snapshot field '{list_key}' must be a list.")
 
+        def _union_strs(existing: list[str], incoming: list[str]) -> list[str]:
+            out: list[str] = []
+            seen_low: set[str] = set()
+            for item in list(existing) + list(incoming):
+                s = str(item).strip()
+                if s and s.lower() not in seen_low:
+                    seen_low.add(s.lower())
+                    out.append(s)
+            return out
+
+        if norm_mode == "replace":
+            self.conn.execute("DELETE FROM seen_items")
+            self.conn.execute("DELETE FROM digested_sources")
+            self.conn.execute("DELETE FROM milestones")
+            self.conn.execute("DELETE FROM arcs")
+            self.conn.execute("DELETE FROM saved_dispatches")
+            self.conn.execute("DELETE FROM memory_fts")
+            self.conn.execute("DELETE FROM meta WHERE key != 'schema_version'")
+
+        incoming_last = str(raw.get("last_seen_at") or "").strip()
+        if incoming_last:
+            existing_last = self._get_meta("last_seen_at", "")
+            if norm_mode == "replace" or not existing_last or _parse_iso(incoming_last) >= _parse_iso(existing_last):
+                self._set_meta("last_seen_at", incoming_last)
+
+        seen_added = 0
         for item in raw.get("seen_urls") or []:
             if not isinstance(item, dict):
                 continue
@@ -479,19 +554,22 @@ class TieredMemoryStore:
                 continue
             hl = _strip_html(str(item.get("headline") or ""))[:200]
             fp = " ".join(sorted(_title_fingerprint(hl)))
-            self.conn.execute(
+            cur = self.conn.execute(
                 "INSERT OR IGNORE INTO seen_items (url_hash, canonical_url, domain, headline, title_fp, entities_json, rubric, arc_id, seen_at) "
                 "VALUES (?, ?, ?, ?, ?, '[]', '', NULL, ?)",
                 (
                     h,
-                    str(item.get("url") or item.get("canonical_url") or ""),
+                    str(item.get("canonical_url") or item.get("url") or ""),
                     _strip_html(str(item.get("domain") or ""))[:120],
                     hl,
                     fp,
                     _utc_now_iso(str(item.get("seen_at") or "") or None),
                 ),
             )
+            if cur.rowcount > 0:
+                seen_added += 1
 
+        digested_added = 0
         for item in raw.get("digested_sources") or []:
             if not isinstance(item, dict):
                 continue
@@ -499,11 +577,15 @@ class TieredMemoryStore:
             if not sh:
                 continue
             kind = re.sub(r"[^a-z0-9_-]+", "", str(item.get("source_kind") or "gmail").lower()) or "gmail"
-            self.conn.execute(
+            cur = self.conn.execute(
                 "INSERT OR IGNORE INTO digested_sources (source_hash, source_kind, digested_at) VALUES (?, ?, ?)",
                 (sh[:32], kind[:24], _utc_now_iso(str(item.get("digested_at") or "") or None)),
             )
+            if cur.rowcount > 0:
+                digested_added += 1
 
+        arcs_imported = 0
+        milestones_added = 0
         for arc in raw.get("story_arcs") or []:
             if not isinstance(arc, dict) or not arc.get("title"):
                 continue
@@ -521,27 +603,73 @@ class TieredMemoryStore:
             state = _strip_html(str(arc.get("current_state") or ""))
             open_q = _strip_html(str(arc.get("open_questions") or ""))
             rubric = _strip_html(str(arc.get("rubric") or "")).upper()[:60]
+            old_compacted_id = int(arc.get("compacted_through_id") or 0)
 
-            self.conn.execute(
-                "INSERT OR REPLACE INTO arcs "
-                "(arc_id, title, aliases_json, rubric, entities_json, status, created_at, updated_at, last_milestone_at, milestone_count, synopsis_compact, current_state, open_questions, compacted_through_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0)",
-                (
-                    arc_id,
-                    title,
-                    json.dumps(aliases, ensure_ascii=False),
-                    rubric,
-                    json.dumps(entities, ensure_ascii=False),
-                    status,
-                    created,
-                    updated,
-                    last_ms_at,
-                    synopsis,
-                    state,
-                    open_q,
-                ),
-            )
+            existing_arc = None
+            if norm_mode == "merge":
+                existing_arc = self.conn.execute("SELECT * FROM arcs WHERE arc_id = ?", (arc_id,)).fetchone()
+
+            if existing_arc is not None:
+                ex_aliases = json.loads(existing_arc["aliases_json"] or "[]")
+                ex_entities = json.loads(existing_arc["entities_json"] or "[]")
+                aliases = _union_strs(ex_aliases, aliases)
+                entities = _union_strs(ex_entities, entities)
+                incoming_newer = _parse_iso(updated) >= _parse_iso(existing_arc["updated_at"])
+                created = existing_arc["created_at"] if _parse_iso(existing_arc["created_at"]) <= _parse_iso(created) else created
+                updated = updated if incoming_newer else existing_arc["updated_at"]
+                last_ms_at = last_ms_at if _parse_iso(last_ms_at) >= _parse_iso(existing_arc["last_milestone_at"]) else existing_arc["last_milestone_at"]
+                if not incoming_newer:
+                    title = existing_arc["title"] or title
+                    status = existing_arc["status"] or status
+                rubric = (rubric if incoming_newer and rubric else existing_arc["rubric"]) or rubric
+                synopsis = (synopsis if incoming_newer and synopsis else existing_arc["synopsis_compact"]) or synopsis
+                state = (state if incoming_newer and state else existing_arc["current_state"]) or state
+                open_q = (open_q if incoming_newer and open_q else existing_arc["open_questions"]) or open_q
+                self.conn.execute(
+                    "UPDATE arcs SET title = ?, aliases_json = ?, rubric = ?, entities_json = ?, status = ?, "
+                    "created_at = ?, updated_at = ?, last_milestone_at = ?, synopsis_compact = ?, current_state = ?, open_questions = ? "
+                    "WHERE arc_id = ?",
+                    (
+                        title,
+                        json.dumps(aliases, ensure_ascii=False),
+                        rubric,
+                        json.dumps(entities, ensure_ascii=False),
+                        status,
+                        created,
+                        updated,
+                        last_ms_at,
+                        synopsis,
+                        state,
+                        open_q,
+                        arc_id,
+                    ),
+                )
+            else:
+                self.conn.execute(
+                    "INSERT INTO arcs "
+                    "(arc_id, title, aliases_json, rubric, entities_json, status, created_at, updated_at, last_milestone_at, milestone_count, synopsis_compact, current_state, open_questions, compacted_through_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0)",
+                    (
+                        arc_id,
+                        title,
+                        json.dumps(aliases, ensure_ascii=False),
+                        rubric,
+                        json.dumps(entities, ensure_ascii=False),
+                        status,
+                        created,
+                        updated,
+                        last_ms_at,
+                        synopsis,
+                        state,
+                        open_q,
+                    ),
+                )
+            arcs_imported += 1
+
             ms_list = [m for m in (arc.get("milestones") or []) if isinstance(m, dict) and m.get("headline")]
+            old_to_new_mid: dict[int, int] = {}
+            pending_supersedes: list[tuple[int, int]] = []
+
             for idx, m in enumerate(ms_list):
                 ev_date = str(m.get("event_date") or m.get("date") or updated[:10])[:10]
                 m_hl = _strip_html(str(m["headline"]))[:200]
@@ -576,12 +704,15 @@ class TieredMemoryStore:
                         json.dumps(m_stances, ensure_ascii=False),
                     ),
                 )
+                new_mid: int | None = None
                 if cur.rowcount > 0:
+                    new_mid = int(cur.lastrowid)
+                    milestones_added += 1
                     stats_txt = " ".join(f"{s['value']} {s['label']}" for s in m_stats)
                     stance_txt = " ".join(f"{s['source']} {s['stance']}" for s in m_stances)
                     self._upsert_fts(
                         doc_type="milestone",
-                        doc_id=str(cur.lastrowid),
+                        doc_id=str(new_mid),
                         arc_id=arc_id,
                         event_date=ev_date,
                         title=m_hl,
@@ -589,12 +720,46 @@ class TieredMemoryStore:
                         entities=" ".join(entities),
                         stats=stats_txt,
                     )
+                else:
+                    ex_ms = self.conn.execute(
+                        "SELECT milestone_id FROM milestones WHERE arc_id = ? AND event_date = ? AND headline = ?",
+                        (arc_id, ev_date, m_hl),
+                    ).fetchone()
+                    if ex_ms is not None:
+                        new_mid = int(ex_ms["milestone_id"])
+
+                if new_mid is not None:
+                    raw_mid = m.get("milestone_id")
+                    if raw_mid is not None:
+                        try:
+                            old_to_new_mid[int(raw_mid)] = new_mid
+                        except (TypeError, ValueError):
+                            pass
+                    raw_sup = m.get("supersedes_milestone_id")
+                    if raw_sup is not None:
+                        try:
+                            pending_supersedes.append((new_mid, int(raw_sup)))
+                        except (TypeError, ValueError):
+                            pass
+
                 if not state:
                     state = _truncate_words(m_delta or m_hl, 30)
+
+            for new_mid, old_sup_id in pending_supersedes:
+                mapped_sup = old_to_new_mid.get(old_sup_id)
+                if mapped_sup is not None and mapped_sup != new_mid:
+                    self.conn.execute(
+                        "UPDATE milestones SET supersedes_milestone_id = ? WHERE milestone_id = ?",
+                        (mapped_sup, new_mid),
+                    )
+
             cnt = self.conn.execute("SELECT COUNT(*) FROM milestones WHERE arc_id = ?", (arc_id,)).fetchone()[0]
+            new_compacted = old_to_new_mid.get(old_compacted_id, 0) if old_compacted_id else (
+                int(existing_arc["compacted_through_id"]) if existing_arc is not None else 0
+            )
             self.conn.execute(
-                "UPDATE arcs SET milestone_count = ?, current_state = ? WHERE arc_id = ?",
-                (cnt, state, arc_id),
+                "UPDATE arcs SET milestone_count = ?, current_state = ?, compacted_through_id = ? WHERE arc_id = ?",
+                (cnt, state, new_compacted, arc_id),
             )
             self._upsert_fts(
                 doc_type="arc",
@@ -607,6 +772,7 @@ class TieredMemoryStore:
                 stats="",
             )
 
+        saved_imported = 0
         for sv in raw.get("saved_dispatches") or []:
             if not isinstance(sv, dict) or not sv.get("headline"):
                 continue
@@ -645,6 +811,7 @@ class TieredMemoryStore:
                     saved_at,
                 ),
             )
+            saved_imported += 1
             stats_txt = " ".join(f"{s['value']} {s['label']}" for s in stats)
             self._upsert_fts(
                 doc_type="saved",
@@ -659,6 +826,15 @@ class TieredMemoryStore:
 
         self.conn.commit()
         self._sync_mirror()
+        return {
+            "mode": norm_mode,
+            "seen_urls_imported": seen_added,
+            "digested_sources_imported": digested_added,
+            "arcs_imported": arcs_imported,
+            "milestones_imported": milestones_added,
+            "saved_dispatches_imported": saved_imported,
+            "last_seen_at": self._get_meta("last_seen_at", ""),
+        }
 
     def record_seen_url(
         self,
@@ -1708,10 +1884,95 @@ class TieredMemoryStore:
             ],
         }
 
+    def _resolve_arc_row(self, ref: str) -> sqlite3.Row | None:
+        raw = str(ref or "").strip()
+        if not raw:
+            return None
+        row = self.conn.execute("SELECT * FROM arcs WHERE arc_id = ?", (raw,)).fetchone()
+        if row is not None:
+            return row
+        slug = _slugify(raw)
+        if slug and slug != raw:
+            row = self.conn.execute("SELECT * FROM arcs WHERE arc_id = ?", (slug,)).fetchone()
+            if row is not None:
+                return row
+        low = raw.lower()
+        for cand in self.conn.execute("SELECT * FROM arcs").fetchall():
+            if str(cand["title"] or "").strip().lower() == low:
+                return cand
+            aliases = json.loads(cand["aliases_json"] or "[]")
+            if any(str(a).strip().lower() == low for a in aliases):
+                return cand
+        return None
+
+    def project_arcs_for_render(self, arc_refs: list[str] | set[str]) -> dict[str, dict[str, Any]]:
+        """Project referenced Story Arcs into compact v1.1 reader timeline dicts.
+
+        Excludes superseded milestones and sorts remaining milestones forward-chronologically.
+        Keys the returned map by the canonical `arc_id` as well as any resolved alias ref
+        only via a separate mapping — here we return `{canonical_arc_id: projected_dict}` and
+        each dict carries `arc_id`, `title`, `status`, `label`, `milestones`, and `question`.
+        """
+        projected: dict[str, dict[str, Any]] = {}
+        seen_ids: set[str] = set()
+        for ref in arc_refs or []:
+            row = self._resolve_arc_row(str(ref))
+            if row is None:
+                continue
+            aid = str(row["arc_id"])
+            if aid in seen_ids:
+                continue
+            seen_ids.add(aid)
+            ms_rows = self.conn.execute(
+                "SELECT milestone_id, event_date, kind, headline, delta "
+                "FROM milestones "
+                "WHERE arc_id = ? "
+                "  AND milestone_id NOT IN ("
+                "    SELECT supersedes_milestone_id FROM milestones "
+                "    WHERE arc_id = ? AND supersedes_milestone_id IS NOT NULL"
+                "  ) "
+                "ORDER BY event_date ASC, milestone_id ASC",
+                (aid, aid),
+            ).fetchall()
+            if not ms_rows:
+                continue
+            milestones: list[dict[str, str]] = []
+            for m in ms_rows:
+                ev_date = str(m["event_date"] or "")[:10]
+                text = str(m["delta"] or "").strip() or str(m["headline"] or "").strip()
+                if not text:
+                    continue
+                milestones.append(
+                    {
+                        "date": _format_short_date(ev_date),
+                        "event_date": ev_date,
+                        "text": text,
+                    }
+                )
+            if not milestones:
+                continue
+            raw_q = str(row["open_questions"] or "").strip()
+            top_q = ""
+            if raw_q:
+                for line in raw_q.splitlines():
+                    cleaned_q = line.strip().lstrip("-•* ").strip()
+                    if cleaned_q:
+                        top_q = cleaned_q
+                        break
+            projected[aid] = {
+                "arc_id": aid,
+                "title": str(row["title"] or aid),
+                "status": str(row["status"] or "active"),
+                "label": _build_arc_label(milestones),
+                "milestones": milestones,
+                "question": top_q,
+            }
+        return projected
+
     def export_json(self) -> dict[str, Any]:
         """Export full memory state in backwards-compatible JSON shape."""
         seen_rows = self.conn.execute(
-            "SELECT url_hash, domain, headline, seen_at FROM seen_items ORDER BY seen_at ASC"
+            "SELECT url_hash, canonical_url, domain, headline, seen_at FROM seen_items ORDER BY seen_at ASC"
         ).fetchall()
         digested_rows = self.conn.execute(
             "SELECT source_hash, source_kind, digested_at FROM digested_sources ORDER BY digested_at ASC"
@@ -2167,3 +2428,30 @@ def get_story_go_deeper_context(
 def export_memory_json(memory_path: str | Path | None = None) -> dict[str, Any]:
     """Export current reading memory as a JSON-serializable dict."""
     return load_memory(memory_path)
+
+
+def import_memory_json(
+    data: dict[str, Any],
+    *,
+    mode: str = "merge",
+    memory_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Import a JSON reading-memory snapshot into SQLite (`merge` or `replace`)."""
+    store = _open_store(memory_path, create=True)
+    assert store is not None
+    with store:
+        return store.import_dict(data, mode=mode)
+
+
+def project_arcs_for_render(
+    arc_refs: list[str] | set[str],
+    *,
+    memory_path: str | Path | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Project referenced Story Arcs from SQLite for rendering (empty dict if DB absent)."""
+    store = _open_store(memory_path, create=False)
+    if store is None:
+        return {}
+    with store:
+        return store.project_arcs_for_render(arc_refs)
+

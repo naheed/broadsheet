@@ -232,9 +232,46 @@ def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
                     st[html_field] = sanitize_html_fragment(st[html_field])
             if "arc" in st and st["arc"] is not None:
                 st["arc"] = _re.sub(r"<[^>]+>", "", str(st["arc"])).strip()[:140]
+            if "arc_id" in st and st["arc_id"] is not None:
+                st["arc_id"] = _re.sub(r"[^a-z0-9-]+", "-", str(st["arc_id"]).lower()).strip("-")[:64] or None
             for hint_field in ("keep_reading_hint", "go_deeper_hint"):
                 if hint_field in st and st[hint_field] is not None:
                     st[hint_field] = _re.sub(r"<[^>]+>", "", str(st[hint_field])).strip()[:90]
             if isinstance(st.get("links"), list):
                 st["links"] = _sanitize_link_entries(st["links"])
+
+    if isinstance(safe.get("arcs"), dict):
+        clean_arcs: dict[str, dict[str, Any]] = {}
+        for raw_key, raw_arc in safe["arcs"].items():
+            if not isinstance(raw_arc, dict):
+                continue
+            aid = _re.sub(r"[^a-z0-9-]+", "-", str(raw_arc.get("arc_id") or raw_key).lower()).strip("-")[:64]
+            if not aid:
+                continue
+            clean_ms: list[dict[str, str]] = []
+            for m in raw_arc.get("milestones") or []:
+                if not isinstance(m, dict):
+                    continue
+                txt = _re.sub(r"<[^>]+>", "", str(m.get("text") or m.get("delta") or "")).strip()[:400]
+                if not txt:
+                    continue
+                clean_ms.append(
+                    {
+                        "date": _re.sub(r"<[^>]+>", "", str(m.get("date") or "")).strip()[:24],
+                        "event_date": _re.sub(r"[^0-9-]", "", str(m.get("event_date") or ""))[:10],
+                        "text": txt,
+                    }
+                )
+            entry: dict[str, Any] = {
+                "arc_id": aid,
+                "title": _re.sub(r"<[^>]+>", "", str(raw_arc.get("title") or aid)).strip()[:140],
+                "status": _re.sub(r"[^a-z]", "", str(raw_arc.get("status") or "active").lower())[:20] or "active",
+                "label": _re.sub(r"<[^>]+>", "", str(raw_arc.get("label") or "")).strip()[:64],
+                "milestones": clean_ms,
+            }
+            q = _re.sub(r"<[^>]+>", "", str(raw_arc.get("question") or "")).strip()[:240]
+            if q:
+                entry["question"] = q
+            clean_arcs[aid] = entry
+        safe["arcs"] = clean_arcs
     return safe
