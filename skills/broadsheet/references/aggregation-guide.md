@@ -110,11 +110,15 @@ Every section has **one job**—never echo facts across layers right next to eac
 - **Sentence Rhythm & Plain English**: Aim for 12–17 words per sentence on average, zero sentences over 32 words, active verbs, and no cliché filler (avoid words like `underscores`, `navigating`, `bifurcating`, `landscape`, `double down`, `delve`, `seamless`, `leverage`, and `robust`).
 - **Ongoing Story Arc Rule**: If a topic matches an active Story Arc from `cli.py catchup-window` (or earlier in the week), include `**Arc**: <Exact Arc Title>`, start with `Update:`, and report only what changed since the last step.
 
-## 6. Seen State & Story Arcs
+## 6. Seen State, Digested Emails & Story Arcs
 
-1. After the reader has the issue, run:
+1. Before reading full Gmail message bodies in Stage 1, filter out any already-digested email IDs locally:
    ```bash
-   python3 <skill_dir>/scripts/cli.py mark-seen issue.json
+   python3 <skill_dir>/scripts/cli.py filter-digested --source-id <ID1> --source-id <ID2> --json
    ```
-   This saves URL hashes and headline fingerprints (never email bodies), updates `last_seen_at` for the next catch-up window, records `**Arc**:` milestones into `~/.config/broadsheet/memory.db` (auto-migrated from `memory.json`), and runs lifecycle/non-destructive compaction automatically (safe to run more than once—it will not create duplicates). On a scheduled or unattended run, use `mark-built issue.json` instead, because nobody has read the issue yet.
-2. If the user's profile defines `digested_label` (for example, `_Broadsheet/Read`), **ask for confirmation before applying Gmail labels** unless the user already requested it in this turn, then note the labeled count in the closing housekeeping line.
+2. After the reader has the issue, record URL hashes, one-way SHA-256 hashes of the processed Gmail IDs, `last_seen_at`, and `**Arc**:` milestones in one call:
+   ```bash
+   python3 <skill_dir>/scripts/cli.py mark-seen issue.json --source-id <ID1> --source-id <ID2>
+   ```
+   This saves only hashes and verified public milestones into `~/.config/broadsheet/memory.db` (never raw Gmail IDs or email bodies) and runs lifecycle/non-destructive compaction automatically (safe to run more than once—it will not create duplicates). On a scheduled or unattended run, use `mark-built issue.json` instead, because nobody has read the issue yet.
+3. **Never modify Gmail.** Do not apply Gmail labels, archive threads, or mark messages as read—digested tracking stays strictly local.

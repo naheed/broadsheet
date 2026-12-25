@@ -7,10 +7,13 @@ Commands:
   build           One-shot ingest + render pipeline.
   themes          List available built-in reading modes/themes.
   validate        Validate an Issue Bundle JSON file against v1.0 schema.
-  init-profile    Create or update a local personalization profile (~/.config/broadsheet/profile.json).
+  init-profile    Create or merge updates into a local personalization profile (~/.config/broadsheet/profile.json).
+  profile         Inspect the active local personalization profile (`profile show`).
   catchup-window  Figure out the catch-up window since your last check-in.
   mark-built      Record an issue that is ready but unread, such as one from a scheduled run.
-  mark-seen       Record that an issue was read: its links, Story Arcs, and the time of your visit.
+  filter-digested Split candidate external source IDs (e.g., Gmail IDs) into new vs already digested locally.
+  mark-digested   Record hashed external source IDs locally (zero Gmail mutations; useful on quiet windows).
+  mark-seen       Record URL hashes, digested source hashes, and Story Arc updates from an Issue Bundle.
   save            Save a story from an Issue Bundle into local reading memory.
   recall          Search saved stories and bi-temporal Story Arcs in local memory.
   arcs            List, match, alias, or add updates to Story Arcs in local memory.
@@ -34,6 +37,7 @@ from core.memory import (  # noqa: E402
     clear_memory,
     drop_seen_stories,
     export_memory_json,
+    filter_undigested_sources,
     filter_unseen_urls,
     get_hot_arc_roster,
     get_issue_memory_context,
@@ -43,6 +47,7 @@ from core.memory import (  # noqa: E402
     load_memory,
     mark_edition_built,
     mark_edition_seen,
+    mark_sources_digested,
     match_story_arc,
     recall_memory,
     register_arc_aliases,
@@ -52,6 +57,8 @@ from core.memory import (  # noqa: E402
 from core.profile import (  # noqa: E402
     compute_catchup_window,
     load_profile,
+    profile_exists,
+    resolve_profile_path,
     update_last_seen,
     write_profile_template,
 )
@@ -60,6 +67,23 @@ from ingest.gemini_share_adapter import ingest_gemini_share  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
 from ingest.rss_adapter import NothingNewError, ingest_rss  # noqa: E402
 from render.engine import list_themes, render_bundle  # noqa: E402
+
+
+def _collect_source_ids(source_ids: list[str] | None, source_ids_file: str | None) -> list[str]:
+    """Collect external source IDs from repeatable flags and/or a file ('-' for stdin)."""
+    out: list[str] = []
+    for raw in source_ids or []:
+        for part in str(raw).replace(",", "\n").splitlines():
+            sid = part.strip()
+            if sid:
+                out.append(sid)
+    if source_ids_file:
+        text = sys.stdin.read() if source_ids_file == "-" else Path(source_ids_file).read_text(encoding="utf-8")
+        for part in text.replace(",", "\n").splitlines():
+            sid = part.strip()
+            if sid:
+                out.append(sid)
+    return out
 
 
 def _run_ingest(args: argparse.Namespace, profile: dict) -> dict:
@@ -234,7 +258,10 @@ def main(argv: list[str] | None = None) -> int:
     p_val.add_argument("input", help="Path to Issue Bundle JSON file.")
 
     # init-profile
-    p_prof = sub.add_parser("init-profile", help="Create or update a local Broadsheet personalization profile.")
+    p_prof = sub.add_parser(
+        "init-profile",
+        help="Create or merge updates into a local Broadsheet personalization profile.",
+    )
     p_prof.add_argument(
         "-o",
         "--output",
@@ -245,10 +272,31 @@ def main(argv: list[str] | None = None) -> int:
     p_prof.add_argument("--subtitle", help="Custom masthead subtitle.")
     p_prof.add_argument("--lens", help="Custom reader lens (e.g., 'Product Leader Lens').")
     p_prof.add_argument("--theme", help="Default reading mode ('brief', 'editorial', or 'in-depth').")
-    p_prof.add_argument("--gmail-query", help="Custom Gmail search query (e.g., 'label:Newsletters').")
-    p_prof.add_argument("--digested-label", help="Optional Gmail label applied after digesting threads.")
+    p_prof.add_argument("--gmail-query", help="Custom read-only Gmail search query (e.g., 'label:Newsletters').")
+    p_prof.add_argument(
+        "--priority-source",
+        action="append",
+        dest="priority_sources",
+        help="Priority newsletter or publication name (repeatable; publication names only, never email addresses).",
+    )
+    p_prof.add_argument(
+        "--digested-label",
+        help="Deprecated (legacy only): Broadsheet keeps Gmail read-only and tracks digested items locally in memory.db.",
+    )
     p_prof.add_argument("--gemini-share-url", help="Optional personal Gemini shared digest URL.")
     p_prof.add_argument("--rss-feed", action="append", dest="rss_feeds", help="RSS/Atom feed URL (repeatable).")
+    p_prof.add_argument(
+        "--reset",
+        action="store_true",
+        help="Overwrite an existing profile from defaults instead of merging.",
+    )
+
+    # profile
+    p_profile = sub.add_parser("profile", help="Inspect the active local Broadsheet profile.")
+    prof_sub = p_profile.add_subparsers(dest="profile_command", required=True)
+    p_prof_show = prof_sub.add_parser("show", help="Show resolved profile settings and file path.")
+    p_prof_show.add_argument("--profile", help="Optional personalization profile JSON path.")
+    p_prof_show.add_argument("--json", action="store_true", help="Output structured JSON.")
 
     # catchup-window
     p_cw = sub.add_parser("catchup-window", help="Figure out the catch-up window since your last check-in.")
@@ -262,12 +310,67 @@ def main(argv: list[str] | None = None) -> int:
     p_mb.add_argument("--memory", help="Optional local memory JSON path.")
     p_mb.add_argument("--timestamp", help="Optional ISO-8601 timestamp override.")
 
+    # filter-digested
+    p_fd = sub.add_parser(
+        "filter-digested",
+        help="Filter candidate external source IDs (e.g., Gmail IDs) into new vs already digested locally.",
+    )
+    p_fd.add_argument(
+        "--source-id",
+        action="append",
+        dest="source_ids",
+        help="Candidate external source/message/thread ID (repeatable or comma-separated).",
+    )
+    p_fd.add_argument(
+        "--source-ids-file",
+        help="Optional file containing newline- or comma-separated source IDs ('-' for stdin).",
+    )
+    p_fd.add_argument("--source-kind", default="gmail", help="Source namespace (default: gmail).")
+    p_fd.add_argument("--memory", help="Optional local memory DB/JSON path.")
+    p_fd.add_argument("--json", action="store_true", help="Output structured JSON.")
+
+    # mark-digested
+    p_md = sub.add_parser(
+        "mark-digested",
+        help="Record one-way hashes of processed external source IDs locally (zero Gmail mutations).",
+    )
+    p_md.add_argument(
+        "--source-id",
+        action="append",
+        dest="source_ids",
+        help="Processed external source/message/thread ID (repeatable or comma-separated).",
+    )
+    p_md.add_argument(
+        "--source-ids-file",
+        help="Optional file containing newline- or comma-separated source IDs ('-' for stdin).",
+    )
+    p_md.add_argument("--source-kind", default="gmail", help="Source namespace (default: gmail).")
+    p_md.add_argument("--memory", help="Optional local memory DB/JSON path.")
+    p_md.add_argument("--profile", help="Optional personalization profile JSON path.")
+    p_md.add_argument("--timestamp", help="Optional ISO-8601 timestamp override.")
+    p_md.add_argument(
+        "--advance-window",
+        action="store_true",
+        help="Also advance last_seen_at (useful after a quiet window with only promos/repeats).",
+    )
+
     # mark-seen
-    p_ms = sub.add_parser("mark-seen", help="Record an issue as read, and save its Story Arc updates.")
+    p_ms = sub.add_parser("mark-seen", help="Record an issue as read: its links, digested source hashes, and save Story Arc updates.")
     p_ms.add_argument("input", help="Path to Issue Bundle JSON file.")
     p_ms.add_argument("--profile", help="Optional personalization profile JSON path.")
     p_ms.add_argument("--memory", help="Optional local memory JSON path.")
     p_ms.add_argument("--timestamp", help="Optional ISO-8601 timestamp override.")
+    p_ms.add_argument(
+        "--source-id",
+        action="append",
+        dest="source_ids",
+        help="Processed external source/message/thread ID to hash locally (repeatable or comma-separated).",
+    )
+    p_ms.add_argument(
+        "--source-ids-file",
+        help="Optional file containing newline- or comma-separated source IDs ('-' for stdin).",
+    )
+    p_ms.add_argument("--source-kind", default="gmail", help="Source namespace for --source-id (default: gmail).")
 
     # save
     p_save = sub.add_parser("save", help="Save a story from an Issue Bundle into local reading memory.")
@@ -368,16 +471,48 @@ def main(argv: list[str] | None = None) -> int:
             "reader_lens": args.lens,
             "theme": args.theme,
             "gmail_query": args.gmail_query,
+            "priority_sources": args.priority_sources,
             "digested_label": args.digested_label,
             "gemini_share_url": args.gemini_share_url,
             "rss_feeds": args.rss_feeds,
         }
         try:
-            written = write_profile_template(Path(args.output), overrides=overrides)
+            written = write_profile_template(
+                Path(args.output),
+                overrides=overrides,
+                merge=not args.reset,
+            )
         except ValueError as exc:
-            raise SystemExit(f"Error: couldn't read the existing profile, so nothing was changed. {exc}") from None
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
         print(f"Saved Broadsheet personalization profile -> {written}")
         return 0
+
+    if args.command == "profile":
+        if args.profile_command == "show":
+            resolved_path = resolve_profile_path(args.profile)
+            profile = load_profile(args.profile)
+            payload = {
+                "profile_configured": resolved_path is not None,
+                "profile_path": str(resolved_path) if resolved_path is not None else "",
+                "profile": profile,
+            }
+            if args.json:
+                print(json.dumps(payload, indent=2, ensure_ascii=False))
+            else:
+                if resolved_path is not None:
+                    print(f"Profile path: {resolved_path}")
+                else:
+                    print("Profile path: (not configured yet — using defaults)")
+                print(f"Publication: {profile.get('publication') or ''}")
+                print(f"Reader lens: {profile.get('reader_lens') or ''}")
+                print(f"Theme: {profile.get('theme') or 'editorial'}")
+                print(f"Gmail query: {profile.get('gmail_query') or ''}")
+                ps = list(profile.get("priority_sources") or [])
+                if ps:
+                    print("Priority sources: " + ", ".join(ps))
+                print(f"Last seen: {profile.get('last_seen_at') or '(first check-in)'}")
+            return 0
 
     if args.command == "catchup-window":
         profile = load_profile(args.profile)
@@ -385,12 +520,16 @@ def main(argv: list[str] | None = None) -> int:
         window = compute_catchup_window(profile, memory_last_seen=mem.get("last_seen_at", ""))
         hot_roster = get_hot_arc_roster(memory_path=args.memory)
         active_arcs = [a["title"] for a in hot_roster]
+        configured = profile_exists(args.profile)
+        priority_sources = list(profile.get("priority_sources") or [])
         payload = {
             **window,
+            "profile_configured": configured,
             "reader_lens": profile.get("reader_lens") or "",
             "publication": profile.get("publication") or "",
             "theme": profile.get("theme") or "editorial",
             "unread_issue": get_unread_issue(args.memory),
+            "priority_sources": priority_sources,
             "active_arcs": active_arcs,
             "hot_roster": hot_roster,
         }
@@ -399,11 +538,14 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"Window: {payload['window_label']} (since_hours={payload['since_hours']}, days={payload['days']})")
             print(f"Issue style: {payload['issue_style']}")
+            print(f"Profile configured: {'yes' if configured else 'no (using defaults)'}")
             print(f"Gmail query: {payload['gmail_query']}")
             if payload["unread_issue"]:
                 print(f"Unread issue: {payload['unread_issue']['issue_path']} (built {payload['unread_issue']['built_at']})")
             if payload["reader_lens"]:
                 print(f"Reader lens: {payload['reader_lens']}")
+            if priority_sources:
+                print("Priority sources: " + ", ".join(priority_sources))
             print(f"Last seen: {payload['last_seen_at'] or '(first check-in)'}")
             if active_arcs:
                 print(f"Active arcs ({len(active_arcs)}): " + "; ".join(active_arcs))
@@ -425,6 +567,46 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
 
+    if args.command == "filter-digested":
+        source_ids = _collect_source_ids(args.source_ids, args.source_ids_file)
+        res = filter_undigested_sources(
+            source_ids,
+            source_kind=args.source_kind,
+            memory_path=args.memory,
+        )
+        payload = {
+            "source_kind": args.source_kind,
+            "total": len(res["new"]) + len(res["already_digested"]),
+            "new": res["new"],
+            "already_digested": res["already_digested"],
+        }
+        if args.json:
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
+        else:
+            print(f"New ({len(res['new'])}): " + (", ".join(res["new"]) if res["new"] else "(none)"))
+            print(
+                f"Already digested ({len(res['already_digested'])}): "
+                + (", ".join(res["already_digested"]) if res["already_digested"] else "(none)")
+            )
+        return 0
+
+    if args.command == "mark-digested":
+        source_ids = _collect_source_ids(args.source_ids, args.source_ids_file)
+        result = mark_sources_digested(
+            source_ids,
+            source_kind=args.source_kind,
+            memory_path=args.memory,
+            timestamp_iso=args.timestamp,
+            advance_last_seen=bool(args.advance_window),
+        )
+        if args.advance_window and result.get("last_seen_at"):
+            prof_path = Path(args.profile).expanduser() if args.profile else None
+            updated_prof, _ = update_last_seen(prof_path, timestamp_iso=result["last_seen_at"])
+            if updated_prof is not None:
+                result["profile_updated"] = str(updated_prof)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+
     if args.command == "mark-seen":
         bundle = json.loads(Path(args.input).read_text(encoding="utf-8"))
         errors = validate_bundle(bundle)
@@ -432,7 +614,14 @@ def main(argv: list[str] | None = None) -> int:
             for err in errors:
                 print(f"ERROR: {err}", file=sys.stderr)
             return 1
-        result = mark_edition_seen(bundle, memory_path=args.memory, timestamp_iso=args.timestamp)
+        source_ids = _collect_source_ids(args.source_ids, args.source_ids_file)
+        result = mark_edition_seen(
+            bundle,
+            memory_path=args.memory,
+            timestamp_iso=args.timestamp,
+            source_ids=source_ids or None,
+            source_kind=args.source_kind,
+        )
         prof_path = Path(args.profile).expanduser() if args.profile else None
         updated_prof, _ = update_last_seen(prof_path, timestamp_iso=result["last_seen_at"])
         if updated_prof is not None:

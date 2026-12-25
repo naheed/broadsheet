@@ -243,6 +243,15 @@ def canonical_url_hash(url: str) -> str:
     return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:16]
 
 
+def canonical_source_hash(source_id: str, source_kind: str = "gmail") -> str:
+    """Return a 16-hex one-way SHA-256 hash of an external source/message ID (never stores raw IDs)."""
+    sid = str(source_id or "").strip()
+    if not sid:
+        return ""
+    kind = re.sub(r"[^a-z0-9_-]+", "", str(source_kind or "gmail").lower()) or "gmail"
+    return hashlib.sha256(f"{kind}:{sid}".encode("utf-8")).hexdigest()[:16]
+
+
 class TieredMemoryStore:
     """Bi-temporal tiered SQLite + FTS5 local reading memory store."""
 
@@ -284,6 +293,11 @@ class TieredMemoryStore:
                 rubric TEXT NOT NULL DEFAULT '',
                 arc_id TEXT,
                 seen_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS digested_sources (
+                source_hash TEXT PRIMARY KEY,
+                source_kind TEXT NOT NULL DEFAULT 'gmail',
+                digested_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS arcs (
                 arc_id TEXT PRIMARY KEY,
@@ -479,6 +493,18 @@ class TieredMemoryStore:
                 ),
             )
 
+        for item in raw.get("digested_sources") or []:
+            if not isinstance(item, dict):
+                continue
+            sh = str(item.get("source_hash") or "").strip()
+            if not sh:
+                continue
+            kind = re.sub(r"[^a-z0-9_-]+", "", str(item.get("source_kind") or "gmail").lower()) or "gmail"
+            self.conn.execute(
+                "INSERT OR IGNORE INTO digested_sources (source_hash, source_kind, digested_at) VALUES (?, ?, ?)",
+                (sh[:32], kind[:24], _utc_now_iso(str(item.get("digested_at") or "") or None)),
+            )
+
         for arc in raw.get("story_arcs") or []:
             if not isinstance(arc, dict) or not arc.get("title"):
                 continue
@@ -669,6 +695,62 @@ class TieredMemoryStore:
         if commit:
             self.conn.commit()
         return cur.rowcount > 0
+
+    def record_digested_sources(
+        self,
+        source_ids: list[str] | tuple[str, ...],
+        *,
+        source_kind: str = "gmail",
+        digested_at: str | None = None,
+        commit: bool = True,
+    ) -> int:
+        """Record one-way SHA-256 hashes of processed external source IDs (e.g., Gmail message/thread IDs)."""
+        kind = re.sub(r"[^a-z0-9_-]+", "", str(source_kind or "gmail").lower()) or "gmail"
+        ts = _utc_now_iso(digested_at)
+        added = 0
+        for raw_id in source_ids or []:
+            sh = canonical_source_hash(str(raw_id or ""), source_kind=kind)
+            if not sh:
+                continue
+            cur = self.conn.execute(
+                "INSERT OR IGNORE INTO digested_sources (source_hash, source_kind, digested_at) VALUES (?, ?, ?)",
+                (sh, kind[:24], ts),
+            )
+            if cur.rowcount > 0:
+                added += 1
+        if commit:
+            self.conn.commit()
+            self._sync_mirror()
+        return added
+
+    def filter_undigested_sources(
+        self,
+        source_ids: list[str] | tuple[str, ...],
+        *,
+        source_kind: str = "gmail",
+    ) -> dict[str, list[str]]:
+        """Split external source IDs into new vs already_digested using local one-way hashes."""
+        kind = re.sub(r"[^a-z0-9_-]+", "", str(source_kind or "gmail").lower()) or "gmail"
+        new_ids: list[str] = []
+        already: list[str] = []
+        seen_input: set[str] = set()
+        for raw_id in source_ids or []:
+            sid = str(raw_id or "").strip()
+            if not sid or sid in seen_input:
+                continue
+            seen_input.add(sid)
+            sh = canonical_source_hash(sid, source_kind=kind)
+            if not sh:
+                continue
+            row = self.conn.execute(
+                "SELECT 1 FROM digested_sources WHERE source_hash = ?",
+                (sh,),
+            ).fetchone()
+            if row:
+                already.append(sid)
+            else:
+                new_ids.append(sid)
+        return {"new": new_ids, "already_digested": already}
 
     def is_seen_or_duplicate(
         self,
@@ -1097,6 +1179,7 @@ class TieredMemoryStore:
             (archive_cut,),
         )
         cur_s = self.conn.execute("DELETE FROM seen_items WHERE seen_at < ?", (seen_cut,))
+        cur_dig = self.conn.execute("DELETE FROM digested_sources WHERE digested_at < ?", (seen_cut,))
 
         compacted = 0
         for arc in self.conn.execute("SELECT * FROM arcs").fetchall():
@@ -1143,6 +1226,7 @@ class TieredMemoryStore:
             "dormant_moved": cur_d.rowcount,
             "archived_moved": cur_a.rowcount,
             "seen_pruned": cur_s.rowcount,
+            "digested_pruned": cur_dig.rowcount,
             "arcs_compacted": compacted,
         }
 
@@ -1630,6 +1714,9 @@ class TieredMemoryStore:
         seen_rows = self.conn.execute(
             "SELECT url_hash, domain, headline, seen_at FROM seen_items ORDER BY seen_at ASC"
         ).fetchall()
+        digested_rows = self.conn.execute(
+            "SELECT source_hash, source_kind, digested_at FROM digested_sources ORDER BY digested_at ASC"
+        ).fetchall()
         saved_rows = self.conn.execute(
             "SELECT * FROM saved_dispatches ORDER BY saved_at ASC"
         ).fetchall()
@@ -1638,6 +1725,7 @@ class TieredMemoryStore:
             "schema_version": MEMORY_SCHEMA_VERSION,
             "last_seen_at": self._get_meta("last_seen_at", ""),
             "seen_urls": [dict(r) for r in seen_rows],
+            "digested_sources": [dict(r) for r in digested_rows],
             "saved_dispatches": [self._saved_row_to_dict(r) for r in saved_rows],
             "story_arcs": arcs,
         }
@@ -1904,13 +1992,73 @@ def get_unread_issue(memory_path: str | Path | None = None) -> dict[str, str] | 
         return {"built_at": built_at, "issue_path": store._get_meta("last_built_issue")}
 
 
+def filter_undigested_sources(
+    source_ids: list[str] | tuple[str, ...],
+    *,
+    source_kind: str = "gmail",
+    memory_path: str | Path | None = None,
+) -> dict[str, list[str]]:
+    """Split external source IDs (e.g., Gmail message/thread IDs) into new vs already_digested."""
+    store = _open_store(memory_path, create=False)
+    if store is None:
+        deduped: list[str] = []
+        seen_in: set[str] = set()
+        for raw_id in source_ids or []:
+            sid = str(raw_id or "").strip()
+            if sid and sid not in seen_in:
+                seen_in.add(sid)
+                deduped.append(sid)
+        return {"new": deduped, "already_digested": []}
+    with store:
+        return store.filter_undigested_sources(source_ids, source_kind=source_kind)
+
+
+def mark_sources_digested(
+    source_ids: list[str] | tuple[str, ...],
+    *,
+    source_kind: str = "gmail",
+    memory_path: str | Path | None = None,
+    timestamp_iso: str | None = None,
+    advance_last_seen: bool = False,
+) -> dict[str, Any]:
+    """Record one-way hashes of processed external source IDs locally (zero Gmail mutations)."""
+    now_iso = _utc_now_iso(timestamp_iso)
+    store = _open_store(memory_path, create=True)
+    assert store is not None
+    with store:
+        added = store.record_digested_sources(
+            source_ids,
+            source_kind=source_kind,
+            digested_at=now_iso,
+            commit=False,
+        )
+        lifecycle = store.run_lifecycle(now_iso, commit=False)
+        if advance_last_seen:
+            store._set_meta("last_seen_at", now_iso, commit=False)
+        store.conn.commit()
+        store._sync_mirror()
+        total_digested = store.conn.execute("SELECT COUNT(*) FROM digested_sources").fetchone()[0]
+    db_path, _ = _resolve_paths(memory_path)
+    return {
+        "memory_path": str(db_path),
+        "source_kind": source_kind,
+        "digested_sources_added": added,
+        "total_digested_sources": total_digested,
+        "last_seen_at": now_iso if advance_last_seen else "",
+        "lifecycle": lifecycle,
+    }
+
+
 def mark_edition_seen(
     bundle: dict[str, Any],
     *,
     memory_path: str | Path | None = None,
     timestamp_iso: str | None = None,
+    source_ids: list[str] | tuple[str, ...] | None = None,
+    source_kind: str = "gmail",
 ) -> dict[str, Any]:
-    """Record that the reader read an issue: seen links, `last_seen_at`, Story Arcs and lifecycle.
+    """Record that the reader read an issue: seen links, `last_seen_at`, digested source hashes, Story Arcs
+    and lifecycle.
 
     If the issue was built earlier with `mark_edition_built`, the next window starts from when it
     was built, so nothing that arrived between building and reading is missed.
@@ -1919,6 +2067,7 @@ def mark_edition_seen(
     store = _open_store(memory_path, create=True)
     assert store is not None
     urls_added = 0
+    digested_added = 0
     arcs_updated: list[str] = []
 
     with store:
@@ -1969,6 +2118,14 @@ def mark_edition_seen(
                         ):
                             urls_added += 1
 
+        if source_ids:
+            digested_added = store.record_digested_sources(
+                source_ids,
+                source_kind=source_kind,
+                digested_at=now_iso,
+                commit=False,
+            )
+
         lifecycle = store.run_lifecycle(now_iso, commit=False)
         last_seen_at = now_iso
         if store._get_meta("last_built_fingerprint") == _issue_fingerprint(bundle):
@@ -1983,6 +2140,7 @@ def mark_edition_seen(
         store.conn.commit()
         store._sync_mirror()
         total_seen = store.conn.execute("SELECT COUNT(*) FROM seen_items").fetchone()[0]
+        total_digested = store.conn.execute("SELECT COUNT(*) FROM digested_sources").fetchone()[0]
 
     db_path, _ = _resolve_paths(memory_path)
     return {
@@ -1990,6 +2148,8 @@ def mark_edition_seen(
         "last_seen_at": last_seen_at,
         "urls_added": urls_added,
         "total_seen_urls": total_seen,
+        "digested_sources_added": digested_added,
+        "total_digested_sources": total_digested,
         "arcs_updated": arcs_updated,
         "lifecycle": lifecycle,
     }

@@ -32,15 +32,22 @@ Broadsheet never connects to Gmail itself. If you connect Gmail to your assistan
 
 ## Connect Gmail
 
-Connect Gmail to your assistant, not to Broadsheet. Your assistant reads the newsletters and passes what it finds to Broadsheet. If you'd rather not connect Gmail, use public feeds or pasted text.
+Connect Gmail to your assistant, not to Broadsheet. Your assistant reads the newsletters and passes what it finds to Broadsheet. Broadsheet keeps Gmail **strictly read-only**—it never changes labels or marks messages as read, and tracks digested emails locally in `~/.config/broadsheet/memory.db` as one-way hashes. If you'd rather not connect Gmail, use public feeds or pasted text.
 
 | App | How to connect Gmail |
 | --- | --- |
 | Claude.ai and Cowork | Open [Connectors](https://claude.ai/customize/connectors), find **Gmail**, and select **Connect**. |
 | Claude Code | Connect Gmail on claude.ai, and sign in to Claude Code with the same account. To check, type `/mcp`. |
 | ChatGPT | Open [Plugins](https://chatgpt.com/plugins), search for **Gmail**, and add it. |
+| Gemini | Open **Settings > Connected Apps** and turn on **Google Workspace**. |
 | OpenAI Codex | Type `/plugins`, find **Gmail**, and install it. Then start a new session. |
-| Google Antigravity | In the desktop app, open **Plugins > Marketplace** and add **Gmail**. Then open it under **Installed** and connect your account. |
+| Google Antigravity | In the desktop app, open **Plugins > Marketplace** and add **Gmail**. Then open it under **Installed** and connect your account (**read-only** access is enough). |
+
+After connecting Gmail, start with guided onboarding:
+
+> Set up Broadsheet with my Gmail.
+
+Broadsheet inspects your labels and the last 7 days of newsletters (read-only), confirms your reading bucket, favorite publications, and role, saves your local profile, and builds your first issue.
 
 Gmail sign-in from the Antigravity command line has open problem reports: [redirect error on Linux](https://github.com/google-antigravity/antigravity-cli/issues/1820) and [missing credentials on Windows](https://github.com/google-antigravity/antigravity-cli/issues/1569). If it fails for you, use feeds or pasted text.
 
@@ -61,18 +68,26 @@ Quick picks:
 
 ## Google Antigravity
 
-1. Install the plugin:
+1. Install the plugin (syncs automatically to the desktop app under **Plugins > Installed**):
 
    ```bash
    agy plugin install https://github.com/naheed/broadsheet
    ```
 
-2. Optional: To include newsletters from your inbox, [connect Gmail](#connect-gmail) in the desktop app.
-3. Ask for your first issue:
+2. Optional: To include newsletters from your inbox, [connect Gmail](#connect-gmail) in the desktop app (**read-only** access is enough).
+3. Run guided setup to build your first personalized issue:
 
-   > Catch me up on what changed in my unread newsletters since my last Broadsheet check-in.
+   > Set up Broadsheet with my Gmail.
 
-The issue opens in the artifact pane and follows your light or dark theme.
+   The issue opens in the artifact pane and follows your light or dark theme.
+
+4. Optional: Schedule a daily morning issue in the desktop app with `/automation`:
+
+   ```text
+   /automation every morning at 7am, use Broadsheet to catch me up on my Gmail newsletters from my saved profile, keep Gmail read-only, check Story Arc continuity, pre-run Go Deeper on the top 2 stories, and save my morning issue as an artifact
+   ```
+
+   Approve the one-time test run so Antigravity records read-only Gmail and local Python permissions, then toggle the automation on in the **Automations** tab.
 
 In the Antigravity command line, the first feed request can fail with `Could not resolve hostname`, because commands run in a sandbox without internet access. If Antigravity asks to run the command outside the sandbox, allow it. When the issue is ready, reply "Open the issue in my browser."
 

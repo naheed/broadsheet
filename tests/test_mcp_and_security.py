@@ -1249,6 +1249,105 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         self.assertEqual(out["version"], "2.0.0")
         self.assertEqual(len(out["tools"]), 5)
 
+    def test_local_mcp_readonly_gmail_profile_and_digested_tracking(self) -> None:
+        """Local stdio MCP supports merge-safe profile onboarding and hashed Gmail digested tracking."""
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td)
+            mem_db = fake_home / ".config" / "broadsheet" / "memory.db"
+            prof_file = fake_home / ".config" / "broadsheet" / "profile.json"
+            with mock.patch.dict(
+                os.environ,
+                {"BROADSHEET_PROFILE": str(prof_file), "BROADSHEET_MEMORY": str(mem_db)},
+                clear=False,
+            ), mock.patch.object(Path, "home", return_value=fake_home):
+                srv = BroadsheetMCPServer(remote_mode=False)
+
+                # Before setup: profile_configured is False
+                g0 = srv.call_tool("broadsheet_profile", {"action": "get"})
+                self.assertFalse(g0["isError"], g0)
+                self.assertFalse(g0["structuredContent"]["profile_configured"])
+
+                # Reject email address in priority_sources
+                bad = srv.call_tool(
+                    "broadsheet_profile",
+                    {"action": "set", "updates": {"priority_sources": ["writer@example.com"]}},
+                )
+                self.assertTrue(bad["isError"])
+
+                # Set initial onboarding fields, then merge lens update without clobbering
+                s1 = srv.call_tool(
+                    "broadsheet_profile",
+                    {
+                        "action": "set",
+                        "updates": {
+                            "gmail_query": "label:Newsletters -category:promotions",
+                            "priority_sources": ["Stratechery", "Interconnects"],
+                        },
+                    },
+                )
+                self.assertFalse(s1["isError"], s1)
+                s2 = srv.call_tool(
+                    "broadsheet_profile",
+                    {"action": "set", "updates": {"reader_lens": "Product Leader Lens"}},
+                )
+                self.assertFalse(s2["isError"], s2)
+                prof = s2["structuredContent"]["profile"]
+                self.assertEqual(prof["reader_lens"], "Product Leader Lens")
+                self.assertEqual(prof["gmail_query"], "label:Newsletters -category:promotions")
+                self.assertEqual(prof["priority_sources"], ["Stratechery", "Interconnects"])
+
+                cw = srv.call_tool("broadsheet_memory", {"action": "catchup_window"})
+                self.assertFalse(cw["isError"], cw)
+                self.assertTrue(cw["structuredContent"]["profile_configured"])
+                self.assertEqual(cw["structuredContent"]["priority_sources"], ["Stratechery", "Interconnects"])
+
+                # Filter -> mark_seen with source_ids -> filter again
+                f1 = srv.call_tool(
+                    "broadsheet_memory",
+                    {"action": "filter_digested", "source_ids": ["gmail_id_1", "gmail_id_2"]},
+                )
+                self.assertFalse(f1["isError"], f1)
+                self.assertEqual(f1["structuredContent"]["new"], ["gmail_id_1", "gmail_id_2"])
+
+                built = srv.call_tool(
+                    "broadsheet_build",
+                    {
+                        "markdown": (
+                            "## 1. Test Story\n\n"
+                            "**What's the TL;DR**: Something concrete changed today.\n\n"
+                            "**Sources**\n1. [Official Post](https://example.com/post) — Primary\n"
+                        )
+                    },
+                )
+                self.assertFalse(built["isError"], built)
+                bundle = built["structuredContent"]["bundle"]
+
+                ms = srv.call_tool(
+                    "broadsheet_memory",
+                    {"action": "mark_seen", "bundle": bundle, "source_ids": ["gmail_id_1"]},
+                )
+                self.assertFalse(ms["isError"], ms)
+                self.assertEqual(ms["structuredContent"]["digested_sources_added"], 1)
+
+                f2 = srv.call_tool(
+                    "broadsheet_memory",
+                    {"action": "filter_digested", "source_ids": ["gmail_id_1", "gmail_id_2"]},
+                )
+                self.assertFalse(f2["isError"], f2)
+                self.assertEqual(f2["structuredContent"]["new"], ["gmail_id_2"])
+                self.assertEqual(f2["structuredContent"]["already_digested"], ["gmail_id_1"])
+
+                # Quiet-window mark_digested + privacy check (no raw Gmail IDs in DB)
+                md = srv.call_tool(
+                    "broadsheet_memory",
+                    {"action": "mark_digested", "source_ids": ["gmail_id_2"], "advance_window": True},
+                )
+                self.assertFalse(md["isError"], md)
+                self.assertEqual(md["structuredContent"]["digested_sources_added"], 1)
+                db_raw = mem_db.read_bytes()
+                self.assertNotIn(b"gmail_id_1", db_raw)
+                self.assertNotIn(b"gmail_id_2", db_raw)
+
 
 if __name__ == "__main__":
     unittest.main()

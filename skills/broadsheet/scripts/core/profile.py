@@ -25,9 +25,6 @@ NORMAL_GAP_DAYS = 14
 LONG_GAP_DAYS = 60
 RESTART_DAYS = 7
 
-# Finds mail from any list, so newsletters that never say "newsletter" are not missed.
-NEWSLETTER_DISCOVERY_QUERY = "newer_than:30d unsubscribe -in:spam -in:trash"
-
 DEFAULT_PROFILE: dict[str, Any] = {
     "publication": DEFAULT_PUBLICATION,
     "subtitle": DEFAULT_SUBTITLE,
@@ -41,6 +38,30 @@ DEFAULT_PROFILE: dict[str, Any] = {
     "issue_count": 5,
     "last_seen_at": "",
 }
+
+
+def validate_priority_sources(sources: list[str] | tuple[str, ...] | None) -> list[str]:
+    """Normalize publication names and reject raw email addresses or angle-bracket headers."""
+    if not sources:
+        return []
+    cleaned: list[str] = []
+    seen_lower: set[str] = set()
+    for raw in sources:
+        name = re.sub(r"\s+", " ", str(raw or "")).strip()
+        if not name:
+            continue
+        if "@" in name or "<" in name or ">" in name:
+            raise ValueError(
+                f"Priority source '{name}' looks like an email address. "
+                "Store publication names only (never email addresses or raw sender headers)."
+            )
+        if len(name) > 100:
+            name = name[:100].strip()
+        key = name.lower()
+        if key not in seen_lower:
+            seen_lower.add(key)
+            cleaned.append(name)
+    return cleaned
 
 
 def resolve_profile_path(explicit_path: str | None = None) -> Path | None:
@@ -61,6 +82,11 @@ def resolve_profile_path(explicit_path: str | None = None) -> Path | None:
     return None
 
 
+def profile_exists(explicit_path: str | None = None) -> bool:
+    """Return True when a local Broadsheet profile file exists on disk."""
+    return resolve_profile_path(explicit_path) is not None
+
+
 def load_profile(explicit_path: str | None = None) -> dict[str, Any]:
     """Load personalization preferences merged over safe generic defaults."""
     merged = dict(DEFAULT_PROFILE)
@@ -76,18 +102,27 @@ def load_profile(explicit_path: str | None = None) -> dict[str, Any]:
     return merged
 
 
-def write_profile_template(target_path: Path, overrides: dict[str, Any] | None = None) -> Path:
-    """Write a personalization profile, keeping any saved settings that `overrides` leaves out."""
+def write_profile_template(
+    target_path: Path,
+    overrides: dict[str, Any] | None = None,
+    *,
+    merge: bool = True,
+) -> Path:
+    """Write a clean personalization profile JSON file (merging existing fields by default)."""
     target_path = target_path.expanduser()
     data = dict(DEFAULT_PROFILE)
-    if target_path.exists():
-        existing = json.loads(target_path.read_text(encoding="utf-8"))
-        if not isinstance(existing, dict):
+    if merge and target_path.exists():
+        raw = json.loads(target_path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
             raise ValueError(f"{target_path} is not a Broadsheet profile, so it was left unchanged.")
-        data.update(existing)
+        data.update({k: v for k, v in raw.items() if v is not None})
     if overrides:
         for k, v in overrides.items():
-            if v is not None:
+            if v is None:
+                continue
+            if k == "priority_sources":
+                data[k] = validate_priority_sources(list(v))
+            else:
                 data[k] = v
     target_path.parent.mkdir(parents=True, exist_ok=True)
     target_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -179,10 +214,6 @@ def compute_catchup_window(
         "is_first_run": is_first_run,
         "window_label": window_label,
         "gmail_query": gmail_query,
-        # Set only until the reader has chosen their newsletters.
-        "newsletter_discovery_query": (
-            NEWSLETTER_DISCOVERY_QUERY if base_query == DEFAULT_PROFILE["gmail_query"] else ""
-        ),
     }
 
 

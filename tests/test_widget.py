@@ -559,6 +559,89 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             finally:
                 page.close()
 
+    def test_try_onboarding_page_all_agents_steps_copy_and_mobile(self) -> None:
+        """Verify docs/try/index.html works across all 6 agents, 4 steps, 3 ways, hash routes, and 375px mobile."""
+        try_html = REPO_ROOT / "docs" / "try" / "index.html"
+        self.assertTrue(try_html.is_file(), "docs/try/index.html must exist")
+        url = try_html.resolve().as_uri()
+        apps = ("claude", "chatgpt", "gemini", "antigravity", "claude-code", "codex")
+        chat_apps = {"claude", "chatgpt", "gemini"}
+        steps = ("setup", "first", "yours", "tell")
+        ways = ("gmail", "links", "paste")
+
+        for label, vp in (("desktop", {"width": 1280, "height": 900}), ("mobile375", {"width": 375, "height": 812})):
+            page = self._browser.new_page(viewport=vp)
+            errors: list[str] = []
+            page.on("pageerror", lambda err: errors.append(str(err)))
+            try:
+                page.goto(url, wait_until="domcontentloaded")
+                self.assertTrue(page.locator("#guide").is_hidden(), f"{label}: guide should start hidden")
+                self.assertFalse(
+                    page.evaluate("document.documentElement.scrollWidth > window.innerWidth"),
+                    f"{label}: horizontal overflow on initial view",
+                )
+
+                for app in apps:
+                    page.locator(f"#pick-{app}").click()
+                    self.assertTrue(page.locator("#guide").is_visible(), f"{label}/{app}")
+                    is_chat = app in chat_apps
+                    for step in steps:
+                        page.locator(f"#step-{step}").click()
+                        for s in steps:
+                            self.assertEqual(
+                                page.locator(f'[data-step="{s}"]').is_visible(),
+                                s == step,
+                                f"{label}/{app}/{step}: step {s} visibility mismatch",
+                            )
+                        self.assertFalse(
+                            page.evaluate("document.documentElement.scrollWidth > window.innerWidth"),
+                            f"{label}/{app}/{step}: horizontal overflow",
+                        )
+                        for btn in page.locator("[data-copy]:visible").all():
+                            tid = btn.get_attribute("data-copy")
+                            self.assertTrue(tid)
+                            self.assertTrue(
+                                page.locator(f"#{tid}").inner_text().strip(),
+                                f"{label}/{app}/{step}: empty copy target #{tid}",
+                            )
+                        if step == "yours":
+                            for way in ways:
+                                page.locator(f"#way-{way}").click()
+                                for w in ways:
+                                    self.assertEqual(
+                                        page.locator(f'[data-from="{w}"]').is_visible(),
+                                        w == way,
+                                        f"{label}/{app}/yours/{way}: from={w} visibility mismatch",
+                                    )
+                                if way == "gmail":
+                                    self.assertEqual(page.locator("#onboard-local").is_visible(), not is_chat)
+                                    self.assertEqual(page.locator("#onboard-chat").is_visible(), is_chat)
+                                    if app == "antigravity":
+                                        self.assertTrue(page.locator("#auto-ag").is_visible())
+                                    elif app == "claude-code":
+                                        self.assertTrue(page.locator("#auto-cc").is_visible())
+                                    elif app == "codex":
+                                        self.assertTrue(page.locator("#auto-cx").is_visible())
+                                self.assertFalse(
+                                    page.evaluate("document.documentElement.scrollWidth > window.innerWidth"),
+                                    f"{label}/{app}/yours/{way}: horizontal overflow",
+                                )
+                            page.locator("#way-gmail").click()
+
+                for hash_frag, exp_app, exp_step in (
+                    ("#antigravity-yours", "antigravity", "yours"),
+                    ("#gemini", "gemini", "setup"),
+                    ("#claude-code-first", "claude-code", "first"),
+                    ("#codex-tell", "codex", "tell"),
+                ):
+                    page.goto(url + hash_frag, wait_until="domcontentloaded")
+                    self.assertEqual(page.locator(f"#pick-{exp_app}").get_attribute("aria-pressed"), "true")
+                    self.assertTrue(page.locator(f'[data-step="{exp_step}"]').is_visible())
+
+                self.assertEqual(errors, [], f"{label}: JS page errors: {errors}")
+            finally:
+                page.close()
+
 
 if __name__ == "__main__":
     unittest.main()

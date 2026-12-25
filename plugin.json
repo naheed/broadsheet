@@ -6,9 +6,9 @@
   "description": "Understand what actually changed in the topics you care about. Merges repeat newsletters and RSS feeds into one calm catch-up with three reading modes (Brief, Editorial, In-Depth), original sources first, saved stories, and Story Arcs.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
+    "Set up Broadsheet with my Gmail (read-only) and build my first personalized issue",
     "Catch me up on what changed in my Gmail newsletters since my last Broadsheet check-in",
-    "Build a Broadsheet issue from these RSS feeds in in-depth mode with original sources pinned first",
-    "Find my saved Broadsheet stories and Story Arcs about open-weight models"
+    "Build a Broadsheet issue from these RSS feeds or find my saved Story Arcs"
   ],
   "author": {
     "name": "Naheed",

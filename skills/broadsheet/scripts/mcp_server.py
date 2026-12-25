@@ -48,6 +48,7 @@ from core.net import URLSecurityError, safe_fetch_text, validate_public_url  # n
 from core.profile import (  # noqa: E402
     compute_catchup_window,
     load_profile,
+    profile_exists,
     update_last_seen,
     write_profile_template,
 )
@@ -981,6 +982,8 @@ class BroadsheetMCPServer:
                                 "enum": [
                                     "catchup_window",
                                     "mark_built",
+                                    "filter_digested",
+                                    "mark_digested",
                                     "mark_seen",
                                     "save_dispatch",
                                     "recall",
@@ -994,6 +997,21 @@ class BroadsheetMCPServer:
                                 ],
                             },
                             "bundle": {"type": "object", "description": "Issue Bundle JSON for mark_built (ready but unread) or mark_seen (read)."},
+                            "source_ids": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "External source/message/thread IDs to filter or hash locally (never stored raw).",
+                            },
+                            "source_kind": {
+                                "type": "string",
+                                "default": "gmail",
+                                "description": "Namespace for source_ids (default: gmail).",
+                            },
+                            "advance_window": {
+                                "type": "boolean",
+                                "default": False,
+                                "description": "For mark_digested, also advance last_seen_at after a quiet window.",
+                            },
                             "story": {"type": "object", "description": "Story object for save_dispatch."},
                             "issue_date": {"type": "string"},
                             "tags": {"type": "array", "items": {"type": "string"}},
@@ -1344,7 +1362,7 @@ class BroadsheetMCPServer:
                 raise ValueError("Local profile management is disabled in remote HTTP mode.")
             action = args.get("action") or "get"
             if action == "get":
-                return {"profile": load_profile()}
+                return {"profile": load_profile(), "profile_configured": profile_exists()}
             if action == "set":
                 updates = args.get("updates")
                 if not isinstance(updates, dict) or not updates:
@@ -1355,10 +1373,8 @@ class BroadsheetMCPServer:
                 share_url = updates.get("gemini_share_url")
                 if isinstance(share_url, str) and share_url.strip():
                     validate_public_url(share_url, allow_hosts=ALLOWED_SHARE_HOSTS, require_https=True)
-                current = load_profile()
-                current.update(updates)
                 target_path = Path.home() / ".config" / "broadsheet" / "profile.json"
-                saved = write_profile_template(target_path, overrides=current)
+                saved = write_profile_template(target_path, overrides=updates, merge=True)
                 return {"profile": load_profile(str(saved)), "saved_path": str(saved)}
             raise ValueError(f"Unsupported profile action '{action}'.")
 
@@ -1377,9 +1393,36 @@ class BroadsheetMCPServer:
                 return {
                     **window,
                     "unread_issue": mem_mod.get_unread_issue(),
+                    "profile_configured": profile_exists(),
+                    "priority_sources": list(profile.get("priority_sources") or []),
                     "active_arcs": active_arcs,
                     "hot_roster": hot_roster,
                 }
+            if action == "filter_digested":
+                raw_ids = args.get("source_ids")
+                source_ids = [str(x) for x in raw_ids] if isinstance(raw_ids, list) else []
+                source_kind = str(args.get("source_kind") or "gmail")
+                res = mem_mod.filter_undigested_sources(source_ids, source_kind=source_kind)
+                return {
+                    "source_kind": source_kind,
+                    "total": len(res["new"]) + len(res["already_digested"]),
+                    **res,
+                }
+            if action == "mark_digested":
+                raw_ids = args.get("source_ids")
+                source_ids = [str(x) for x in raw_ids] if isinstance(raw_ids, list) else []
+                source_kind = str(args.get("source_kind") or "gmail")
+                advance = bool(args.get("advance_window", False))
+                res = mem_mod.mark_sources_digested(
+                    source_ids,
+                    source_kind=source_kind,
+                    advance_last_seen=advance,
+                )
+                if advance and res.get("last_seen_at"):
+                    updated_prof, _ = update_last_seen(timestamp_iso=res["last_seen_at"])
+                    if updated_prof is not None:
+                        res["profile_updated"] = str(updated_prof)
+                return res
             if action in ("mark_built", "mark_seen"):
                 bundle = args.get("bundle")
                 if not isinstance(bundle, dict):
@@ -1389,7 +1432,14 @@ class BroadsheetMCPServer:
                     raise ValueError("Invalid Issue Bundle JSON: " + "; ".join(errors))
                 if action == "mark_built":
                     return mem_mod.mark_edition_built(bundle)
-                res = mem_mod.mark_edition_seen(bundle)
+                raw_ids = args.get("source_ids")
+                source_ids = [str(x) for x in raw_ids] if isinstance(raw_ids, list) else None
+                source_kind = str(args.get("source_kind") or "gmail")
+                res = mem_mod.mark_edition_seen(
+                    bundle,
+                    source_ids=source_ids,
+                    source_kind=source_kind,
+                )
                 updated_prof, _ = update_last_seen(timestamp_iso=res["last_seen_at"])
                 if updated_prof is not None:
                     res["profile_updated"] = str(updated_prof)
