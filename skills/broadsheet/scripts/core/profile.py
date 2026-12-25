@@ -143,6 +143,7 @@ def compute_catchup_window(
     memory_last_seen: str = "",
     now: dt.datetime | None = None,
     min_hours: int = 24,
+    first_run_hours: int = 48,
     max_days: int = 14,
 ) -> dict[str, Any]:
     """Compute a guilt-free catch-up window since the reader's last check-in."""
@@ -159,7 +160,7 @@ def compute_catchup_window(
     latest = max(candidates) if candidates else None
 
     if latest is None:
-        since_hours = max(1, min_hours)
+        since_hours = max(min_hours, first_run_hours)
         days = max(1, min(max_days, math.ceil(since_hours / 24)))
         is_first_run = True
         window_label = "last 24 hours" if since_hours == 24 else f"last {since_hours} hours"

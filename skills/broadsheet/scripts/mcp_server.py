@@ -57,7 +57,12 @@ from core.schema import compact_bundle_for_render, validate_bundle  # noqa: E402
 from ingest.gemini_share_adapter import ALLOWED_SHARE_HOSTS  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
 from ingest.rss_adapter import NothingNewError, ingest_rss  # noqa: E402
-from render.engine import list_themes, render_bundle, scan_external_resource_urls  # noqa: E402
+from render.engine import (  # noqa: E402
+    _project_bundle_arcs,
+    list_themes,
+    render_bundle,
+    scan_external_resource_urls,
+)
 
 SERVER_NAME = "broadsheet"
 SERVER_VERSION = "2.0.0"
@@ -1212,6 +1217,7 @@ class BroadsheetMCPServer:
             theme = args.get("theme") or defaults.get("theme") or "editorial"
             target = args.get("target") or "browser"
             offline = bool(args.get("offline", False))
+            use_local_memory = not self.remote_mode
             html_out = render_bundle(
                 bundle,
                 theme_name=theme,
@@ -1220,6 +1226,7 @@ class BroadsheetMCPServer:
                 publication_override=args.get("publication"),
                 subtitle_override=args.get("subtitle"),
                 lens_override=args.get("reader_lens"),
+                auto_memory=use_local_memory,
             )
             if is_cached:
                 eff_sid = self._effective_session_id(session_id)
@@ -1231,7 +1238,9 @@ class BroadsheetMCPServer:
                             sess["issues"][issue_id]["html"] = html_out
 
             written_path = self._maybe_write_output(args.get("output_path"), html_out)
-            compact_ui_bundle = sanitize_bundle_for_render(compact_bundle_for_render(bundle))
+            compact_ui_bundle = sanitize_bundle_for_render(
+                _project_bundle_arcs(compact_bundle_for_render(bundle), auto_memory=use_local_memory)
+            )
             if args.get("publication"):
                 compact_ui_bundle["publication"] = args["publication"]
             if args.get("subtitle"):
@@ -1301,11 +1310,20 @@ class BroadsheetMCPServer:
                         "summary": {"story_count": 0, "headlines": []},
                     }
 
-            safe_bundle = sanitize_bundle_for_render(compact_bundle_for_render(bundle))
+            use_local_memory = not self.remote_mode
+            safe_bundle = sanitize_bundle_for_render(
+                _project_bundle_arcs(compact_bundle_for_render(bundle), auto_memory=use_local_memory)
+            )
             theme = args.get("theme") or defaults.get("theme") or "editorial"
             target = args.get("target") or "browser"
             offline = bool(args.get("offline", False))
-            html_out = render_bundle(safe_bundle, theme_name=theme, target=target, offline=offline)
+            html_out = render_bundle(
+                safe_bundle,
+                theme_name=theme,
+                target=target,
+                offline=offline,
+                auto_memory=False,
+            )
             issue_id, cached = self._store_issue(
                 safe_bundle, session_id=session_id, theme=theme, html_text=html_out
             )

@@ -642,6 +642,201 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             finally:
                 page.close()
 
+    def test_v21_minimalist_level0_left_rail_arc_timeline_and_multiday_rollup(self) -> None:
+        """Verify v2.1 UX contract in Chromium: Level-0 minimalism, left-aligned action-rail, inline timeline, multi-day rollup, search, and sandboxed localStorage."""
+        multi_bundle = {
+            "schema_version": "1.1",
+            "publication": "BROADSHEET",
+            "reader_lens": "Strategic Lens",
+            "arcs": {
+                "agent-containment": {
+                    "arc_id": "agent-containment",
+                    "title": "Agent Containment",
+                    "status": "active",
+                    "label": "3 updates · Dec 22–25",
+                    "milestones": [
+                        {"date": "Dec 22", "event_date": "2026-12-22", "text": "Cloud hosts drafted default read-only filesystem limits."},
+                        {"date": "Dec 24", "event_date": "2026-12-24", "text": "Three enterprise banks piloted strict container isolation."},
+                        {"date": "Dec 25", "event_date": "2026-12-25", "text": "General availability rolled out with zero latency regression."},
+                    ],
+                    "question": "Will developer laptops adopt the same default containment policy?",
+                }
+            },
+            "editions": [
+                {
+                    "issue_number": 3,
+                    "date_iso": "2026-12-25",
+                    "date_display": "FRIDAY, DECEMBER 25, 2026",
+                    "date_short": "Dec 25, 2026",
+                    "intro_html": "<p>Containment policy moved from draft to default-on this week.</p>",
+                    "stories": [
+                        {
+                            "number": 1,
+                            "headline": "Default Agent Containment Ships Across Cloud Regions",
+                            "rubric": "RISK · SECURITY & TRUST",
+                            "motif": "shield",
+                            "arc": "Agent Containment",
+                            "arc_id": "agent-containment",
+                            "tldr_html": "Providers enabled read-only sandboxes by default for hosted agents.",
+                            "why_html": "Audit existing tool permissions before automatic enforcement begins.",
+                            "keep_reading_hint": "Latency benchmarks & opt-out rules",
+                            "details_html": "<p>Benchmarks measured under 4ms cold-start overhead on Linux hosts.</p>",
+                            "links": [
+                                {"index": 1, "label": "Security Release", "short_name": "Microsoft Security", "url": "https://example.org/sec", "domain": "example.org", "role": "Primary"},
+                                {"index": 2, "label": "Industry Coverage", "short_name": "The Information", "url": "https://example.org/info", "domain": "example.org", "role": "Reporting"},
+                            ],
+                        },
+                        {
+                            "number": 2,
+                            "headline": "Compiler 4.0 Cuts Cold Build Times by 18%",
+                            "rubric": "SHIP · ENGINEERING & CRAFT",
+                            "motif": "lattice",
+                            "tldr_html": "Parallel incremental linking shipped in the 4.0 release.",
+                            "why_html": "Upgrade CI runners to reclaim build queue headroom.",
+                            "keep_reading_hint": "Linker flags & memory profile",
+                            "details_html": "<p>Peak memory fell 12% across monorepo test suites.</p>",
+                            "links": [
+                                {"index": 1, "label": "Release Notes", "short_name": "LLVM Blog", "url": "https://example.org/llvm", "domain": "example.org", "role": "Primary"},
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "issue_number": 1,
+                    "date_iso": "2026-12-22",
+                    "date_display": "TUESDAY, DECEMBER 22, 2026",
+                    "date_short": "Dec 22, 2026",
+                    "stories": [
+                        {
+                            "number": 1,
+                            "headline": "Earlier Day-1 Agent Containment Draft",
+                            "rubric": "WATCH · SECURITY & TRUST",
+                            "motif": "shield",
+                            "arc": "Agent Containment",
+                            "arc_id": "agent-containment",
+                            "tldr_html": "Older dispatch that must roll up into Dec 25 without duplicating.",
+                            "links": [
+                                {"index": 1, "label": "Draft", "short_name": "OpenAI", "url": "https://example.org/d1", "domain": "example.org", "role": "Primary"},
+                            ],
+                        }
+                    ],
+                },
+            ],
+        }
+
+        html_out = render_bundle(multi_bundle, theme_name="editorial", target="browser", offline=True)
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "weekly.html"
+            p.write_text(html_out, encoding="utf-8")
+
+            for label, vp in (("desktop", {"width": 1100, "height": 900}), ("mobile375", {"width": 375, "height": 844})):
+                page = self._browser.new_page(viewport=vp)
+                errors: list[str] = []
+                page.on("pageerror", lambda err: errors.append(str(err)))
+                page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+                # Simulate sandboxed iframe where localStorage throws SecurityError
+                page.add_init_script(
+                    """() => {
+                        Object.defineProperty(window, 'localStorage', {
+                            get() { throw new DOMException('Blocked by sandbox', 'SecurityError'); }
+                        });
+                    }"""
+                )
+                try:
+                    page.goto(p.resolve().as_uri(), wait_until="load")
+                    page.wait_for_timeout(80)
+                    self.assertEqual(errors, [], f"{label}: JS errors under sandboxed localStorage: {errors}")
+
+                    # Zero <select id="issueSelect"> dropdown; top bar shows date range
+                    self.assertEqual(page.locator("#issueSelect").count(), 0)
+                    self.assertIn("Dec 22–25, 2026", page.locator("#issueNav").inner_text())
+
+                    # Automatic arc rollup: 2 unique cards (older Dec 22 duplicate collapsed)
+                    self.assertEqual(page.locator("article.story").count(), 2)
+                    self.assertNotIn("Earlier Day-1 Agent Containment Draft", page.locator("#storiesHost").inner_text())
+
+                    # Two-section hierarchy: Developing this week -> Also this week
+                    rules = [el.inner_text().strip().upper() for el in page.locator(".section-rule").all()]
+                    self.assertEqual(rules, ["DEVELOPING THIS WEEK", "ALSO THIS WEEK"])
+
+                    # Headline scale hierarchy: Developing headline > Also headline
+                    dev_size = float(page.locator("article.story.is-developing h2.headline").evaluate("el => parseFloat(getComputedStyle(el).fontSize)"))
+                    also_size = float(page.locator("article.story.is-also h2.headline").evaluate("el => parseFloat(getComputedStyle(el).fontSize)"))
+                    self.assertGreater(dev_size, also_size)
+
+                    # Minimalist Level-0 contract: zero RISK/WATCH/SHIP, zero Ongoing ·, zero Sources:, zero Editor's note label
+                    body_text = page.locator("main.reading-column").inner_text()
+                    for banned in ("RISK", "WATCH", "SHIP", "Ongoing", "Sources:", "Editor's note", "Editor’s note"):
+                        self.assertNotIn(banned, body_text, f"{label}: banned Level-0 label '{banned}' found")
+
+                    # Left-aligned .action-rail contains both Keep reading and arc trigger (never space-between)
+                    first_rail = page.locator("article.story.is-developing .action-rail").first
+                    jc = first_rail.evaluate("el => getComputedStyle(el).justifyContent")
+                    self.assertIn(jc, ("flex-start", "flow-start", "start"))
+                    self.assertNotEqual(jc, "space-between")
+                    self.assertEqual(first_rail.locator("button").count(), 2)
+                    if label == "desktop":
+                        gap_px = first_rail.evaluate(
+                            """el => {
+                                const [b1, b2] = el.querySelectorAll('button');
+                                return b2.getBoundingClientRect().left - b1.getBoundingClientRect().right;
+                            }"""
+                        )
+                        self.assertLessEqual(gap_px, 28, f"Expected tight left-aligned gap (~18px), got {gap_px}px")
+                    arc_btn = first_rail.locator("[data-arc-toggle]")
+                    self.assertIn("3 updates · Dec 22–25", arc_btn.inner_text())
+
+                    # Unfold inline .arc-panel timeline
+                    arc_btn.click()
+                    page.wait_for_timeout(40)
+                    panel = page.locator("article.story.is-developing .arc-panel")
+                    self.assertEqual(panel.count(), 1)
+                    rows = panel.locator(".timeline-row")
+                    self.assertEqual(rows.count(), 3)
+                    row_dates = [r.locator(".tl-date").inner_text().strip() for r in rows.all()]
+                    self.assertEqual(row_dates, ["Dec 22", "Dec 24", "Dec 25"])
+                    panel_text = panel.inner_text()
+                    for bad_tag in ("Origin", "Update", "Latest"):
+                        self.assertNotIn(bad_tag, panel_text)
+                    self.assertIn("default containment policy", panel.locator(".arc-question").inner_text())
+
+                    # Mobile 375px: 1-column timeline collapse & zero horizontal overflow
+                    if label == "mobile375":
+                        cols = rows.first.evaluate("el => getComputedStyle(el).gridTemplateColumns.trim().split(/\\s+/).length")
+                        self.assertEqual(cols, 1, "Timeline row should collapse to 1 column on <=560px")
+                    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+                    self.assertLessEqual(overflow, 1, f"{label}: horizontal overflow {overflow}px")
+
+                    # Search indexes arc milestone delta text and flattens sections cleanly
+                    page.locator("#searchToggleBtn").click()
+                    page.locator("#searchInput").fill("enterprise banks piloted")
+                    page.wait_for_timeout(50)
+                    self.assertEqual(page.locator("article.story").count(), 1)
+                    self.assertEqual(page.locator(".section-rule").count(), 0)
+                    page.locator("#searchClearBtn").click()
+                    page.wait_for_timeout(40)
+                    self.assertEqual(page.locator(".section-rule").count(), 2)
+                finally:
+                    page.close()
+
+        # Also verify MCP App widget multi-day rollup + inline arc panel unfold
+        page, errors = self._open_widget(
+            {"structuredContent": {"theme": "editorial", "bundle": multi_bundle}},
+            width=700,
+            bridge="mcp-jsonrpc",
+        )
+        try:
+            self.assertEqual(errors, [])
+            self.assertEqual(page.locator(".bs-story").count(), 2)
+            self.assertEqual(
+                [el.inner_text().strip().upper() for el in page.locator(".bs-section-rule").all()],
+                ["DEVELOPING THIS WEEK", "ALSO THIS WEEK"],
+            )
+            page.locator(".bs-arc-trigger").first.click()
+            self.assertEqual(page.locator(".bs-arc-panel .bs-timeline-row").count(), 3)
+        finally:
+            page.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -155,12 +155,12 @@ class TestCoreUtilities(unittest.TestCase):
             self.assertEqual(loaded["last_seen_at"], "")
 
         now = dt.datetime(2026, 12, 23, 12, 0, tzinfo=dt.timezone.utc)
-        # First run defaults to 24h / newer_than:1d
+        # First run defaults to 48h / newer_than:2d
         w_first = compute_catchup_window({"gmail_query": "label:Newsletters"}, now=now)
         self.assertTrue(w_first["is_first_run"])
-        self.assertEqual(w_first["since_hours"], 24)
-        self.assertEqual(w_first["days"], 1)
-        self.assertEqual(w_first["gmail_query"], "newer_than:1d label:Newsletters")
+        self.assertEqual(w_first["since_hours"], 48)
+        self.assertEqual(w_first["days"], 2)
+        self.assertEqual(w_first["gmail_query"], "newer_than:2d label:Newsletters")
 
         # 4-day gap replaces stale newer_than:1d cleanly
         four_days_ago = (now - dt.timedelta(days=4)).isoformat().replace("+00:00", "Z")
@@ -1665,6 +1665,440 @@ class TestReadOnlyGmailOnboardingAndContinuity(unittest.TestCase):
             )
             self.assertEqual(pruned["lifecycle"]["digested_pruned"], 4)
             self.assertEqual(pruned["total_digested_sources"], 1)
+
+
+class TestV21ArcContinuityAndCollation(unittest.TestCase):
+    """Broadsheet v2.1 tests: Schema v1.1, DB arc projection, stateless fallback, memory-import, and collation."""
+
+    @staticmethod
+    def _extract_magazine_data(html_text: str) -> dict:
+        m = re.search(r"const MAGAZINE_DATA = (\{.*?\});\n", html_text, re.S)
+        assert m is not None, "MAGAZINE_DATA JSON payload missing from rendered HTML"
+        return json.loads(m.group(1).replace("<\\/", "</"))
+
+    def test_schema_v11_backwards_compat(self) -> None:
+        v10_bundle = {
+            "schema_version": "1.0",
+            "publication": "BROADSHEET",
+            "editions": [
+                {
+                    "issue_number": 1,
+                    "date_iso": "2026-12-22",
+                    "date_display": "TUESDAY, DECEMBER 22, 2026",
+                    "date_short": "Dec 22, 2026",
+                    "stories": [
+                        {
+                            "number": 1,
+                            "headline": "Plain v1.0 Dispatch",
+                            "rubric": "TECHNOLOGY & AI",
+                            "motif": "monocle",
+                            "tldr_html": "Single day v1.0 dispatch without arcs.",
+                        }
+                    ],
+                }
+            ],
+        }
+        self.assertEqual(validate_bundle(v10_bundle), [])
+        rendered = render_bundle(v10_bundle, theme_name="editorial", target="browser", offline=True)
+        payload = self._extract_magazine_data(rendered)
+        self.assertNotIn("arcs", payload)
+        self.assertNotIn("arc_id", payload["editions"][0]["stories"][0])
+
+        v11_bundle = {
+            "schema_version": "1.1",
+            "publication": "BROADSHEET",
+            "arcs": {
+                "agent-containment": {
+                    "arc_id": "agent-containment",
+                    "title": "Agent Containment",
+                    "status": "active",
+                    "label": "2 updates · Dec 22–23",
+                    "milestones": [
+                        {"date": "Dec 22", "event_date": "2026-12-22", "text": "Initial sandbox launch."},
+                        {"date": "Dec 23", "event_date": "2026-12-23", "text": "Enterprise vendors adopt default limits."},
+                    ],
+                    "question": "Will OS kernels enforce agent isolation natively?",
+                }
+            },
+            "editions": [
+                {
+                    "issue_number": 1,
+                    "date_iso": "2026-12-23",
+                    "date_display": "WEDNESDAY, DECEMBER 23, 2026",
+                    "date_short": "Dec 23, 2026",
+                    "stories": [
+                        {
+                            "number": 1,
+                            "headline": "Vendors Adopt Default Agent Limits",
+                            "rubric": "SECURITY & TRUST",
+                            "motif": "shield",
+                            "arc": "Agent Containment",
+                            "arc_id": "agent-containment",
+                            "tldr_html": "Enterprise tools now default to strict filesystem boundaries.",
+                        }
+                    ],
+                }
+            ],
+        }
+        self.assertEqual(validate_bundle(v11_bundle), [])
+
+    def test_render_projects_db_arcs(self) -> None:
+        from core.memory import TieredMemoryStore, upsert_story_arc
+
+        with tempfile.TemporaryDirectory() as td:
+            db_path = Path(td) / "memory.db"
+            upsert_story_arc(
+                "Agent Containment",
+                milestone_headline="Day 1: Initial sandboxing proposal",
+                delta="Cloud providers propose default read-only sandboxes for agents.",
+                date_iso="2026-12-22",
+                kind="origin",
+                rubric="SECURITY & TRUST",
+                entities=["OpenAI", "Microsoft"],
+                memory_path=db_path,
+            )
+            upsert_story_arc(
+                "Agent Containment",
+                milestone_headline="Day 2: Draft spec leaked (superseded)",
+                delta="Unconfirmed rumor of 10-second timeout cap.",
+                date_iso="2026-12-23",
+                kind="update",
+                rubric="SECURITY & TRUST",
+                entities=["OpenAI", "Microsoft"],
+                memory_path=db_path,
+            )
+            with TieredMemoryStore(db_path) as store:
+                # Insert a correction milestone that explicitly supersedes Day 2's rumor
+                sup_target = store.conn.execute(
+                    "SELECT milestone_id FROM milestones WHERE event_date = '2026-12-23'"
+                ).fetchone()["milestone_id"]
+                store.conn.execute(
+                    "INSERT INTO milestones (arc_id, event_date, recorded_at, kind, headline, delta, supersedes_milestone_id) "
+                    "VALUES ('agent-containment', '2026-12-23', '2026-12-23T18:00:00Z', 'reversal', "
+                    "'Day 2: Confirmed spec drops timeout cap', "
+                    "'Published spec sets memory caps instead of a 10-second timeout.', ?)",
+                    (sup_target,),
+                )
+                store.conn.commit()
+            upsert_story_arc(
+                "Agent Containment",
+                milestone_headline="Day 3: Enterprise pilots launch",
+                delta="Three Fortune 500 banks enable sandboxed agents in staging.",
+                date_iso="2026-12-24",
+                kind="update",
+                rubric="SECURITY & TRUST",
+                memory_path=db_path,
+            )
+            upsert_story_arc(
+                "Agent Containment",
+                milestone_headline="Day 4: GA release ships",
+                delta="Default agent containment reaches general availability across regions.",
+                date_iso="2026-12-25",
+                kind="update",
+                rubric="SECURITY & TRUST",
+                memory_path=db_path,
+            )
+            with TieredMemoryStore(db_path) as store:
+                store.conn.execute(
+                    "UPDATE arcs SET open_questions = ? WHERE arc_id = 'agent-containment'",
+                    ("Will local developer laptops enforce the same policy by default?",),
+                )
+                store.conn.commit()
+
+                bundle = {
+                    "schema_version": "1.1",
+                    "publication": "BROADSHEET",
+                    "editions": [
+                        {
+                            "issue_number": 2,
+                            "date_iso": "2026-12-25",
+                            "date_display": "FRIDAY, DECEMBER 25, 2026",
+                            "date_short": "Dec 25, 2026",
+                            "stories": [
+                                {
+                                    "number": 1,
+                                    "headline": "Default Agent Containment Reaches General Availability",
+                                    "rubric": "SECURITY & TRUST",
+                                    "motif": "shield",
+                                    "arc": "Agent Containment",
+                                    "arc_id": "agent-containment",
+                                    "tldr_html": "General availability rolled out across all enterprise regions today.",
+                                },
+                                {
+                                    "number": 2,
+                                    "headline": "Standalone Open-Source Compiler Release",
+                                    "rubric": "ENGINEERING & CRAFT",
+                                    "motif": "lattice",
+                                    "tldr_html": "Compiler 4.0 cuts cold build times by 18%.",
+                                },
+                            ],
+                        },
+                        {
+                            "issue_number": 1,
+                            "date_iso": "2026-12-22",
+                            "date_display": "TUESDAY, DECEMBER 22, 2026",
+                            "date_short": "Dec 22, 2026",
+                            "stories": [
+                                {
+                                    "number": 1,
+                                    "headline": "Cloud Providers Propose Agent Sandboxes",
+                                    "rubric": "SECURITY & TRUST",
+                                    "motif": "shield",
+                                    "arc": "Agent Containment",
+                                    "arc_id": "agent-containment",
+                                    "tldr_html": "Initial proposal sets read-only defaults.",
+                                }
+                            ],
+                        },
+                    ],
+                }
+
+                html_out = render_bundle(bundle, theme_name="editorial", target="browser", offline=True, memory_store=store)
+                payload = self._extract_magazine_data(html_out)
+                self.assertIn("arcs", payload)
+                arc = payload["arcs"]["agent-containment"]
+                self.assertEqual(arc["label"], "4 updates · Dec 22–25")
+                self.assertEqual(arc["question"], "Will local developer laptops enforce the same policy by default?")
+                dates = [m["event_date"] for m in arc["milestones"]]
+                self.assertEqual(dates, ["2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25"])
+                texts = " ".join(m["text"] for m in arc["milestones"])
+                self.assertNotIn("Unconfirmed rumor", texts)
+                self.assertIn("memory caps instead of a 10-second timeout", texts)
+
+            # Verify CLI render honors --memory and --no-memory
+            bundle_path = Path(td) / "bundle.json"
+            bundle_path.write_text(json.dumps(bundle), encoding="utf-8")
+            out_with = Path(td) / "with_mem.html"
+            out_without = Path(td) / "no_mem.html"
+            cli = [sys.executable, str(CLI)]
+            subprocess.run(
+                cli + ["render", str(bundle_path), "--memory", str(db_path), "-o", str(out_with)],
+                check=True,
+                capture_output=True,
+            )
+            p_with = self._extract_magazine_data(out_with.read_text(encoding="utf-8"))
+            self.assertEqual(p_with["arcs"]["agent-containment"]["label"], "4 updates · Dec 22–25")
+
+            # Single-day bundle with --no-memory should NOT pull DB arcs
+            single_path = Path(td) / "single.json"
+            single_bundle = dict(bundle, editions=[bundle["editions"][0]])
+            single_path.write_text(json.dumps(single_bundle), encoding="utf-8")
+            subprocess.run(
+                cli + ["render", str(single_path), "--memory", str(db_path), "--no-memory", "-o", str(out_without)],
+                check=True,
+                capture_output=True,
+            )
+            p_without = self._extract_magazine_data(out_without.read_text(encoding="utf-8"))
+            self.assertNotIn("arcs", p_without)
+
+    def test_stateless_fallback_rollup(self) -> None:
+        multi_bundle = {
+            "schema_version": "1.1",
+            "publication": "BROADSHEET",
+            "editions": [
+                {
+                    "issue_number": 3,
+                    "date_iso": "2026-12-24",
+                    "date_display": "THURSDAY, DECEMBER 24, 2026",
+                    "date_short": "Dec 24, 2026",
+                    "stories": [
+                        {
+                            "number": 1,
+                            "headline": "Grid Battery Contracts Cross 12 GWh",
+                            "rubric": "SCIENCE & HEALTH",
+                            "motif": "compass",
+                            "arc": "Grid Battery Storage",
+                            "arc_id": "grid-battery-storage",
+                            "tldr_html": "Utilities signed 4 GWh of additional sodium-ion storage contracts today. Pricing dropped another 8%.",
+                        },
+                        {
+                            "number": 2,
+                            "headline": "Standalone Maritime Fiber Cable Completed",
+                            "rubric": "POLICY & WORLD",
+                            "motif": "orbit",
+                            "tldr_html": "Subsea cable links Lisbon and Fortaleza with 400 Tbps capacity.",
+                        },
+                    ],
+                },
+                {
+                    "issue_number": 2,
+                    "date_iso": "2026-12-22",
+                    "date_display": "TUESDAY, DECEMBER 22, 2026",
+                    "date_short": "Dec 22, 2026",
+                    "stories": [
+                        {
+                            "number": 1,
+                            "headline": "Sodium-Ion Grid Pilots Pass Cold-Weather Tests",
+                            "rubric": "SCIENCE & HEALTH",
+                            "motif": "compass",
+                            "arc": "Grid Battery Storage",
+                            "arc_id": "grid-battery-storage",
+                            "tldr_html": "Winter trials verified 94% discharge retention at -20C. Utilities opened bidding.",
+                        }
+                    ],
+                },
+            ],
+        }
+        rendered = render_bundle(multi_bundle, theme_name="editorial", target="browser", offline=True, memory_store=None)
+        payload = self._extract_magazine_data(rendered)
+        self.assertIn("arcs", payload)
+        arc = payload["arcs"]["grid-battery-storage"]
+        self.assertEqual(arc["title"], "Grid Battery Storage")
+        self.assertEqual(arc["label"], "2 updates · Dec 22–24")
+        self.assertEqual([m["event_date"] for m in arc["milestones"]], ["2026-12-22", "2026-12-24"])
+        self.assertIn("94% discharge retention", arc["milestones"][0]["text"])
+        self.assertIn("4 GWh of additional sodium-ion", arc["milestones"][1]["text"])
+
+    def test_memory_export_import_roundtrip(self) -> None:
+        from core.memory import TieredMemoryStore, upsert_story_arc
+
+        with tempfile.TemporaryDirectory() as td:
+            src_db = Path(td) / "src.db"
+            dst_db = Path(td) / "dst.db"
+            snap_path = Path(td) / "broadsheet-memory.json"
+            cli = [sys.executable, str(CLI)]
+
+            upsert_story_arc(
+                "Agent Containment",
+                milestone_headline="Day 1 Sandbox Draft",
+                delta="Initial draft proposed read-only sandboxes.",
+                date_iso="2026-12-22",
+                kind="origin",
+                rubric="SECURITY & TRUST",
+                entities=["OpenAI", "Anthropic"],
+                aliases=["Sandbox Policy"],
+                memory_path=src_db,
+            )
+            upsert_story_arc(
+                "Agent Containment",
+                milestone_headline="Day 2 Rumor",
+                delta="Rumor of 10-second timeout.",
+                date_iso="2026-12-23",
+                kind="update",
+                rubric="SECURITY & TRUST",
+                memory_path=src_db,
+            )
+            with TieredMemoryStore(src_db) as src:
+                src.record_seen_url("https://example.org/story-1", "Story One", seen_at="2026-12-22T09:00:00Z")
+                src.record_digested_sources(["gmail-msg-alpha", "gmail-msg-beta"], source_kind="gmail", digested_at="2026-12-22T09:00:00Z")
+                sup_id = src.conn.execute(
+                    "SELECT milestone_id FROM milestones WHERE headline = 'Day 2 Rumor'"
+                ).fetchone()["milestone_id"]
+                src.conn.execute(
+                    "INSERT INTO milestones (arc_id, event_date, recorded_at, kind, headline, delta, supersedes_milestone_id) "
+                    "VALUES ('agent-containment', '2026-12-23', '2026-12-23T18:00:00Z', 'reversal', "
+                    "'Day 2 Official Spec', 'Official spec removes 10-second timeout.', ?)",
+                    (sup_id,),
+                )
+                src.conn.execute(
+                    "UPDATE arcs SET open_questions = 'Will laptops enforce containment by default?' WHERE arc_id = 'agent-containment'"
+                )
+                src.save_dispatch(
+                    {
+                        "headline": "Saved Containment Benchmark",
+                        "rubric": "SECURITY & TRUST",
+                        "tldr_html": "Sandboxed agent latency overhead measured at 3.2ms.",
+                        "why_html": "Confirms isolation is cheap enough for default-on.",
+                        "stats": [{"value": "3.2ms", "label": "Sandbox overhead"}],
+                        "links": [{"url": "https://example.org/bench", "label": "Benchmark", "role": "Paper"}],
+                    },
+                    issue_date="2026-12-23",
+                    tags=["security", "agents"],
+                    arc_title="Agent Containment",
+                )
+                src._set_meta("last_seen_at", "2026-12-23T18:00:00Z", commit=True)
+
+            # Export via CLI
+            subprocess.run(
+                cli + ["memory-export", "--memory", str(src_db), "-o", str(snap_path)],
+                check=True,
+                capture_output=True,
+            )
+
+            # Import into fresh DB via CLI --replace
+            imp = subprocess.run(
+                cli + ["memory-import", str(snap_path), "--replace", "--memory", str(dst_db), "--json"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            summary = json.loads(imp.stdout)
+            self.assertEqual(summary["mode"], "replace")
+            self.assertEqual(summary["arcs_imported"], 1)
+            self.assertEqual(summary["milestones_imported"], 4)
+            self.assertEqual(summary["seen_urls_imported"], 2)
+            self.assertEqual(summary["digested_sources_imported"], 2)
+            self.assertEqual(summary["saved_dispatches_imported"], 1)
+
+            # Verify identical projection (superseded milestone STILL excluded!), digested filter, and FTS5 recall
+            with TieredMemoryStore(dst_db) as dst:
+                proj = dst.project_arcs_for_render(["agent-containment"])
+                self.assertIn("agent-containment", proj)
+                ms_texts = [m["text"] for m in proj["agent-containment"]["milestones"]]
+                self.assertEqual(len(ms_texts), 3)
+                self.assertNotIn("Rumor of 10-second timeout.", ms_texts)
+                self.assertIn("Official spec removes 10-second timeout.", ms_texts)
+                self.assertEqual(proj["agent-containment"]["question"], "Will laptops enforce containment by default?")
+
+                dig = dst.filter_undigested_sources(["gmail-msg-alpha", "gmail-msg-gamma"], source_kind="gmail")
+                self.assertEqual(dig["already_digested"], ["gmail-msg-alpha"])
+                self.assertEqual(dig["new"], ["gmail-msg-gamma"])
+
+                rec = dst.recall("3.2ms latency overhead")
+                self.assertGreaterEqual(len(rec["saved_dispatches"]), 1)
+                self.assertEqual(rec["saved_dispatches"][0]["headline"], "Saved Containment Benchmark")
+
+                # Add a local-only alias, then re-import with --merge and verify it's preserved!
+                dst.register_arc_aliases("agent-containment", ["Local Custom Alias"])
+            subprocess.run(
+                cli + ["memory-import", str(snap_path), "--merge", "--memory", str(dst_db), "--json"],
+                check=True,
+                capture_output=True,
+            )
+            with TieredMemoryStore(dst_db) as dst:
+                arc_view = dst.get_arc_view("agent-containment")
+                self.assertIsNotNone(arc_view)
+                assert arc_view is not None
+                self.assertIn("Local Custom Alias", arc_view["aliases"])
+                self.assertIn("Sandbox Policy", arc_view["aliases"])
+
+    def test_cli_multiday_collation(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            d1 = Path(td) / "2026-12-22.md"
+            d2 = Path(td) / "2026-12-24.md"
+            d1.write_text(
+                "## 1. Day One Arc Dispatch\n\n"
+                "**Beat**: SECURITY & TRUST\n\n"
+                "**Arc**: Agent Containment\n\n"
+                "**What's the TL;DR**\nDay 1 proposal published.\n\n"
+                "**Sources**\n1. [Spec Day 1](https://example.org/d1) — Primary\n",
+                encoding="utf-8",
+            )
+            d2.write_text(
+                "## 1. Day Three Arc Update\n\n"
+                "**Beat**: SECURITY & TRUST\n\n"
+                "**Arc**: Agent Containment\n\n"
+                "**What's the TL;DR**\nDay 3 update shipped to production.\n\n"
+                "**Sources**\n1. [Spec Day 3](https://example.org/d3) — Primary\n",
+                encoding="utf-8",
+            )
+            out_json = Path(td) / "weekly.json"
+            cli = [sys.executable, str(CLI)]
+            subprocess.run(
+                cli + ["collate", str(d1), str(d2), "-o", str(out_json)],
+                check=True,
+                capture_output=True,
+            )
+            collated = json.loads(out_json.read_text(encoding="utf-8"))
+            self.assertEqual(validate_bundle(collated), [])
+            self.assertEqual(collated["schema_version"], "1.1")
+            self.assertEqual(len(collated["editions"]), 2)
+            # Newest first, sequential issue numbers
+            self.assertEqual(collated["editions"][0]["date_iso"], "2026-12-24")
+            self.assertEqual(collated["editions"][0]["issue_number"], 2)
+            self.assertEqual(collated["editions"][1]["date_iso"], "2026-12-22")
+            self.assertEqual(collated["editions"][1]["issue_number"], 1)
+            self.assertEqual(collated["editions"][0]["stories"][0]["arc_id"], "agent-containment")
 
 
 if __name__ == "__main__":

@@ -727,6 +727,95 @@
     }
     .bs-in-brief-list li:last-child { border-bottom: 0; }
     .bs-in-brief-list a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+
+    /* v2.1 Left-aligned action rail, inline Story Arc timeline, and multi-day section rules */
+    .bs-section-rule {
+      margin: 0;
+      padding: 20px 0 8px;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .bs-story.is-developing .bs-headline {
+      font-size: clamp(20px, 3.9vw, 26px);
+    }
+    .bs-story.is-also .bs-headline {
+      font-size: clamp(18px, 3.2vw, 22px);
+    }
+    .bs-action-rail {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: flex-start;
+      gap: 8px 18px;
+      margin-top: 12px;
+    }
+    .bs-action-rail .bs-details-toggle {
+      margin-top: 0;
+    }
+    .bs-arc-trigger {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      padding: 4px 0;
+      border: 0;
+      background: transparent;
+      color: var(--accent);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+    }
+    .bs-arc-trigger:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .bs-arc-panel {
+      margin-top: 10px;
+      padding: 4px 0 4px 13px;
+      border-left: 2px solid var(--accent);
+    }
+    .bs-timeline {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .bs-timeline-row {
+      display: grid;
+      grid-template-columns: 56px minmax(0, 1fr);
+      gap: 3px 12px;
+      align-items: baseline;
+    }
+    .bs-tl-date {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .bs-tl-text {
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--fg);
+      overflow-wrap: break-word;
+    }
+    .bs-arc-question {
+      margin: 9px 0 0;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-family: var(--font-body);
+      font-style: italic;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    @media (max-width: 560px) {
+      .bs-timeline-row { grid-template-columns: 1fr; gap: 2px; }
+    }
   </style>
 </head>
 <body>
@@ -795,7 +884,8 @@
         mode: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
         modeExplicit: false,
         expanded: new Set(),
-        deeperExpanded: new Set()
+        deeperExpanded: new Set(),
+        arcExpanded: new Set()
       };
 
       function esc(str) {
@@ -956,14 +1046,47 @@
         `;
       }
 
-      function renderStory(st, issueNum) {
+      function slugifyArc(raw) {
+        return String(raw || "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 64);
+      }
+
+      function resolveArcForStory(st) {
+        const arcs = state.bundle && state.bundle.arcs;
+        if (!arcs || typeof arcs !== "object" || !st) return null;
+        const directId = String(st.arc_id || "").trim();
+        if (directId && arcs[directId] && Array.isArray(arcs[directId].milestones) && arcs[directId].milestones.length) {
+          return arcs[directId];
+        }
+        const rawArc = String(st.arc || "").trim();
+        if (!rawArc) return null;
+        const slug = slugifyArc(rawArc);
+        if (slug && arcs[slug] && Array.isArray(arcs[slug].milestones) && arcs[slug].milestones.length) {
+          return arcs[slug];
+        }
+        const low = rawArc.toLowerCase();
+        for (const k of Object.keys(arcs)) {
+          const item = arcs[k];
+          if (item && String(item.title || "").trim().toLowerCase() === low && Array.isArray(item.milestones) && item.milestones.length) {
+            return item;
+          }
+        }
+        return null;
+      }
+
+      function renderStory(st, issueNum, sectionClass) {
         const num = st && st.number != null ? st.number : 1;
-        const key = String(num);
+        const key = `${issueNum}:${num}`;
+        const domId = `story-${num}`;
         const headline = String((st && st.headline) || "Untitled Dispatch");
         const isBriefMode = state.theme === "brief";
         const arcTitle = st && st.arc ? String(st.arc).trim() : "";
+        const arcObj = resolveArcForStory(st);
         const arcBadgeHtml = arcTitle
-          ? `<span class="bs-arc-badge">Ongoing &middot; ${esc(arcTitle)}</span>`
+          ? `<span class="bs-arc-badge">${esc(arcTitle)}</span>`
           : "";
 
         const rawTldr = sanitizeHtml(st && st.tldr_html);
@@ -993,6 +1116,7 @@
         const hasDeeper = Boolean(rawDeeper && plainText(rawDeeper).trim());
         const isOpen = (showDetails || hasDeeper) && state.expanded.has(key);
         const isDeeperOpen = hasDeeper && state.deeperExpanded.has(key);
+        const isArcOpen = Boolean(arcObj && state.arcExpanded.has(key));
 
         const stats = Array.isArray(st && st.stats)
           ? st.stats.filter(item => item && item.value != null && String(item.value).trim())
@@ -1052,25 +1176,52 @@
           </button>
           ${isDeeperOpen ? `
             <div class="bs-deeper-wrap">
-              <p class="bs-deeper-kicker">${arcTitle ? "From the web &amp; past issues" : "From the web"}</p>
+              <p class="bs-deeper-kicker">${(arcTitle || arcObj) ? "From the web &amp; past issues" : "From the web"}</p>
               <div class="bs-prose">${rawDeeper}</div>
               ${deeperLinks.length ? renderSourcesBar(deeperLinks, issueNum, num, headline) : ""}
             </div>
           ` : ""}
         ` : "";
 
-        const detailsId = `details-${key}`;
-        const detailsBlock = (showDetails || hasDeeper) ? `
-          <button class="bs-details-toggle" data-toggle="${esc(key)}" type="button" aria-expanded="${isOpen ? "true" : "false"}" aria-controls="${esc(detailsId)}">
-            ${isOpen ? "Show less &#9652;" : ("Keep reading" + (keepHint ? " &middot; " + esc(keepHint) : "") + " &#9662;")}
-          </button>
-          ${isOpen ? `<div id="${esc(detailsId)}" class="bs-prose bs-details">${detailsHtml}${deeperInnerHtml}</div>` : ""}
+        const detailsId = `details-${issueNum}-${num}`;
+        const railBtns = [];
+        if (showDetails || hasDeeper) {
+          railBtns.push(`
+            <button class="bs-details-toggle" data-toggle="${esc(key)}" type="button" aria-expanded="${isOpen ? "true" : "false"}" aria-controls="${esc(detailsId)}">
+              ${isOpen ? "Show less &#9652;" : ("Keep reading" + (keepHint ? " &mdash; " + esc(keepHint) : "") + " &#9662;")}
+            </button>
+          `);
+        }
+        if (arcObj && arcObj.label) {
+          railBtns.push(`
+            <button class="bs-arc-trigger" data-arc-toggle="${esc(key)}" type="button" aria-expanded="${isArcOpen ? "true" : "false"}">
+              <span>${esc(arcObj.label)}</span><span aria-hidden="true">${isArcOpen ? "&#9652;" : "&#9662;"}</span>
+            </button>
+          `);
+        }
+        const actionRailHtml = railBtns.length ? `<div class="bs-action-rail">${railBtns.join("")}</div>` : "";
+        const arcPanelHtml = (arcObj && isArcOpen) ? `
+          <div class="bs-arc-panel">
+            <ol class="bs-timeline">
+              ${(arcObj.milestones || []).map(m => `
+                <li class="bs-timeline-row">
+                  <span class="bs-tl-date">${esc(m.date || "")}</span>
+                  <span class="bs-tl-text">${esc(m.text || "")}</span>
+                </li>
+              `).join("")}
+            </ol>
+            ${arcObj.question ? `<p class="bs-arc-question">${esc(arcObj.question)}</p>` : ""}
+          </div>
         ` : "";
+        const detailsPanelHtml = (showDetails || hasDeeper) && isOpen
+          ? `<div id="${esc(detailsId)}" class="bs-prose bs-details">${detailsHtml}${deeperInnerHtml}</div>`
+          : "";
 
         const numLabel = String(num).padStart(2, "0");
+        const storyCls = sectionClass ? `bs-story ${sectionClass}` : "bs-story";
 
         return `
-          <article class="bs-story" id="story-${esc(key)}">
+          <article class="${storyCls}" id="${esc(domId)}">
             <div class="bs-story-top">
               <div class="bs-kicker-group">
                 <span class="bs-kicker">${esc(numLabel)} &middot; ${esc((st && st.rubric) || "DISPATCH")}</span>
@@ -1089,7 +1240,9 @@
             ${tldrBlock}
             ${whyBlock}
             ${quoteBlock}
-            ${detailsBlock}
+            ${actionRailHtml}
+            ${arcPanelHtml}
+            ${detailsPanelHtml}
             ${renderSourcesBar(primaryFirst, issueNum, num, headline)}
           </article>
         `;
@@ -1104,16 +1257,49 @@
           return;
         }
 
-        const ed = state.bundle.editions[0] || {};
+        const editions = [...state.bundle.editions].sort((a, b) => {
+          const da = String((a && a.date_iso) || "");
+          const db = String((b && b.date_iso) || "");
+          if (da !== db) return db.localeCompare(da);
+          return Number((b && b.issue_number) || 0) - Number((a && a.issue_number) || 0);
+        });
+        const isMultiDay = editions.length > 1;
+        const ed = editions[0] || {};
         const issueNum = ed.issue_number || 1;
         const pub = String(state.bundle.publication || "BROADSHEET");
         const sub = String(state.bundle.subtitle || "");
         const lens = String(state.bundle.reader_lens || "Strategic Lens");
-        const allStories = Array.isArray(ed.stories) ? ed.stories : [];
 
+        let rolledEntries = [];
+        let devEntries = [];
+        let alsoEntries = [];
+        if (isMultiDay) {
+          const seenArc = new Set();
+          editions.forEach(edition => {
+            const eNum = edition.issue_number || 1;
+            (Array.isArray(edition.stories) ? edition.stories : []).forEach(st => {
+              const arcObj = resolveArcForStory(st);
+              const dedupKey = (arcObj && arcObj.arc_id) || String((st && st.arc_id) || "").trim() || (st && st.arc ? slugifyArc(st.arc) : "");
+              if (dedupKey) {
+                if (seenArc.has(dedupKey)) return;
+                seenArc.add(dedupKey);
+              }
+              const entry = { st, issueNum: eNum, arcObj };
+              if (arcObj) devEntries.push(entry);
+              else alsoEntries.push(entry);
+            });
+          });
+          rolledEntries = [...devEntries, ...alsoEntries];
+        } else {
+          rolledEntries = (Array.isArray(ed.stories) ? ed.stories : []).map(st => ({
+            st,
+            issueNum,
+            arcObj: resolveArcForStory(st)
+          }));
+        }
+
+        const allStories = rolledEntries.map(e => e.st);
         document.getElementById("headerIssue").textContent = pub;
-
-        const stories = allStories;
 
         const ribbonItems = allStories
           .map(s => (s && Array.isArray(s.stats) && s.stats[0] && s.stats[0].value
@@ -1151,7 +1337,7 @@
 
         const customLens = lens && lens.toLowerCase() !== "strategic lens" ? lens.toUpperCase() : "";
         const metaParts = [
-          `NO. ${issueNum}`,
+          isMultiDay ? `${editions.length} EDITIONS` : `NO. ${issueNum}`,
           ed.date_display || ed.date_short || "",
           customLens,
           `${allStories.length} ${allStories.length === 1 ? "DISPATCH" : "DISPATCHES"}`,
@@ -1177,9 +1363,23 @@
              </section>`
           : "";
 
-        const bodyHtml = stories.length
-          ? stories.map(st => renderStory(st, issueNum)).join("")
-          : `<div class="bs-empty"><h2>No dispatches in this edition</h2><p>Provide Markdown notes or RSS feed URLs to build an issue.</p></div>`;
+        let bodyHtml = "";
+        if (!rolledEntries.length) {
+          bodyHtml = `<div class="bs-empty"><h2>No dispatches in this edition</h2><p>Provide Markdown notes or RSS feed URLs to build an issue.</p></div>`;
+        } else if (isMultiDay) {
+          const chunks = [];
+          if (devEntries.length) {
+            chunks.push(`<h3 class="bs-section-rule">Developing this week</h3>`);
+            chunks.push(devEntries.map(e => renderStory(e.st, e.issueNum, "is-developing")).join(""));
+          }
+          if (alsoEntries.length) {
+            chunks.push(`<h3 class="bs-section-rule">Also this week</h3>`);
+            chunks.push(alsoEntries.map(e => renderStory(e.st, e.issueNum, "is-also")).join(""));
+          }
+          bodyHtml = chunks.join("");
+        } else {
+          bodyHtml = rolledEntries.map(e => renderStory(e.st, e.issueNum, "")).join("");
+        }
 
         root.innerHTML = `
           <section class="bs-masthead">
@@ -1204,6 +1404,15 @@
             } else {
               state.expanded.add(k);
             }
+            render();
+          });
+        });
+
+        root.querySelectorAll("[data-arc-toggle]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const k = btn.dataset.arcToggle;
+            if (state.arcExpanded.has(k)) state.arcExpanded.delete(k);
+            else state.arcExpanded.add(k);
             render();
           });
         });
@@ -1304,11 +1513,13 @@
           state.bundle = sc.bundle;
           state.expanded.clear();
           state.deeperExpanded.clear();
+          state.arcExpanded.clear();
           render();
         } else if (Array.isArray(sc.editions)) {
           state.bundle = sc;
           state.expanded.clear();
           state.deeperExpanded.clear();
+          state.arcExpanded.clear();
           render();
         } else if (incomingTheme && VALID_THEMES.has(incomingTheme)) {
           render();

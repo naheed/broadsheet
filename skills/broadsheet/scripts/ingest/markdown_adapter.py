@@ -31,6 +31,7 @@ from core.schema import (
     DEFAULT_READER_LENS,
     DEFAULT_SUBTITLE,
     build_bundle,
+    slugify_arc_id,
 )
 from core.urls import publisher_from_url, unwrap_url
 
@@ -516,6 +517,7 @@ def parse_markdown_edition(
                     "headline": headline,
                     "rubric": rubric,
                     "arc": explicit_arc,
+                    "arc_id": slugify_arc_id(explicit_arc) or None,
                     "motif": motif,
                     "tldr_md": tldr,
                     "why_md": why,

@@ -3,10 +3,11 @@
 
 Commands:
   ingest          Convert markdown, RSS/Atom, or Gemini share URLs into Issue Bundle JSON.
+  collate         Merge multiple daily Issue Bundle JSONs and/or markdown digests into one multi-day bundle.
   render          Render Issue Bundle JSON using any built-in mode ('brief', 'editorial', 'in-depth').
   build           One-shot ingest + render pipeline.
   themes          List available built-in reading modes/themes.
-  validate        Validate an Issue Bundle JSON file against v1.0 schema.
+  validate        Validate an Issue Bundle JSON file against v1.0/v1.1 schema.
   init-profile    Create or merge updates into a local personalization profile (~/.config/broadsheet/profile.json).
   profile         Inspect the active local personalization profile (`profile show`).
   catchup-window  Figure out the catch-up window since your last check-in.
@@ -18,6 +19,7 @@ Commands:
   arcs            List, match, alias, or add updates to Story Arcs in local memory.
   memory-context  Get depth-adaptive memory slice (brief, editorial, go-deeper, in-depth).
   memory-export   Export local reading memory as JSON.
+  memory-import   Import a JSON reading-memory snapshot into SQLite (`--merge` or `--replace`).
   memory-clear    Delete local reading memory (~/.config/broadsheet/memory.db).
 """
 
@@ -25,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -40,6 +43,7 @@ from core.memory import (  # noqa: E402
     get_hot_arc_roster,
     get_issue_memory_context,
     get_story_go_deeper_context,
+    import_memory_json,
     list_story_arcs,
     load_memory,
     mark_edition_seen,
@@ -58,11 +62,13 @@ from core.profile import (  # noqa: E402
     update_last_seen,
     write_profile_template,
 )
-from core.schema import validate_bundle  # noqa: E402
+from core.schema import build_bundle, validate_bundle  # noqa: E402
 from ingest.gemini_share_adapter import ingest_gemini_share  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
 from ingest.rss_adapter import NothingNewError, ingest_rss  # noqa: E402
 from render.engine import list_themes, render_bundle  # noqa: E402
+
+_ISO_DATE_IN_NAME_RE = re.compile(r"(20\d{2}-\d{2}-\d{2})")
 
 
 def _collect_source_ids(source_ids: list[str] | None, source_ids_file: str | None) -> list[str]:
@@ -82,6 +88,84 @@ def _collect_source_ids(source_ids: list[str] | None, source_ids_file: str | Non
     return out
 
 
+def _collate_inputs(
+    inputs: list[str],
+    *,
+    publication: str,
+    subtitle: str,
+    reader_lens: str,
+    source_kind: str = "markdown",
+) -> dict:
+    """Collate multiple Issue Bundle JSONs and/or markdown digests into one multi-day bundle."""
+    if not inputs:
+        raise SystemExit("Error: provide at least one Issue Bundle JSON or markdown file to collate.")
+
+    collected_editions: list[tuple[int, dict]] = []
+    merged_arcs: dict = {}
+    detected_pub = publication
+    detected_sub = subtitle
+    detected_lens = reader_lens
+    detected_kind = source_kind
+
+    for idx, raw_path in enumerate(inputs):
+        p = Path(raw_path)
+        if not p.exists():
+            raise SystemExit(f"Error: input file not found: {raw_path}")
+        text = p.read_text(encoding="utf-8")
+        if p.suffix.lower() == ".json":
+            data = json.loads(text)
+            errors = validate_bundle(data)
+            if errors:
+                raise SystemExit(f"Error: invalid Issue Bundle '{raw_path}': {'; '.join(errors)}")
+            if not detected_pub and data.get("publication"):
+                detected_pub = str(data["publication"])
+            if not detected_sub and data.get("subtitle"):
+                detected_sub = str(data["subtitle"])
+            if not detected_lens and data.get("reader_lens"):
+                detected_lens = str(data["reader_lens"])
+            if data.get("source_kind"):
+                detected_kind = str(data["source_kind"])
+            if isinstance(data.get("arcs"), dict):
+                merged_arcs.update(data["arcs"])
+            for ed in data.get("editions") or []:
+                collected_editions.append((idx, dict(ed)))
+        else:
+            date_match = _ISO_DATE_IN_NAME_RE.search(p.name)
+            ts_iso = date_match.group(1) if date_match else None
+            b = ingest_markdown(
+                text,
+                issue_number=idx + 1,
+                timestamp_iso=ts_iso,
+                publication=detected_pub,
+                subtitle=detected_sub,
+                reader_lens=detected_lens,
+                source_kind=detected_kind or "markdown",
+            )
+            for ed in b.get("editions") or []:
+                collected_editions.append((idx, dict(ed)))
+
+    # Sort newest-first by date_iso (stable tie-breaker by input order reversed)
+    collected_editions.sort(
+        key=lambda pair: (str(pair[1].get("date_iso") or ""), pair[0]),
+        reverse=True,
+    )
+    total = len(collected_editions)
+    editions_out: list[dict] = []
+    for pos, (_idx, ed) in enumerate(collected_editions):
+        ed_copy = dict(ed)
+        ed_copy["issue_number"] = total - pos
+        editions_out.append(ed_copy)
+
+    return build_bundle(
+        editions=editions_out,
+        publication=detected_pub,
+        subtitle=detected_sub,
+        reader_lens=detected_lens,
+        source_kind=detected_kind or "markdown",
+        arcs=merged_arcs or None,
+    )
+
+
 def _run_ingest(args: argparse.Namespace, profile: dict) -> dict:
     publication = args.title or profile["publication"]
     subtitle = args.subtitle or profile["subtitle"]
@@ -90,6 +174,14 @@ def _run_ingest(args: argparse.Namespace, profile: dict) -> dict:
     if args.source_type == "markdown":
         if not args.sources:
             raise SystemExit("Error: provide a markdown file path or '-' for stdin.")
+        if len(args.sources) > 1:
+            return _collate_inputs(
+                args.sources,
+                publication=publication,
+                subtitle=subtitle,
+                reader_lens=reader_lens,
+                source_kind=args.source_kind or "markdown",
+            )
         src = args.sources[0]
         md = sys.stdin.read() if src == "-" else Path(src).read_text(encoding="utf-8")
         return ingest_markdown(
@@ -191,15 +283,34 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     # ingest
-    p_ing = sub.add_parser("ingest", help="Ingest content into Issue Bundle JSON v1.0.")
+    p_ing = sub.add_parser("ingest", help="Ingest content into Issue Bundle JSON v1.1.")
     _add_ingest_args(p_ing)
     p_ing.add_argument("-o", "--output", help="Output JSON file path (default: stdout).")
+
+    # collate
+    p_col = sub.add_parser(
+        "collate",
+        help="Collate multiple daily Issue Bundle JSONs and/or markdown digests into one multi-day bundle.",
+    )
+    p_col.add_argument("inputs", nargs="+", help="Paths to daily Issue Bundle JSON and/or markdown digest files.")
+    p_col.add_argument("-o", "--output", help="Output collated JSON file path (default: stdout).")
+    p_col.add_argument("--profile", help="Optional personalization profile JSON.")
+    p_col.add_argument("--title", help="Override masthead publication title.")
+    p_col.add_argument("--subtitle", help="Override masthead editorial subtitle.")
+    p_col.add_argument("--lens", help="Override reader lens label.")
+    p_col.add_argument("--source-kind", help="Optional source_kind tag (e.g., gmail, markdown).")
 
     # render
     p_ren = sub.add_parser("render", help="Render Issue Bundle JSON into standalone HTML.")
     p_ren.add_argument("input", help="Path to Issue Bundle JSON (or '-' for stdin).")
     p_ren.add_argument("-o", "--output", required=True, help="Output HTML file path.")
     p_ren.add_argument("--profile", help="Optional personalization profile JSON.")
+    p_ren.add_argument("--memory", help="Optional local reading memory DB/JSON path for Story Arc projection.")
+    p_ren.add_argument(
+        "--no-memory",
+        action="store_true",
+        help="Disable auto-loading local memory.db when projecting Story Arc timelines.",
+    )
     p_ren.add_argument("--theme", help="Reading mode/theme under assets/themes/ (default from profile or editorial).")
     p_ren.add_argument("--theme-dir", help="Custom theme directory path (overrides --theme).")
     p_ren.add_argument(
@@ -221,6 +332,11 @@ def main(argv: list[str] | None = None) -> int:
     p_bld = sub.add_parser("build", help="One-shot ingest + render into standalone HTML.")
     _add_ingest_args(p_bld)
     p_bld.add_argument("-o", "--output", required=True, help="Output HTML file path.")
+    p_bld.add_argument(
+        "--no-memory",
+        action="store_true",
+        help="Disable auto-loading local memory.db when projecting Story Arc timelines.",
+    )
     p_bld.add_argument("--theme", help="Reading mode/theme under assets/themes/ (default from profile or editorial).")
     p_bld.add_argument("--theme-dir", help="Custom theme directory path (overrides --theme).")
     p_bld.add_argument(
@@ -422,6 +538,26 @@ def main(argv: list[str] | None = None) -> int:
     p_mexp = sub.add_parser("memory-export", help="Export local reading memory as JSON.")
     p_mexp.add_argument("--memory", help="Optional local memory DB/JSON path.")
     p_mexp.add_argument("-o", "--output", help="Optional file path to write JSON export.")
+
+    # memory-import
+    p_mimp = sub.add_parser(
+        "memory-import",
+        help="Import a JSON reading-memory snapshot into SQLite (`--merge` or `--replace`).",
+    )
+    p_mimp.add_argument("input", help="Path to exported memory JSON snapshot (or '-' for stdin).")
+    mode_group = p_mimp.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--merge",
+        action="store_true",
+        help="Merge snapshot into existing memory without discarding local history (default).",
+    )
+    mode_group.add_argument(
+        "--replace",
+        action="store_true",
+        help="Replace existing memory tables with snapshot contents.",
+    )
+    p_mimp.add_argument("--memory", help="Optional local memory DB/JSON path.")
+    p_mimp.add_argument("--json", action="store_true", help="Output structured JSON.")
 
     # memory-clear
     p_clr = sub.add_parser("memory-clear", help="Delete local reading memory DB (~/.config/broadsheet/memory.db).")
@@ -726,6 +862,32 @@ def main(argv: list[str] | None = None) -> int:
             print(rendered, end="")
         return 0
 
+    if args.command == "memory-import":
+        raw_text = sys.stdin.read() if args.input == "-" else Path(args.input).read_text(encoding="utf-8")
+        try:
+            snapshot = json.loads(raw_text)
+        except json.JSONDecodeError as exc:
+            print(f"ERROR: invalid JSON snapshot: {exc}", file=sys.stderr)
+            return 1
+        mode = "replace" if args.replace else "merge"
+        try:
+            summary = import_memory_json(snapshot, mode=mode, memory_path=args.memory)
+        except ValueError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(summary, indent=2, ensure_ascii=False))
+        else:
+            print(
+                f"Imported reading memory ({summary['mode']}): "
+                f"{summary['arcs_imported']} arc(s), "
+                f"{summary['milestones_imported']} milestone(s), "
+                f"{summary['seen_urls_imported']} seen URL(s), "
+                f"{summary['digested_sources_imported']} digested source(s), "
+                f"{summary['saved_dispatches_imported']} saved dispatch(es)."
+            )
+        return 0
+
     if args.command == "memory-clear":
         removed = clear_memory(args.memory)
         print("Cleared local reading memory." if removed else "No local reading memory file found.")
@@ -741,6 +903,24 @@ def main(argv: list[str] | None = None) -> int:
             out_path.parent.mkdir(parents=True, exist_ok=True)
             out_path.write_text(out_json + "\n", encoding="utf-8")
             print(f"Ingested {len(bundle['editions'])} edition(s) -> {out_path}", file=sys.stderr)
+        else:
+            print(out_json)
+        return 0
+
+    if args.command == "collate":
+        bundle = _collate_inputs(
+            args.inputs,
+            publication=args.title or profile["publication"],
+            subtitle=args.subtitle or profile["subtitle"],
+            reader_lens=args.lens or profile["reader_lens"],
+            source_kind=args.source_kind or "markdown",
+        )
+        out_json = json.dumps(bundle, indent=2, ensure_ascii=False)
+        if args.output:
+            out_path = Path(args.output)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(out_json + "\n", encoding="utf-8")
+            print(f"Collated {len(bundle['editions'])} edition(s) -> {out_path}", file=sys.stderr)
         else:
             print(out_json)
         return 0
@@ -763,6 +943,8 @@ def main(argv: list[str] | None = None) -> int:
             publication_override=args.title,
             subtitle_override=args.subtitle,
             lens_override=args.lens,
+            memory_path=args.memory,
+            auto_memory=not args.no_memory,
         )
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -783,6 +965,8 @@ def main(argv: list[str] | None = None) -> int:
             theme_dir=args.theme_dir,
             target=args.target,
             offline=args.offline,
+            memory_path=getattr(args, "memory", None),
+            auto_memory=not args.no_memory,
         )
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)

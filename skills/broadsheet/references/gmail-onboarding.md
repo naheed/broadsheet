@@ -93,5 +93,16 @@ After delivering the first personalized issue, offer to automate their daily cat
   3. On Google AI Pro or Ultra, picking **Orchestrator** in the model selector splits Stage 1 (fast gathering with Gemini Helium) and Stage 2 (clean writing with Gemini Neon) automatically.
 - **Claude Code / OpenAI Codex CLI:**
   Point them to `/schedule` (for an active session) or a local `cron` / `launchd` job running their CLI in headless mode with the Broadsheet catch-up prompt, writing `broadsheet-<YYYY-MM-DD>.html` locally.
-- **ChatGPT / Gemini on the web (hosted MCP server):**
-  Note that they can schedule a daily Task using the connected Broadsheet app and Gmail, while setting clear expectations that the hosted server is stateless (no local `memory.db`, no digested-email ID tracking, and no Story Arc continuity across days).
+- **Cloud AI Agents with Google Drive / Cloud Folder (e.g., Gemini scheduled tasks):**
+  Store a portable snapshot (`broadsheet-memory.json`) in the user's Broadsheet archive folder so ephemeral sandboxes keep full Story Arc continuity and digested-email deduplication across runs:
+  1. At the start of each run, check the archive folder for `broadsheet-memory.json` and run `python3 <skill_dir>/scripts/cli.py memory-import broadsheet-memory.json --merge`.
+  2. Run `catchup-window` → gather & draft → `render` → `mark-seen`.
+  3. At the end of each run, run `python3 <skill_dir>/scripts/cli.py memory-export -o broadsheet-memory.json` and save it back to the archive folder alongside `YYYY-MM-DD.md`.
+- **Stateless Web Apps (Claude Web / ChatGPT Web hosted MCP server):**
+  They can schedule a daily Task using the connected Broadsheet app and Gmail. Because the hosted server is stateless (no local `memory.db`), give them this ready-to-paste 3-line preference snippet to save in Claude Preferences, ChatGPT Custom Instructions, or their recurring task prompt:
+  ```text
+  Broadsheet preferences:
+  - Reader lens: <Role> Lens (publication: <Title>, mode: editorial)
+  - Gmail query (read-only): <confirmed query> | Priority sources: <Newsletter 1>, <Newsletter 2>
+  ```
+  Note clearly that the hosted server does not store digested-email IDs or Story Arcs across days unless they paste or pass earlier editions in the same session.
