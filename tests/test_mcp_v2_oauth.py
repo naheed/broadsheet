@@ -1060,6 +1060,240 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         v1_prompt_text = p_v1["result"]["messages"][0]["content"]["text"]
         self.assertNotIn("broadsheet_commit_issue", v1_prompt_text)
 
+    def test_import_snapshot_rejects_oversized_preserves_supersession_and_keeps_newer_arc_state(self) -> None:
+        bob = self._register_and_authorize(fb_token="fb-token-bob")
+        b_tok = bob["access_token"]
+
+        # 1) Oversized snapshot (>200 digested_sources) is rejected BEFORE any writes or last_seen_at change
+        oversized_dig = [
+            {"source_hash": f"{i:016x}", "source_kind": "gmail"}
+            for i in range(201)
+        ]
+        st, _h, over_resp = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {
+                "name": "broadsheet_import_snapshot",
+                "arguments": {
+                    "snapshot": {
+                        "schema_version": "2.0",
+                        "last_seen_at": "2026-12-24T12:00:00Z",
+                        "digested_sources": oversized_dig,
+                        "saved_dispatches": [{"headline": "Must not be written"}],
+                    }
+                },
+            },
+            bearer=b_tok,
+        )
+        self.assertEqual(st, 200)
+        self.assertTrue(over_resp["result"]["isError"])
+        err_text = over_resp["result"]["content"][0]["text"]
+        self.assertIn("201", err_text)
+        self.assertIn("max 200", err_text)
+        self.assertIn("no data was written", err_text)
+        # Zero side effects on Bob's desk
+        self.assertEqual(self.db.list_docs("users/uid_bob_002/digested_sources"), [])
+        self.assertEqual(self.db.list_docs("users/uid_bob_002/saved_dispatches"), [])
+        b_prof, _ = self.cloud_mem.get_profile("uid_bob_002")
+        self.assertEqual(b_prof.get("last_seen_at", ""), "")
+
+        # Oversized milestone list (>100) on an arc is also rejected before writing
+        st, _h, over_ms = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {
+                "name": "broadsheet_import_snapshot",
+                "arguments": {
+                    "snapshot": {
+                        "schema_version": "2.0",
+                        "story_arcs": [
+                            {
+                                "arc_id": "huge-arc",
+                                "title": "Huge Arc",
+                                "milestones": [
+                                    {"milestone_id": i + 1, "event_date": "2026-12-01", "headline": f"M {i}"}
+                                    for i in range(101)
+                                ],
+                            }
+                        ],
+                    }
+                },
+            },
+            bearer=b_tok,
+        )
+        self.assertEqual(st, 200)
+        self.assertTrue(over_ms["result"]["isError"])
+        self.assertEqual(self.db.list_docs("users/uid_bob_002/story_arcs"), [])
+
+        # 2) Supersession relationships survive ID remapping when importing into a non-empty arc
+        self.cloud_mem.upsert_arc_milestone(
+            "uid_bob_002",
+            "Benchmark Correction",
+            arc_id="benchmark-correction",
+            milestone_headline="Early preview published",
+            delta="Early preview published on Dec 1",
+            date_iso="2026-12-01",
+            timestamp_iso="2026-12-01T12:00:00Z",
+        )
+        sup_snap = {
+            "schema_version": "2.0",
+            "story_arcs": [
+                {
+                    "arc_id": "benchmark-correction",
+                    "title": "Benchmark Correction",
+                    "status": "active",
+                    "updated_at": "2026-12-11T12:00:00Z",
+                    "last_milestone_at": "2026-12-11T12:00:00Z",
+                    "milestones": [
+                        {
+                            "milestone_id": 40,
+                            "event_date": "2026-12-10",
+                            "kind": "update",
+                            "headline": "Initial claim: 500ms latency",
+                            "delta": "Initial report claimed 500ms latency",
+                            "supersedes_milestone_id": None,
+                        },
+                        {
+                            "milestone_id": 41,
+                            "event_date": "2026-12-11",
+                            "kind": "reversal",
+                            "headline": "Correction: 50ms latency",
+                            "delta": "Corrected benchmark measured 50ms latency",
+                            "supersedes_milestone_id": 40,
+                        },
+                    ],
+                }
+            ],
+        }
+        st, _h, imp_sup = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {"name": "broadsheet_import_snapshot", "arguments": {"snapshot": sup_snap}},
+            bearer=b_tok,
+        )
+        self.assertEqual(st, 200)
+        self.assertFalse(imp_sup["result"]["isError"])
+        proj = self.cloud_mem.project_arcs_for_render("uid_bob_002", ["benchmark-correction"])
+        proj_texts = [m["text"] for m in proj["benchmark-correction"]["milestones"]]
+        self.assertIn("Early preview published on Dec 1", proj_texts)
+        self.assertIn("Corrected benchmark measured 50ms latency", proj_texts)
+        self.assertNotIn("Initial report claimed 500ms latency", proj_texts)
+
+        # 3) Importing an older snapshot merges missing historical milestones WITHOUT overwriting newer arc state
+        self.cloud_mem.upsert_arc_milestone(
+            "uid_bob_002",
+            "Model Pricing",
+            arc_id="model-pricing",
+            milestone_headline="Dec 20 serverless cut",
+            delta="Dec 20 latest pricing cut",
+            status="active",
+            date_iso="2026-12-20",
+            timestamp_iso="2026-12-20T12:00:00Z",
+        )
+        older_snap = {
+            "schema_version": "2.0",
+            "story_arcs": [
+                {
+                    "arc_id": "model-pricing",
+                    "title": "Model Pricing",
+                    "status": "dormant",
+                    "current_state": "Old Dec 2 draft state",
+                    "created_at": "2026-12-02T12:00:00Z",
+                    "updated_at": "2026-12-02T12:00:00Z",
+                    "last_milestone_at": "2026-12-02T12:00:00Z",
+                    "milestones": [
+                        {
+                            "milestone_id": 1,
+                            "event_date": "2026-12-02",
+                            "kind": "origin",
+                            "headline": "Dec 2 initial pricing tier",
+                            "delta": "Dec 2 initial pricing announced",
+                        }
+                    ],
+                }
+            ],
+        }
+        # Import twice (first adds missing Dec 2 milestone, second replays duplicate)
+        for _ in range(2):
+            st, _h, imp_old = self._mcp_call(
+                "/mcp/v2",
+                "tools/call",
+                {"name": "broadsheet_import_snapshot", "arguments": {"snapshot": older_snap}},
+                bearer=b_tok,
+            )
+            self.assertEqual(st, 200)
+            self.assertFalse(imp_old["result"]["isError"])
+
+        arc_doc = self.db.get_doc("users/uid_bob_002/story_arcs/model-pricing")
+        self.assertIsNotNone(arc_doc)
+        assert arc_doc is not None
+        self.assertEqual(len(arc_doc["milestones"]), 2)
+        self.assertEqual(arc_doc["milestones"][0]["event_date"], "2026-12-02")
+        self.assertEqual(arc_doc["milestones"][1]["event_date"], "2026-12-20")
+        self.assertEqual(arc_doc["current_state"], "Dec 20 latest pricing cut")
+        self.assertEqual(arc_doc["updated_at"], "2026-12-20T12:00:00Z")
+        self.assertEqual(arc_doc["last_milestone_at"], "2026-12-20T12:00:00Z")
+        self.assertEqual(arc_doc["status"], "active")
+        self.assertEqual(arc_doc["created_at"], "2026-12-02T12:00:00Z")
+
+        # 4) Mixed fractional-second vs whole-second timestamps compare chronologically, not lexically
+        # ("2026-12-20T12:00:00.500000Z" is 0.5s AFTER "2026-12-20T12:00:00Z", even though '.' < 'Z' in ASCII)
+        newer_frac_snap = {
+            "schema_version": "2.0",
+            "story_arcs": [
+                {
+                    "arc_id": "model-pricing",
+                    "title": "Model Pricing",
+                    "status": "resolved",
+                    "current_state": "Half-second newer pricing resolution",
+                    "created_at": "2026-12-02T12:00:00.250000Z",
+                    "updated_at": "2026-12-20T12:00:00.500000Z",
+                    "last_milestone_at": "2026-12-20T12:00:00.500000Z",
+                    "milestones": [
+                        {
+                            "milestone_id": 2,
+                            "event_date": "2026-12-20",
+                            "kind": "resolution",
+                            "headline": "Dec 20 final pricing resolution",
+                            "delta": "Half-second newer pricing resolution",
+                        }
+                    ],
+                }
+            ],
+        }
+        st, _h, imp_frac = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {"name": "broadsheet_import_snapshot", "arguments": {"snapshot": newer_frac_snap}},
+            bearer=b_tok,
+        )
+        self.assertEqual(st, 200)
+        self.assertFalse(imp_frac["result"]["isError"])
+        arc_frac = self.db.get_doc("users/uid_bob_002/story_arcs/model-pricing")
+        assert arc_frac is not None
+        self.assertEqual(arc_frac["current_state"], "Half-second newer pricing resolution")
+        self.assertEqual(arc_frac["last_milestone_at"], "2026-12-20T12:00:00.500000Z")
+        self.assertEqual(arc_frac["status"], "resolved")
+        # Earlier whole-second created_at stays smaller than created_at + 0.25s
+        self.assertEqual(arc_frac["created_at"], "2026-12-02T12:00:00Z")
+
+        # Reverse direction: whole-second 12:00:00Z must NOT overwrite 12:00:00.500000Z
+        self.cloud_mem.upsert_arc_milestone(
+            "uid_bob_002",
+            "Model Pricing",
+            arc_id="model-pricing",
+            milestone_headline="Older whole-second update",
+            delta="Must not overwrite half-second newer state",
+            status="active",
+            date_iso="2026-12-20",
+            timestamp_iso="2026-12-20T12:00:00Z",
+        )
+        arc_after = self.db.get_doc("users/uid_bob_002/story_arcs/model-pricing")
+        assert arc_after is not None
+        self.assertEqual(arc_after["current_state"], "Half-second newer pricing resolution")
+        self.assertEqual(arc_after["last_milestone_at"], "2026-12-20T12:00:00.500000Z")
+        self.assertEqual(arc_after["status"], "resolved")
+
     def test_cloud_v2_imports_and_runs_without_sqlite3(self) -> None:
         code = (
             "import sys, json; "

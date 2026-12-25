@@ -1267,7 +1267,9 @@ class BroadsheetMCPServer:
                         "description": (
                             "Import a portable v2.0 JSON snapshot (e.g. from local `cli.py memory-export`) "
                             "into the signed-in reader's cloud desk, merging digested hashes, seen URLs, "
-                            "Story Arcs, and saved stories."
+                            "Story Arcs (preserving supersession links and newer arc state), and saved stories. "
+                            "Accepts at most 200 items per section (and 100 milestones per arc) per call; "
+                            "split larger exports into sequential batches."
                         ),
                         "annotations": {
                             "title": "Import Portable Memory Snapshot",
