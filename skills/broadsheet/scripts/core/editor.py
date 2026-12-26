@@ -111,25 +111,78 @@ def _extract_prose_urls(text: str) -> set[str]:
     return found
 
 
+_MAGNITUDE_MAP: dict[str, tuple[str, int]] = {
+    "k": ("k", 1_000),
+    "thousand": ("k", 1_000),
+    "m": ("m", 1_000_000),
+    "mn": ("m", 1_000_000),
+    "million": ("m", 1_000_000),
+    "b": ("b", 1_000_000_000),
+    "bn": ("b", 1_000_000_000),
+    "billion": ("b", 1_000_000_000),
+    "t": ("t", 1_000_000_000_000),
+    "trillion": ("t", 1_000_000_000_000),
+}
+_SCALED_NUM_RE = re.compile(
+    r"(?i)(?<![A-Za-z0-9_])(\d+(?:,\d{3})*(?:\.\d+)?)\s*"
+    r"(k|thousand|m|mn|million|b|bn|billion|t|trillion)\b"
+)
+
+
+def _normalize_num_token(raw: str) -> str:
+    cleaned = raw.replace(",", "")
+    if "." in cleaned:
+        left, right = cleaned.split(".", 1)
+        left = left.lstrip("0") or "0"
+        right = right.rstrip("0")
+        return f"{left}.{right}" if right else left
+    return cleaned.lstrip("0") or "0"
+
+
 def _extract_numeric_roots(text: str, *, significant_only: bool = False) -> set[str]:
     plain = _plain_text(text)
+    roots: set[str] = set()
+
+    # Track magnitude-qualified claims (e.g. "$5 million" -> "5m") so "$5 million" != "$5 billion".
+    # Mask matched spans before bare-number extraction in significant_only mode so "5 billion"
+    # is verified with its magnitude token "5b" rather than losing scale to bare "5".
+    masked = plain
+    for m in _SCALED_NUM_RE.finditer(plain):
+        norm = _normalize_num_token(m.group(1))
+        unit, mult = _MAGNITUDE_MAP[m.group(2).lower()]
+        roots.add(f"{norm}{unit}")
+        if not significant_only:
+            roots.add(norm)
+            try:
+                expanded = float(norm) * mult
+                if expanded.is_integer():
+                    roots.add(str(int(expanded)))
+            except ValueError:
+                pass
     if significant_only:
-        chunks = _SIG_NUM_RE.findall(plain)
+        masked = _SCALED_NUM_RE.sub(" ", plain)
+
+    if significant_only:
+        chunks = _SIG_NUM_RE.findall(masked)
         nums: list[str] = []
         for ch in chunks:
             nums.extend(_BARE_NUM_RE.findall(ch))
     else:
         nums = _BARE_NUM_RE.findall(plain)
-    roots: set[str] = set()
+        # Also allow compact magnitude equivalents for large bare integers in raw input (e.g. 5,000,000 -> 5m)
+        for raw in nums:
+            norm = _normalize_num_token(raw)
+            try:
+                val = float(norm)
+            except ValueError:
+                continue
+            for suffix, mult in (("t", 1_000_000_000_000), ("b", 1_000_000_000), ("m", 1_000_000), ("k", 1_000)):
+                if val >= mult and (val % (mult / 100) == 0):
+                    roots.add(f"{_normalize_num_token(f'{val / mult:.2f}')}{suffix}")
+                    break
+
     for raw in nums:
-        cleaned = raw.replace(",", "")
-        if "." in cleaned:
-            left, right = cleaned.split(".", 1)
-            left = left.lstrip("0") or "0"
-            right = right.rstrip("0")
-            roots.add(f"{left}.{right}" if right else left)
-        else:
-            roots.add(cleaned.lstrip("0") or "0")
+        roots.add(_normalize_num_token(raw))
     return roots
 
 
@@ -827,11 +880,16 @@ def call_gemini_editor(
         timestamp_iso=str(ed0.get("date_iso") or "") or None,
         issue_number=int(ed0.get("issue_number") or 1),
         intro=str(edited_obj.get("intro") or _plain_text(str(ed0.get("intro_html") or ""))),
-        housekeeping=_plain_text(str(ed0.get("housekeeping_html") or "")),
+        housekeeping="",
         source_kind=str(raw_bundle.get("source_kind") or "markdown"),
     )
-    if ed0.get("in_brief") and edited_bundle.get("editions"):
-        edited_bundle["editions"][0]["in_brief"] = copy.deepcopy(ed0["in_brief"])
+    if edited_bundle.get("editions"):
+        if ed0.get("housekeeping_html"):
+            edited_bundle["editions"][0]["housekeeping_html"] = ed0["housekeeping_html"]
+        if ed0.get("housekeeping_md"):
+            edited_bundle["editions"][0]["housekeeping_md"] = ed0["housekeeping_md"]
+        if ed0.get("in_brief"):
+            edited_bundle["editions"][0]["in_brief"] = copy.deepcopy(ed0["in_brief"])
     if isinstance(raw_bundle.get("arcs"), dict) and raw_bundle["arcs"]:
         edited_bundle["arcs"] = copy.deepcopy(raw_bundle["arcs"])
 

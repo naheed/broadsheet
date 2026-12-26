@@ -181,7 +181,7 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
         bad_num_bundle = ingest_stories(bad_num_stories, timestamp_iso="2026-12-25")
         num_check = verify_editorial_preservation(raw_bundle, bad_num_bundle)
         self.assertFalse(num_check["ok"])
-        self.assertIn("95", num_check["invented_numbers"])
+        self.assertIn("95m", num_check["invented_numbers"])
         self.assertIn("75", num_check["invented_numbers"])
 
     def test_maybe_edit_bundle_off_shadow_on_and_fallback(self) -> None:
@@ -426,9 +426,60 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
         )
         self.assertFalse(rep_intro_fb["applied"])
         self.assertEqual(rep_intro_fb["status"], "fallback_guardrail")
-        self.assertIn("999", rep_intro_fb["preservation"]["invented_numbers"])
+        self.assertIn("999m", rep_intro_fb["preservation"]["invented_numbers"])
         self.assertIn("https://invented.example/news", rep_intro_fb["preservation"]["invented_urls"])
         self.assertEqual(len(out_intro_fb["editions"][0]["stories"]), 3)
+
+        # Magnitude changes ($5 million -> $5 billion) MUST fail guardrail, while $5 million -> $5M passes
+        mag_raw = ingest_stories(
+            [
+                {
+                    "headline": "Startup Closes Seed Round",
+                    "rubric": "MARKETS",
+                    "tldr": "Company raised $5 million to build inference tooling.",
+                    "why_it_matters": "Adds another vendor to the serving stack.",
+                    "sources": [{"label": "Filing", "url": "https://example.org/seed-5m", "role": "Primary"}],
+                }
+            ],
+            housekeeping="Read the [schedule](https://example.org/schedule).",
+            timestamp_iso="2026-12-25",
+        )
+        mag_ok = ingest_stories(
+            [
+                {
+                    "headline": "Startup Closes Seed Round",
+                    "rubric": "MARKETS",
+                    "tldr": "Company raised $5M to build inference tooling.",
+                    "why_it_matters": "Adds another vendor to the serving stack.",
+                    "sources": [{"label": "Filing", "url": "https://example.org/seed-5m", "role": "Primary"}],
+                }
+            ],
+            timestamp_iso="2026-12-25",
+        )
+        mag_bad = ingest_stories(
+            [
+                {
+                    "headline": "Startup Closes Seed Round",
+                    "rubric": "MARKETS",
+                    "tldr": "Company raised $5 billion to build inference tooling.",
+                    "why_it_matters": "Adds another vendor to the serving stack.",
+                    "sources": [{"label": "Filing", "url": "https://example.org/seed-5m", "role": "Primary"}],
+                }
+            ],
+            timestamp_iso="2026-12-25",
+        )
+        self.assertTrue(verify_editorial_preservation(mag_raw, mag_ok)["ok"])
+        mag_bad_check = verify_editorial_preservation(mag_raw, mag_bad)
+        self.assertFalse(mag_bad_check["ok"])
+        self.assertIn("5b", mag_bad_check["invented_numbers"])
+
+        # Housekeeping anchor links survive Gemini editing intact
+        def mag_echo_transport(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
+            inp = json.loads(payload["input"])
+            return _make_interaction_response({"stories": inp["draft_stories"]})
+
+        mag_edited, _ = call_gemini_editor(mag_raw, transport_fn=mag_echo_transport)
+        self.assertIn('href="https://example.org/schedule"', mag_edited["editions"][0]["housekeeping_html"])
 
         # Layered v2.0 fields (pull_quote, go_deeper, in_brief) survive Gemini editing
         sample_md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
