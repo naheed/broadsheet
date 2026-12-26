@@ -69,13 +69,42 @@ class TestSeedReviewer(unittest.TestCase):
         state_after_run_2 = _normalized_state()
         self.assertEqual(state_after_run_1, state_after_run_2)
 
-        # Verify catch-up state and recall work cleanly on seeded reviewer account
+        # Verify catch-up state, persisted tldr/why summaries, and recall work cleanly
         state = store.get_catchup_state(uid)
         self.assertTrue(state["profile_configured"])
         self.assertEqual(len(state_after_run_2["profile"]["rss_feeds"]), 8)
         self.assertEqual(len(state["hot_roster"]), 2)
+        saved_items = state_after_run_2["snapshot"]["saved_dispatches"]
+        self.assertEqual(len(saved_items), 4)
+        for item in saved_items:
+            self.assertTrue(str(item.get("tldr") or "").strip(), f"Missing tldr on {item.get('headline')}")
+            self.assertTrue(str(item.get("why") or "").strip(), f"Missing why on {item.get('headline')}")
         recalled = store.recall(uid, query="single-GPU", limit=5)
         self.assertGreaterEqual(len(recalled["saved_dispatches"]), 1)
+
+    def test_no_reset_preserves_existing_profile_and_newer_last_seen(self) -> None:
+        store = FirestoreMemoryStore(InMemoryFirestoreClient())
+        uid = "reviewer_merge_uid_002"
+        store.update_profile(
+            uid,
+            {"gemini_share_url": "https://gemini.google.com/share/abc123"},
+            timestamp_iso="2026-12-25T12:00:00Z",
+        )
+        store._set_last_seen(uid, "2026-12-25T12:00:00Z")
+
+        res = seed_reviewer.seed_reviewer_account(store, uid, reset=False)
+        prof, _ = store.get_profile(uid)
+        self.assertEqual(prof["gemini_share_url"], "https://gemini.google.com/share/abc123")
+        self.assertEqual(prof["last_seen_at"], "2026-12-25T12:00:00Z")
+        self.assertEqual(res["last_seen_at"], "2026-12-25T12:00:00Z")
+
+    def test_build_firestore_client_uses_metadata_token_provider(self) -> None:
+        client = seed_reviewer.build_firestore_client(
+            project_id="sample-project",
+            database_id="broadsheet-db",
+            token="dummy-test-token",
+        )
+        self.assertEqual(client.token_provider.get_token(), "dummy-test-token")
 
     def test_dry_run_cli_outputs_valid_json(self) -> None:
         proc = subprocess.run(

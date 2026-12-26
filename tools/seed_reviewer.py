@@ -38,6 +38,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from core.cloud_memory import (  # noqa: E402
     FirestoreMemoryStore,
+    MetadataTokenProvider,
     RestFirestoreClient,
     canonical_source_hash,
 )
@@ -99,11 +100,11 @@ def build_reviewer_snapshot() -> dict[str, Any]:
             "headline": "Open-Weight Reasoning Models Reach Single-GPU Production Parity",
             "rubric": "AI INFRASTRUCTURE",
             "arc": "Open-Weight Inference Economics",
-            "tldr_md": (
+            "tldr": (
                 "Hybrid open-weight models now sustain 350 tok/s on a single datacenter GPU with a 1M-token "
                 "context window at $0.15/$0.45 per million tokens."
             ),
-            "why_md": (
+            "why": (
                 "Route high-volume classification and triage workloads to compact open models while keeping "
                 "frontier APIs for complex reasoning."
             ),
@@ -127,11 +128,11 @@ def build_reviewer_snapshot() -> dict[str, Any]:
             "headline": "Cloud Hosts Enable Default Read-Only Sandboxes for Coding Agents",
             "rubric": "SECURITY",
             "arc": "Agent Sandbox Containment",
-            "tldr_md": (
+            "tldr": (
                 "Major cloud providers turned on default read-only root filesystems and outbound allowlists "
                 "for hosted agent containers with under 4ms cold-start overhead."
             ),
-            "why_md": (
+            "why": (
                 "Platform teams can adopt hosted coding agents with tighter blast-radius bounds and no build regressions."
             ),
             "links": [
@@ -148,11 +149,11 @@ def build_reviewer_snapshot() -> dict[str, Any]:
         {
             "headline": "Cloud Capex Tops $320B as Central Banks Slow Rate Cuts",
             "rubric": "MARKETS & MACRO",
-            "tldr_md": (
+            "tldr": (
                 "Annual hyperscaler infrastructure spending passed $320B, up 28% year-over-year, while central "
                 "banks signaled slower rate cuts entering Q2."
             ),
-            "why_md": (
+            "why": (
                 "Tie software procurement and tooling budgets to measured workflow outcomes while capital remains costly."
             ),
             "links": [
@@ -169,11 +170,11 @@ def build_reviewer_snapshot() -> dict[str, Any]:
         {
             "headline": "Grid-Scale Solid-State Storage Passes 18-Month Utility Field Trial",
             "rubric": "SCIENCE & BIOTECH",
-            "tldr_md": (
+            "tldr": (
                 "Regional utilities completed an 18-month modular solid-state battery trial with 94% efficiency, "
                 "under 3% degradation, and zero thermal events."
             ),
-            "why_md": (
+            "why": (
                 "Safer storage chemistry shortens urban fire-code reviews by 12 to 18 months near datacenters."
             ),
             "links": [
@@ -314,7 +315,7 @@ def seed_reviewer_account(
     profile = store.update_profile(
         uid,
         profile_updates,
-        reset=True,
+        reset=reset,
         timestamp_iso=SEED_CREATED_AT,
     )
     snapshot = build_reviewer_snapshot()
@@ -347,6 +348,15 @@ def _resolve_access_token(token_env: str) -> str:
         return tok
     raise RuntimeError(
         f"No OAuth access token available. Set {token_env} or sign in with gcloud before seeding Firestore."
+    )
+
+
+def build_firestore_client(*, project_id: str, database_id: str, token: str) -> RestFirestoreClient:
+    """Construct a RestFirestoreClient backed by an explicit static OAuth token."""
+    return RestFirestoreClient(
+        project_id=project_id,
+        database_id=database_id,
+        token_provider=MetadataTokenProvider(static_token=token),
     )
 
 
@@ -384,7 +394,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--project (or BROADSHEET_FIRESTORE_PROJECT) is required unless --dry-run is set.")
 
     token = _resolve_access_token(args.token_env)
-    client = RestFirestoreClient(project_id=args.project, database_id=args.database, static_token=token)
+    client = build_firestore_client(project_id=args.project, database_id=args.database, token=token)
     store = FirestoreMemoryStore(client)
     result = seed_reviewer_account(store, args.uid, reset=not args.no_reset)
     print(json.dumps(result, indent=2, ensure_ascii=False))
