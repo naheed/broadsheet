@@ -216,13 +216,19 @@
       border-bottom: 1px solid var(--fg);
     }
     .bs-masthead-meta {
-      font-family: var(--font-mono);
-      font-size: 10.5px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 12px;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 500;
       text-transform: uppercase;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.08em;
       color: var(--muted);
       margin-bottom: 7px;
       line-height: 1.45;
+      font-variant-numeric: tabular-nums;
     }
     .bs-masthead-title {
       font-family: var(--font-display);
@@ -254,7 +260,7 @@
       overflow-wrap: break-word;
     }
 
-    /* KPI Ticker Ribbon (shown only when stories have verified stats) */
+    /* Key figures strip (shown only when stories have verified stats) */
     .bs-ribbon {
       display: flex;
       flex-wrap: wrap;
@@ -276,16 +282,16 @@
     }
     .bs-chip:hover { border-color: var(--accent); }
     .bs-chip-val {
-      font-family: var(--font-mono);
+      font-family: var(--font-sans);
       font-weight: 700;
       color: var(--accent);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
     .bs-chip-lbl {
-      font-size: 10px;
+      font-size: 10.5px;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.04em;
       color: var(--muted);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -304,10 +310,11 @@
     .bs-index-hdr {
       padding: 7px 12px;
       border-bottom: 1px solid var(--border);
-      font-family: var(--font-mono);
-      font-size: 10px;
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.08em;
       color: var(--muted);
       display: flex;
       justify-content: space-between;
@@ -315,7 +322,7 @@
     .bs-index-row {
       width: 100%;
       display: grid;
-      grid-template-columns: 24px minmax(0, 1fr) auto;
+      grid-template-columns: 20px minmax(0, 1fr) auto auto;
       gap: 8px;
       align-items: baseline;
       padding: 8px 12px;
@@ -330,9 +337,10 @@
     }
     .bs-index-row:last-child { border-bottom: 0; }
     .bs-index-row:hover { background: var(--surface-hover); }
-    .bs-index-num { font-family: var(--font-mono); font-size: 11px; color: var(--accent); }
+    .bs-index-num { font-family: var(--font-sans); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
     .bs-index-title { font-weight: 500; overflow-wrap: break-word; }
-    .bs-index-meta { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+    .bs-index-meta { font-family: var(--font-sans); font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+    .bs-index-chev { font-family: var(--font-sans); font-size: 13px; color: var(--muted); line-height: 1; }
 
     /* Single-Column Story Flow */
     .bs-story {
@@ -350,9 +358,9 @@
       flex-wrap: wrap;
       gap: 6px 8px;
       margin-bottom: 7px;
-      font-family: var(--font-mono);
-      font-size: 10.5px;
-      letter-spacing: 0.12em;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
     }
     .bs-kicker-group {
@@ -370,9 +378,10 @@
       background: var(--surface);
       border: 1px solid var(--border);
       color: var(--muted);
-      font-family: var(--font-mono);
-      font-size: 9.5px;
-      letter-spacing: 0.08em;
+      font-family: var(--font-sans);
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
       line-height: 1.3;
       max-width: 100%;
       overflow-wrap: break-word;
@@ -383,6 +392,7 @@
       align-items: center;
       gap: 8px;
       flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
     }
 
     .bs-headline {
@@ -401,7 +411,7 @@
     }
     .bs-headline-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-    /* Inline Horizontal Stats Strip (replaces right-hand rail) */
+    /* Inline Horizontal Stats Strip */
     .bs-stats-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -413,7 +423,6 @@
       border-radius: 6px;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-top: 2px solid var(--accent);
     }
     .bs-stat-val {
       font-family: var(--font-display);
@@ -425,9 +434,10 @@
     }
     .bs-stat-lbl {
       margin-top: 2px;
-      font-family: var(--font-mono);
-      font-size: 9.5px;
-      letter-spacing: 0.07em;
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
       text-transform: uppercase;
       color: var(--muted);
       overflow-wrap: break-word;
@@ -458,22 +468,16 @@
       font-style: italic;
     }
 
-    /* Why It Matters Inset */
+    /* Why It Matters Inset (flat, no colored left border) */
     .bs-why {
       margin-top: 13px;
-      padding: 2px 0 2px 13px;
-      border-left: 2px solid var(--accent);
-    }
-    html[data-theme="brief"] .bs-why {
-      border-left: 0;
       padding: 0;
-      margin-top: 11px;
     }
     .bs-why-lbl {
-      font-family: var(--font-mono);
-      font-size: 10px;
+      font-family: var(--font-sans);
+      font-size: 10.5px;
       text-transform: uppercase;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.08em;
       color: var(--accent);
       font-weight: 600;
       margin-bottom: 3px;
@@ -510,14 +514,13 @@
       border: 0;
       background: transparent;
       color: var(--accent);
-      font-family: var(--font-mono);
-      font-size: 11px;
+      font-family: var(--font-sans);
+      font-size: 12px;
       font-weight: 600;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: 0.03em;
       cursor: pointer;
     }
-    .bs-details-toggle:hover { text-decoration: underline; }
+    .bs-details-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
     .bs-details {
       margin-top: 10px;
       padding-top: 10px;
@@ -525,7 +528,7 @@
       font-size: 14.5px;
     }
 
-    /* Compact Bottom Source Pills (replaces awkward right-hand reference rail!) */
+    /* Compact Bottom Source Pills */
     .bs-sources-bar {
       display: flex;
       flex-wrap: wrap;
@@ -547,7 +550,7 @@
       font-size: 12px;
       line-height: 1.25;
       max-width: 100%;
-      transition: border-color 120ms ease, background 120ms ease, box-shadow 180ms ease;
+      transition: border-color 120ms ease, background 120ms ease;
     }
     .bs-source-pill:hover {
       border-color: var(--accent);
@@ -556,12 +559,12 @@
     .bs-source-pill.is-highlighted {
       border-color: var(--accent);
       background: color-mix(in srgb, var(--accent) 13%, var(--surface));
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
     }
     .bs-source-num {
-      font-family: var(--font-mono);
-      font-size: 10.5px;
+      font-family: var(--font-sans);
+      font-size: 11px;
       font-weight: 700;
+      font-variant-numeric: tabular-nums;
       color: var(--accent);
       flex-shrink: 0;
     }
@@ -575,31 +578,22 @@
       .bs-source-label { max-width: 190px; }
     }
     .bs-source-dom {
-      font-family: var(--font-mono);
-      font-size: 10.5px;
+      font-family: var(--font-sans);
+      font-size: 11.5px;
       color: var(--muted);
       overflow-wrap: anywhere;
     }
     .bs-role-tag {
-      font-family: var(--font-mono);
-      font-size: 9.5px;
+      font-family: var(--font-sans);
+      font-size: 10px;
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.05em;
       color: var(--accent);
       flex-shrink: 0;
     }
-    .bs-role-dot::before {
-      content: "";
-      display: inline-block;
-      width: 6px;
-      height: 6px;
-      border-radius: 999px;
-      background: #10b981;
-      margin-right: 4px;
-      vertical-align: 1px;
-    }
     .bs-source-arrow {
-      font-family: var(--font-mono);
+      font-family: var(--font-sans);
       font-size: 11px;
       color: var(--muted);
       flex-shrink: 0;
@@ -614,7 +608,7 @@
       overflow-wrap: anywhere;
     }
     .bs-cite {
-      font-family: var(--font-mono);
+      font-family: var(--font-sans);
       font-size: 0.7em;
       font-weight: 700;
       color: var(--accent);
@@ -727,16 +721,28 @@
     }
     .bs-in-brief-list li:last-child { border-bottom: 0; }
     .bs-in-brief-list a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+    .bs-show-more {
+      margin-top: 10px;
+      padding: 4px 0;
+      border: 0;
+      background: transparent;
+      color: var(--accent);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .bs-show-more:hover { text-decoration: underline; text-underline-offset: 3px; }
 
     /* v2.1 Left-aligned action rail, inline Story Arc timeline, and multi-day section rules */
     .bs-section-rule {
       margin: 0;
       padding: 20px 0 8px;
       border-bottom: 1px solid var(--border);
-      font-family: var(--font-mono);
-      font-size: 10px;
+      font-family: var(--font-sans);
+      font-size: 10.5px;
       font-weight: 600;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.1em;
       text-transform: uppercase;
       color: var(--muted);
     }
@@ -773,9 +779,9 @@
     }
     .bs-arc-trigger:hover { text-decoration: underline; text-underline-offset: 3px; }
     .bs-arc-panel {
-      margin-top: 10px;
-      padding: 4px 0 4px 13px;
-      border-left: 2px solid var(--accent);
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
     }
     .bs-timeline {
       list-style: none;
@@ -792,8 +798,10 @@
       align-items: baseline;
     }
     .bs-tl-date {
-      font-family: var(--font-mono);
-      font-size: 11px;
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
       color: var(--muted);
       white-space: nowrap;
     }
@@ -821,11 +829,9 @@
       border: 0;
       background: transparent;
       color: var(--muted);
-      font-family: var(--font-mono);
-      font-size: 11px;
+      font-family: var(--font-sans);
+      font-size: 12px;
       font-weight: 600;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
       cursor: pointer;
     }
     .bs-save-btn:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
@@ -876,7 +882,7 @@
         <circle cx="208.5" cy="165.4" r="11.5" fill="#D93829"/>
       </svg>
       <h2>Broadsheet</h2>
-      <p>Preparing your edition&hellip;</p>
+      <p>Preparing your issue&hellip;</p>
     </div>
   </main>
 
@@ -902,6 +908,7 @@
         mode: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
         modeExplicit: false,
         accountLinked: false,
+        inBriefExpanded: false,
         expanded: new Set(),
         deeperExpanded: new Set(),
         arcExpanded: new Set(),
@@ -1061,7 +1068,7 @@
                 <a class="bs-source-pill" data-source-key="${esc(citeKey)}" data-story-src="${esc(storyNum)}:${esc(srcIdx)}" href="${esc(safeHref(lk.url))}" target="_blank" rel="noopener noreferrer">
                   <span class="bs-source-num">${esc(srcIdx)}</span>
                   <span class="bs-source-label">${esc(label || domain || "Source")}</span>
-                  ${role ? `<span class="bs-role-tag ${isPrimary ? "bs-role-dot" : ""}">${esc(role)}</span>` : ""}
+                  ${role ? `<span class="bs-role-tag">${esc(role)}</span>` : ""}
                   <span class="bs-source-arrow" aria-hidden="true">&#8599;</span>
                 </a>
               `;
@@ -1105,7 +1112,7 @@
         const num = st && st.number != null ? st.number : 1;
         const key = `${issueNum}:${num}`;
         const domId = `story-${num}`;
-        const headline = String((st && st.headline) || "Untitled Dispatch");
+        const headline = String((st && st.headline) || "Untitled story");
         const isBriefMode = state.theme === "brief";
         const arcTitle = st && st.arc ? String(st.arc).trim() : "";
         const arcObj = resolveArcForStory(st);
@@ -1163,7 +1170,7 @@
         const primaryUrl = primaryFirst[0] ? safeHref(primaryFirst[0].url) : "";
 
         const statsHtml = stats.length ? `
-          <div class="bs-stats-grid" aria-label="By the numbers">
+          <div class="bs-stats-grid" aria-label="Key figures">
             ${stats.map(item => `
               <div class="bs-stat-card">
                 <div class="bs-stat-val">${esc(item.value)}</div>
@@ -1196,7 +1203,7 @@
 
         const deeperInnerHtml = hasDeeper ? `
           <button class="bs-deeper-toggle" data-deeper-toggle="${esc(key)}" type="button" aria-expanded="${isDeeperOpen ? "true" : "false"}">
-            <span>${isDeeperOpen ? "Hide web check &#9652;" : "Go deeper"}</span>${!isDeeperOpen && deeperHint ? `<span class="bs-deeper-hint">&middot; From the web: ${esc(deeperHint)} &#9662;</span>` : (!isDeeperOpen ? `<span>&#9662;</span>` : "")}
+            <span>${isDeeperOpen ? "Hide web check &#9652;" : "Go deeper"}</span>${!isDeeperOpen && deeperHint ? `<span class="bs-deeper-hint">&mdash; From the web: ${esc(deeperHint)} &#9662;</span>` : (!isDeeperOpen ? `<span>&#9662;</span>` : "")}
           </button>
           ${isDeeperOpen ? `
             <div class="bs-deeper-wrap">
@@ -1251,14 +1258,14 @@
           ? `<div id="${esc(detailsId)}" class="bs-prose bs-details">${detailsHtml}${deeperInnerHtml}</div>`
           : "";
 
-        const numLabel = String(num).padStart(2, "0");
+        const rubricLabel = (st && st.rubric) ? String(st.rubric).trim() : "STORY";
         const storyCls = sectionClass ? `bs-story ${sectionClass}` : "bs-story";
 
         return `
           <article class="${storyCls}" id="${esc(domId)}">
             <div class="bs-story-top">
               <div class="bs-kicker-group">
-                <span class="bs-kicker">${esc(numLabel)} &middot; ${esc((st && st.rubric) || "DISPATCH")}</span>
+                <span class="bs-kicker">${esc(rubricLabel)}</span>
                 ${arcBadgeHtml}
               </div>
               <span class="bs-meta-right">
@@ -1419,14 +1426,14 @@
         const devIndexHtml = (state.theme === "in-depth" && allStories.length > 1) ? `
           <nav class="bs-index" aria-label="Story index">
             <div class="bs-index-hdr">
-              <span>STORY INDEX (${allStories.length})</span>
-              <span>JUMP</span>
+              <span>STORIES (${allStories.length})</span>
             </div>
             ${allStories.map(s => `
               <button class="bs-index-row" data-jump="${esc(s.number)}" type="button">
-                <span class="bs-index-num">${String(s.number || 1).padStart(2, "0")}</span>
+                <span class="bs-index-num">${esc(s.number || 1)}</span>
                 <span class="bs-index-title">${esc(s.headline || "Untitled")}</span>
                 <span class="bs-index-meta">${esc(s.read_minutes || 1)}m</span>
+                <span class="bs-index-chev" aria-hidden="true">&#8250;</span>
               </button>
             `).join("")}
           </nav>
@@ -1434,10 +1441,10 @@
 
         const customLens = lens && lens.toLowerCase() !== "strategic lens" ? lens.toUpperCase() : "";
         const metaParts = [
-          isMultiDay ? `${editions.length} EDITIONS` : `NO. ${issueNum}`,
+          isMultiDay ? `${editions.length} ISSUES` : `ISSUE ${issueNum}`,
           ed.date_display || ed.date_short || "",
           customLens,
-          `${allStories.length} ${allStories.length === 1 ? "DISPATCH" : "DISPATCHES"}`,
+          `${allStories.length} ${allStories.length === 1 ? "STORY" : "STORIES"}`,
         ].filter(Boolean);
         if (ed.feed_count && Number(ed.feed_count) > 0) {
           metaParts.push(`${ed.feed_count} ${Number(ed.feed_count) === 1 ? "FEED" : "FEEDS"}`);
@@ -1451,18 +1458,28 @@
               .map(it => sanitizeHtml(it && it.text_html))
               .filter(h => h && plainText(h).trim())
           : [];
+        const BRIEF_CAP = 5;
+        const visibleBriefItems = (briefItems.length > BRIEF_CAP && !state.inBriefExpanded)
+          ? briefItems.slice(0, BRIEF_CAP)
+          : briefItems;
+        const hiddenBriefCount = briefItems.length - visibleBriefItems.length;
         const inBriefHtml = briefItems.length
           ? `<section class="bs-in-brief" aria-label="In brief">
                <span class="bs-in-brief-lbl">In brief</span>
                <ul class="bs-in-brief-list">
-                 ${briefItems.map(h => `<li>${h}</li>`).join("")}
+                 ${visibleBriefItems.map(h => `<li>${h}</li>`).join("")}
                </ul>
+               ${hiddenBriefCount > 0
+                 ? `<button class="bs-show-more" data-show-more-brief type="button">Show more (${hiddenBriefCount})</button>`
+                 : (briefItems.length > BRIEF_CAP
+                     ? `<button class="bs-show-more" data-show-more-brief type="button">Show less</button>`
+                     : "")}
              </section>`
           : "";
 
         let bodyHtml = "";
         if (!rolledEntries.length) {
-          bodyHtml = `<div class="bs-empty"><h2>No dispatches in this edition</h2><p>Provide Markdown notes or RSS feed URLs to build an issue.</p></div>`;
+          bodyHtml = `<div class="bs-empty"><h2>No stories in this issue</h2><p>Provide Markdown notes or RSS feed URLs to build an issue.</p></div>`;
         } else if (isMultiDay) {
           const chunks = [];
           if (devEntries.length) {
@@ -1480,7 +1497,7 @@
 
         root.innerHTML = `
           <section class="bs-masthead">
-            <div class="bs-masthead-meta">${esc(metaParts.join(" · "))}</div>
+            <div class="bs-masthead-meta">${metaParts.map(p => `<span>${esc(p)}</span>`).join("")}</div>
             <h1 class="bs-masthead-title">${esc(pub)}</h1>
             ${sub ? `<p class="bs-masthead-sub">${esc(sub)}</p>` : ""}
             ${safeIntro ? `<div class="bs-intro">${safeIntro}</div>` : ""}
@@ -1491,6 +1508,13 @@
           ${inBriefHtml}
           ${safeHousekeeping ? `<footer class="bs-footer"><div class="bs-housekeeping"><strong>Note:</strong> ${safeHousekeeping}</div></footer>` : ""}
         `;
+
+        root.querySelectorAll("[data-show-more-brief]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            state.inBriefExpanded = !state.inBriefExpanded;
+            render();
+          });
+        });
 
         root.querySelectorAll("[data-toggle]").forEach(btn => {
           btn.addEventListener("click", () => {
@@ -1615,6 +1639,7 @@
         }
         if (sc.bundle && Array.isArray(sc.bundle.editions)) {
           state.bundle = sc.bundle;
+          state.inBriefExpanded = false;
           state.expanded.clear();
           state.deeperExpanded.clear();
           state.arcExpanded.clear();
@@ -1623,6 +1648,7 @@
           render();
         } else if (Array.isArray(sc.editions)) {
           state.bundle = sc;
+          state.inBriefExpanded = false;
           state.expanded.clear();
           state.deeperExpanded.clear();
           state.arcExpanded.clear();

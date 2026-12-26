@@ -512,7 +512,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         page, errors = self._open_widget({"structuredContent": {"bundle": empty_bundle}}, bridge="openai")
         try:
             self.assertEqual(errors, [])
-            self.assertIn("No dispatches in this edition", page.locator(".bs-empty").inner_text())
+            self.assertIn("No stories in this issue", page.locator(".bs-empty").inner_text())
         finally:
             page.close()
 
@@ -911,6 +911,85 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             )
             page.locator(".bs-arc-trigger").first.click()
             self.assertEqual(page.locator(".bs-arc-panel .bs-timeline-row").count(), 3)
+        finally:
+            page.close()
+
+    def test_ui_simplicity_contract_across_widget_editorial_and_try(self) -> None:
+        """Verify ui-simplicity invariants: no middots, no zero-padded numbers, no left accent borders, Show more caps, and URL-synced filters."""
+        bundle = self._rich_bundle()
+        # Add 7 in_brief items to exercise Show more cap (cap=5)
+        bundle["editions"][0]["in_brief"] = [
+            {"text_html": f"Brief item {i} with <a href='https://example.org/{i}'>link</a>."}
+            for i in range(1, 8)
+        ]
+
+        # 1) MCP App widget
+        page, errors = self._open_widget(
+            {"structuredContent": {"theme": "in-depth", "bundle": bundle}},
+            width=700,
+            bridge="openai",
+        )
+        try:
+            self.assertEqual(errors, [])
+            self.assertNotIn("·", page.locator(".bs-masthead-meta").inner_text())
+            self.assertNotIn("·", page.locator("#story-1 .bs-story-top").inner_text())
+            self.assertEqual(page.locator(".bs-index-num").first.inner_text().strip(), "1")
+            self.assertEqual(page.locator(".bs-index-chev").count(), 3)
+            self.assertEqual(
+                page.locator("#story-1 .bs-why").evaluate("el => getComputedStyle(el).borderLeftWidth"),
+                "0px",
+            )
+            self.assertEqual(page.locator(".bs-in-brief-list li").count(), 5)
+            page.locator("[data-show-more-brief]").click()
+            self.assertEqual(page.locator(".bs-in-brief-list li").count(), 7)
+        finally:
+            page.close()
+
+        # 2) Standalone editorial reader (Show more cap, no middots, no left border, URL-synced search/saved)
+        html_out = render_bundle(bundle, theme_name="editorial", target="browser", offline=True)
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "simplicity.html"
+            p.write_text(html_out, encoding="utf-8")
+            page = self._browser.new_page(viewport={"width": 900, "height": 850})
+            try:
+                page.goto(p.resolve().as_uri(), wait_until="load")
+                page.wait_for_timeout(60)
+                self.assertNotIn("·", page.locator("#pubDateline").inner_text())
+                self.assertNotIn("·", page.locator("article.story .kicker-line").first.inner_text())
+                self.assertNotIn("·", page.locator("article.story .source-line").first.inner_text())
+                self.assertEqual(page.locator(".in-brief-list li").count(), 5)
+                page.locator("#showMoreBriefBtn").click()
+                self.assertEqual(page.locator(".in-brief-list li").count(), 7)
+
+                # URL sync for Saved view
+                page.locator("#savedViewBtn").click()
+                page.wait_for_timeout(40)
+                self.assertIn("view=saved", page.url)
+
+                # Opening URL with ?view=saved restores Saved view directly
+                page2 = self._browser.new_page(viewport={"width": 900, "height": 850})
+                try:
+                    page2.goto(p.resolve().as_uri() + "?view=saved", wait_until="load")
+                    page2.wait_for_timeout(60)
+                    self.assertEqual(page2.locator("#savedViewBtn").get_attribute("aria-pressed"), "true")
+                finally:
+                    page2.close()
+            finally:
+                page.close()
+
+        # 3) Try Broadsheet page (flat hero, no middots, single filled primary button in guide, URL-synced way)
+        try_url = (REPO_ROOT / "docs" / "try" / "index.html").resolve().as_uri()
+        page = self._browser.new_page(viewport={"width": 1280, "height": 900})
+        try:
+            page.goto(try_url, wait_until="domcontentloaded")
+            self.assertNotIn("·", page.locator(".eyebrow").inner_text())
+            page.locator("#pick-claude").click()
+            self.assertNotIn("·", page.locator("#stepMeta").inner_text())
+            # Only one visible filled primary button (.main) inside #guide
+            self.assertEqual(page.locator("#guide .main:visible").count(), 1)
+            page.locator("#step-yours").click()
+            page.locator("#way-links").click()
+            self.assertIn("way=links", page.url)
         finally:
             page.close()
 

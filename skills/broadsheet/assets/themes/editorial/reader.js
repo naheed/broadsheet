@@ -14,12 +14,37 @@ function loadPrefs() {
   catch { return {}; }
 }
 
+function loadUrlState() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const view = params.get("view") === "saved" ? "saved" : "issue";
+    const query = params.get("q") || "";
+    return { view, query };
+  } catch {
+    return { view: "issue", query: "" };
+  }
+}
+
+function syncUrlState() {
+  try {
+    const url = new URL(window.location.href);
+    if (state.view === "saved") url.searchParams.set("view", "saved");
+    else url.searchParams.delete("view");
+    const q = state.query.trim();
+    if (q) url.searchParams.set("q", q);
+    else url.searchParams.delete("q");
+    history.replaceState(null, "", url.toString());
+  } catch {}
+}
+
 const prefs = loadPrefs();
+const urlState = loadUrlState();
 const state = {
-  view: "issue", // "issue" | "saved"
-  query: "",
-  searchOpen: false,
+  view: urlState.view, // "issue" | "saved"
+  query: urlState.query,
+  searchOpen: Boolean(urlState.query),
   aaOpen: false,
+  inBriefExpanded: false,
   size: SIZES.includes(prefs.size) ? prefs.size : "md",
   theme: THEMES.includes(prefs.theme) ? prefs.theme : "auto",
   saved: new Set(Array.isArray(prefs.saved) ? prefs.saved : []),
@@ -275,7 +300,7 @@ function renderSourceStrip(links) {
     const shortLabel = lk.short_name || lk.domain || lk.label || "Source";
     const fullTitle = lk.label || shortLabel;
     return `<a href="${esc(lk.url)}" title="${esc(fullTitle)}" target="_blank" rel="noopener noreferrer">${esc(shortLabel)}</a>`;
-  }).join('<span class="src-sep">&middot;</span>');
+  }).join("");
   return `<p class="source-line">${items}</p>`;
 }
 
@@ -342,7 +367,7 @@ function renderStory(edition, st, sectionClass) {
   const kickerTokens = [
     beatText ? `<span>${esc(beatText)}</span>` : "",
     storyDate ? `<span class="kicker-date">${esc(storyDate)}</span>` : ""
-  ].filter(Boolean).join('<span class="meta-dot">&middot;</span>');
+  ].filter(Boolean).join("");
 
   const numbersHtml = hasStats ? `
     <div class="numbers-strip">
@@ -471,7 +496,10 @@ function render() {
   const dateStr = formatEditionRange(editions);
   const rawLens = String(MAGAZINE_DATA.reader_lens || "").trim();
   const customLens = rawLens && rawLens.toLowerCase() !== "strategic lens" ? rawLens : "";
-  document.getElementById("pubDateline").textContent = [dateStr, customLens].filter(Boolean).join(" \u00b7 ");
+  document.getElementById("pubDateline").innerHTML = [dateStr, customLens]
+    .filter(Boolean)
+    .map(part => `<span>${esc(part)}</span>`)
+    .join("");
 
   const expandableEntries = entries.filter(({ story }) => hasExpandableContent(story));
   const anyExpanded = expandableEntries.some(({ edition, story }) => depthFor(keyFor(edition, story), story) > 0);
@@ -489,6 +517,10 @@ function render() {
   const searchToggleBtn = document.getElementById("searchToggleBtn");
   searchToggleBtn.classList.toggle("active", state.searchOpen);
   searchToggleBtn.setAttribute("aria-expanded", String(state.searchOpen));
+  const searchInput = document.getElementById("searchInput");
+  if (searchInput && searchInput.value !== state.query) {
+    searchInput.value = state.query;
+  }
   document.getElementById("searchMeta").textContent = q
     ? `${entries.length} ${entries.length === 1 ? "match" : "matches"}`
     : "";
@@ -513,12 +545,22 @@ function render() {
     const briefItems = (latestEdition && Array.isArray(latestEdition.in_brief))
       ? latestEdition.in_brief.filter(it => it && it.text_html)
       : [];
+    const BRIEF_CAP = 5;
+    const visibleBrief = (briefItems.length > BRIEF_CAP && !state.inBriefExpanded)
+      ? briefItems.slice(0, BRIEF_CAP)
+      : briefItems;
+    const hiddenBriefCount = briefItems.length - visibleBrief.length;
     inBriefHost.innerHTML = briefItems.length
       ? `<section class="in-brief-section" aria-label="In brief">
            <span class="in-brief-label">In brief</span>
            <ul class="in-brief-list">
-             ${briefItems.map(it => `<li>${it.text_html}</li>`).join("")}
+             ${visibleBrief.map(it => `<li>${it.text_html}</li>`).join("")}
            </ul>
+           ${hiddenBriefCount > 0
+             ? `<button type="button" class="show-more-btn" id="showMoreBriefBtn">Show more (${hiddenBriefCount})</button>`
+             : (briefItems.length > BRIEF_CAP
+                 ? `<button type="button" class="show-more-btn" id="showMoreBriefBtn">Show less</button>`
+                 : "")}
          </section>`
       : "";
     notesHost.innerHTML = (latestEdition && latestEdition.housekeeping_html)
@@ -590,6 +632,14 @@ function copyLiveSearchPrompt(story, key) {
 }
 
 function bindDynamicEvents(entries, expandableEntries, anyExpanded) {
+  const showMoreBriefBtn = document.getElementById("showMoreBriefBtn");
+  if (showMoreBriefBtn) {
+    showMoreBriefBtn.addEventListener("click", () => {
+      state.inBriefExpanded = !state.inBriefExpanded;
+      render();
+    });
+  }
+
   document.querySelectorAll("[data-depth-key]").forEach(btn => {
     btn.addEventListener("click", () => {
       const k = btn.dataset.depthKey;
@@ -641,6 +691,7 @@ function bindDynamicEvents(entries, expandableEntries, anyExpanded) {
         state.query = "";
         document.getElementById("searchInput").value = "";
       }
+      syncUrlState();
       render();
     });
   }
@@ -657,6 +708,7 @@ function bindDynamicEvents(entries, expandableEntries, anyExpanded) {
 
 document.getElementById("savedViewBtn").addEventListener("click", () => {
   state.view = state.view === "saved" ? "issue" : "saved";
+  syncUrlState();
   render();
   window.scrollTo({ top: 0, behavior: "smooth" });
 });
@@ -672,6 +724,7 @@ document.getElementById("searchToggleBtn").addEventListener("click", () => {
 
 document.getElementById("searchInput").addEventListener("input", e => {
   state.query = e.target.value;
+  syncUrlState();
   render();
 });
 
@@ -679,6 +732,7 @@ document.getElementById("searchClearBtn").addEventListener("click", () => {
   state.query = "";
   document.getElementById("searchInput").value = "";
   state.searchOpen = false;
+  syncUrlState();
   render();
 });
 
