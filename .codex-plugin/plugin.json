@@ -1,7 +1,7 @@
 {
   "name": "broadsheet",
   "version": "2.0.0",
-  "description": "Understand what actually changed in the topics you care about. Merges repeat newsletters and RSS feeds into one calm catch-up with three reading modes (Brief, Editorial, In-Depth), original sources first, and Story Arcs.",
+  "description": "Turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant. Merges repeat stories, links to the original sources, and remembers what you've read.",
   "author": {
     "name": "Naheed",
     "url": "https://github.com/naheed"
@@ -9,8 +9,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Broadsheet",
-    "shortDescription": "Newsletter-to-magazine reader",
-    "longDescription": "Understand what actually changed without clearing your inbox. Broadsheet is an open-source reading desk that merges repeat newsletters, RSS/Atom feeds, public shared digest links, and pasted notes into one calm catch-up with three reading modes (Brief for 90-second scans, Editorial for the full read, In-Depth with original sources pinned first), no duplicate stories, Story Arc badges, and clean source links.",
+    "shortDescription": "Newsletters in one short issue",
+    "longDescription": "Understand what changed without clearing your inbox. Turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant. Merges repeat stories, links to the original sources, and remembers what you've read. Each story opens in place: read the summary, keep reading, or go deeper.",
     "developerName": "Naheed",
     "category": "Productivity",
     "capabilities": [

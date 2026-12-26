@@ -207,7 +207,7 @@ Google Connected Apps covers the Gemini app (`@Broadsheet`) and AI Mode in Googl
 This listing targets `/mcp/v2` with OAuth 2.1 + PKCE enabled (**Does your server require authorization? → Yes**).
 
 - **Category:** Productivity *(cannot be changed after creation)*.
-- **Description** *(one sentence, under 30 words)*: *"Turn your newsletters, public feeds, or notes into a calm catch-up magazine with Story Arcs, saved stories, original sources, and three reading modes."* (24 words)
+- **Description** *(one sentence, under 30 words)*: *"Turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant."* (16 words)
 - **Icon:** [`assets/icon-512.png`](../assets/icon-512.png) (512×512 PNG).
 - **Capabilities** *(at least 3, one per entry, no leading numbers)*:
   - `Catch up on newsletters and public RSS or Atom feeds since your last visit without duplicates`

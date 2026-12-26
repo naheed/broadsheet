@@ -1,6 +1,6 @@
 {
   "name": "naheed-broadsheet",
-  "description": "Broadsheet \u2014 understand what actually changed across your newsletters, RSS feeds, and digests in three calm reading modes.",
+  "description": "Turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant.",
   "owner": {
     "name": "Naheed",
     "url": "https://github.com/naheed"
@@ -9,7 +9,7 @@
     {
       "name": "broadsheet",
       "source": "./",
-      "description": "Understand what actually changed in the topics you care about. Merges repeat newsletters and RSS feeds into one calm catch-up with three reading modes (Brief, Editorial, In-Depth), original sources first, saved stories, and Story Arcs.",
+      "description": "Turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant. Merges repeat stories, links to the original sources, and remembers what you've read.",
       "version": "2.0.0",
       "author": {
         "name": "Naheed",
