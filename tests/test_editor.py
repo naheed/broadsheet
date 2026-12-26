@@ -328,6 +328,27 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
         self.assertEqual(len(metrics), 1)
         self.assertGreater(metrics[0]["score_delta"], 0)
 
+        # 2b) broadsheet_ingest_markdown also routes through Gemini Managing Editor when mode='on'
+        from core.editor import _stories_to_markdown
+
+        sample_md_input = _stories_to_markdown(MESSY_RAW_STORIES)
+        ing_resp, _ = srv.handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 22,
+                "method": "tools/call",
+                "params": {
+                    "name": "broadsheet_ingest_markdown",
+                    "arguments": {"markdown": sample_md_input, "date": "2026-12-25"},
+                },
+            },
+            auth_uid="uid_editor_1",
+            auth_scopes=scopes,
+        )
+        ing_sc = ing_resp["result"]["structuredContent"]
+        self.assertTrue(ing_sc["editorial_quality"]["editor_applied"])
+        self.assertEqual(ing_sc["editorial_quality"]["editor_status"], "applied")
+
         # 3) shadow mode via MCP returns raw 3 stories IMMEDIATELY without waiting on slow Gemini call
         import threading
 
