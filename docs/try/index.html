@@ -37,9 +37,15 @@ button,.go{font:500 16px Inter,system-ui,sans-serif;min-height:46px;border-radiu
 .pick button:hover{border-color:var(--accent)}
 .pick small{display:block;font-weight:400;font-size:14px;line-height:1.4;color:var(--soft);margin-top:3px}
 .pick [aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--tint)}
-.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 40px;padding:0;list-style:none}
-.steps button{width:100%;height:100%;border:0;border-top:2px solid var(--line);border-radius:0;padding:10px 0;text-align:left;font-size:15px;font-weight:400;color:var(--soft)}
-.steps [aria-current]{border-color:var(--accent);color:var(--ink);font-weight:500}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 24px;padding:0;list-style:none}
+.steps button{display:flex;align-items:center;gap:8px;width:100%;height:100%;border:1px solid var(--line);border-radius:12px;padding:10px 12px;text-align:left;font-size:14px;font-weight:500;color:var(--soft);background:var(--bg);line-height:1.25}
+.steps button:hover{border-color:var(--accent);color:var(--ink)}
+.steps .num{flex:0 0 22px;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;border:1px solid var(--line);color:var(--soft)}
+.steps [aria-current]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--tint);color:var(--ink);font-weight:600}
+.steps [aria-current] .num{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.steps [data-done]{color:var(--ink)}
+.steps [data-done] .num{border-color:var(--accent);color:var(--accent);background:var(--tint)}
+.step-meta{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
 ol.do{padding-left:1.4em;margin:0 0 20px;max-width:62ch}.do li{padding-left:.3em;margin-bottom:12px}b{font-weight:600}
 .snag{color:var(--soft);font-size:15px}
 .box{background:var(--tint);border-radius:12px;padding:20px;margin:8px 0 24px}
@@ -48,9 +54,11 @@ pre.cmd{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
 details.more{margin:16px 0 24px;border:1px solid var(--line);border-radius:12px;padding:14px 18px}
 details.more summary{cursor:pointer;font-weight:500;list-style-position:outside}
 details.more[open] summary{margin-bottom:12px}
-.nav{display:flex;flex-wrap:wrap;gap:10px;margin-top:36px}
+.nav-wrap{margin-top:36px;padding-top:24px;border-top:1px solid var(--line)}
+.nav-prompt{font-size:15px;font-weight:500;color:var(--ink);margin:0 0 14px}
+.nav{display:flex;flex-wrap:wrap;gap:10px}
 #guide{border-top:1px solid var(--line)}
-@media(max-width:620px){.pick,.how,.facts{grid-template-columns:minmax(0,1fr)}.how{gap:18px}.steps button{font-size:13px}}
+@media(max-width:620px){.pick,.how,.facts{grid-template-columns:minmax(0,1fr)}.how{gap:18px}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.steps button{font-size:13px;padding:9px 10px}}
 </style></head><body>
 <header class="band top"><div class="in">
 <p class="eyebrow">Early preview · Looking for honest feedback</p>
@@ -89,6 +97,7 @@ details.more[open] summary{margin-bottom:12px}
 
 <section class="band" id="guide" hidden><div class="in">
 <ul class="steps" aria-label="Steps"></ul>
+<p class="step-meta" id="stepMeta"></p>
 
 <div data-step="setup"><h2 tabindex="-1">Add Broadsheet to <span class="app"></span></h2>
 <p data-kind="chat">Do this once on a computer with your personal account (work accounts often block custom add-ons).</p>
@@ -209,7 +218,7 @@ Utility — did this actually save you time over reading them directly?
 Long-term value — did you try a second check-in, and would you use this next week? Why or why not?
 Anything it got wrong or left out:</pre><button class="main" data-copy="notes">Copy questions</button></div>
 </div>
-<div class="nav"><button id="next" class="main"></button><button id="back">Back</button></div>
+<div class="nav-wrap"><p class="nav-prompt" id="navPrompt"></p><div class="nav"><button id="next" class="main"></button><button id="back">Back</button></div></div>
 </div></section>
 </main>
 <noscript><p class="band">This guide needs JavaScript to show the steps for your app. You can also use the <a href="https://github.com/naheed/broadsheet#install-broadsheet">install instructions on GitHub</a>.</p></noscript>
@@ -219,12 +228,18 @@ const APPS={claude:['Claude','Free or paid plan'],chatgpt:['ChatGPT','Plus, Pro,
 antigravity:['Antigravity','Desktop app (Free or Google AI Pro)'],'claude-code':['Claude Code','Terminal'],codex:['Codex','Terminal']};
 const CHAT=['claude','chatgpt','gemini'];
 const STEPS=[['setup','Set up'],['first','First issue'],['yours','Your sources'],['tell','Feedback']];
-const NEXT=["I've added it",'I got an issue','Give feedback'];
+const NEXT=['Continue to Step 2: First issue →','Continue to Step 3: Your sources →','Continue to Step 4: Feedback →'];
+const PROMPTS=[
+  'Step 1 of 4 complete? Next, run a 1-minute test prompt:',
+  'Got your first issue? Next, connect your own sources:',
+  'Tried your own sources? Last step — share quick feedback:',
+  "You've reached the last step (4 of 4)."
+];
 let app='',step=0,way='gmail';
 const card=id=>`<button id="pick-${id}" data-pick="${id}" aria-pressed="false">${APPS[id][0]}<small>${APPS[id][1]}</small></button>`;
 $('#apps').innerHTML=CHAT.map(card).join('');
 $('#agents').innerHTML=Object.keys(APPS).filter(a=>!CHAT.includes(a)).map(card).join('');
-$('.steps').innerHTML=STEPS.map((s,i)=>`<li><button id="step-${s[0]}" data-go="${i}">${s[1]}</button></li>`).join('');
+$('.steps').innerHTML=STEPS.map((s,i)=>`<li><button id="step-${s[0]}" data-go="${i}"><span class="num">${i+1}</span><span>${s[1]}</span></button></li>`).join('');
 const draw=()=>{
   $('#guide').hidden=!app;
   $$('[data-pick]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pick===app));
@@ -236,8 +251,15 @@ const draw=()=>{
   $$('[data-step]').forEach(e=>e.hidden=e.dataset.step!==STEPS[step][0]);
   $$('[data-way]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.way===way));
   $$('[data-from]').forEach(e=>e.hidden=e.dataset.from!==way);
-  $$('[data-go]').forEach((b,i)=>i===step?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'));
-  $('#next').hidden=step===3;$('#next').textContent=NEXT[step]||'';$('#back').textContent=step?'Back':'Change app';
+  $$('[data-go]').forEach((b,i)=>{
+    if(i===step)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');
+    if(i<step)b.setAttribute('data-done','true');else b.removeAttribute('data-done');
+    b.querySelector('.num').textContent=i<step?'✓':String(i+1);
+  });
+  $('#stepMeta').textContent=`Step ${step+1} of ${STEPS.length} · ${APPS[app][0]}`;
+  $('#navPrompt').textContent=PROMPTS[step]||'';
+  $('#next').hidden=step===3;$('#next').textContent=NEXT[step]||'';
+  $('#back').textContent=step?`← Back to Step ${step}`:'← Change AI app';
 };
 const go=(a,s,move=true)=>{app=a;step=s;draw();
   try{history.replaceState(null,'','#'+a+(s?'-'+STEPS[s][0]:''))}catch{}
