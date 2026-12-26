@@ -33,9 +33,10 @@ A story the reader has read comes back only when something important changed. St
 1. Pick the **3–5 most important original links** across the collected newsletters (official posts, research papers, earnings releases, laws, or first-hand reporting).
 2. Open the publisher's direct URL after following redirects and removing tracking parameters like `utm_*` to double-check concrete numbers—prices, test scores, dates, funding amounts, or vote counts.
 3. **Strict Source Rule**: Every number in `By the Numbers` or body text MUST be directly verifiable in a cited source. Drop any unchecked or guessed number instead of making it up.
-4. **URL Pass-Through Rule**: Copy every cited URL character-for-character from the gathered sources after removing tracking parameters. Never invent, guess, shorten, or alter a URL.
-5. **Primary vs. Relay Rule**: When a newsletter cites someone else's survey, filing, or study, name the original data source rather than crediting the newsletter that relayed it.
-6. **Publisher Care Paraphrase Rule**: Write in your own words. Never copy 12 or more consecutive words from a source outside an explicit, attributed `Pull Quote` (and never lift 25 or more consecutive words or link paywall-bypass sites).
+4. **URL Pass-Through & Deep-Link Rule**: Copy every cited URL character-for-character from the gathered sources after removing tracking parameters. Never invent, guess, shorten, or alter a URL, and **never fall back to a bare domain homepage** (like `https://example.com`) when a story can link directly to the newsletter's web post (*"View in browser"* / *"View this post on the web"* / blog permalink) or primary article/paper URL.
+5. **Original Email Link Fallback (Ephemeral)**: If a story comes from an email with no public web permalink (for example, an email-only newsletter or direct incident notice), include a clean webmail search link using subject keywords—such as `[Open in Gmail](https://mail.google.com/mail/u/0/#search/Subject+Keywords)`—never raw message IDs. Broadsheet keeps webmail links clickable in the rendered issue and automatically excludes them from `memory.db` and Firestore persistence.
+6. **Primary vs. Relay Rule**: When a newsletter cites someone else's survey, filing, or study, name the original data source rather than crediting the newsletter that relayed it.
+7. **Publisher Care Paraphrase Rule**: Write in your own words. Never copy 12 or more consecutive words from a source outside an explicit, attributed `Pull Quote` (and never lift 25 or more consecutive words or link paywall-bypass sites).
 
 ## 3. Merge Repeat Stories & Compare Writers
 

@@ -534,6 +534,163 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
         self.assertTrue(edited["editions"][0]["stories"][0].get("pull_quote"))
         self.assertTrue(edited["editions"][0]["stories"][0].get("deeper_html"))
 
+    def test_editor_preserves_is_deeper_hints_paragraphs_and_rejects_regression(self) -> None:
+        from core.editor import _prose_for_editor, call_gemini_editor
+        from ingest.markdown_adapter import ingest_markdown
+
+        md = """
+> **Editor's Note:** Verified test issue.
+
+## 1. Frontier Lab Updates Pricing
+
+**Beat**: TECHNOLOGY & AI
+
+**What's the TL;DR**
+Pricing held steady at $4 per million input tokens while context expanded to 1M tokens.
+
+**Why It Matters**
+Default production workloads to the smaller tier and promote only verified hard tasks.
+
+**Keep Reading Hint**: Effort tradeoffs & cache pricing
+
+**More Details**
+**Cache reads dropped sharply.** [Official Blog](https://example.org/posts/pricing-2026) confirms cache reads sit at $0.20 per million tokens.
+
+**Rivals split on thinking budgets.** Analysts warn always-on reasoning increases total billable output tokens.
+
+**Go Deeper Hint**: Enterprise SLAs & third-party benchmarks
+
+**Go Deeper**
+**Independent tests verified throughput.** Latency stayed flat across long prompts.
+
+**Sources**
+1. [Official Blog](https://example.org/posts/pricing-2026) — Primary
+2. [Benchmark Appendix](https://example.org/reports/benchmarks-2026) — Paper (Go Deeper)
+"""
+        raw_bundle = ingest_markdown(md, timestamp_iso="2026-12-26")
+        raw_st = raw_bundle["editions"][0]["stories"][0]
+        self.assertEqual(raw_st["keep_reading_hint"], "Effort tradeoffs & cache pricing")
+        self.assertEqual(raw_st["go_deeper_hint"], "Enterprise SLAs & third-party benchmarks")
+        self.assertTrue(any(lk["url"].endswith("/benchmarks-2026") and lk["is_deeper"] for lk in raw_st["links"]))
+
+        # _prose_for_editor preserves paragraphs and bold lead-ins while stripping inline URLs
+        prose = _prose_for_editor(raw_st["details_html"])
+        self.assertIn("**Cache reads dropped sharply.**", prose)
+        self.assertIn("\n\n**Rivals split on thinking budgets.**", prose)
+        self.assertNotIn("https://example.org/posts/pricing-2026", prose)
+
+        # Even if Gemini omits is_deeper and hints on return, call_gemini_editor restores them deterministically
+        def stripping_transport(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
+            inp = json.loads(payload["input"])
+            st = json.loads(json.dumps(inp["draft_stories"][0]))
+            self.assertEqual(st["keep_reading_hint"], "Effort tradeoffs & cache pricing")
+            self.assertEqual(st["go_deeper_hint"], "Enterprise SLAs & third-party benchmarks")
+            self.assertTrue(any(s["is_deeper"] for s in st["sources"]))
+            st["keep_reading_hint"] = ""
+            st["go_deeper_hint"] = ""
+            for s in st["sources"]:
+                s.pop("is_deeper", None)
+            return _make_interaction_response({"intro": "Tightened intro.", "stories": [st]})
+
+        edited, _ = call_gemini_editor(raw_bundle, transport_fn=stripping_transport)
+        ed_st = edited["editions"][0]["stories"][0]
+        self.assertEqual(ed_st["keep_reading_hint"], "Effort tradeoffs & cache pricing")
+        self.assertEqual(ed_st["go_deeper_hint"], "Enterprise SLAs & third-party benchmarks")
+        self.assertIn("<strong>Cache reads dropped sharply.</strong>", ed_st["details_html"])
+        self.assertIn("</p>\n<p>", ed_st["details_html"])
+        links_by_url = {lk["url"]: lk for lk in ed_st["links"]}
+        self.assertFalse(links_by_url["https://example.org/posts/pricing-2026"]["is_deeper"])
+        self.assertTrue(links_by_url["https://example.org/reports/benchmarks-2026"]["is_deeper"])
+
+        # Quality regression in edited output must fall back to raw_bundle
+        def regressing_transport(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
+            inp = json.loads(payload["input"])
+            st = json.loads(json.dumps(inp["draft_stories"][0]))
+            st["why_it_matters"] = "This game-changing seamless update will revolutionize the landscape."
+            return _make_interaction_response({"stories": [st]})
+
+        out_reg, rep_reg = maybe_edit_bundle(raw_bundle, mode="on", transport_fn=regressing_transport)
+        self.assertFalse(rep_reg["applied"])
+        self.assertEqual(rep_reg["status"], "fallback_quality_regression")
+        self.assertEqual(out_reg["editions"][0]["stories"][0]["headline"], raw_st["headline"])
+
+    def test_deep_source_lint_tracker_stripping_and_ephemeral_webmail_privacy(self) -> None:
+        from core.cloud_memory import (
+            FirestoreMemoryStore,
+            InMemoryFirestoreClient,
+            canonical_url_hash as cloud_url_hash,
+        )
+        from core.memory import TieredMemoryStore, canonical_url_hash as local_url_hash, mark_edition_seen
+        from core.urls import is_homepage_url, is_private_webmail_url, unwrap_url
+        import tempfile
+
+        # Newsletter tracker params stripped cleanly
+        tracked = "https://www.theinformation.com/articles/ai-signals?cio_link_id=abc123&hashed_user=deadbeef&utm_source=nl"
+        self.assertEqual(unwrap_url(tracked), "https://www.theinformation.com/articles/ai-signals")
+
+        # Homepage-only source links are flagged by lint_bundle
+        self.assertTrue(is_homepage_url("https://www.theinformation.com"))
+        self.assertTrue(is_homepage_url("https://www.theinformation.com/"))
+        self.assertFalse(is_homepage_url("https://blog.jaclynkonzelmann.com/p/what-survived-2026"))
+        self.assertFalse(is_homepage_url("https://mail.google.com/mail/u/0/#search/Springer+Nature"))
+
+        homepage_bundle = ingest_stories(
+            [
+                {
+                    "headline": "Newsletter Summarizes Enterprise AI Shift",
+                    "rubric": "MARKETS",
+                    "tldr": "ClickHouse neared $500M ARR as companies queried CRM tables from databases.",
+                    "why_it_matters": "Compare usage-priced lakehouse queries against per-seat SaaS agent fees.",
+                    "sources": [{"label": "The Information", "url": "https://www.theinformation.com", "role": "Reporting"}],
+                }
+            ],
+            timestamp_iso="2026-12-26",
+        )
+        lint = lint_bundle(homepage_bundle)
+        self.assertEqual(lint["homepage_only_source_count"], 1)
+        self.assertLess(lint["quality_score"], 100)
+        self.assertTrue(any("bare homepage" in w for w in lint["warnings"]))
+
+        # Ephemeral webmail search links stay clickable in rendered bundles, NEVER persisted in memory.db or Firestore
+        gmail_link = "https://mail.google.com/mail/u/0/#search/Springer+Nature+Cybersecurity"
+        self.assertTrue(is_private_webmail_url(gmail_link))
+        self.assertEqual(local_url_hash(gmail_link), "")
+        self.assertEqual(cloud_url_hash(gmail_link), "")
+
+        email_bundle = ingest_stories(
+            [
+                {
+                    "headline": "Publisher Takes Sites Offline After Incident",
+                    "rubric": "SECURITY & TRUST",
+                    "tldr": "Publisher suspended journal portals after a December 24 security incident.",
+                    "why_it_matters": "Mirror key PDFs locally rather than relying only on publisher DOIs.",
+                    "sources": [
+                        {"label": "Open in Gmail", "url": gmail_link, "role": "Primary"},
+                        {"label": "The Next Web", "url": "https://thenextweb.com/news/springer-nature-offline", "role": "Reporting"},
+                    ],
+                }
+            ],
+            timestamp_iso="2026-12-26",
+        )
+        # Clickable in rendered bundle
+        rendered_urls = [lk["url"] for lk in email_bundle["editions"][0]["stories"][0]["links"]]
+        self.assertIn(gmail_link, rendered_urls)
+        # Never persisted in local SQLite memory.db
+        with tempfile.TemporaryDirectory() as td:
+            db_path = Path(td) / "memory.db"
+            res = mark_edition_seen(email_bundle, memory_path=db_path)
+            self.assertEqual(res["urls_added"], 1)
+            with TieredMemoryStore(db_path) as mem:
+                rows = mem.conn.execute("SELECT canonical_url FROM seen_items").fetchall()
+                self.assertEqual([r[0] for r in rows], ["https://thenextweb.com/news/springer-nature-offline"])
+        # Never persisted in Firestore cloud memory
+        db = InMemoryFirestoreClient()
+        cmem = FirestoreMemoryStore(db)
+        cmem.commit_issue("uid_webmail_test", bundle=email_bundle)
+        saved_seen = db.list_docs("users/uid_webmail_test/seen_urls")
+        self.assertEqual(len(saved_seen), 1)
+        self.assertEqual(saved_seen[0][1]["canonical_url"], "https://thenextweb.com/news/springer-nature-offline")
+
 
 if __name__ == "__main__":
     unittest.main()

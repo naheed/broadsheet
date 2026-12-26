@@ -24,7 +24,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .sanitize import is_safe_http_url
-from .urls import publisher_from_url, unwrap_url
+from .urls import is_private_webmail_url, publisher_from_url, unwrap_url
 
 MEMORY_SCHEMA_VERSION = "2.0"
 DEFAULT_MEMORY_PATH = Path.home() / ".config" / "broadsheet" / "memory.db"
@@ -253,7 +253,7 @@ def _clean_source(raw: dict[str, Any]) -> dict[str, str] | None:
     if not raw_url or raw_url.lower().startswith(("javascript:", "data:", "vbscript:", "file:")):
         return None
     url = unwrap_url(raw_url)
-    if not is_safe_http_url(url):
+    if not is_safe_http_url(url) or is_private_webmail_url(url):
         return None
     label = _strip_html(str(raw.get("label") or ""))[:140]
     domain = _strip_html(str(raw.get("domain") or "")) or publisher_from_url(url)
@@ -280,7 +280,7 @@ def _clean_sources(entries: list[dict[str, Any]] | None) -> list[dict[str, str]]
 def canonical_url_hash(url: str) -> str:
     """Return a 16-hex SHA-256 hash of a canonicalized public URL (empty string if unsafe)."""
     cleaned = unwrap_url(str(url or ""))
-    if not is_safe_http_url(cleaned):
+    if not is_safe_http_url(cleaned) or is_private_webmail_url(cleaned):
         return ""
     return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:16]
 
@@ -849,7 +849,7 @@ class TieredMemoryStore:
         commit: bool = True,
     ) -> bool:
         cleaned = unwrap_url(str(url or ""))
-        if not is_safe_http_url(cleaned):
+        if not is_safe_http_url(cleaned) or is_private_webmail_url(cleaned):
             return False
         h = hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:16]
         fp = " ".join(sorted(_title_fingerprint(headline)))

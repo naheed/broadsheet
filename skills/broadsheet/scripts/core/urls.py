@@ -21,7 +21,29 @@ TRACKING_PARAMS = {
     "ref_src",
     "ref_url",
     "si",
+    "cio_link_id",
+    "hashed_user",
+    "mkt_tok",
+    "oly_enc_id",
+    "oly_anon_id",
+    "_hsenc",
+    "_hsmi",
+    "vero_id",
+    "vero_conv",
+    "s_cid",
 }
+
+PRIVATE_WEBMAIL_HOSTS = frozenset(
+    {
+        "mail.google.com",
+        "outlook.live.com",
+        "outlook.office.com",
+        "outlook.office365.com",
+        "mail.yahoo.com",
+        "mail.proton.me",
+        "mail.icloud.com",
+    }
+)
 
 
 def unwrap_url(url: str) -> str:
@@ -68,3 +90,26 @@ def publisher_from_url(url: str) -> str:
         return host or "source"
     except Exception:
         return "source"
+
+
+def is_private_webmail_url(url: str) -> bool:
+    """Return True for webmail client URLs (kept ephemeral in rendered issues, never persisted)."""
+    try:
+        parsed = urlparse((url or "").strip())
+        host = (parsed.hostname or "").lower()
+        return host in PRIVATE_WEBMAIL_HOSTS
+    except Exception:
+        return False
+
+
+def is_homepage_url(url: str) -> bool:
+    """Return True when an HTTP(S) URL points only to a bare domain root with no article path."""
+    try:
+        parsed = urlparse((url or "").strip())
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            return False
+        path = (parsed.path or "").strip()
+        return path in ("", "/") and not parsed.query and not parsed.fragment
+    except Exception:
+        return False
+
