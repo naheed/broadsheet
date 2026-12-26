@@ -3,10 +3,12 @@
 
 Supports two packaging modes:
   1. Default (local / Codex plugin ZIP): validates manifests, icons, docs, and skills.
-  2. Remote MCP submission ZIP (`--mcp-url https://mcp.yourdomain.com/mcp --demo-url https://...`):
+  2. Remote MCP submission ZIP (`--mcp-url https://broadsheet-mcp.cloud.run/mcp/v2 --demo-url https://...`):
      - Requires a valid HTTPS `--demo-url` (OpenAI remote directory requirement; pass
        `--allow-missing-demo` only for non-submission dry runs)
      - Generates `.mcp.json` pointing to your verified HTTPS Streamable HTTP MCP endpoint
+       (automatically emitting OAuth auth for `/mcp/v2` or `none` for legacy `/mcp`/`/mcp/v1`,
+       overridable via `--auth-type`)
      - Wires `"mcpServers": "./.mcp.json"` into `.codex-plugin/plugin.json` inside the ZIP
      - Embeds `extensions.com.openai.review` (5 positive + 3 negative test cases, tool
        annotation justifications, commerce declaration, demo recording URL) and
@@ -257,6 +259,16 @@ def _validate_review_test_cases(positive: list[dict], negative: list[dict]) -> N
                 raise RuntimeError(f"Negative test case #{idx} field '{key}' must be a non-empty string.")
 
 
+def _resolve_auth_type(mcp_url: str, auth_type: str = "auto") -> str:
+    mode = (auth_type or "auto").strip().lower()
+    if mode not in {"auto", "oauth", "none"}:
+        raise RuntimeError(f"--auth-type must be one of auto, oauth, none (got {auth_type!r})")
+    if mode != "auto":
+        return mode
+    path = urlparse(mcp_url).path.rstrip("/").lower()
+    return "oauth" if path.endswith("/mcp/v2") else "none"
+
+
 def build_zip(
     output_path: Path | None = None,
     *,
@@ -264,6 +276,7 @@ def build_zip(
     mcp_url: str | None = None,
     demo_url: str | None = None,
     allow_missing_demo: bool = False,
+    auth_type: str = "auto",
 ) -> Path:
     manifest = validate_codex_package(repo_root)
     version = manifest.get("version", "2.0.0")
@@ -282,6 +295,7 @@ def build_zip(
                 "(pass --allow-missing-demo only for local dry runs)."
             )
         clean_demo_url = _validate_https_url(demo_url, "--demo-url") if demo_url else None
+        resolved_auth = _resolve_auth_type(clean_mcp_url, auth_type)
         _validate_review_test_cases(POSITIVE_TEST_CASES, NEGATIVE_TEST_CASES)
 
         mcp_json_obj = {
@@ -290,7 +304,7 @@ def build_zip(
                     "url": clean_mcp_url,
                     "extensions": {
                         "com.openai": {
-                            "auth": {"type": "none"},
+                            "auth": {"type": resolved_auth},
                         }
                     },
                 }
@@ -308,17 +322,27 @@ def build_zip(
         }
         if clean_demo_url:
             review_block["demo_recording_url"] = clean_demo_url
+        if resolved_auth == "oauth":
+            release_notes = (
+                f"Broadsheet v{version}: OAuth 2.1 + PKCE authenticated Streamable HTTP MCP v2 server "
+                "with user-partitioned cloud reading memory, catch-up window tracking, Story Arc timelines, "
+                "persistent Save in the interactive 3-mode magazine viewer (brief, editorial, in-depth), "
+                "1-click export/delete and bidirectional local snapshot portability, DNS-pinned SSRF protection, "
+                "safe proxy-chain rate limiting, HTML/URL sanitization, and offline rendering."
+            )
+        else:
+            release_notes = (
+                f"Broadsheet v{version}: stateless multi-instance Streamable HTTP MCP server, "
+                "interactive 3-mode magazine viewer (brief, editorial, in-depth at ui://broadsheet/magazine-v2), "
+                "unified calm serif in-depth mode with Story Index, additive Go Deeper (Layer 3) support, "
+                "Story Arc badges, local SQLite FTS5 tiered reading memory (CLI/local MCP), DNS-pinned SSRF protection, "
+                "safe proxy-chain rate limiting, HTML/URL sanitization, and offline rendering."
+            )
         packaged_manifest["extensions"] = {
             "com.openai": {
                 "review": review_block,
                 "publication": {
-                    "release_notes": (
-                        f"Broadsheet v{version}: stateless multi-instance Streamable HTTP MCP server, "
-                        "interactive 3-mode magazine viewer (brief, editorial, in-depth at ui://broadsheet/magazine-v2), "
-                        "unified calm serif in-depth mode with Story Index, additive Go Deeper (Layer 3) support, "
-                        "Story Arc badges, local SQLite FTS5 tiered reading memory (CLI/local MCP), DNS-pinned SSRF protection, "
-                        "safe proxy-chain rate limiting, HTML/URL sanitization, and offline rendering."
-                    )
+                    "release_notes": release_notes,
                 },
             }
         }
@@ -358,8 +382,17 @@ def build_zip(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build validated OpenAI Plugin Directory ZIP archive.")
     parser.add_argument("output", nargs="?", help="Optional output ZIP path.")
-    parser.add_argument("--mcp-url", help="Public HTTPS Streamable HTTP MCP endpoint (e.g. https://broadsheet-mcp.cloud.run/mcp).")
+    parser.add_argument(
+        "--mcp-url",
+        help="Public HTTPS Streamable HTTP MCP endpoint (e.g. https://broadsheet-mcp.cloud.run/mcp/v2).",
+    )
     parser.add_argument("--demo-url", help="Public HTTPS walkthrough demo video URL (required with --mcp-url).")
+    parser.add_argument(
+        "--auth-type",
+        choices=("auto", "oauth", "none"),
+        default="auto",
+        help="Auth type written to .mcp.json (default: auto -> 'oauth' for /mcp/v2, 'none' for legacy /mcp or /mcp/v1).",
+    )
     parser.add_argument(
         "--allow-missing-demo",
         action="store_true",
@@ -371,6 +404,7 @@ def main(argv: list[str] | None = None) -> int:
         mcp_url=args.mcp_url,
         demo_url=args.demo_url,
         allow_missing_demo=args.allow_missing_demo,
+        auth_type=args.auth_type,
     )
     return 0
 
