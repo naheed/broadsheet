@@ -1,0 +1,44 @@
+{
+  "id": "biotech",
+  "title": "Biotech & Life Sciences",
+  "description": "FDA announcements, preprints, genomics institutes, and peer-reviewed biology journals.",
+  "default_reader_lens": "Biotech & Life Sciences Lens",
+  "feeds": [
+    {
+      "name": "U.S. FDA Press Announcements",
+      "url": "https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/press-releases/rss.xml",
+      "kind": "primary",
+      "notes": "Official drug approvals, clinical safety alerts, and regulatory milestones."
+    },
+    {
+      "name": "bioRxiv Recent Preprints",
+      "url": "https://connect.biorxiv.org/biorxiv_xml.php?subject=all",
+      "kind": "primary",
+      "notes": "New open-access life sciences preprints directly from research labs."
+    },
+    {
+      "name": "Broad Institute News",
+      "url": "https://www.broadinstitute.org/rss.xml",
+      "kind": "primary",
+      "notes": "Genomics, CRISPR, and computational biology updates from Broad Institute."
+    },
+    {
+      "name": "MIT News — Biology",
+      "url": "https://news.mit.edu/topic/mitbiology-rss.xml",
+      "kind": "primary",
+      "notes": "Primary biomedical and biological engineering research from MIT."
+    },
+    {
+      "name": "PLOS Biology",
+      "url": "https://journals.plos.org/plosbiology/feed/atom",
+      "kind": "primary",
+      "notes": "Open-access peer-reviewed discoveries across molecular and cellular biology."
+    },
+    {
+      "name": "Science Advances",
+      "url": "https://www.science.org/action/showFeed?type=etoc&feed=rss&jc=sciadv",
+      "kind": "primary",
+      "notes": "Open-access AAAS journal covering translational medicine and bioengineering."
+    }
+  ]
+}

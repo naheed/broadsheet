@@ -1,0 +1,38 @@
+{
+  "id": "markets-macro",
+  "title": "Markets & Macro",
+  "description": "Primary central bank policy releases, regional Fed research, and macroeconomic data.",
+  "default_reader_lens": "Executive & Macro Strategy Lens",
+  "feeds": [
+    {
+      "name": "FRED Blog (Federal Reserve Bank of St. Louis)",
+      "url": "https://fredblog.stlouisfed.org/feed/",
+      "kind": "primary",
+      "notes": "Chart-backed U.S. macroeconomic data briefs from St. Louis Fed economists."
+    },
+    {
+      "name": "Liberty Street Economics (New York Fed)",
+      "url": "https://libertystreeteconomics.newyorkfed.org/feed/",
+      "kind": "primary",
+      "notes": "Research notes on inflation, credit markets, and financial stability from NY Fed staff."
+    },
+    {
+      "name": "European Central Bank Press Releases",
+      "url": "https://www.ecb.europa.eu/rss/press.html",
+      "kind": "primary",
+      "notes": "Official Eurozone monetary policy decisions and supervisory notices."
+    },
+    {
+      "name": "The ECB Blog",
+      "url": "https://www.ecb.europa.eu/rss/blog.html",
+      "kind": "primary",
+      "notes": "Direct policy and macro analysis from European Central Bank leadership."
+    },
+    {
+      "name": "Bank of Canada Press Releases",
+      "url": "https://www.bankofcanada.ca/content_type/press-releases/feed/",
+      "kind": "primary",
+      "notes": "Official interest rate announcements and monetary policy reports."
+    }
+  ]
+}
