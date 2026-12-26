@@ -56,6 +56,7 @@ from core.editor import (  # noqa: E402
     resolve_editor_model,
     resolve_editor_timeout,
 )
+from core.go_deeper import run_go_deeper  # noqa: E402
 from core.net import URLSecurityError, safe_fetch_text, validate_public_url  # noqa: E402
 from core.oauth import BroadsheetOAuthServer, OAuthError  # noqa: E402
 from core.profile import (  # noqa: E402
@@ -1402,6 +1403,63 @@ class BroadsheetMCPServer:
                         },
                     },
                     {
+                        "name": "broadsheet_go_deeper",
+                        "description": (
+                            "Run a fast inline deep dive on a Broadsheet story: checks primary source URLs, "
+                            "recalls past Story Arc context, and (when configured) runs grounded web search "
+                            "to return a concise, cited briefing directly into the reader UI."
+                        ),
+                        "annotations": {
+                            "title": "Go Deeper on Story",
+                            "readOnlyHint": True,
+                            "destructiveHint": False,
+                            "idempotentHint": True,
+                            "openWorldHint": True,
+                        },
+                        "_meta": {
+                            "ui": {
+                                "visibility": ["model", "app"],
+                            }
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "headline": {
+                                    "type": "string",
+                                    "description": "Story headline to research.",
+                                },
+                                "urls": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                    "maxItems": 5,
+                                    "description": "Primary or cited source URLs from the story.",
+                                },
+                                "summary": {
+                                    "type": "string",
+                                    "description": "Summary already shown to the reader (to avoid repeating it).",
+                                },
+                                "question": {
+                                    "type": "string",
+                                    "description": "Optional specific question or angle to check.",
+                                },
+                                "arc_title": {"type": "string"},
+                                "arc_id": {"type": "string"},
+                            },
+                            "required": ["headline"],
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "deeper_html": {"type": "string"},
+                                "links": {"type": "array", "items": {"type": "object"}},
+                                "cached": {"type": "boolean"},
+                                "mode": {"type": "string"},
+                            },
+                            "required": ["deeper_html", "links", "cached", "mode"],
+                        },
+                    },
+                    {
                         "name": "broadsheet_recall",
                         "description": (
                             "Search the signed-in reader's saved stories and Story Arcs, or export a portable "
@@ -1553,7 +1611,12 @@ class BroadsheetMCPServer:
                 ]
             )
             if auth_scopes is not None:
-                read_only_tools = {"broadsheet_catchup_state", "broadsheet_filter_digested", "broadsheet_recall"}
+                read_only_tools = {
+                    "broadsheet_catchup_state",
+                    "broadsheet_filter_digested",
+                    "broadsheet_go_deeper",
+                    "broadsheet_recall",
+                }
                 write_only_tools = {
                     "broadsheet_commit_issue",
                     "broadsheet_save_dispatch",
@@ -2193,6 +2256,7 @@ class BroadsheetMCPServer:
             "broadsheet_filter_digested",
             "broadsheet_commit_issue",
             "broadsheet_save_dispatch",
+            "broadsheet_go_deeper",
             "broadsheet_recall",
             "broadsheet_import_snapshot",
             "broadsheet_delete_my_data",
@@ -2266,6 +2330,50 @@ class BroadsheetMCPServer:
                     arc_title=str(args.get("arc_title") or ""),
                 )
                 return {"saved": record}
+
+            if name == "broadsheet_go_deeper":
+                self._require_scope(auth_scopes, "broadsheet:read", name)
+                headline = str(args.get("headline") or "").strip()
+                if not headline:
+                    raise ValueError("'headline' must be a non-empty string.")
+                raw_urls = args.get("urls")
+                urls = [str(u) for u in raw_urls] if isinstance(raw_urls, list) else []
+                arc_title = str(args.get("arc_title") or "").strip()
+                arc_id = str(args.get("arc_id") or "").strip()
+                arc_milestones: list[dict[str, Any]] = []
+                if arc_title or arc_id:
+                    try:
+                        recalled = self.cloud_memory.recall(
+                            auth_uid,
+                            query=arc_title or arc_id,
+                            kind="arcs",
+                            limit=3,
+                        )
+                        for arc_item in recalled.get("arcs") or []:
+                            if not isinstance(arc_item, dict):
+                                continue
+                            if (
+                                (arc_id and str(arc_item.get("arc_id") or "") == arc_id)
+                                or (
+                                    arc_title
+                                    and str(arc_item.get("title") or "").strip().lower()
+                                    == arc_title.lower()
+                                )
+                            ):
+                                raw_ms = arc_item.get("milestones")
+                                if isinstance(raw_ms, list):
+                                    arc_milestones = [m for m in raw_ms if isinstance(m, dict)]
+                                break
+                    except Exception:
+                        arc_milestones = []
+                return run_go_deeper(
+                    headline=headline,
+                    urls=urls,
+                    summary=str(args.get("summary") or ""),
+                    question=str(args.get("question") or ""),
+                    arc_title=arc_title,
+                    arc_milestones=arc_milestones,
+                )
 
             if name == "broadsheet_recall":
                 self._require_scope(auth_scopes, "broadsheet:read", name)

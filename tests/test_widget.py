@@ -993,6 +993,91 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         finally:
             page.close()
 
+    def test_v2_account_linked_inline_go_deeper_calls_host_tool_and_renders_inline(self) -> None:
+        """Verify 1-click inline Go deeper calls broadsheet_go_deeper and renders result inline (zero copy-paste)."""
+        from unittest.mock import patch
+        from core.go_deeper import clear_cache, run_go_deeper
+
+        clear_cache()
+        fake_html = (
+            "<html><head><title>EPA Aviation Study</title></head><body>"
+            "<p>Lifecycle analysis across 14 crop pathways shows land-use change dominates net aviation emissions over a 20-year horizon.</p>"
+            "</body></html>"
+        )
+        with patch("core.go_deeper.safe_fetch_text", return_value=fake_html), patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+            r1 = run_go_deeper(
+                headline="Jet fuel made from crops may not help the climate",
+                urls=["https://example.org/epa-study", "javascript:alert(1)"],
+                arc_title="Sustainable Aviation Fuel",
+                arc_milestones=[{"date": "Dec 18", "text": "Airlines lobbied for 45Z tax-credit extensions."}],
+            )
+            self.assertFalse(r1["cached"])
+            self.assertEqual(r1["mode"], "primary_source")
+            self.assertIn("land-use change", r1["deeper_html"])
+            self.assertIn("45Z tax-credit", r1["deeper_html"])
+            self.assertEqual(len(r1["links"]), 1)
+            self.assertEqual(r1["links"][0]["url"], "https://example.org/epa-study")
+
+            # Second identical call hits TTL cache immediately
+            r2 = run_go_deeper(
+                headline="Jet fuel made from crops may not help the climate",
+                urls=["https://example.org/epa-study"],
+                arc_title="Sustainable Aviation Fuel",
+                arc_milestones=[{"date": "Dec 18", "text": "Airlines lobbied for 45Z tax-credit extensions."}],
+            )
+            self.assertTrue(r2["cached"])
+
+        # Playwright end-to-end test in magazine.html with account_linked=True
+        live_bundle = self._rich_bundle()
+        live_bundle["editions"][0]["stories"][0]["deeper_html"] = ""
+        page, errors = self._open_widget(
+            {
+                "structuredContent": {
+                    "theme": "editorial",
+                    "account_linked": True,
+                    "bundle": live_bundle,
+                }
+            },
+            width=700,
+            bridge="openai",
+        )
+        try:
+            self.assertEqual(errors, [])
+            s1 = page.locator("#story-1")
+            s1.locator(".bs-details-toggle").click()
+            deeper_btn = s1.locator("[data-deeper-fetch]")
+            self.assertEqual(deeper_btn.count(), 1)
+            self.assertEqual(page.locator("textarea.prompt-box").count(), 0)
+
+            page.evaluate(
+                """() => {
+                    window.__deeperCalls = [];
+                    window.openai = window.openai || {};
+                    window.openai.callTool = (name, args) => {
+                        window.__deeperCalls.push({ name, args });
+                        return Promise.resolve({
+                            structuredContent: {
+                                deeper_html: "<p>Primary benchmark confirms 3.2x throughput gain on H200 clusters.</p>",
+                                links: [
+                                    { index: 1, label: "Benchmark Paper", url: "https://example.org/bench", domain: "example.org", role: "Primary", is_deeper: true }
+                                ],
+                                cached: false,
+                                mode: "grounded_search"
+                            }
+                        });
+                    };
+                }"""
+            )
+            deeper_btn.click()
+            page.wait_for_function("() => window.__deeperCalls && window.__deeperCalls.length === 1")
+            calls = page.evaluate("() => window.__deeperCalls")
+            self.assertEqual(calls[0]["name"], "broadsheet_go_deeper")
+            self.assertTrue(bool(calls[0]["args"]["headline"]))
+            self.assertIn("3.2x throughput gain", s1.locator(".bs-deeper-wrap").inner_text())
+            self.assertIn("Benchmark Paper", s1.locator(".bs-deeper-wrap").inner_text())
+        finally:
+            page.close()
+
 
 if __name__ == "__main__":
     unittest.main()
