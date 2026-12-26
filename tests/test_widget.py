@@ -695,7 +695,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 self.assertEqual(page.locator("#way-links").get_attribute("aria-pressed"), "true")
                 self.assertTrue(page.locator('[data-from="links"]').is_visible())
 
-                # Accessible tooltip opens on focus without horizontal overflow
+                # Accessible tooltip opens on focus/hover without overflow and dismisses on Escape
                 self.assertNotIn("·", page.locator("header .eyebrow").inner_text())
                 tip_btn = page.locator(".tip-btn").first
                 tip_btn.focus()
@@ -703,6 +703,16 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 self.assertFalse(
                     page.evaluate("document.documentElement.scrollWidth > window.innerWidth"),
                     f"{label}: horizontal overflow when tooltip is open",
+                )
+                page.keyboard.press("Escape")
+                self.assertFalse(page.locator("#tip-cost").is_visible(), f"{label}: Escape should dismiss focused tooltip")
+
+                tip_btn.hover()
+                self.assertTrue(page.locator("#tip-cost").is_visible(), f"{label}: tooltip should open on hover")
+                page.keyboard.press("Escape")
+                self.assertFalse(
+                    page.locator("#tip-cost").is_visible(),
+                    f"{label}: Escape should dismiss hovered tooltip without moving pointer",
                 )
 
                 self.assertEqual(errors, [], f"{label}: JS page errors: {errors}")
