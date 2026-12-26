@@ -39,11 +39,22 @@ PRIVATE_WEBMAIL_HOSTS = frozenset(
         "outlook.live.com",
         "outlook.office.com",
         "outlook.office365.com",
+        "outlook.cloud.microsoft",
         "mail.yahoo.com",
         "mail.proton.me",
         "mail.icloud.com",
     }
 )
+
+# Mailchimp archive pages put the subscriber's ID in `e`. Other sites use `e` for real content.
+_MAILCHIMP_ARCHIVE_HOSTS = ("mailchi.mp", "campaign-archive.com")
+
+
+def _is_subscriber_param(host: str, key: str, value: str) -> bool:
+    """Return True for "View in browser" params that identify or sign in one subscriber."""
+    if key == "token" and value.startswith("eyJ"):  # A signed JWT, such as Substack's
+        return True
+    return key == "e" and any(host == h or host.endswith("." + h) for h in _MAILCHIMP_ARCHIVE_HOSTS)
 
 
 def unwrap_url(url: str) -> str:
@@ -69,10 +80,12 @@ def unwrap_url(url: str) -> str:
         if parsed.scheme and parsed.scheme.lower() not in ("http", "https"):
             return ""
         if parsed.query:
+            host = (parsed.hostname or "").lower()
             kept = [
                 (k, v)
                 for k, v in parse_qsl(parsed.query, keep_blank_values=True)
                 if k.lower() not in TRACKING_PARAMS and not k.lower().startswith("utm_")
+                and not _is_subscriber_param(host, k.lower(), v)
             ]
             u = urlunparse(parsed._replace(query=urlencode(kept, doseq=True)))
     except Exception:
@@ -112,4 +125,3 @@ def is_homepage_url(url: str) -> bool:
         return path in ("", "/") and not parsed.query and not parsed.fragment
     except Exception:
         return False
-

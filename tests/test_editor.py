@@ -631,7 +631,7 @@ Default production workloads to the smaller tier and promote only verified hard 
         # Homepage-only source links are flagged by lint_bundle
         self.assertTrue(is_homepage_url("https://www.theinformation.com"))
         self.assertTrue(is_homepage_url("https://www.theinformation.com/"))
-        self.assertFalse(is_homepage_url("https://blog.jaclynkonzelmann.com/p/what-survived-2026"))
+        self.assertFalse(is_homepage_url("https://blog.example.com/p/what-survived-2026"))
         self.assertFalse(is_homepage_url("https://mail.google.com/mail/u/0/#search/Springer+Nature"))
 
         homepage_bundle = ingest_stories(
@@ -690,6 +690,97 @@ Default production workloads to the smaller tier and promote only verified hard 
         saved_seen = db.list_docs("users/uid_webmail_test/seen_urls")
         self.assertEqual(len(saved_seen), 1)
         self.assertEqual(saved_seen[0][1]["canonical_url"], "https://thenextweb.com/news/springer-nature-offline")
+
+    def test_webmail_links_never_reach_gemini_or_go_deeper(self) -> None:
+        from unittest import mock
+
+        from core import go_deeper
+
+        gmail_link = "https://mail.google.com/mail/u/0/#search/Secret+Offer"
+        story = {
+            "headline": "Publisher Takes Sites Offline",
+            "tldr": "The publisher suspended its journal portals.",
+            "why_it_matters": "Save the papers you need.",
+            "more_details": f"The notice went out by email. See {gmail_link} for the text.",
+            "sources": [{"label": "Open in Gmail", "url": gmail_link, "role": "Primary"}],
+        }
+        bundle = ingest_stories([story], timestamp_iso="2026-12-26")
+        sent: list[str] = []
+
+        def echo(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
+            sent.append(json.dumps(payload))
+            return _make_interaction_response({"stories": json.loads(payload["input"])["draft_stories"]})
+
+        out, report = maybe_edit_bundle(bundle, mode="on", transport_fn=echo)
+        self.assertEqual(report["status"], "applied")
+        self.assertNotIn("mail.google.com", sent[0])
+        self.assertNotIn("Secret", sent[0])
+        self.assertEqual([lk["url"] for lk in out["editions"][0]["stories"][0]["links"]], [gmail_link])
+        self.assertNotIn("original-email.invalid", json.dumps(out))
+
+        def invent(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
+            st = json.loads(payload["input"])["draft_stories"][0]
+            st["sources"][0]["url"] = "https://original-email.invalid/9"
+            return _make_interaction_response({"stories": [st]})
+
+        _, report = maybe_edit_bundle(bundle, mode="on", transport_fn=invent)
+        self.assertEqual(report["status"], "fallback_guardrail")
+
+        with mock.patch.object(go_deeper, "safe_fetch_text") as fetch, mock.patch.dict(
+            "os.environ", {"GEMINI_API_KEY": ""}
+        ):
+            res = go_deeper.run_go_deeper(headline="Webmail only story", urls=[gmail_link])
+        fetch.assert_not_called()
+        self.assertEqual(res["links"], [])
+
+    def test_editor_hints_are_number_checked_and_follow_their_story(self) -> None:
+        from core.editor import call_gemini_editor
+
+        def story(name: str) -> dict[str, Any]:
+            return {
+                "headline": f"{name} opens a new office",
+                "tldr": f"{name} opened an office in the city.",
+                "why_it_matters": "Check the hiring page.",
+                "more_details": "The team will move in the spring.",
+                "keep_reading_hint": f"{name} hint",
+            }
+
+        bundle = ingest_stories([story("Alpha"), story("Beta")], timestamp_iso="2026-12-26")
+
+        def reorder(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
+            stories = json.loads(payload["input"])["draft_stories"][::-1]
+            for st in stories:
+                st["keep_reading_hint"] = ""
+            return _make_interaction_response({"stories": stories})
+
+        edited, _ = call_gemini_editor(bundle, transport_fn=reorder)
+        for st in edited["editions"][0]["stories"]:
+            self.assertEqual(st["keep_reading_hint"], f"{st['headline'].split()[0]} hint")
+
+        for field in ("keep_reading_hint", "go_deeper_hint"):
+
+            def invent(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
+                stories = json.loads(payload["input"])["draft_stories"]
+                stories[0][field] = "Revenue reached $45 billion"
+                return _make_interaction_response({"stories": stories})
+
+            _, report = maybe_edit_bundle(bundle, mode="on", transport_fn=invent)
+            self.assertEqual(report["status"], "fallback_guardrail", field)
+
+    def test_view_in_browser_links_drop_subscriber_tokens(self) -> None:
+        from core.urls import unwrap_url
+
+        self.assertEqual(
+            unwrap_url("https://news.example.com/p/post?token=eyJhbGciOi.abc.def&page=2"),
+            "https://news.example.com/p/post?page=2",
+        )
+        self.assertEqual(unwrap_url("https://mailchi.mp/abc/issue?e=9f8e7d"), "https://mailchi.mp/abc/issue")
+        self.assertEqual(
+            unwrap_url("https://us1.campaign-archive.com/?u=abc&id=def&e=9f8e7d"),
+            "https://us1.campaign-archive.com/?u=abc&id=def",
+        )
+        for kept in ("https://example.com/a?token=btc", "https://example.com/a?e=5"):
+            self.assertEqual(unwrap_url(kept), kept)
 
 
 if __name__ == "__main__":

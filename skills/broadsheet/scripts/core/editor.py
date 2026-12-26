@@ -29,7 +29,7 @@ from core.schema import (
     slugify_arc_id,
 )
 from core.sanitize import is_safe_http_url
-from core.urls import is_homepage_url, unwrap_url
+from core.urls import is_homepage_url, is_private_webmail_url, unwrap_url
 from ingest.markdown_adapter import ingest_markdown
 
 DEFAULT_EDITOR_MODEL = "gemini-helium"
@@ -247,7 +247,7 @@ def build_editorial_contract(
             "Keep 3 to 6 highest-signal stories; skip promos, sponsorship blurbs, and routine product noise.",
             "Write plain, concrete sentences with zero hype filler (never use 'game-changing', 'revolutionize', 'delve', 'seamless', or 'landscape').",
             "Keep `tldr` to 2 crisp factual sentences (<= 45 words); make `why_it_matters` specific to the reader's lens; put ONLY new specifics in `more_details` without repeating `tldr`.",
-            "Include at least one verified deep HTTP(S) source URL per story—the exact newsletter web post ('View in browser' / blog permalink) and/or primary article or paper URL—never a bare domain homepage. For email-only items with no public web post, include an ephemeral webmail search link (for example https://mail.google.com/mail/u/0/#search/<subject-keywords>, never raw message IDs) so the reader can open the original email.",
+            "Include at least one verified deep HTTP(S) source URL per story—the exact newsletter web post ('View in browser' / blog permalink) and/or primary article or paper URL—never a bare domain homepage. For a Gmail newsletter with no public web post, link a Gmail search instead (https://mail.google.com/mail/u/0/#search/<subject-keywords>), never a raw message ID.",
             "If a story continues an active Story Arc from `hot_roster`, set matching `arc` title and `arc_id` plus a 1-sentence `delta`.",
         ],
         "active_arcs": roster_hint,
@@ -617,6 +617,8 @@ def _collect_bundle_urls_and_numbers(
                 str(st.get("deeper_md") or st.get("deeper_html") or ""),
                 str(st.get("pull_quote") or ""),
                 str(st.get("delta") or ""),
+                str(st.get("keep_reading_hint") or ""),
+                str(st.get("go_deeper_hint") or ""),
             ]
             for s in st.get("stats") or []:
                 if isinstance(s, dict):
@@ -810,6 +812,44 @@ def _bundle_to_editor_payload(
     }
 
 
+_WEBMAIL_PLACEHOLDER_RE = re.compile(r"https://original-email\.invalid/(\d+)")
+
+
+def _map_strings(value: Any, fn: Callable[[str], str]) -> Any:
+    if isinstance(value, str):
+        return fn(value)
+    if isinstance(value, list):
+        return [_map_strings(v, fn) for v in value]
+    if isinstance(value, dict):
+        return {k: _map_strings(v, fn) for k, v in value.items()}
+    return value
+
+
+def _mask_webmail_urls(payload: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Swap private webmail links for placeholders so they are never sent to Gemini."""
+    originals: list[str] = []
+
+    def _swap(match: re.Match[str]) -> str:
+        url = match.group(0)
+        if not is_private_webmail_url(url):
+            return url
+        if url not in originals:
+            originals.append(url)
+        return f"https://original-email.invalid/{originals.index(url) + 1}"
+
+    return _map_strings(payload, lambda s: _INLINE_URL_RE.sub(_swap, s)), originals
+
+
+def _unmask_webmail_urls(payload: dict[str, Any], originals: list[str]) -> dict[str, Any]:
+    """Restore the links hidden by `_mask_webmail_urls`. Unknown placeholders stay, so the guardrail rejects them."""
+
+    def _restore(match: re.Match[str]) -> str:
+        idx = int(match.group(1))
+        return originals[idx - 1] if 1 <= idx <= len(originals) else match.group(0)
+
+    return _map_strings(payload, lambda s: _WEBMAIL_PLACEHOLDER_RE.sub(_restore, s))
+
+
 def _default_gemini_transport(
     payload: dict[str, Any],
     *,
@@ -870,7 +910,9 @@ def call_gemini_editor(
         raise ValueError("GEMINI_API_KEY is not configured.")
     eff_model = resolve_editor_model(model)
     eff_timeout = resolve_editor_timeout(timeout_s)
-    editor_input = _bundle_to_editor_payload(raw_bundle, reader_lens=reader_lens, hot_roster=hot_roster)
+    editor_input, webmail_urls = _mask_webmail_urls(
+        _bundle_to_editor_payload(raw_bundle, reader_lens=reader_lens, hot_roster=hot_roster)
+    )
 
     request_body: dict[str, Any] = {
         "model": eff_model,
@@ -893,7 +935,7 @@ def call_gemini_editor(
     resp = transport(request_body, api_key=eff_key, timeout_s=eff_timeout)
     latency_ms = int(round((time.monotonic() - t0) * 1000))
 
-    edited_obj = _extract_interaction_json(resp)
+    edited_obj = _unmask_webmail_urls(_extract_interaction_json(resp), webmail_urls)
     edited_stories = edited_obj.get("stories")
     if not isinstance(edited_stories, list) or not edited_stories:
         raise ValueError("Gemini editor returned empty stories list.")
@@ -932,7 +974,7 @@ def call_gemini_editor(
     exclusive_deeper_urls = raw_deeper_urls - raw_base_urls
 
     sanitized_edited_stories: list[dict[str, Any]] = []
-    for idx, st in enumerate(edited_stories):
+    for st in edited_stories:
         if not isinstance(st, dict):
             continue
         st_copy = dict(st)
@@ -955,9 +997,7 @@ def call_gemini_editor(
             uk = _norm_url_key(str(src_copy.get("url") or ""))
             if uk:
                 edited_urls.add(uk)
-                if uk in exclusive_deeper_urls and "is_deeper" not in src_copy:
-                    src_copy["is_deeper"] = True
-                elif uk in exclusive_deeper_urls and not src_copy.get("is_deeper"):
+                if uk in exclusive_deeper_urls:
                     src_copy["is_deeper"] = True
             clean_srcs.append(src_copy)
         if clean_srcs:
@@ -971,8 +1011,13 @@ def call_gemini_editor(
             if ov > best_overlap:
                 best_overlap = ov
                 matched_raw = r_st
-        if matched_raw is None and len(edited_stories) == len(raw_stories_list) and idx < len(raw_stories_list):
-            matched_raw = raw_stories_list[idx]
+        if matched_raw is None:
+            # Never match by position: Gemini can reorder stories.
+            headline_key = _plain_text(str(st_copy.get("headline") or "")).casefold()
+            matched_raw = next(
+                (r for r in raw_stories_list if _plain_text(str(r.get("headline") or "")).casefold() == headline_key),
+                None,
+            )
         if matched_raw is not None:
             if not str(st_copy.get("keep_reading_hint") or "").strip():
                 raw_kr = str(matched_raw.get("keep_reading_hint") or "").strip()

@@ -26,6 +26,7 @@ from typing import Any
 
 from .net import safe_fetch_text
 from .sanitize import is_safe_http_url, sanitize_html_fragment
+from .urls import is_private_webmail_url
 
 _CACHE_LOCK = threading.Lock()
 _CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -276,7 +277,8 @@ def run_go_deeper(
     seen_in: set[str] = set()
     for u in (urls or [])[:5]:
         u_str = str(u or "").strip()
-        if u_str and is_safe_http_url(u_str) and u_str not in seen_in:
+        # A webmail link is private and only ever returns a sign-in page to the server.
+        if u_str and is_safe_http_url(u_str) and not is_private_webmail_url(u_str) and u_str not in seen_in:
             seen_in.add(u_str)
             clean_urls.append(u_str)
         if len(clean_urls) >= 3:
