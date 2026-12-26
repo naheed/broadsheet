@@ -6,11 +6,11 @@
 
 # Meet Broadsheet: understand what changed without clearing your inbox
 
-**Broadsheet turns the newsletters and blogs you follow into one short issue. It links to the original sources and remembers what you've read.**
+**Broadsheet turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant. It links to the original sources and remembers what you've read.**
 
 Some people follow 20 to 50 newsletters, blogs, and research feeds. By Wednesday, half of them sit unread. Many of the unread ones cover the same few announcements.
 
-Broadsheet runs inside the AI assistant you already use. Check in after one day or five. You see what changed, where each fact came from, and how today's news fits the longer story.
+Check in after one day or five. You see what changed, where each fact came from, and how today's news fits the longer story.
 
 ## What you get in every issue
 

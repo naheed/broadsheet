@@ -12,7 +12,7 @@
   </p>
 </div>
 
-Broadsheet turns the newsletters, blogs, and feeds you follow into one short issue. It runs inside your AI assistant.
+Broadsheet turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant.
 
 When you check in, your assistant gathers what arrived since your last visit and merges repeat coverage into one story. Each story links to its original sources.
 
