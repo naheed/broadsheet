@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 import unittest
 from pathlib import Path
@@ -80,27 +79,65 @@ class TestStarterTopicPacks(unittest.TestCase):
                 f"Pack {pack_id} should predominantly contain primary sources",
             )
 
-    @unittest.skipUnless(
-        os.environ.get("BROADSHEET_LIVE_PACK_TESTS") == "1",
-        "Set BROADSHEET_LIVE_PACK_TESTS=1 to run live network RSS verification.",
-    )
-    def test_live_packs_parse_and_build_five_plus_stories(self) -> None:
+    def test_each_pack_builds_five_plus_stories_via_ingest_rss(self) -> None:
+        from unittest.mock import patch
         from ingest.rss_adapter import ingest_rss
 
         for pack_id in EXPECTED_PACK_IDS:
             pack_data = json.loads((PACKS_DIR / f"{pack_id}.json").read_text(encoding="utf-8"))
             urls = [f["url"] for f in pack_data["feeds"]]
-            bundle = ingest_rss(
-                urls,
-                max_stories=8,
-                since_hours=24 * 30,
-                reader_lens=pack_data["default_reader_lens"],
-                allow_local_files=False,
-            )
+
+            def fake_fetch(url: str, **_kwargs: object) -> str:
+                import html
+
+                idx = urls.index(url) + 1
+                link = html.escape(f"https://example.org/{pack_id}/post-{idx}")
+                return (
+                    f'<?xml version="1.0" encoding="UTF-8"?>'
+                    f'<rss version="2.0"><channel><title>{pack_id} Feed {idx}</title>'
+                    f"<item><title>{pack_id} Primary Update {idx}</title>"
+                    f"<link>{link}</link>"
+                    f"<pubDate>Fri, 25 Dec 2026 12:00:00 GMT</pubDate>"
+                    f"<description>Primary update {idx} from {pack_id} covering concrete findings.</description>"
+                    f"</item></channel></rss>"
+                )
+
+            with patch("ingest.rss_adapter.safe_fetch_text", side_effect=fake_fetch):
+                bundle = ingest_rss(
+                    urls,
+                    max_stories=8,
+                    reader_lens=pack_data["default_reader_lens"],
+                    allow_local_files=False,
+                )
             ed = bundle["editions"][0]
             self.assertGreaterEqual(ed["story_count"], 5, f"{pack_id} built fewer than 5 stories")
-            self.assertFalse(ed.get("failed_feeds"), f"{pack_id} had failed feeds: {ed.get('failed_feeds')}")
+            self.assertEqual(ed.get("feed_count"), len(urls))
+            self.assertFalse(ed.get("failed_feeds"))
+
+
+def run_live_pack_check() -> int:
+    """Manually run live network verification: `python3 tests/test_topic_packs.py --live`."""
+    from ingest.rss_adapter import ingest_rss
+
+    for pack_id in EXPECTED_PACK_IDS:
+        pack_data = json.loads((PACKS_DIR / f"{pack_id}.json").read_text(encoding="utf-8"))
+        urls = [f["url"] for f in pack_data["feeds"]]
+        bundle = ingest_rss(
+            urls,
+            max_stories=8,
+            since_hours=24 * 30,
+            reader_lens=pack_data["default_reader_lens"],
+            allow_local_files=False,
+        )
+        ed = bundle["editions"][0]
+        if ed["story_count"] < 5 or ed.get("failed_feeds"):
+            print(f"FAIL {pack_id}: stories={ed['story_count']} failed={ed.get('failed_feeds')}")
+            return 1
+        print(f"OK {pack_id}: stories={ed['story_count']} feed_count={ed.get('feed_count')}")
+    return 0
 
 
 if __name__ == "__main__":
+    if "--live" in sys.argv:
+        raise SystemExit(run_live_pack_check())
     unittest.main()
