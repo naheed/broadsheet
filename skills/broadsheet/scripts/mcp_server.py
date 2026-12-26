@@ -46,6 +46,15 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from core.cloud_memory import FirestoreError, FirestoreMemoryStore, RestFirestoreClient  # noqa: E402
+from core.editor import (  # noqa: E402
+    build_editorial_contract,
+    ingest_stories,
+    lint_bundle,
+    maybe_edit_bundle,
+    resolve_editor_mode,
+    resolve_editor_model,
+    resolve_editor_timeout,
+)
 from core.net import URLSecurityError, safe_fetch_text, validate_public_url  # noqa: E402
 from core.oauth import BroadsheetOAuthServer, OAuthError  # noqa: E402
 from core.profile import (  # noqa: E402
@@ -77,7 +86,7 @@ SUPPORTED_PROTOCOL_VERSIONS = {
 }
 DEFAULT_PROTOCOL_VERSION = "2025-06-18"
 SERVER_INSTRUCTIONS = (
-    "Broadsheet turns structured Markdown digests and public RSS or Atom feeds "
+    "Broadsheet turns structured stories, Markdown digests, and public RSS or Atom feeds "
     "you choose into a single calm reading issue with clean links to original "
     "sources and three reading modes (Brief, Editorial, and In-Depth). Use it "
     "when the reader wants to format notes or digests into an issue, combine "
@@ -87,13 +96,13 @@ SERVER_V2_INSTRUCTIONS = (
     SERVER_INSTRUCTIONS
     + " When connected via /mcp/v2 with a signed-in Broadsheet desk, follow this continuity loop: "
     "(1) Call broadsheet_catchup_state first to get the reader's profile, priority sources, catch-up window "
-    "(issue_style, days, gmail_query), and active Story Arc hot roster. If profile_configured is false, "
+    "(issue_style, days, gmail_query), active Story Arc hot_roster, and editorial_contract. If profile_configured is false, "
     "offer a quick 30-second setup (reading lens, RSS feeds or read-only Gmail label/query) and save it with "
     "broadsheet_profile(action='set'). "
     "(2) Gather matching emails (strictly read-only — never modify Gmail labels or read status) or RSS feeds, "
     "then pass candidate message IDs to broadsheet_filter_digested so already-covered emails are skipped. "
-    "(3) Synthesize distinct stories (tag continuing stories with matching '**Arc**: <Title>' from hot_roster) "
-    "and display the issue with broadsheet_build or broadsheet_render. "
+    "(3) Synthesize 3–6 merged, fluff-free stories following editorial_contract (tagging continuing stories with matching "
+    "`arc` / `arc_id` from hot_roster) and display the issue with broadsheet_build (preferring typed `stories` JSON or `markdown`). "
     "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
     "(passing bundle and/or source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
     "(5) Use broadsheet_save_dispatch, broadsheet_recall, broadsheet_import_snapshot, and broadsheet_delete_my_data "
@@ -322,12 +331,22 @@ class BroadsheetMCPServer:
         session_ttl_seconds: int = DEFAULT_SESSION_TTL_SECONDS,
         cloud_memory: FirestoreMemoryStore | None = None,
         oauth_server: BroadsheetOAuthServer | None = None,
+        editor_mode: str | None = None,
+        editor_model: str | None = None,
+        editor_timeout_s: float | None = None,
+        editor_transport_fn: Any = None,
+        editor_metrics_sink: Any = None,
     ) -> None:
         self.remote_mode = remote_mode
         self.stateless = remote_mode if stateless is None else bool(stateless)
         self.session_ttl_seconds = max(1, session_ttl_seconds)
         self.cloud_memory = cloud_memory
         self.oauth_server = oauth_server
+        self.editor_mode = resolve_editor_mode(editor_mode)
+        self.editor_model = resolve_editor_model(editor_model)
+        self.editor_timeout_s = resolve_editor_timeout(editor_timeout_s)
+        self._editor_transport_fn = editor_transport_fn
+        self._editor_metrics_sink = editor_metrics_sink or self._default_editor_metrics_sink
         self._lock = threading.Lock()
         # session_id -> {"last_access": float, "issues": OrderedDict[issue_id, dict]}
         self._sessions: OrderedDict[str, dict[str, Any]] = OrderedDict()
@@ -336,6 +355,12 @@ class BroadsheetMCPServer:
                 "last_access": time.monotonic(),
                 "issues": OrderedDict(),
             }
+
+    @staticmethod
+    def _default_editor_metrics_sink(record: dict[str, Any]) -> None:
+        # Log ONLY anonymized numeric scorecards (zero user text, URLs, or personal data)
+        sys.stderr.write(f"[broadsheet-editor-eval] {json.dumps(record, ensure_ascii=False)}\n")
+        sys.stderr.flush()
 
     # ------------------------------------------------------------------
     # Isolated per-session cache lifecycle
@@ -724,10 +749,11 @@ class BroadsheetMCPServer:
             {
                 "name": "broadsheet_build",
                 "description": (
-                    "Build and display a Broadsheet issue in the MCP Apps viewer: pass structured "
-                    "`markdown` for a full issue with your own summaries and notes, OR pass public "
-                    "`rss_urls` to combine the public feeds you choose into one issue, with short "
-                    "previews, repeated links dropped, and links to the original sources."
+                    "Build and display a Broadsheet issue in the MCP Apps viewer. Pass exactly ONE of: "
+                    "(1) structured `stories` array (preferred — 3–6 merged, fluff-free stories tailored to the reader's lens, "
+                    "with concise <=45-word `tldr`, non-repeating `more_details`, matching `arc_id` from hot_roster, and verified original `sources` URLs), "
+                    "(2) structured `markdown` digest, OR "
+                    "(3) public `rss_urls` to combine feeds with repeated links dropped and links to originals."
                 ),
                 "annotations": {
                     "title": "Build Broadsheet Magazine Issue",
@@ -740,6 +766,59 @@ class BroadsheetMCPServer:
                 "inputSchema": {
                     "type": "object",
                     "properties": {
+                        "stories": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 12,
+                            "description": (
+                                "Preferred structured input: 3–6 merged, distinct stories with zero hype filler, "
+                                "concise <=45-word `tldr`, concrete role-specific `why_it_matters`, non-repeating `more_details`, "
+                                "optional `arc`/`arc_id` matching `hot_roster`, and verified original HTTP(S) `sources`."
+                            ),
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "headline": {"type": "string"},
+                                    "rubric": {"type": "string", "description": "Short section label (e.g. 'AI INFRASTRUCTURE', 'MARKETS')."},
+                                    "arc": {"type": "string", "description": "Optional matching Story Arc title from hot_roster."},
+                                    "arc_id": {"type": "string", "description": "Optional matching Story Arc slug ID from hot_roster."},
+                                    "delta": {"type": "string", "description": "Optional 1-sentence summary of what changed in this Story Arc."},
+                                    "tldr": {"type": "string", "description": "1–2 crisp factual sentences (<=45 words), zero hype."},
+                                    "why_it_matters": {"type": "string", "description": "Concrete takeaway tailored to the reader's lens."},
+                                    "more_details": {"type": "string", "description": "Genuinely new details/caveats (never repeat `tldr`)."},
+                                    "pull_quote": {"type": "string"},
+                                    "keep_reading_hint": {"type": "string"},
+                                    "stats": {
+                                        "type": "array",
+                                        "maxItems": 4,
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "value": {"type": "string"},
+                                                "label": {"type": "string"},
+                                            },
+                                            "required": ["value", "label"],
+                                        },
+                                    },
+                                    "sources": {
+                                        "type": "array",
+                                        "maxItems": 10,
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "label": {"type": "string"},
+                                                "url": {"type": "string"},
+                                                "role": {"type": "string", "description": "Primary | Paper | Reporting | Analysis"},
+                                            },
+                                            "required": ["label", "url"],
+                                        },
+                                    },
+                                },
+                                "required": ["headline", "tldr", "sources"],
+                            },
+                        },
+                        "intro": {"type": "string", "description": "Optional 1–2 sentence Editor's Note for the issue."},
+                        "housekeeping": {"type": "string", "description": "Optional brief housekeeping note."},
                         "markdown": {
                             "type": "string",
                             "description": (
@@ -760,7 +839,7 @@ class BroadsheetMCPServer:
                             "description": (
                                 "Public RSS/Atom feed URLs you choose. Combines them into one issue "
                                 "with short previews, repeated links dropped, and links to the original "
-                                "sources (used if markdown is omitted)."
+                                "sources (used if stories and markdown are omitted)."
                             ),
                         },
                         "theme": {"type": "string", "enum": theme_ids, "default": "editorial"},
@@ -1664,19 +1743,35 @@ class BroadsheetMCPServer:
             return res
 
         if name == "broadsheet_build":
+            stories_arg = args.get("stories")
             md = args.get("markdown")
             rss_urls = args.get("rss_urls")
-            if bool(md) == bool(rss_urls):
-                raise ValueError("Provide exactly one of 'markdown' or 'rss_urls'.")
+            provided_inputs = sum(1 for x in (stories_arg, md, rss_urls) if x)
+            if provided_inputs != 1:
+                raise ValueError("Provide exactly one of 'stories', 'markdown', or 'rss_urls'.")
 
-            if md:
+            eff_lens = args.get("reader_lens") or defaults["reader_lens"]
+            is_synthesized = bool(stories_arg or md)
+            if stories_arg:
+                bundle = ingest_stories(
+                    stories_arg,
+                    issue_number=int(args.get("issue_number") or 1),
+                    timestamp_iso=args.get("date"),
+                    publication=args.get("publication") or defaults["publication"],
+                    subtitle=args.get("subtitle") or defaults["subtitle"],
+                    reader_lens=eff_lens,
+                    intro=str(args.get("intro") or ""),
+                    housekeeping=str(args.get("housekeeping") or ""),
+                    source_kind=args.get("source_kind") or "structured",
+                )
+            elif md:
                 bundle = ingest_markdown(
                     md,
                     issue_number=int(args.get("issue_number") or 1),
                     timestamp_iso=args.get("date"),
                     publication=args.get("publication") or defaults["publication"],
                     subtitle=args.get("subtitle") or defaults["subtitle"],
-                    reader_lens=args.get("reader_lens") or defaults["reader_lens"],
+                    reader_lens=eff_lens,
                     source_kind=args.get("source_kind") or "markdown",
                 )
             else:
@@ -1690,7 +1785,7 @@ class BroadsheetMCPServer:
                         issue_number=int(args.get("issue_number") or 1),
                         publication=args.get("publication") or defaults["publication"],
                         subtitle=args.get("subtitle") or defaults["subtitle"],
-                        reader_lens=args.get("reader_lens") or defaults["reader_lens"],
+                        reader_lens=eff_lens,
                         allow_local_files=False,
                         timezone=args.get("timezone"),
                     )
@@ -1716,6 +1811,30 @@ class BroadsheetMCPServer:
             can_write_cloud = bool(auth_uid and self.cloud_memory is not None and "broadsheet:write" in granted_scopes)
             cloud_render_store = self.cloud_memory.as_render_store(auth_uid) if can_read_cloud else None
             use_local_memory = (not self.remote_mode) and (cloud_render_store is None)
+
+            hot_roster: list[dict[str, Any]] | None = None
+            if is_synthesized and can_read_cloud and self.cloud_memory is not None and auth_uid:
+                try:
+                    hot_roster = self.cloud_memory.get_hot_roster(auth_uid)
+                except Exception:
+                    hot_roster = None
+
+            editor_applied = False
+            editor_status = "disabled"
+            if is_synthesized and self.editor_mode in ("on", "shadow"):
+                bundle, ed_report = maybe_edit_bundle(
+                    bundle,
+                    reader_lens=eff_lens,
+                    hot_roster=hot_roster,
+                    mode=self.editor_mode,
+                    model=self.editor_model,
+                    timeout_s=self.editor_timeout_s,
+                    transport_fn=self._editor_transport_fn,
+                    metrics_sink=self._editor_metrics_sink,
+                )
+                editor_applied = bool(ed_report.get("applied"))
+                editor_status = str(ed_report.get("status") or "disabled")
+
             safe_bundle = sanitize_bundle_for_render(
                 _project_bundle_arcs(
                     compact_bundle_for_render(bundle),
@@ -1750,6 +1869,14 @@ class BroadsheetMCPServer:
                 "summary": self._summarize_bundle(safe_bundle),
                 "bundle": safe_bundle,
             }
+            if is_synthesized:
+                lint_res = lint_bundle(safe_bundle, hot_roster=hot_roster)
+                res["editorial_quality"] = {
+                    "quality_score": lint_res["quality_score"],
+                    "warnings": lint_res["warnings"],
+                    "editor_applied": editor_applied,
+                    "editor_status": editor_status,
+                }
             if can_write_cloud:
                 res["account_linked"] = True
             if cached:
@@ -1978,7 +2105,13 @@ class BroadsheetMCPServer:
 
             if name == "broadsheet_catchup_state":
                 self._require_scope(auth_scopes, "broadsheet:read", name)
-                return self.cloud_memory.get_catchup_state(auth_uid)
+                state = self.cloud_memory.get_catchup_state(auth_uid)
+                state["editorial_contract"] = build_editorial_contract(
+                    reader_lens=str(state.get("reader_lens") or ""),
+                    hot_roster=state.get("hot_roster") if isinstance(state.get("hot_roster"), list) else None,
+                    issue_style=str(state.get("issue_style") or "catch-up"),
+                )
+                return state
 
             if name == "broadsheet_filter_digested":
                 self._require_scope(auth_scopes, "broadsheet:read", name)
@@ -2725,6 +2858,8 @@ def build_http_server(
                         "stateless": server.stateless,
                         "session_isolation": True,
                         "v2_enabled": v2_enabled,
+                        "editor_mode": server.editor_mode,
+                        "editor_model": server.editor_model,
                         "mcp_endpoint": "/mcp",
                         "mcp_endpoints": endpoints,
                     },
