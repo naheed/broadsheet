@@ -158,10 +158,10 @@ AI assistants make mistakes. Before you rely on a number, open the source linked
 
 - **On your computer:** The scripts send no analytics and no content to the Broadsheet maintainer. Your AI provider still processes whatever you share in a conversation, under its own terms.
 - **Reading history:** Broadsheet keeps your saved stories, bi-temporal Story Arcs, one-way hashes of digested email IDs, and a 180-day record of seen links and headline fingerprints in `~/.config/broadsheet/memory.db` (SQLite FTS5; auto-migrates legacy `memory.json`). It never stores raw Gmail IDs, email bodies, or passwords there. To delete the file, run `python3 skills/broadsheet/scripts/cli.py memory-clear`.
-- **Hosted server:** The server processes your content in memory and discards it after it responds.
+- **Hosted server (`/mcp/v2`):** Stores only your isolated personal desk (`users/{uid}` in Firestore: preferences, one-way SHA-256 digested-source hashes with 180-day TTL, saved stories, and Story Arcs), runs a zero-retention editorial pass (`gemini-helium`, `store: false`), and keeps standard Cloud Run request logs for 30 days. You can export or delete everything in one step at any time.
 - **Gmail (read-only):** Broadsheet has no access to your Gmail account. Your assistant reads mail through its own connection, and Broadsheet keeps Gmail strictly read-only—it never changes labels or marks messages as read.
 
-For details, see the [privacy policy](PRIVACY.md), the [security model](docs/SECURITY.md), and the [terms of service](TERMS.md).
+For details, see the [privacy policy](PRIVACY.md), [how to manage and delete your data](PRIVACY.md#manage-and-delete-your-data), the [security model](docs/SECURITY.md), and the [terms of service](TERMS.md).
 
 ## Documentation
 
