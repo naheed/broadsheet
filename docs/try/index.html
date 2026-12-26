@@ -115,11 +115,9 @@ details.more[open] summary{margin-bottom:14px}
 <p data-kind="chat">Do this once on a computer with your personal account (work accounts often block custom add-ons).</p>
 <div class="box" data-kind="chat"><p>Copy this Broadsheet address:</p><pre class="cmd" id="addr">https://broadsheet-mcp.cloud.run/mcp/v2</pre><button data-copy="addr">Copy address</button></div>
 
-<div data-app="claude"><p>Claude needs two additions: the plugin teaches Claude how to write an issue, and the connector displays it and remembers your history.</p>
-<ol class="do"><li><b>Add the plugin.</b> Open <a href="https://claude.ai/customize">claude.ai/customize</a>, then <b>Plugins</b> → <b>Discover</b>. Find <b>Broadsheet</b> and select <b>Add</b>.</li>
-<li><b>Add the connector.</b> Open <a href="https://claude.ai/customize/connectors">Connectors</a> and select <b>Add custom connector</b>. Name it <b>Broadsheet</b>, paste the address, and select <b>Add</b>.</li>
+<div data-app="claude"><ol class="do"><li><b>Add the connector.</b> Open <a href="https://claude.ai/customize/connectors">Connectors</a> and select <b>Add custom connector</b>. Name it <b>Broadsheet</b>, paste the address, and select <b>Add</b>.</li>
 <li><b>Sign in once.</b> When prompted, select <b>Continue with Google</b> (identity only—no email access).</li></ol>
-<p class="snag"><b>If you get stuck:</b> Claude's Free plan allows one custom connector, so remove another one first if the option is disabled.</p></div>
+<p class="snag"><b>One step is enough:</b> the Broadsheet connector already includes the writing, demo, and onboarding instructions—you don't need to install the directory plugin too. On Claude's Free plan, remove another custom connector first if the option is disabled.</p></div>
 
 <div data-app="chatgpt"><ol class="do"><li>At <a href="https://chatgpt.com">chatgpt.com</a>, open <b>Settings</b> → <b>Security and login</b> and turn on <b>Developer mode</b>.</li>
 <li>Open <a href="https://chatgpt.com/plugins">chatgpt.com/plugins</a>, select <b>+</b>, and choose <b>Add custom MCP server</b> (some accounts call it <b>Create MCP App</b>).</li>
@@ -144,22 +142,27 @@ codex plugin add broadsheet@naheed-broadsheet</pre><button data-copy="cx">Copy c
 </div>
 
 <div data-step="first"><h2 tabindex="-1">Make your first issue</h2>
-<p>Start a new chat and paste this test prompt. It uses five public feeds so you can try Broadsheet before connecting your own sources. Swap "product manager" for your role.</p>
+<div data-kind="chat">
+<p>Start a new chat and send this one-line demo prompt. Broadsheet pulls four overlapping AI &amp; Tech feeds from the last 7 days, merges colliding stories across outlets, and shows where writers differ. Swap "product manager" for your role.</p>
 <p data-app="chatgpt gemini">Before you send it, type <b>@</b> and pick <b>Broadsheet</b>.</p>
-<div class="box"><pre id="first">Use Broadsheet to make me one short issue from these sources, covering the last 7 days:
-https://www.oneusefulthing.org/feed
-https://www.understandingai.org/feed
-https://www.lennysnewsletter.com/feed
-https://heatmap.news/feeds/feed.rss
-https://www.technologyreview.com/feed/
-
-Pick the 4 stories most worth my time, and open the articles to get the facts right. If two writers cover the same topic, combine them and say where they differ. For each story, write a two-sentence summary, why it matters to a product manager, and a few more details. Link the originals. Then show me the finished issue in Broadsheet.</pre><button data-copy="first">Copy prompt</button></div>
-<p data-kind="chat"><b>What you should see:</b> allow <span class="app"></span> to call Broadsheet if it asks. An issue opens right inside the chat, with a <b>Save</b> button on every story so you can find it later.</p>
+<div class="box"><pre id="first-chat">Give me a Broadsheet demo for a product manager.</pre><button data-copy="first-chat">Copy prompt</button></div>
+<p><b>What you should see:</b> allow <span class="app"></span> to call Broadsheet if it asks. An issue opens right inside the chat showing how many articles were compressed into 3–5 merged stories, with a <b>Save</b> button on every story.</p>
 <p data-app="gemini">Gemini starts custom apps on <b>Always ask</b>—approve it (or switch to <b>Always allow</b> on its connector page). Once connected on the web, Broadsheet also works in the Gemini mobile app.</p>
-<p data-kind="chat"><b>If you only get plain text,</b> reply "Show it in Broadsheet." If that doesn't work, stop there and tell us. You haven't done anything wrong.</p>
+<p><b>If you only get plain text,</b> reply "Show it in Broadsheet." If that doesn't work, stop there and tell us. You haven't done anything wrong.</p>
+</div>
+<div data-kind="code">
+<p>Start a new session and paste this test prompt. It uses four overlapping AI &amp; Tech feeds from the last 7 days so you can see repeat stories merged across outlets. Swap "product manager" for your role.</p>
+<div class="box"><pre id="first-code">Use Broadsheet to make me one short issue for a product manager from these four overlapping AI &amp; Tech feeds (last 7 days):
+https://techcrunch.com/category/artificial-intelligence/feed/
+https://www.theverge.com/rss/ai-artificial-intelligence/index.xml
+https://arstechnica.com/ai/feed/
+https://www.technologyreview.com/topic/artificial-intelligence/feed
+
+Merge stories covered by multiple outlets, highlight where they differ, note how many articles were compressed into the final stories, and link the originals.</pre><button data-copy="first-code">Copy prompt</button></div>
 <p data-app="claude-code codex"><b>What you should see:</b> your agent saves the issue as an HTML file and offers to open it in your browser. Allow it to run commands and fetch the feeds if asked.</p>
 <p data-app="antigravity"><b>What you should see:</b> the issue opens in a pane beside the chat. Allow commands and feed fetches when asked. On Google AI Pro or Ultra, picking <b>Orchestrator</b> in the model selector gives the best speed and writing.</p>
 <p data-app="antigravity" class="snag"><b>If you use the terminal:</b> you may see a red "Could not resolve hostname" error first. Antigravity blocks internet access until you approve it, then retries. When the issue is ready, reply "Open the issue in my browser."</p>
+</div>
 </div>
 
 <div data-step="yours"><h2 tabindex="-1">Connect your own sources</h2>
@@ -179,16 +182,16 @@ Pick the 4 stories most worth my time, and open the articles to get the facts ri
 <p data-app="codex">In Codex, type <code>/plugins</code>, find <b>Gmail</b>, install it, and sign in to Google. Then start a new session.</p>
 
 <h3>Run guided setup once</h3>
-<div data-kind="code"><p>Paste this once. <span class="app"></span> scans recent email sources (read-only), asks which labels or publications to watch and your role, saves your local profile, and builds your first issue.</p>
-<div class="box"><pre id="onboard-local">Set up Broadsheet with my Gmail. Keep Gmail read-only—don't change any labels or mark anything as read. Check my labels and the last 7 days of newsletters or updates, suggest which labels or sources to watch and my favorite publications, ask my role for "Why it matters", save my profile, and build my first issue.</pre><button data-copy="onboard-local">Copy prompt</button></div>
+<div data-kind="code"><p>Send this once. <span class="app"></span> scans recent email sources (read-only), suggests which labels or publications to watch, confirms your role, saves your local profile, and builds your first issue.</p>
+<div class="box"><pre id="onboard-local">Set up Broadsheet with my Gmail (read-only).</pre><button data-copy="onboard-local">Copy prompt</button></div>
 <p class="snag"><b>Next time you check in:</b> ask <i>"Catch me up in Broadsheet."</i> It remembers what you already read locally and connects ongoing stories.</p></div>
 
-<div data-kind="chat"><p>Paste this once. <span class="app"></span> scans recent email sources (read-only), confirms which labels or publications to watch and your role, saves your preferences, and builds your first issue:</p>
+<div data-kind="chat"><p>Send this once. <span class="app"></span> scans recent email sources (read-only), suggests which labels or publications to watch, confirms your role, saves your preferences, and builds your first issue:</p>
 <p data-app="gemini" class="snag">If Gemini doesn't check your inbox on its own, include <b>@Gmail</b> alongside <b>@Broadsheet</b>.</p>
-<div class="box"><pre id="onboard-chat">Set up Broadsheet with my Gmail. Keep Gmail read-only—don't change any labels or mark anything as read. Check my labels and the last 7 days of newsletters or updates, suggest which labels or sources to watch and my favorite publications, ask my role for "Why it matters", save my Broadsheet profile, and build my first issue in Broadsheet. Then commit the issue so future check-ins skip repeats and track ongoing stories.</pre><button data-copy="onboard-chat">Copy prompt</button></div>
+<div class="box"><pre id="onboard-chat">Set up Broadsheet with my Gmail (read-only).</pre><button data-copy="onboard-chat">Copy prompt</button></div>
 <p class="snag"><b>Next time you check in:</b> ask <i>"Catch me up in Broadsheet."</i> It skips what you already read without touching Gmail and shows how ongoing stories moved.</p>
 <details class="more"><summary>Or skip setup and run a quick 3-day scan</summary>
-<pre id="mine">Read the newsletters and updates in my Gmail from the last 3 days, then use Broadsheet to turn them into one short issue. Merge stories that repeat, cut the fluff, and link the originals. Skip promotions and receipts. Don't change any labels or mark anything as read.</pre><button data-copy="mine">Copy prompt</button>
+<pre id="mine">Catch me up on the newsletters in my Gmail from the last 3 days in Broadsheet (read-only).</pre><button data-copy="mine">Copy prompt</button>
 </details></div>
 
 <h3>Optional: Schedule a morning issue</h3>
@@ -205,13 +208,13 @@ Pick the 4 stories most worth my time, and open the articles to get the facts ri
 </div>
 
 <div data-from="links"><p>Most publications and blogs have a public feed. On Substack, add <b>/feed</b> to the end of the web address. For others, paste the site address and let <span class="app"></span> find the feed.</p>
-<div class="box"><pre id="links">Use Broadsheet to make me one short issue from these sources, covering the last 7 days. If a link isn't a feed, find its feed first. Merge stories that repeat, cut the fluff, and link the originals.
+<div class="box"><pre id="links">Save these feeds to my Broadsheet and build my first issue:
 
 PASTE YOUR LINKS HERE, ONE PER LINE</pre><button data-copy="links">Copy prompt</button></div>
-<p class="snag">Paywalled posts usually show only a preview this way.</p></div>
+<p class="snag"><b>Next time you check in:</b> ask <i>"Catch me up in Broadsheet."</i> Paywalled posts usually show only a preview this way.</p></div>
 
 <div data-from="paste"><p>Copy two or three emails, articles, or reading notes and paste them below this prompt.</p>
-<div class="box"><pre id="paste">Use Broadsheet to turn the sources below into one short issue. Merge stories that repeat, cut the fluff, and keep the links to the originals.
+<div class="box"><pre id="paste">Turn these into a Broadsheet issue:
 
 PASTE YOUR SOURCES HERE</pre><button data-copy="paste">Copy prompt</button></div></div>
 

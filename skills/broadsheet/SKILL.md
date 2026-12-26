@@ -31,6 +31,10 @@ Match Broadsheet's memory lifecycle to your host environment:
 | **Local CLI / Claude Code / Codex / Antigravity (local)** | Persistent `~/.config/broadsheet/memory.db` (100% local-only) | Run `cli.py catchup-window --json` → gather & draft → `cli.py render` (auto-projects arcs from `memory.db`; pass `--no-memory` to skip) → `cli.py mark-seen issue.json`. |
 | **Cloud AI Agents w/ Drive or Cloud Folder (without `/mcp/v2`)** | Sandbox disk resets between runs | 1. Check the user's archive folder for `broadsheet-memory.json`; if found, run `cli.py memory-import broadsheet-memory.json --merge`.<br>2. Run normal `catchup-window` → gather & draft → `render` → `mark-seen`.<br>3. Run `cli.py memory-export -o broadsheet-memory.json` and save back to the archive folder alongside `YYYY-MM-DD.md` (and `issue.json` if collating weekly rollups). |
 
+> **MCP-First / Local-CLI Fallback (Skill + MCP Harmony):**
+> - If Broadsheet MCP tools (`broadsheet_catchup_state`, `broadsheet_build`, `broadsheet_commit_issue`) are available in your host session, **use the MCP tools for all state, memory, demo ingest (`broadsheet_ingest_rss(demo=True)`), and interactive rendering** while still applying this skill's editorial craft (overlap merging, original-source verification, no-repeat writing rules, and strictly read-only Gmail hygiene). Do **not** also write to local `~/.config/broadsheet/memory.db` via `cli.py` in the same run—avoid split-brain memory unless the user explicitly asks to export/import a local snapshot or save an offline HTML file.
+> - If no Broadsheet MCP tools are connected, run the local `scripts/cli.py` pipeline below.
+
 ## Step 0: Resolve User Preferences & Day-1 Onboarding
 
 Resolve user preferences in this order (explicit user prompt overrides everything):
