@@ -502,6 +502,22 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
         mag_edited, _ = call_gemini_editor(mag_raw, transport_fn=mag_echo_transport)
         self.assertIn('href="https://example.org/schedule"', mag_edited["editions"][0]["housekeeping_html"])
 
+        # RSS edition metadata (feed_count, failed_feeds, timezone, timestamp with offset, source_title) survives editing
+        rss_raw = json.loads(json.dumps(mag_raw))
+        rss_raw["source_kind"] = "rss"
+        rss_raw["source_title"] = "https://feed1.example/rss, https://feed2.example/rss"
+        rss_raw["editions"][0]["feed_count"] = 2
+        rss_raw["editions"][0]["failed_feeds"] = ["https://broken.example/rss"]
+        rss_raw["editions"][0]["timezone"] = "America/Los_Angeles"
+        rss_raw["editions"][0]["timestamp"] = "2026-12-25T14:35:00-08:00"
+        rss_edited, _ = call_gemini_editor(rss_raw, transport_fn=mag_echo_transport)
+        rss_ed0 = rss_edited["editions"][0]
+        self.assertEqual(rss_ed0.get("feed_count"), 2)
+        self.assertEqual(rss_ed0.get("failed_feeds"), ["https://broken.example/rss"])
+        self.assertEqual(rss_ed0.get("timezone"), "America/Los_Angeles")
+        self.assertEqual(rss_ed0.get("timestamp"), "2026-12-25T14:35:00-08:00")
+        self.assertEqual(rss_edited.get("source_title"), rss_raw["source_title"])
+
         # Layered v2.0 fields (pull_quote, go_deeper, in_brief) survive Gemini editing
         sample_md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
         sample_bundle = ingest_markdown(sample_md, timestamp_iso="2026-12-25")
