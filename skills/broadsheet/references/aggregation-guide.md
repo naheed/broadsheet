@@ -33,9 +33,10 @@ A story the reader has read comes back only when something important changed. St
 1. Pick the **3–5 most important original links** across the collected newsletters (official posts, research papers, earnings releases, laws, or first-hand reporting).
 2. Open the publisher's direct URL after following redirects and removing tracking parameters like `utm_*` to double-check concrete numbers—prices, test scores, dates, funding amounts, or vote counts.
 3. **Strict Source Rule**: Every number in `By the Numbers` or body text MUST be directly verifiable in a cited source. Drop any unchecked or guessed number instead of making it up.
-4. **URL Pass-Through Rule**: Copy every cited URL character-for-character from the gathered sources after removing tracking parameters. Never invent, guess, shorten, or alter a URL.
-5. **Primary vs. Relay Rule**: When a newsletter cites someone else's survey, filing, or study, name the original data source rather than crediting the newsletter that relayed it.
-6. **Publisher Care Paraphrase Rule**: Write in your own words. Never copy 12 or more consecutive words from a source outside an explicit, attributed `Pull Quote` (and never lift 25 or more consecutive words or link paywall-bypass sites).
+4. **URL Pass-Through & Deep-Link Rule**: Copy every cited URL character-for-character from the gathered sources after removing tracking parameters. Never invent, guess, shorten, or alter a URL. Link to the exact article, paper, or newsletter web post (*"View in browser"*), never a bare homepage. Never use a link that signs the reader in or unsubscribes them.
+5. **Gmail Search Link**: If a Gmail newsletter has no public web post, link a search for its subject keywords, such as `[Open in Gmail](https://mail.google.com/mail/u/0/#search/Subject+Keywords)`. Never put a raw message ID in the link. For Outlook, name the newsletter without a link. Broadsheet keeps these links in the issue but never saves them to reading memory.
+6. **Primary vs. Relay Rule**: When a newsletter cites someone else's survey, filing, or study, name the original data source rather than crediting the newsletter that relayed it.
+7. **Publisher Care Paraphrase Rule**: Write in your own words. Never copy 12 or more consecutive words from a source outside an explicit, attributed `Pull Quote` (and never lift 25 or more consecutive words or link paywall-bypass sites).
 
 ## 3. Merge Repeat Stories & Compare Writers
 

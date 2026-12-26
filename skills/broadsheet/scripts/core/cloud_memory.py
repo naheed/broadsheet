@@ -34,7 +34,7 @@ from .profile import (
 )
 from .sanitize import is_safe_http_url
 from .schema import slugify_arc_id
-from .urls import publisher_from_url, unwrap_url
+from .urls import is_private_webmail_url, publisher_from_url, unwrap_url
 
 SEEN_TTL_DAYS = 180
 _UID_RE = re.compile(r"^[A-Za-z0-9_-]{4,128}$")
@@ -167,7 +167,7 @@ def _build_arc_label(milestones: list[dict[str, Any]]) -> str:
 
 def canonical_url_hash(url: str) -> str:
     cleaned = unwrap_url(str(url or ""))
-    if not is_safe_http_url(cleaned):
+    if not is_safe_http_url(cleaned) or is_private_webmail_url(cleaned):
         return ""
     return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:16]
 
@@ -557,7 +557,7 @@ class FirestoreMemoryStore:
             if not isinstance(item, dict):
                 continue
             url = unwrap_url(str(item.get("url") or ""))
-            if not is_safe_http_url(url) or url in seen:
+            if not is_safe_http_url(url) or is_private_webmail_url(url) or url in seen:
                 continue
             seen.add(url)
             domain = publisher_from_url(url)

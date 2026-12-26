@@ -29,7 +29,7 @@ from core.schema import (
     slugify_arc_id,
 )
 from core.sanitize import is_safe_http_url
-from core.urls import unwrap_url
+from core.urls import PRIVATE_WEBMAIL_HOSTS, is_homepage_url, is_private_webmail_url, unwrap_url
 from ingest.markdown_adapter import ingest_markdown
 
 DEFAULT_EDITOR_MODEL = "gemini-helium"
@@ -87,6 +87,25 @@ def _plain_text(html_or_md: str) -> str:
     s = re.sub(r"[*`]", "", s)
     s = re.sub(r"(?<!\w)_+|_+(?!\w)", "", s)
     return " ".join(s.split()).strip()
+
+
+def _prose_for_editor(html_or_md: str) -> str:
+    """Preserve paragraph breaks and bold lead-ins for Gemini while stripping inline link URLs."""
+    s = str(html_or_md or "").strip()
+    if not s:
+        return ""
+    s = re.sub(r"<sup\b[^>]*>.*?</sup>", "", s, flags=re.IGNORECASE | re.DOTALL)
+    s = re.sub(r"<\s*strong\b[^>]*>(.*?)<\s*/\s*strong\s*>", r"**\1**", s, flags=re.IGNORECASE | re.DOTALL)
+    s = re.sub(r"<\s*b\b[^>]*>(.*?)<\s*/\s*b\s*>", r"**\1**", s, flags=re.IGNORECASE | re.DOTALL)
+    s = re.sub(r"<\s*em\b[^>]*>(.*?)<\s*/\s*em\s*>", r"*\1*", s, flags=re.IGNORECASE | re.DOTALL)
+    s = re.sub(r"<\s*br\s*/?\s*>", "\n", s, flags=re.IGNORECASE)
+    s = re.sub(r"<\s*/\s*p\s*>\s*<\s*p\b[^>]*>", "\n\n", s, flags=re.IGNORECASE)
+    s = re.sub(r"<\s*/?\s*p\b[^>]*>", "\n\n", s, flags=re.IGNORECASE)
+    s = _TAG_RE.sub("", s)
+    s = html_lib.unescape(s)
+    s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)
+    paras = [" ".join(part.split()).strip() for part in re.split(r"\n\s*\n+", s)]
+    return "\n\n".join(p for p in paras if p)
 
 
 def _norm_url_key(raw_url: str) -> str:
@@ -228,7 +247,7 @@ def build_editorial_contract(
             "Keep 3 to 6 highest-signal stories; skip promos, sponsorship blurbs, and routine product noise.",
             "Write plain, concrete sentences with zero hype filler (never use 'game-changing', 'revolutionize', 'delve', 'seamless', or 'landscape').",
             "Keep `tldr` to 2 crisp factual sentences (<= 45 words); make `why_it_matters` specific to the reader's lens; put ONLY new specifics in `more_details` without repeating `tldr`.",
-            "Include at least one verified original HTTP(S) source URL per story (prefer Primary / Paper links before commentary).",
+            "Include at least one verified deep HTTP(S) source URL per story—the exact newsletter web post ('View in browser' / blog permalink) and/or primary article or paper URL—never a bare domain homepage. For a Gmail newsletter with no public web post, link a Gmail search instead (https://mail.google.com/mail/u/0/#search/<subject-keywords>), never a raw message ID.",
             "If a story continues an active Story Arc from `hot_roster`, set matching `arc` title and `arc_id` plus a 1-sentence `delta`.",
         ],
         "active_arcs": roster_hint,
@@ -290,10 +309,18 @@ def _stories_to_markdown(
             lines.append("**Pull Quote**")
             lines.append(pq)
 
+        kr_hint = str(st.get("keep_reading_hint") or "").strip()
+        if kr_hint:
+            lines.append(f"**Keep Reading Hint**: {kr_hint[:90]}")
+
         details = str(st.get("more_details") or st.get("details") or "").strip()
         if details:
             lines.append("**More Details**")
             lines.append(details)
+
+        gd_hint = str(st.get("go_deeper_hint") or "").strip()
+        if gd_hint:
+            lines.append(f"**Go Deeper Hint**: {gd_hint[:90]}")
 
         deeper = str(st.get("go_deeper") or "").strip()
         if deeper:
@@ -311,7 +338,15 @@ def _stories_to_markdown(
                     continue
                 label = str(src.get("label") or src.get("title") or url).strip().replace("]", "")
                 role = str(src.get("role") or "").strip()
-                suffix = f" — {role}" if role else ""
+                is_deeper = bool(src.get("is_deeper"))
+                if role and is_deeper:
+                    suffix = f" — {role} (Go Deeper)"
+                elif role:
+                    suffix = f" — {role}"
+                elif is_deeper:
+                    suffix = " (Go Deeper)"
+                else:
+                    suffix = ""
                 md_url = url.replace("(", "%28").replace(")", "%29")
                 src_lines.append(f"{s_idx}. [{label}]({md_url}){suffix}")
         if src_lines:
@@ -356,7 +391,7 @@ def ingest_stories(
     )
     bundle["source_kind"] = source_kind
 
-    # Preserve explicit arc_id, delta, keep_reading_hint, and exact parentheses in source URLs
+    # Preserve explicit arc_id, delta, hints, and exact parentheses in source URLs
     ed_stories = (bundle.get("editions") or [{}])[0].get("stories") or []
     for raw_st, out_st in zip(clean_inputs, ed_stories):
         explicit_arc_id = str(raw_st.get("arc_id") or "").strip()
@@ -370,6 +405,9 @@ def ingest_stories(
         hint = str(raw_st.get("keep_reading_hint") or "").strip()
         if hint:
             out_st["keep_reading_hint"] = hint[:90]
+        gd_hint = str(raw_st.get("go_deeper_hint") or "").strip()
+        if gd_hint:
+            out_st["go_deeper_hint"] = gd_hint[:90]
 
         # Restore literal parentheses in structured source URLs (encoded during Markdown round-trip)
         raw_url_restore: dict[str, str] = {}
@@ -404,6 +442,7 @@ def lint_bundle(
     hype_hits: list[dict[str, Any]] = []
     tldr_details_overlap_count = 0
     missing_source_count = 0
+    homepage_only_source_count = 0
     missing_why_count = 0
     tagged_arc_count = 0
     unmatched_arc_opportunities = 0
@@ -465,6 +504,8 @@ def lint_bundle(
         story_url_sets.append(urls)
         if not urls:
             missing_source_count += 1
+        elif all(is_homepage_url(u) for u in urls):
+            homepage_only_source_count += 1
 
         has_arc = bool(str(st.get("arc") or "").strip() or str(st.get("arc_id") or "").strip())
         if has_arc:
@@ -497,6 +538,7 @@ def lint_bundle(
     score -= min(30, len(duplicate_story_pairs) * 15)
     score -= min(18, tldr_details_overlap_count * 6)
     score -= min(24, missing_source_count * 12)
+    score -= min(18, homepage_only_source_count * 6)
     score -= min(15, missing_why_count * 5)
     score -= min(12, long_tldr_count * 4)
     score -= min(15, unmatched_arc_opportunities * 5)
@@ -516,6 +558,10 @@ def lint_bundle(
         warnings.append(f"{tldr_details_overlap_count} story(s) echo the TL;DR at the start of More Details.")
     if missing_source_count:
         warnings.append(f"{missing_source_count} story(s) lack a verified HTTP(S) original source URL.")
+    if homepage_only_source_count:
+        warnings.append(
+            f"{homepage_only_source_count} story(s) only link to a bare homepage instead of a specific post, article, or email URL."
+        )
     if missing_why_count:
         warnings.append(f"{missing_why_count} story(s) are missing a Why It Matters takeaway.")
     if long_tldr_count:
@@ -535,6 +581,7 @@ def lint_bundle(
         "tldr_details_overlap_count": tldr_details_overlap_count,
         "duplicate_story_pairs": duplicate_story_pairs,
         "missing_source_count": missing_source_count,
+        "homepage_only_source_count": homepage_only_source_count,
         "missing_why_count": missing_why_count,
         "tagged_arc_count": tagged_arc_count,
         "unmatched_arc_opportunities": unmatched_arc_opportunities,
@@ -570,6 +617,8 @@ def _collect_bundle_urls_and_numbers(
                 str(st.get("deeper_md") or st.get("deeper_html") or ""),
                 str(st.get("pull_quote") or ""),
                 str(st.get("delta") or ""),
+                str(st.get("keep_reading_hint") or ""),
+                str(st.get("go_deeper_hint") or ""),
             ]
             for s in st.get("stats") or []:
                 if isinstance(s, dict):
@@ -643,7 +692,9 @@ _EDITOR_RESPONSE_SCHEMA: dict[str, Any] = {
                     "tldr": {"type": "string"},
                     "why_it_matters": {"type": "string"},
                     "pull_quote": {"type": "string"},
+                    "keep_reading_hint": {"type": "string"},
                     "more_details": {"type": "string"},
+                    "go_deeper_hint": {"type": "string"},
                     "go_deeper": {"type": "string"},
                     "stats": {
                         "type": "array",
@@ -664,6 +715,7 @@ _EDITOR_RESPONSE_SCHEMA: dict[str, Any] = {
                                 "label": {"type": "string"},
                                 "url": {"type": "string"},
                                 "role": {"type": "string"},
+                                "is_deeper": {"type": "boolean"},
                             },
                             "required": ["label", "url"],
                         },
@@ -688,8 +740,9 @@ _EDITOR_SYSTEM_INSTRUCTION = (
     "3. SHARP STRUCTURE:\n"
     "   - `tldr`: 1-2 crisp factual sentences (<= 45 words).\n"
     "   - `why_it_matters`: 1-2 concrete sentences tailored specifically to `reader_lens` (no generic filler).\n"
-    "   - `more_details`: ONLY genuinely new details, context, or caveats from the input; NEVER repeat the `tldr`.\n"
-    "   - `pull_quote` and `go_deeper`: preserve if present in the draft (tightening fluff); leave empty if absent.\n"
+    "   - `more_details`: ONLY genuinely new details, context, or caveats from the input; NEVER repeat the `tldr`. Preserve short paragraphs separated by blank lines and `**Bold lead-ins.**` when present.\n"
+    "   - `pull_quote`, `keep_reading_hint`, `go_deeper_hint`, and `go_deeper`: preserve if present in the draft (tightening fluff); leave empty if absent.\n"
+    "   - `sources`: copy every verified `url` verbatim and preserve `is_deeper: true` on Go Deeper sources.\n"
     "   - `stats`: up to 3 concise numeric callouts drawn directly from the input.\n"
     "4. STORY ARC CONTINUITY: If a draft story already carries an `arc` or `arc_id`, preserve it (or normalize it "
     "to the exact canonical `arc` and `arc_id` from `hot_roster` if matched). If an untagged draft story clearly "
@@ -721,8 +774,10 @@ def _bundle_to_editor_payload(
                 "tldr": _plain_text(str(st.get("tldr_md") or st.get("tldr_html") or "")),
                 "why_it_matters": _plain_text(str(st.get("why_md") or st.get("why_html") or "")),
                 "pull_quote": _plain_text(str(st.get("pull_quote") or "")),
-                "more_details": _plain_text(str(st.get("details_md") or st.get("details_html") or "")),
-                "go_deeper": _plain_text(str(st.get("deeper_md") or st.get("deeper_html") or "")),
+                "keep_reading_hint": _plain_text(str(st.get("keep_reading_hint") or "")),
+                "more_details": _prose_for_editor(str(st.get("details_md") or st.get("details_html") or "")),
+                "go_deeper_hint": _plain_text(str(st.get("go_deeper_hint") or "")),
+                "go_deeper": _prose_for_editor(str(st.get("deeper_md") or st.get("deeper_html") or "")),
                 "stats": [
                     {"value": str(s.get("value") or ""), "label": str(s.get("label") or "")}
                     for s in (st.get("stats") or [])[:4]
@@ -733,6 +788,7 @@ def _bundle_to_editor_payload(
                         "label": str(lk.get("label") or lk.get("domain") or ""),
                         "url": unwrap_url(str(lk.get("url") or "")),
                         "role": str(lk.get("role") or ""),
+                        "is_deeper": bool(lk.get("is_deeper")),
                     }
                     for lk in (st.get("links") or [])[:8]
                     if isinstance(lk, dict) and is_safe_http_url(unwrap_url(str(lk.get("url") or "")))
@@ -754,6 +810,51 @@ def _bundle_to_editor_payload(
         "hot_roster": roster_in,
         "draft_stories": stories_in,
     }
+
+
+_WEBMAIL_PLACEHOLDER_RE = re.compile(r"https://original-email\.invalid/(\d+)")
+# Runs to the next space. Taking too much is safe, because it is restored verbatim.
+_WEBMAIL_TEXT_RE = re.compile(
+    r"(?:https?://)?(?:" + "|".join(re.escape(h) for h in sorted(PRIVATE_WEBMAIL_HOSTS)) + r")\S*",
+    re.IGNORECASE,
+)
+
+
+def _map_strings(value: Any, fn: Callable[[str], str]) -> Any:
+    if isinstance(value, str):
+        return fn(value)
+    if isinstance(value, list):
+        return [_map_strings(v, fn) for v in value]
+    if isinstance(value, dict):
+        return {k: _map_strings(v, fn) for k, v in value.items()}
+    return value
+
+
+def _mask_webmail_urls(payload: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Swap private webmail links for placeholders so they are never sent to Gemini."""
+    originals: list[str] = []
+
+    def _placeholder(url: str) -> str:
+        if url not in originals:
+            originals.append(url)
+        return f"https://original-email.invalid/{originals.index(url) + 1}"
+
+    def _mask_text(text: str) -> str:
+        if is_private_webmail_url(text):  # A whole source URL, even with spaces or quotes in it
+            return _placeholder(text)
+        return _WEBMAIL_TEXT_RE.sub(lambda m: _placeholder(m.group(0)), text)
+
+    return _map_strings(payload, _mask_text), originals
+
+
+def _unmask_webmail_urls(payload: dict[str, Any], originals: list[str]) -> dict[str, Any]:
+    """Restore the links hidden by `_mask_webmail_urls`. Unknown placeholders stay, so the guardrail rejects them."""
+
+    def _restore(match: re.Match[str]) -> str:
+        idx = int(match.group(1))
+        return originals[idx - 1] if 1 <= idx <= len(originals) else match.group(0)
+
+    return _map_strings(payload, lambda s: _WEBMAIL_PLACEHOLDER_RE.sub(_restore, s))
 
 
 def _default_gemini_transport(
@@ -816,7 +917,9 @@ def call_gemini_editor(
         raise ValueError("GEMINI_API_KEY is not configured.")
     eff_model = resolve_editor_model(model)
     eff_timeout = resolve_editor_timeout(timeout_s)
-    editor_input = _bundle_to_editor_payload(raw_bundle, reader_lens=reader_lens, hot_roster=hot_roster)
+    editor_input, webmail_urls = _mask_webmail_urls(
+        _bundle_to_editor_payload(raw_bundle, reader_lens=reader_lens, hot_roster=hot_roster)
+    )
 
     request_body: dict[str, Any] = {
         "model": eff_model,
@@ -839,7 +942,7 @@ def call_gemini_editor(
     resp = transport(request_body, api_key=eff_key, timeout_s=eff_timeout)
     latency_ms = int(round((time.monotonic() - t0) * 1000))
 
-    edited_obj = _extract_interaction_json(resp)
+    edited_obj = _unmask_webmail_urls(_extract_interaction_json(resp), webmail_urls)
     edited_stories = edited_obj.get("stories")
     if not isinstance(edited_stories, list) or not edited_stories:
         raise ValueError("Gemini editor returned empty stories list.")
@@ -857,6 +960,26 @@ def call_gemini_editor(
             if aid and aid not in allowed_arcs:
                 allowed_arcs[aid] = str(st.get("arc") or "").strip()
 
+    raw_stories_list = [s for s in (ed0.get("stories") or []) if isinstance(s, dict)]
+    raw_base_urls: set[str] = set()
+    raw_deeper_urls: set[str] = set()
+    raw_story_url_sets: list[set[str]] = []
+    for st in raw_stories_list:
+        st_urls: set[str] = set()
+        for lk in st.get("links") or []:
+            if not isinstance(lk, dict):
+                continue
+            uk = _norm_url_key(str(lk.get("url") or ""))
+            if not uk:
+                continue
+            st_urls.add(uk)
+            if lk.get("is_deeper"):
+                raw_deeper_urls.add(uk)
+            else:
+                raw_base_urls.add(uk)
+        raw_story_url_sets.append(st_urls)
+    exclusive_deeper_urls = raw_deeper_urls - raw_base_urls
+
     sanitized_edited_stories: list[dict[str, Any]] = []
     for st in edited_stories:
         if not isinstance(st, dict):
@@ -870,6 +993,45 @@ def call_gemini_editor(
         else:
             st_copy["arc_id"] = ""
             st_copy["arc"] = ""
+
+        # Deterministically preserve `is_deeper` on Go Deeper sources even if Gemini omits it
+        edited_urls: set[str] = set()
+        clean_srcs: list[dict[str, Any]] = []
+        for src in st_copy.get("sources") or []:
+            if not isinstance(src, dict):
+                continue
+            src_copy = dict(src)
+            uk = _norm_url_key(str(src_copy.get("url") or ""))
+            if uk:
+                edited_urls.add(uk)
+                if uk in exclusive_deeper_urls:
+                    src_copy["is_deeper"] = True
+            clean_srcs.append(src_copy)
+        if clean_srcs:
+            st_copy["sources"] = clean_srcs
+
+        # Restore hints Gemini omitted from the story with the same headline, or else the one that
+        # shares the most links. Skip ties and never match by position, so a hint can't move stories.
+        headline_key = _plain_text(str(st_copy.get("headline") or "")).casefold()
+        matched_raw = next(
+            (r for r in raw_stories_list if _plain_text(str(r.get("headline") or "")).casefold() == headline_key),
+            None,
+        )
+        if matched_raw is None:
+            overlaps = [len(edited_urls & r_urls) for r_urls in raw_story_url_sets]
+            best = max(overlaps, default=0)
+            if best and overlaps.count(best) == 1:
+                matched_raw = raw_stories_list[overlaps.index(best)]
+        if matched_raw is not None:
+            if not str(st_copy.get("keep_reading_hint") or "").strip():
+                raw_kr = str(matched_raw.get("keep_reading_hint") or "").strip()
+                if raw_kr:
+                    st_copy["keep_reading_hint"] = raw_kr
+            if not str(st_copy.get("go_deeper_hint") or "").strip() and str(st_copy.get("go_deeper") or "").strip():
+                raw_gd = str(matched_raw.get("go_deeper_hint") or "").strip()
+                if raw_gd:
+                    st_copy["go_deeper_hint"] = raw_gd
+
         sanitized_edited_stories.append(st_copy)
 
     edited_bundle = ingest_stories(
@@ -997,11 +1159,16 @@ def maybe_edit_bundle(
         "preservation_reasons": preservation["reasons"],
     }
 
-    applied = eff_mode == "on" and preservation["ok"]
+    regressed = edited_lint["quality_score"] < raw_lint["quality_score"]
+    applied = eff_mode == "on" and preservation["ok"] and not regressed
     if eff_mode == "shadow":
         status = "shadow_ok" if preservation["ok"] else "shadow_rejected_guardrail"
+    elif not preservation["ok"]:
+        status = "fallback_guardrail"
+    elif regressed:
+        status = "fallback_quality_regression"
     else:
-        status = "applied" if applied else "fallback_guardrail"
+        status = "applied"
 
     if metrics_sink:
         try:

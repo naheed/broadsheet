@@ -21,7 +21,40 @@ TRACKING_PARAMS = {
     "ref_src",
     "ref_url",
     "si",
+    "cio_link_id",
+    "hashed_user",
+    "mkt_tok",
+    "oly_enc_id",
+    "oly_anon_id",
+    "_hsenc",
+    "_hsmi",
+    "vero_id",
+    "vero_conv",
+    "s_cid",
 }
+
+PRIVATE_WEBMAIL_HOSTS = frozenset(
+    {
+        "mail.google.com",
+        "outlook.live.com",
+        "outlook.office.com",
+        "outlook.office365.com",
+        "outlook.cloud.microsoft",
+        "mail.yahoo.com",
+        "mail.proton.me",
+        "mail.icloud.com",
+    }
+)
+
+# Mailchimp archive pages put the subscriber's ID in `e`. Other sites use `e` for real content.
+_MAILCHIMP_ARCHIVE_HOSTS = ("mailchi.mp", "campaign-archive.com")
+
+
+def _is_subscriber_param(host: str, key: str, value: str) -> bool:
+    """Return True for "View in browser" params that identify or sign in one subscriber."""
+    if key == "token" and value.startswith("eyJ"):  # A signed JWT, such as Substack's
+        return True
+    return key == "e" and any(host == h or host.endswith("." + h) for h in _MAILCHIMP_ARCHIVE_HOSTS)
 
 
 def unwrap_url(url: str) -> str:
@@ -47,10 +80,12 @@ def unwrap_url(url: str) -> str:
         if parsed.scheme and parsed.scheme.lower() not in ("http", "https"):
             return ""
         if parsed.query:
+            host = (parsed.hostname or "").lower()
             kept = [
                 (k, v)
                 for k, v in parse_qsl(parsed.query, keep_blank_values=True)
                 if k.lower() not in TRACKING_PARAMS and not k.lower().startswith("utm_")
+                and not _is_subscriber_param(host, k.lower(), v)
             ]
             u = urlunparse(parsed._replace(query=urlencode(kept, doseq=True)))
     except Exception:
@@ -68,3 +103,25 @@ def publisher_from_url(url: str) -> str:
         return host or "source"
     except Exception:
         return "source"
+
+
+def is_private_webmail_url(url: str) -> bool:
+    """Return True for webmail client URLs (kept ephemeral in rendered issues, never persisted)."""
+    try:
+        parsed = urlparse((url or "").strip())
+        host = (parsed.hostname or "").lower()
+        return host in PRIVATE_WEBMAIL_HOSTS
+    except Exception:
+        return False
+
+
+def is_homepage_url(url: str) -> bool:
+    """Return True when an HTTP(S) URL points only to a bare domain root with no article path."""
+    try:
+        parsed = urlparse((url or "").strip())
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            return False
+        path = (parsed.path or "").strip()
+        return path in ("", "/") and not parsed.query and not parsed.fragment
+    except Exception:
+        return False
