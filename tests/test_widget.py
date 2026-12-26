@@ -683,6 +683,27 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                     page.goto(url + hash_frag, wait_until="domcontentloaded")
                     self.assertEqual(page.locator(f"#pick-{exp_app}").get_attribute("aria-pressed"), "true")
                     self.assertTrue(page.locator(f'[data-step="{exp_step}"]').is_visible())
+                    self.assertLessEqual(
+                        page.locator("#guide .main:visible").count(),
+                        1,
+                        f"{label}/{hash_frag}: at most one filled primary button per guide view",
+                    )
+                    self.assertNotIn("·", page.locator("#stepMeta").inner_text(), f"{label}: no middot in stepMeta")
+
+                # URL-synced source-way state (?way=links#claude-yours)
+                page.goto(url + "?way=links#claude-yours", wait_until="domcontentloaded")
+                self.assertEqual(page.locator("#way-links").get_attribute("aria-pressed"), "true")
+                self.assertTrue(page.locator('[data-from="links"]').is_visible())
+
+                # Accessible tooltip opens on focus without horizontal overflow
+                self.assertNotIn("·", page.locator("header .eyebrow").inner_text())
+                tip_btn = page.locator(".tip-btn").first
+                tip_btn.focus()
+                self.assertTrue(page.locator("#tip-cost").is_visible(), f"{label}: tooltip should open on focus")
+                self.assertFalse(
+                    page.evaluate("document.documentElement.scrollWidth > window.innerWidth"),
+                    f"{label}: horizontal overflow when tooltip is open",
+                )
 
                 self.assertEqual(errors, [], f"{label}: JS page errors: {errors}")
             finally:
