@@ -31,7 +31,7 @@ The local options need Python 3.10 or later. They have no other dependencies.
 
 Broadsheet never connects to Gmail itself. If you connect Gmail to your assistant, the assistant reads your mail and passes a digest to Broadsheet. Without Gmail, you can use RSS feeds or paste text.
 
-Gmail is the only inbox that Broadsheet supports today. For Outlook, iCloud, Yahoo, and others, see [Use another inbox](#use-another-inbox).
+Gmail is the only inbox we support today. You can also [connect Outlook](#connect-outlook), but it isn't tested with Broadsheet yet.
 
 ## Connect Gmail
 
@@ -54,23 +54,18 @@ Broadsheet inspects your labels and the last 7 days of newsletters (read-only), 
 
 Gmail sign-in from the Antigravity command line has open problem reports: [redirect error on Linux](https://github.com/google-antigravity/antigravity-cli/issues/1820) and [missing credentials on Windows](https://github.com/google-antigravity/antigravity-cli/issues/1569). If it fails for you, use feeds or pasted text.
 
-## Use another inbox
+## Connect Outlook
 
-RSS feeds and pasted text work whatever email you use. If you read Gmail in Apple Mail, Outlook, or another app, [connect Gmail](#connect-gmail) as usual, because your assistant connects to the mailbox and not to the app.
-
-We found no connection for AI assistants made by Apple or Yahoo. Microsoft Outlook has one in some apps, but we haven't tested it with Broadsheet:
+Outlook isn't tested with Broadsheet yet.
 
 | App | How to connect Outlook |
 | --- | --- |
-| Claude.ai and Cowork | Open [Connectors](https://claude.ai/customize/connectors), find **Microsoft 365**, and select **Connect**. For Outlook.com or Hotmail, choose **Personal account**. |
+| Claude.ai and Cowork | Open [Connectors](https://claude.ai/customize/connectors), find **Microsoft 365**, and select **Connect**. |
 | Claude Code | Connect Microsoft 365 on claude.ai, and sign in to Claude Code with the same account. |
-| ChatGPT | Open [Plugins](https://chatgpt.com/plugins) and search for **Outlook Email**. People report that it refuses personal accounts. |
-| OpenAI Codex | Type `/plugins` and look for **Outlook Email**. |
-| Gemini and Google Antigravity | We found no Outlook connection. |
+| ChatGPT | Open [Plugins](https://chatgpt.com/plugins) and search for **Outlook Email**. |
+| OpenAI Codex | Type `/plugins` and find **Outlook Email**. |
 
-A work or school account might need your administrator's approval. The Outlook connections can also send or change mail. Broadsheet tells your assistant to only search and read, and you can turn off the other tools in the connection's settings.
-
-For the full comparison and the steps that your assistant follows, see [Email options beyond Gmail](../skills/broadsheet/references/email-providers.md).
+Work or school accounts might need an administrator's approval.
 
 ## Which AI model works best
 
