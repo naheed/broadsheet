@@ -50,7 +50,7 @@ Choose one option. Each one remembers what you've read.
 | --- | --- | --- |
 | ChatGPT, Claude, or Gemini on the web or your phone | [Hosted server](#connect-to-the-hosted-server) | In your Broadsheet account, on all your devices |
 | Google Antigravity, Claude Code, or Codex | [Plugin](#install-the-plugin) | On your computer |
-| Claude Desktop, Cursor, or the OpenAI Agents SDK | [Local MCP server](#run-the-local-mcp-server) | On your computer |
+| Claude Desktop, Cursor, or the OpenAI Agents SDK | [Broadsheet on your computer](#run-broadsheet-on-your-computer) | On your computer |
 
 You can [move your history](docs/PLATFORM_EXPERIENCE.md#choose-how-to-run-broadsheet) between the hosted and local versions. For steps for each app, see [Set up Broadsheet](docs/PLATFORM_EXPERIENCE.md).
 
@@ -89,9 +89,9 @@ codex plugin marketplace add naheed/broadsheet
 
 Then turn on **Broadsheet** in the Codex plugin directory.
 
-### Run the local MCP server
+### Run Broadsheet on your computer
 
-The Model Context Protocol (MCP) server lets other AI apps use Broadsheet as a tool. If you installed the plugin, skip this section.
+Use this option for Claude Desktop, Cursor, or the OpenAI Agents SDK. Your app starts a local Model Context Protocol (MCP) server, so there is no web address to add. If you installed the plugin, skip this section.
 
 1. Clone this repository.
 2. Copy the [configuration for your app](docs/mcp-configs/).
