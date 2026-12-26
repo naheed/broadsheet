@@ -48,15 +48,31 @@ When you connect your assistant to `https://broadsheet-mcp.cloud.run/mcp/v2`, yo
 - **OAuth token safety:** Authorization codes, access tokens (1-hour lifetime), and rotating refresh tokens (30-day lifetime) are stored only as one-way SHA-256 hashes and expire automatically via native Firestore TTL. Reusing a rotated refresh token immediately revokes the entire token family.
 - **Isolation:** Every `/mcp/v2` tool call derives your account ID strictly from your verified Bearer token, enforces OAuth scopes (`broadsheet:read` / `broadsheet:write`), and scopes all reads and writes to `users/{uid}/...`.
 
+### Automated editorial pass (Gemini Managing Editor)
+
+On the hosted server (`https://broadsheet-mcp.cloud.run`), story drafts and RSS items sent to `broadsheet_build`, `broadsheet_ingest_markdown`, or `broadsheet_ingest_rss` are tightened by Broadsheet's Managing Editor (`gemini-helium` via the Google Gemini Interactions API) to merge duplicate coverage, remove filler phrasing, and match active Story Arcs:
+
+- **What is sent to Gemini:** The drafted stories or fetched RSS items for the current issue, your configured reading lens, and — for signed-in `/mcp/v2` requests with `broadsheet:read` — up to 15 active Story Arcs from your personal desk (each arc's ID, title, aliases, and short current-state summary) so new coverage can be linked to ongoing threads. Raw emails, OAuth tokens, and digested-source hashes are never sent.
+- **Zero server-side retention (`store: false`):** Every Gemini API call passes `store: false` so Gemini does not retain the interaction state on its servers.
+- **Deterministic preservation guardrail:** Broadsheet checks that the edited output introduces zero invented URLs, ungrounded numbers, or distorted magnitudes; if a check fails or the API times out, Broadsheet serves your original draft untouched.
+- **Self-hosting control:** Operators hosting their own server can disable this pass completely with `BROADSHEET_EDITOR_MODE=off` (the code default).
+
 ### Legacy stateless endpoints (`/mcp` and `/mcp/v1`)
 
 Kept online for backward compatibility with older stateless connectors:
 
-- **What the server receives:** The Markdown digests, issue data, and public feed addresses that your assistant sends in tool calls, over HTTPS. The server uses them to build your issue.
+- **What the server receives:** The structured stories, Markdown digests, issue data, and public feed addresses that your assistant sends in tool calls, over HTTPS. The server uses them to build your issue (applying the zero-retention editorial pass above when enabled).
 - **What the server keeps:** Nothing you send is kept after the response. The server doesn't cache your content, share it between readers, or write it to a disk or a database. Local profiles, reading memory, and file output are turned off.
-- **What the server logs:** The time, HTTP method, path, and response status of each request, to monitor uptime and abuse. The server doesn't log request bodies, newsletter text, or session tokens.
 
 Someone who hosts their own copy can turn on `--stateful-sessions`. That option keeps issues in memory, tied to a random session ID, until 30 minutes pass without activity or the session is deleted.
+
+### Hosting logs and retention (Google Cloud Run)
+
+Two log streams are recorded on Google Cloud Run for uptime, rate limiting, and quality monitoring:
+
+- **Cloud Run platform request logs (`run.googleapis.com/requests`):** Generated automatically by Google Cloud Run for every HTTP request. Each entry records the timestamp, HTTP method, request path, status code, caller IP address (`remoteIp`), user agent (`userAgent`), and latency. Request bodies, newsletter text, and OAuth Bearer tokens are not logged.
+- **Broadsheet application logs (`run.googleapis.com/stderr`):** Record only the HTTP method, path, and status line, plus anonymized numeric quality scorecards (`[broadsheet-editor-eval]` — quality score before/after, story counts, latency, and guardrail pass/fail, with zero story text, URLs, or personal identifiers).
+- **Retention:** Both log streams are stored in Google Cloud Logging's `_Default` bucket and are automatically deleted after **30 days**.
 
 ## What Broadsheet accesses
 
@@ -67,6 +83,7 @@ Someone who hosts their own copy can turn on `--stateful-sessions`. That option 
 | **Fetch feeds** | You supply feed addresses or save them in your profile | The public RSS or Atom feeds at those addresses | Broadsheet blocks private network addresses and limits redirects and size. |
 | **Fetch a Gemini shared digest** (optional) | You supply a public Gemini share link or save one in your profile | The public page at `share.gemini.google`, `gemini.google.com`, or `g.co` | HTTPS only, limited to those hosts, with limits on redirects and size. |
 | **Clean links** | Broadsheet processes a story's sources | The text of each link | Broadsheet removes tracking parameters without contacting the tracking service. |
+| **Tighten hosted issues** | You build or ingest an issue on the hosted MCP server | Story drafts or public RSS items in the call, your reading lens, and (on signed-in `/mcp/v2`) up to 15 active Story Arcs (titles, aliases, current-state summaries) | Sent over HTTPS to the Google Gemini API (`store: false`, zero server-side retention) with strict URL and number preservation checks. |
 
 For how these protections work, see the [security model](docs/SECURITY.md).
 
@@ -98,10 +115,21 @@ When you select a source link, you visit the publisher's site, and its privacy p
 
 If you set a different location with `--profile`, `--memory`, `BROADSHEET_PROFILE`, or `BROADSHEET_MEMORY`, or you use a `.broadsheet.json` file, delete those files too.
 
-**Data on the hosted server**
+**Data on the hosted server (`/mcp/v2` and legacy `/mcp/v1`)**
 
-- **On `/mcp` and `/mcp/v1`:** There is no account and no stored content to delete. To stop your assistant from sending requests to Broadsheet, disconnect it in the assistant's settings. In Gemini, go to **Settings & help > Connected apps**. Disconnecting Broadsheet doesn't delete conversations that your AI provider has saved. If the server uses `--stateful-sessions`, you can clear a session at once with `broadsheet_delete_issue(issue_id="all")`, or by sending `DELETE` to `/mcp` or `/mcp/v1`.
-- **On `/mcp/v2` (signed-in desk):** Ask your assistant to delete all your Broadsheet cloud data (which calls `broadsheet_delete_my_data(confirm=true)`). That permanently deletes your profile, digested hashes, seen URLs, Story Arcs, and saved stories from Firestore and immediately revokes all active OAuth tokens. You can also export a portable JSON snapshot first via `broadsheet_recall(export_snapshot=true)` to import into a local `memory.db`.
+- **Delete your Broadsheet cloud desk (`/mcp/v2`):** Ask your assistant to delete all your Broadsheet cloud data (which calls `broadsheet_delete_my_data(confirm=true)`). That permanently deletes your profile, digested hashes, seen URLs, Story Arcs, and saved stories from Firestore and immediately revokes all active OAuth tokens. You can export a portable JSON snapshot first via `broadsheet_recall(export_snapshot=true)` to import into a local `memory.db`.
+- **Legacy stateless endpoints (`/mcp` and `/mcp/v1`):** There is no account and no stored content to delete. If a self-hosted server uses `--stateful-sessions`, clear a session at once with `broadsheet_delete_issue(issue_id="all")`, or send `DELETE` to `/mcp` or `/mcp/v1`.
+- **Cloud Run logs:** Request logs expire automatically after 30 days.
+
+**Manage and delete your data in Gemini**
+
+Disconnecting Broadsheet in Gemini stops future requests, but Google keeps past conversations in your Gemini history until you delete them there as well:
+
+1. **Delete your Broadsheet cloud desk (if you used `/mcp/v2`):** In Gemini, ask Broadsheet to delete all of your Broadsheet cloud data (`broadsheet_delete_my_data(confirm=true)`).
+2. **Disconnect the Broadsheet app:** Open Gemini, go to **Settings & help > Connected apps**, and turn off or disconnect **Broadsheet**.
+3. **Delete past chats from Gemini history:** Open [Gemini Apps Activity](https://myactivity.google.com/product/gemini) (or **Settings & help > Activity** in Gemini) and delete the conversations where you used Broadsheet.
+
+In ChatGPT or Claude, disconnect the Broadsheet connector in your assistant's app/connector settings and delete any conversations you no longer want kept in that assistant's history.
 
 ## Contact
 
