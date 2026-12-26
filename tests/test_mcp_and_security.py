@@ -927,7 +927,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
             )
             self.assertTrue(dry_zip.exists())
 
-            # 3) Complete Remote MCP OpenAI Directory ZIP
+            # 3) Complete Remote MCP OpenAI Directory ZIP (legacy /mcp -> auth.type=none)
             remote_zip = build_openai_zip.build_zip(
                 Path(tmp) / "remote.zip",
                 repo_root=REPO_ROOT,
@@ -939,6 +939,10 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 self.assertIn(".mcp.json", names)
                 mcp_cfg = json.loads(zf.read(".mcp.json").decode("utf-8"))
                 self.assertEqual(mcp_cfg["mcpServers"]["broadsheet"]["url"], "https://mcp.broadsheet.example/mcp")
+                self.assertEqual(
+                    mcp_cfg["mcpServers"]["broadsheet"]["extensions"]["com.openai"]["auth"]["type"],
+                    "none",
+                )
                 pkg_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
                 self.assertEqual(pkg_manifest["mcpServers"], "./.mcp.json")
                 review = pkg_manifest["extensions"]["com.openai"]["review"]
@@ -946,6 +950,32 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 self.assertEqual(review["demo_recording_url"], "https://example.com/demo.mp4")
                 self.assertEqual(review["commerce"], False)
                 self.assertNotIn("free", review["commerce_description"].lower())
+
+            # 4) Primary Hosted MCP v2 ZIP (/mcp/v2 -> auth.type=oauth + OAuth v2 release notes)
+            remote_v2_zip = build_openai_zip.build_zip(
+                Path(tmp) / "remote_v2.zip",
+                repo_root=REPO_ROOT,
+                mcp_url="https://broadsheet-mcp.cloud.run/mcp/v2",
+                demo_url="https://example.com/demo-v2.mp4",
+            )
+            with zipfile.ZipFile(remote_v2_zip, "r") as zf:
+                mcp_v2_cfg = json.loads(zf.read(".mcp.json").decode("utf-8"))
+                self.assertEqual(
+                    mcp_v2_cfg["mcpServers"]["broadsheet"]["url"],
+                    "https://broadsheet-mcp.cloud.run/mcp/v2",
+                )
+                self.assertEqual(
+                    mcp_v2_cfg["mcpServers"]["broadsheet"]["extensions"]["com.openai"]["auth"]["type"],
+                    "oauth",
+                )
+                pkg_v2_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
+                notes = pkg_v2_manifest["extensions"]["com.openai"]["publication"]["release_notes"]
+                self.assertIn("OAuth 2.1 + PKCE", notes)
+                self.assertNotIn("stateless", notes.lower())
+
+            with zipfile.ZipFile(remote_zip, "r") as zf:
+                pkg_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
+                review = pkg_manifest["extensions"]["com.openai"]["review"]
 
                 # Exact OpenAI review.test_cases schema checks
                 remote_srv = BroadsheetMCPServer(remote_mode=True)
