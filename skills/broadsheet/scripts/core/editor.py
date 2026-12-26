@@ -1003,21 +1003,18 @@ def call_gemini_editor(
         if clean_srcs:
             st_copy["sources"] = clean_srcs
 
-        # Fall back to matching raw story's hints when Gemini omits them
-        matched_raw: dict[str, Any] | None = None
-        best_overlap = 0
-        for r_st, r_urls in zip(raw_stories_list, raw_story_url_sets):
-            ov = len(edited_urls & r_urls)
-            if ov > best_overlap:
-                best_overlap = ov
-                matched_raw = r_st
+        # Restore hints Gemini omitted from the story with the same headline, or else the one that
+        # shares the most links. Skip ties and never match by position, so a hint can't move stories.
+        headline_key = _plain_text(str(st_copy.get("headline") or "")).casefold()
+        matched_raw = next(
+            (r for r in raw_stories_list if _plain_text(str(r.get("headline") or "")).casefold() == headline_key),
+            None,
+        )
         if matched_raw is None:
-            # Never match by position: Gemini can reorder stories.
-            headline_key = _plain_text(str(st_copy.get("headline") or "")).casefold()
-            matched_raw = next(
-                (r for r in raw_stories_list if _plain_text(str(r.get("headline") or "")).casefold() == headline_key),
-                None,
-            )
+            overlaps = [len(edited_urls & r_urls) for r_urls in raw_story_url_sets]
+            best = max(overlaps, default=0)
+            if best and overlaps.count(best) == 1:
+                matched_raw = raw_stories_list[overlaps.index(best)]
         if matched_raw is not None:
             if not str(st_copy.get("keep_reading_hint") or "").strip():
                 raw_kr = str(matched_raw.get("keep_reading_hint") or "").strip()

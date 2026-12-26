@@ -757,6 +757,23 @@ Default production workloads to the smaller tier and promote only verified hard 
         for st in edited["editions"][0]["stories"]:
             self.assertEqual(st["keep_reading_hint"], f"{st['headline'].split()[0]} hint")
 
+        # Stories that share a source still get their own hints, or none if the headline changed too.
+        shared = [{"label": "Report", "url": "https://example.org/report"}]
+        shared_bundle = ingest_stories(
+            [{**story("Alpha"), "sources": shared}, {**story("Beta"), "sources": shared}], timestamp_iso="2026-12-26"
+        )
+        edited, _ = call_gemini_editor(shared_bundle, transport_fn=reorder)
+        for st in edited["editions"][0]["stories"]:
+            self.assertEqual(st["keep_reading_hint"], f"{st['headline'].split()[0]} hint")
+
+        def reword(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
+            st = json.loads(payload["input"])["draft_stories"][1]
+            st.update(headline="Beta expands", keep_reading_hint="")
+            return _make_interaction_response({"stories": [st]})
+
+        edited, _ = call_gemini_editor(shared_bundle, transport_fn=reword)
+        self.assertNotEqual(edited["editions"][0]["stories"][0]["keep_reading_hint"], "Alpha hint")
+
         for field in ("keep_reading_hint", "go_deeper_hint"):
 
             def invent(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
