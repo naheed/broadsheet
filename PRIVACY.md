@@ -52,6 +52,7 @@ When you connect your assistant to `https://broadsheet-mcp.cloud.run/mcp/v2`, yo
 
 On the hosted server (`https://broadsheet-mcp.cloud.run`), story drafts and RSS items sent to `broadsheet_build`, `broadsheet_ingest_markdown`, or `broadsheet_ingest_rss` are tightened by Broadsheet's Managing Editor (`gemini-helium` via the Google Gemini Interactions API) to merge duplicate coverage, remove filler phrasing, and match active Story Arcs:
 
+- **What is sent to Gemini:** The drafted stories or fetched RSS items for the current issue, your configured reading lens, and — for signed-in `/mcp/v2` requests with `broadsheet:read` — up to 15 active Story Arcs from your personal desk (each arc's ID, title, aliases, and short current-state summary) so new coverage can be linked to ongoing threads. Raw emails, OAuth tokens, and digested-source hashes are never sent.
 - **Zero server-side retention (`store: false`):** Every Gemini API call passes `store: false` so Gemini does not retain the interaction state on its servers.
 - **Deterministic preservation guardrail:** Broadsheet checks that the edited output introduces zero invented URLs, ungrounded numbers, or distorted magnitudes; if a check fails or the API times out, Broadsheet serves your original draft untouched.
 - **Self-hosting control:** Operators hosting their own server can disable this pass completely with `BROADSHEET_EDITOR_MODE=off` (the code default).
@@ -82,7 +83,7 @@ Two log streams are recorded on Google Cloud Run for uptime, rate limiting, and 
 | **Fetch feeds** | You supply feed addresses or save them in your profile | The public RSS or Atom feeds at those addresses | Broadsheet blocks private network addresses and limits redirects and size. |
 | **Fetch a Gemini shared digest** (optional) | You supply a public Gemini share link or save one in your profile | The public page at `share.gemini.google`, `gemini.google.com`, or `g.co` | HTTPS only, limited to those hosts, with limits on redirects and size. |
 | **Clean links** | Broadsheet processes a story's sources | The text of each link | Broadsheet removes tracking parameters without contacting the tracking service. |
-| **Tighten hosted issues** | You build or ingest an issue on the hosted MCP server | Story drafts or public RSS items sent in the tool call | Sent over HTTPS to the Google Gemini API (`store: false`, zero server-side retention) with strict URL and number preservation checks. |
+| **Tighten hosted issues** | You build or ingest an issue on the hosted MCP server | Story drafts or public RSS items in the call, your reading lens, and (on signed-in `/mcp/v2`) up to 15 active Story Arcs (titles, aliases, current-state summaries) | Sent over HTTPS to the Google Gemini API (`store: false`, zero server-side retention) with strict URL and number preservation checks. |
 
 For how these protections work, see the [security model](docs/SECURITY.md).
 
