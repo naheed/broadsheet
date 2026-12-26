@@ -11,49 +11,61 @@
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html{scroll-behavior:smooth}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
-.band{padding:clamp(44px,7vw,84px) max(5vw,16px)}
+.band{padding:clamp(44px,7vw,80px) max(5vw,16px)}
 .in{max-width:760px;margin:auto}
-.top{background:linear-gradient(var(--tint) 0 calc(100% - 240px),var(--bg) 0);padding-bottom:0;text-align:center}
+.top{background:var(--bg);padding-bottom:0;text-align:center}
 .top .in{max-width:880px}.top p{margin-inline:auto}
 .eyebrow{font-size:13px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--soft);margin:0 auto 14px}
 h1,h2{font-family:Newsreader,Georgia,serif;font-weight:500;line-height:1.08;letter-spacing:-.015em;margin:0 0 16px;text-wrap:balance}
 h1{font-size:clamp(36px,5.6vw,56px)}h2{font-size:clamp(28px,3.6vw,38px)}h2:focus{outline:0}
-h3{font-size:17px;font-weight:600;margin:28px 0 6px}
+h3{font-size:17px;font-weight:600;margin:28px 0 8px}
 p{margin:0 0 16px;max-width:60ch}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em}
 .lead{font-size:clamp(18px,2vw,20px);color:var(--soft);max-width:54ch;text-wrap:balance}
-iframe{display:block;width:100%;height:min(640px,74vh);border:1px solid var(--line);border-radius:14px;background:var(--bg);margin-top:36px;box-shadow:0 24px 60px -28px rgb(26 31 60/.35)}
+iframe{display:block;width:100%;height:min(640px,74vh);border:1px solid var(--line);border-radius:12px;background:var(--bg);margin-top:32px}
 .note{color:var(--soft);font-size:14px;margin-top:16px}
 a{color:var(--accent);text-underline-offset:3px}
-button,.go{font:500 16px Inter,system-ui,sans-serif;min-height:46px;border-radius:23px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;padding:0 22px}
+button,.go{font:500 15px Inter,system-ui,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;padding:0 18px}
+button:hover,.go:hover{border-color:var(--accent)}
 .go{display:inline-flex;align-items:center;text-decoration:none}
 .main{background:var(--accent);border-color:var(--accent);color:var(--on)}
-:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.main:hover{opacity:.92}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;list-style:none;padding:0;margin:0 0 clamp(44px,7vw,64px);color:var(--soft);font-size:16px}.how b{display:block;color:var(--ink);margin-bottom:4px}
-.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;list-style:none;padding:0;margin:0 0 clamp(44px,7vw,72px)}
-.facts li{background:var(--tint);border-radius:12px;padding:18px 20px;font-size:15px;line-height:1.55;color:var(--soft)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 32px;list-style:none;padding:0;margin:0 0 clamp(48px,7vw,72px)}
+.facts li{position:relative;border-top:1px solid var(--line);padding:14px 0 0;font-size:15px;line-height:1.55;color:var(--soft)}
 .facts b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
-.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:8px 0 0}
-.pick button{display:block;text-align:left;padding:16px 18px;border-radius:12px;font-size:18px}
+.tip{display:inline-block;margin-left:4px}
+.tip-btn{min-height:0;padding:0;border:0;border-bottom:1px dotted var(--soft);border-radius:0;background:none;color:var(--accent);font:500 14px/1.3 Inter,system-ui,sans-serif}
+.tip-btn:hover{border-bottom-color:var(--accent)}
+.tip-pop{display:none;position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:10;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.5}
+.tip:not([data-dismissed]):hover .tip-pop,.tip:not([data-dismissed]):focus-within .tip-pop{display:block}
+.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:10px 0 0}
+.pick button{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;padding:15px 16px;border-radius:12px;font-size:17px}
 .pick button:hover{border-color:var(--accent)}
-.pick small{display:block;font-weight:400;font-size:14px;line-height:1.4;color:var(--soft);margin-top:3px}
+.pick .label{display:block}
+.pick small{display:block;font-weight:400;font-size:14px;line-height:1.4;color:var(--soft);margin-top:2px}
+.pick .chev{flex:0 0 auto;color:var(--soft);font-size:18px;line-height:1}
+.pick button:hover .chev,.pick [aria-pressed=true] .chev{color:var(--accent)}
 .pick [aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--tint)}
 .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 24px;padding:0;list-style:none}
-.steps button{display:flex;align-items:center;gap:8px;width:100%;height:100%;border:1px solid var(--line);border-radius:12px;padding:10px 12px;text-align:left;font-size:14px;font-weight:500;color:var(--soft);background:var(--bg);line-height:1.25}
+.steps button{display:flex;align-items:center;gap:8px;width:100%;height:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-align:left;font-size:14px;font-weight:500;color:var(--soft);background:var(--bg);line-height:1.25}
 .steps button:hover{border-color:var(--accent);color:var(--ink)}
 .steps .num{flex:0 0 22px;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;border:1px solid var(--line);color:var(--soft)}
-.steps [aria-current]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--tint);color:var(--ink);font-weight:600}
+.steps [aria-current]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--tint);color:var(--ink)}
 .steps [aria-current] .num{background:var(--accent);border-color:var(--accent);color:var(--on)}
 .steps [data-done]{color:var(--ink)}
 .steps [data-done] .num{border-color:var(--accent);color:var(--accent);background:var(--tint)}
-.step-meta{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+.step-meta{display:flex;align-items:baseline;gap:14px;font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+.step-meta .step-app{color:var(--soft);font-weight:500}
 ol.do{padding-left:1.4em;margin:0 0 20px;max-width:62ch}.do li{padding-left:.3em;margin-bottom:12px}b{font-weight:600}
 .snag{color:var(--soft);font-size:15px}
-.box{background:var(--tint);border-radius:12px;padding:20px;margin:8px 0 24px}
-pre{margin:0 0 16px;font:15px/1.6 Inter,system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
+.box{background:var(--tint);border-radius:12px;padding:18px 20px;margin:8px 0 24px}
+pre{margin:0 0 14px;font:15px/1.6 Inter,system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
 pre.cmd{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
 details.more{margin:16px 0 24px;border:1px solid var(--line);border-radius:12px;padding:14px 18px}
 details.more summary{cursor:pointer;font-weight:500;list-style-position:outside}
-details.more[open] summary{margin-bottom:12px}
+details.more[open] summary{margin-bottom:14px}
 .nav-wrap{margin-top:36px;padding-top:24px;border-top:1px solid var(--line)}
 .nav-prompt{font-size:15px;font-weight:500;color:var(--ink);margin:0 0 14px}
 .nav{display:flex;flex-wrap:wrap;gap:10px}
@@ -61,9 +73,9 @@ details.more[open] summary{margin-bottom:12px}
 @media(max-width:620px){.pick,.how,.facts{grid-template-columns:minmax(0,1fr)}.how{gap:18px}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.steps button{font-size:13px;padding:9px 10px}}
 </style></head><body>
 <header class="band top"><div class="in">
-<p class="eyebrow">Early preview · Looking for honest feedback</p>
+<p class="eyebrow">Early preview</p>
 <h1>You chose the sources you trust. Keep the insight.</h1>
-<p class="lead">Broadsheet pulls what matters out of the emails, feeds, and links you already follow—clearing away noise, duplication, and fluff instead of letting good ideas get lost in your inbox.</p>
+<p class="lead">Broadsheet turns the emails, feeds, and links you already follow into one calm issue—without noise, duplicates, or fluff.</p>
 <a class="go main" href="#choose">Try it in your AI app</a>
 <iframe src="sample.html" title="A finished Broadsheet issue with four stories"></iframe>
 <p class="note">Sample issue built from five public feeds, lightly edited for this preview. Select <b>Keep reading</b> on any story.</p>
@@ -72,38 +84,38 @@ details.more[open] summary{margin-bottom:12px}
 <main>
 <section class="band" id="choose"><div class="in">
 <h2>How it works</h2>
-<ol class="how"><li><b>You choose your data sources.</b> Connect read-only email (Gmail), share feed links, or paste text in.</li>
-<li><b>Your AI app does the reading.</b> Broadsheet has no news feed of its own and never changes your inbox.</li>
-<li><b>Broadsheet builds your issue—and remembers.</b> Every point links back to the original; next time, it skips what you already read and connects ongoing stories.</li></ol>
+<ol class="how"><li><b>You pick the sources.</b> Connect read-only Gmail, share feed links, or paste text.</li>
+<li><b>Your AI app reads them.</b> Broadsheet has no news feed of its own and never changes your inbox.</li>
+<li><b>Broadsheet builds your issue.</b> Every claim links to the original; next time it skips repeats and tracks ongoing stories.</li></ol>
 
-<h2>What to know before you try it</h2>
+<h2>Before you try it</h2>
 <ul class="facts">
-<li><b>Why we're running this preview</b> We're asking a small group of busy readers to test whether Broadsheet actually earns a spot in your week—and tell us bluntly if setup feels clunky or the output isn't worth your time.</li>
-<li><b>Time and effort</b> About 3 minutes once to connect to your AI app. After that, catching up takes one message (or an optional morning schedule) and 3–5 minutes to read.</li>
-<li><b>What you need</b> Nothing new to learn and no inbox reorganization. Bring an AI app you already use—plus a few links, pasted text, or read-only Gmail if you want inbox catch-ups.</li>
-<li><b>Cost now vs. later</b> Free during this preview. We're in the product validation stage and haven't figured out future hosted pricing or costs yet—we'll keep you posted well before anything changes. The local plugin you can test today is open-source, downloadable directly from GitHub, and always free. <i>(Your AI app's own plan still applies.)</i></li>
-<li><b>Your data and how to stop</b> Broadsheet never stores email bodies, raw email IDs, or inbox passwords—only your preferences, saved stories, ongoing story timelines, and scrambled fingerprints of already-read items. To stop anytime, ask your AI to <b>"delete my Broadsheet data"</b> and remove the connector. Done in 30 seconds.</li>
-<li><b>Honest risks</b> Because Broadsheet isn't in every app store yet, ChatGPT and Gemini show a standard "unverified app" warning during setup. AI summaries can also miss nuance, so every figure and claim links straight to the original source. Gmail stays strictly read-only.</li>
+<li><b>Time</b> About 3 minutes once to connect. After that, catching up takes one message and 3–5 minutes to read.</li>
+<li><b>What you need</b> An AI app you already use—plus links, pasted text, or read-only Gmail for inbox catch-ups.</li>
+<li><b>Cost</b> Free during this preview. <span class="tip"><button type="button" class="tip-btn" aria-describedby="tip-cost">Details</button><span class="tip-pop" id="tip-cost" role="tooltip">We haven't set future hosted pricing yet and will give advance notice before anything changes. The local plugin on GitHub is open-source and always free. Your AI app's own plan still applies.</span></span></li>
+<li><b>Your data</b> Never stores email bodies or inbox passwords. <span class="tip"><button type="button" class="tip-btn" aria-describedby="tip-data">What's stored</button><span class="tip-pop" id="tip-data" role="tooltip">Stores only your preferences, saved stories, ongoing story timelines, and scrambled hashes of already-read items. Ask your AI to "delete my Broadsheet data" and remove the connector to stop anytime.</span></span></li>
+<li><b>Honest risks</b> ChatGPT and Gemini show an unverified-app warning during preview. Every claim links to its source; Gmail stays strictly read-only.</li>
+<li><b>Why we're testing</b> Tell us bluntly if setup feels clunky or the issue isn't worth your time.</li>
 </ul>
 
 <h2>Pick your AI app</h2>
-<p class="snag"><b>In your browser or on your phone (easiest):</b> sign in once with Google (identity only—never asks for email access). Your preferences, saved stories, and ongoing story timelines stay synced across chats and devices.</p>
+<p class="snag"><b>In your browser or on your phone:</b> sign in once with Google (identity only—never asks for email access). Preferences, saved stories, and timelines stay synced across devices.</p>
 <div class="pick" id="apps"></div>
-<h3>Or run everything locally on your computer</h3>
-<p class="snag">Nothing leaves your machine except what you send to your AI. Best if you want local files, offline HTML issues, or unattended morning schedules.</p>
+<h3>Or run locally on your computer</h3>
+<p class="snag">Nothing leaves your machine except what you send to your AI. Best for local files, offline HTML issues, or unattended morning schedules.</p>
 <div class="pick" id="agents"></div>
 <p class="note">Using Claude Desktop, Cursor, or another tool? See the <a href="https://github.com/naheed/broadsheet/blob/main/docs/PLATFORM_EXPERIENCE.md">full setup guide</a>.</p>
 </div></section>
 
 <section class="band" id="guide" hidden><div class="in">
 <ul class="steps" aria-label="Steps"></ul>
-<p class="step-meta" id="stepMeta"></p>
+<div class="step-meta" id="stepMeta"></div>
 
 <div data-step="setup"><h2 tabindex="-1">Add Broadsheet to <span class="app"></span></h2>
 <p data-kind="chat">Do this once on a computer with your personal account (work accounts often block custom add-ons).</p>
-<div class="box" data-kind="chat"><p>Copy this Broadsheet address:</p><pre id="addr">https://broadsheet-mcp.cloud.run/mcp/v2</pre><button class="main" data-copy="addr">Copy address</button></div>
+<div class="box" data-kind="chat"><p>Copy this Broadsheet address:</p><pre class="cmd" id="addr">https://broadsheet-mcp.cloud.run/mcp/v2</pre><button data-copy="addr">Copy address</button></div>
 
-<div data-app="claude"><p>Claude needs two quick additions: the plugin teaches Claude how to write an issue, and the connector displays it and remembers your history.</p>
+<div data-app="claude"><p>Claude needs two additions: the plugin teaches Claude how to write an issue, and the connector displays it and remembers your history.</p>
 <ol class="do"><li><b>Add the plugin.</b> Open <a href="https://claude.ai/customize">claude.ai/customize</a>, then <b>Plugins</b> → <b>Discover</b>. Find <b>Broadsheet</b> and select <b>Add</b>.</li>
 <li><b>Add the connector.</b> Open <a href="https://claude.ai/customize/connectors">Connectors</a> and select <b>Add custom connector</b>. Name it <b>Broadsheet</b>, paste the address, and select <b>Add</b>.</li>
 <li><b>Sign in once.</b> When prompted, select <b>Continue with Google</b> (identity only—no email access).</li></ol>
@@ -121,18 +133,18 @@ details.more[open] summary{margin-bottom:12px}
 <p class="snag"><b>Don't see Custom?</b> Check that Gemini is set to English and Activity/History is on (some free accounts don't have it yet). On Google AI Pro, you can also run <a href="#antigravity">Antigravity</a> locally.</p></div>
 
 <div data-app="claude-code"><p>Run these in your terminal, then start a new session:</p><div class="box"><pre class="cmd" id="cc">claude plugin marketplace add naheed/broadsheet
-claude plugin install broadsheet@naheed-broadsheet</pre><button class="main" data-copy="cc">Copy commands</button></div></div>
+claude plugin install broadsheet@naheed-broadsheet</pre><button data-copy="cc">Copy commands</button></div></div>
 <div data-app="codex"><p>Run these in your terminal, then start a new session:</p><div class="box"><pre class="cmd" id="cx">codex plugin marketplace add naheed/broadsheet
-codex plugin add broadsheet@naheed-broadsheet</pre><button class="main" data-copy="cx">Copy commands</button></div></div>
+codex plugin add broadsheet@naheed-broadsheet</pre><button data-copy="cx">Copy commands</button></div></div>
 <div data-app="antigravity"><ol class="do"><li>Get the desktop app and its command-line tool from <a href="https://antigravity.google">antigravity.google</a> and sign in with your personal Google account (works on Free, Google AI Pro, and Google AI Ultra).</li>
 <li>Open your terminal and run the command below. Approve the GitHub install prompt when asked.</li>
-<li>Open the Antigravity desktop app, go to <b>Plugins</b> → <b>Installed</b>, and check that <b>Broadsheet</b> appears.</li></ol><div class="box"><pre class="cmd" id="ag">agy plugin install https://github.com/naheed/broadsheet</pre><button class="main" data-copy="ag">Copy command</button></div>
+<li>Open the Antigravity desktop app, go to <b>Plugins</b> → <b>Installed</b>, and check that <b>Broadsheet</b> appears.</li></ol><div class="box"><pre class="cmd" id="ag">agy plugin install https://github.com/naheed/broadsheet</pre><button data-copy="ag">Copy command</button></div>
 <p class="snag">Use the desktop app for the next steps (connecting Gmail from the terminal has known issues). Custom GitHub plugins run locally in the desktop app and CLI, not on web or mobile yet.</p></div>
 <p data-kind="code" class="snag">Requires Python 3.10 or later. To check, run <code>python3 --version</code>.</p>
 </div>
 
 <div data-step="first"><h2 tabindex="-1">Make your first issue</h2>
-<p>Start a new chat and paste this test prompt. It uses five public feeds, so you can see how Broadsheet works before connecting anything of your own. Swap "product manager" for your role.</p>
+<p>Start a new chat and paste this test prompt. It uses five public feeds so you can try Broadsheet before connecting your own sources. Swap "product manager" for your role.</p>
 <p data-app="chatgpt gemini">Before you send it, type <b>@</b> and pick <b>Broadsheet</b>.</p>
 <div class="box"><pre id="first">Use Broadsheet to make me one short issue from these sources, covering the last 7 days:
 https://www.oneusefulthing.org/feed
@@ -141,7 +153,7 @@ https://www.lennysnewsletter.com/feed
 https://heatmap.news/feeds/feed.rss
 https://www.technologyreview.com/feed/
 
-Pick the 4 stories most worth my time, and open the articles to get the facts right. If two writers cover the same topic, combine them and say where they differ. For each story, write a two-sentence summary, why it matters to a product manager, and a few more details. Link the originals. Then show me the finished issue in Broadsheet.</pre><button class="main" data-copy="first">Copy prompt</button></div>
+Pick the 4 stories most worth my time, and open the articles to get the facts right. If two writers cover the same topic, combine them and say where they differ. For each story, write a two-sentence summary, why it matters to a product manager, and a few more details. Link the originals. Then show me the finished issue in Broadsheet.</pre><button data-copy="first">Copy prompt</button></div>
 <p data-kind="chat"><b>What you should see:</b> allow <span class="app"></span> to call Broadsheet if it asks. An issue opens right inside the chat, with a <b>Save</b> button on every story so you can find it later.</p>
 <p data-app="gemini">Gemini starts custom apps on <b>Always ask</b>—approve it (or switch to <b>Always allow</b> on its connector page). Once connected on the web, Broadsheet also works in the Gemini mobile app.</p>
 <p data-kind="chat"><b>If you only get plain text,</b> reply "Show it in Broadsheet." If that doesn't work, stop there and tell us. You haven't done anything wrong.</p>
@@ -152,11 +164,11 @@ Pick the 4 stories most worth my time, and open the articles to get the facts ri
 
 <div data-step="yours"><h2 tabindex="-1">Connect your own sources</h2>
 <p>How do you want <span class="app"></span> to read them?</p>
-<div class="pick" id="ways"><button id="way-gmail" data-way="gmail">Email (Gmail)<small>Read-only inbox catch-up</small></button><button id="way-links" data-way="links">Links<small>Feeds and sites, no inbox access</small></button><button id="way-paste" data-way="paste">Paste<small>Any text or email, every app</small></button></div>
+<div class="pick" id="ways"><button id="way-gmail" data-way="gmail"><span class="label">Email (Gmail)<small>Read-only inbox catch-up</small></span><span class="chev" aria-hidden="true">›</span></button><button id="way-links" data-way="links"><span class="label">Links<small>Feeds and sites, no inbox access</small></span><span class="chev" aria-hidden="true">›</span></button><button id="way-paste" data-way="paste"><span class="label">Paste<small>Any text or email, every app</small></span><span class="chev" aria-hidden="true">›</span></button></div>
 
 <p class="snag" style="margin-top:16px"><b>Using Outlook, iCloud, or Yahoo?</b> Gmail is the only direct inbox connection today. Choose <b>Links</b> or <b>Paste</b>—or if you read a Gmail account inside Apple Mail or Outlook, choose <b>Email (Gmail)</b>. <a href="https://github.com/naheed/broadsheet/blob/main/skills/broadsheet/references/email-providers.md">See what other email services offer</a>.</p>
 
-<div data-from="gmail"><h3>1. Connect read-only Gmail to <span class="app"></span></h3>
+<div data-from="gmail"><h3>Connect read-only Gmail to <span class="app"></span></h3>
 <p class="snag">Read-only: Broadsheet never labels, archives, or marks messages read.</p>
 <p data-app="claude">Open <a href="https://claude.ai/customize/connectors">Connectors</a>, find <b>Gmail</b>, select <b>Connect</b>, and sign in to Google.</p>
 <p data-app="chatgpt">Open <a href="https://chatgpt.com/plugins">chatgpt.com/plugins</a>, search for <b>Gmail</b>, add it, and sign in to Google.</p>
@@ -166,27 +178,27 @@ Pick the 4 stories most worth my time, and open the articles to get the facts ri
 <p data-app="claude-code">Open <a href="https://claude.ai/customize/connectors">Connectors on claude.ai</a> and connect <b>Gmail</b>. Sign in to Claude Code with the same account, then type <code>/mcp</code> to check that Gmail is listed.</p>
 <p data-app="codex">In Codex, type <code>/plugins</code>, find <b>Gmail</b>, install it, and sign in to Google. Then start a new session.</p>
 
-<h3>2. Run guided setup once (and get your first real issue)</h3>
-<div data-kind="code"><p>Paste this once. <span class="app"></span> scans your recent email sources (read-only), asks which labels or publications to prioritize and what role you're reading for, saves your local profile, and builds your first issue.</p>
-<div class="box"><pre id="onboard-local">Set up Broadsheet with my Gmail. Keep Gmail read-only—don't change any labels or mark anything as read. Check my labels and the last 7 days of newsletters or updates, suggest which labels or sources to watch and my favorite publications, ask my role for "Why it matters", save my profile, and build my first issue.</pre><button class="main" data-copy="onboard-local">Copy prompt</button></div>
-<p class="snag"><b>Next time you check in:</b> just ask <i>"Catch me up in Broadsheet."</i> It remembers what you already read locally and threads ongoing stories together.</p></div>
+<h3>Run guided setup once</h3>
+<div data-kind="code"><p>Paste this once. <span class="app"></span> scans recent email sources (read-only), asks which labels or publications to watch and your role, saves your local profile, and builds your first issue.</p>
+<div class="box"><pre id="onboard-local">Set up Broadsheet with my Gmail. Keep Gmail read-only—don't change any labels or mark anything as read. Check my labels and the last 7 days of newsletters or updates, suggest which labels or sources to watch and my favorite publications, ask my role for "Why it matters", save my profile, and build my first issue.</pre><button data-copy="onboard-local">Copy prompt</button></div>
+<p class="snag"><b>Next time you check in:</b> ask <i>"Catch me up in Broadsheet."</i> It remembers what you already read locally and connects ongoing stories.</p></div>
 
-<div data-kind="chat"><p>Paste this once. <span class="app"></span> scans your recent email sources (read-only), confirms which labels or publications to prioritize and what role you're reading for, saves your preferences, and builds your first real issue:</p>
+<div data-kind="chat"><p>Paste this once. <span class="app"></span> scans recent email sources (read-only), confirms which labels or publications to watch and your role, saves your preferences, and builds your first issue:</p>
 <p data-app="gemini" class="snag">If Gemini doesn't check your inbox on its own, include <b>@Gmail</b> alongside <b>@Broadsheet</b>.</p>
-<div class="box"><pre id="onboard-chat">Set up Broadsheet with my Gmail. Keep Gmail read-only—don't change any labels or mark anything as read. Check my labels and the last 7 days of newsletters or updates, suggest which labels or sources to watch and my favorite publications, ask my role for "Why it matters", save my Broadsheet profile, and build my first issue in Broadsheet. Then commit the issue so future check-ins skip repeats and track ongoing stories.</pre><button class="main" data-copy="onboard-chat">Copy prompt</button></div>
-<p class="snag"><b>Next time you check in (from any chat or device):</b> just ask <i>"Catch me up in Broadsheet."</i> It skips what you already read without touching Gmail and shows how ongoing stories moved.</p>
+<div class="box"><pre id="onboard-chat">Set up Broadsheet with my Gmail. Keep Gmail read-only—don't change any labels or mark anything as read. Check my labels and the last 7 days of newsletters or updates, suggest which labels or sources to watch and my favorite publications, ask my role for "Why it matters", save my Broadsheet profile, and build my first issue in Broadsheet. Then commit the issue so future check-ins skip repeats and track ongoing stories.</pre><button data-copy="onboard-chat">Copy prompt</button></div>
+<p class="snag"><b>Next time you check in:</b> ask <i>"Catch me up in Broadsheet."</i> It skips what you already read without touching Gmail and shows how ongoing stories moved.</p>
 <details class="more"><summary>Or skip setup and run a quick 3-day scan</summary>
-<div class="box"><pre id="mine">Read the newsletters and updates in my Gmail from the last 3 days, then use Broadsheet to turn them into one short issue. Merge stories that repeat, cut the fluff, and link the originals. Skip promotions and receipts. Don't change any labels or mark anything as read.</pre><button class="main" data-copy="mine">Copy prompt</button></div>
+<pre id="mine">Read the newsletters and updates in my Gmail from the last 3 days, then use Broadsheet to turn them into one short issue. Merge stories that repeat, cut the fluff, and link the originals. Skip promotions and receipts. Don't change any labels or mark anything as read.</pre><button data-copy="mine">Copy prompt</button>
 </details></div>
 
-<h3>3. Optional: Automate a morning issue</h3>
+<h3>Optional: Schedule a morning issue</h3>
 <div data-app="antigravity"><p>In the Antigravity desktop app, paste this once to schedule an automatic morning issue:</p>
-<div class="box"><pre id="auto-ag">/automation every morning at 7am, use Broadsheet to catch me up on my Gmail sources from my saved profile, keep Gmail read-only, check Story Arc continuity, pre-run Go Deeper on the top 2 stories, and save my morning issue as an artifact</pre><button class="main" data-copy="auto-ag">Copy command</button></div>
+<div class="box"><pre class="cmd" id="auto-ag">/automation every morning at 7am, use Broadsheet to catch me up on my Gmail sources from my saved profile, keep Gmail read-only, check Story Arc continuity, pre-run Go Deeper on the top 2 stories, and save my morning issue as an artifact</pre><button data-copy="auto-ag">Copy command</button></div>
 <p class="snag">Approve the one-time test run so Antigravity records read-only Gmail and local Python permissions, then turn the schedule on under <b>Automations</b>.</p></div>
 <div data-app="claude-code"><p>Use <code>/schedule</code> inside a session or add a morning <code>cron</code> / <code>launchd</code> job:</p>
-<div class="box"><pre class="cmd" id="auto-cc">claude -p "Catch me up on my Gmail sources with Broadsheet since my last check-in, keep Gmail read-only, and track ongoing Story Arcs."</pre><button class="main" data-copy="auto-cc">Copy command</button></div></div>
+<div class="box"><pre class="cmd" id="auto-cc">claude -p "Catch me up on my Gmail sources with Broadsheet since my last check-in, keep Gmail read-only, and track ongoing Story Arcs."</pre><button data-copy="auto-cc">Copy command</button></div></div>
 <div data-app="codex"><p>Add a morning <code>cron</code> / <code>launchd</code> job on your computer:</p>
-<div class="box"><pre class="cmd" id="auto-cx">codex exec "Catch me up on my Gmail sources with Broadsheet since my last check-in, keep Gmail read-only, and track ongoing Story Arcs."</pre><button class="main" data-copy="auto-cx">Copy command</button></div></div>
+<div class="box"><pre class="cmd" id="auto-cx">codex exec "Catch me up on my Gmail sources with Broadsheet since my last check-in, keep Gmail read-only, and track ongoing Story Arcs."</pre><button data-copy="auto-cx">Copy command</button></div></div>
 <p data-app="chatgpt">Create a daily <b>ChatGPT Task</b> pairing Gmail and <b>@Broadsheet</b>: <i>"Every morning at 7am, catch me up on my Gmail sources with @Broadsheet since my last check-in, keep Gmail read-only, and commit the issue."</i></p>
 <p data-app="gemini">Where available on your plan, create a daily <b>Scheduled Action</b> pairing <b>@Gmail</b> and <b>@Broadsheet</b> so your issue is ready each morning across web and mobile.</p>
 <p data-app="claude">Claude on the web runs on demand whenever you check in, with full catch-up memory across sessions. For unattended local morning schedules, try <a href="#claude-code">Claude Code</a> or <a href="#antigravity">Antigravity</a>.</p>
@@ -195,17 +207,17 @@ Pick the 4 stories most worth my time, and open the articles to get the facts ri
 <div data-from="links"><p>Most publications and blogs have a public feed. On Substack, add <b>/feed</b> to the end of the web address. For others, paste the site address and let <span class="app"></span> find the feed.</p>
 <div class="box"><pre id="links">Use Broadsheet to make me one short issue from these sources, covering the last 7 days. If a link isn't a feed, find its feed first. Merge stories that repeat, cut the fluff, and link the originals.
 
-PASTE YOUR LINKS HERE, ONE PER LINE</pre><button class="main" data-copy="links">Copy prompt</button></div>
+PASTE YOUR LINKS HERE, ONE PER LINE</pre><button data-copy="links">Copy prompt</button></div>
 <p class="snag">Paywalled posts usually show only a preview this way.</p></div>
 
 <div data-from="paste"><p>Copy two or three emails, articles, or reading notes and paste them below this prompt.</p>
 <div class="box"><pre id="paste">Use Broadsheet to turn the sources below into one short issue. Merge stories that repeat, cut the fluff, and keep the links to the originals.
 
-PASTE YOUR SOURCES HERE</pre><button class="main" data-copy="paste">Copy prompt</button></div></div>
+PASTE YOUR SOURCES HERE</pre><button data-copy="paste">Copy prompt</button></div></div>
 
 <p data-app="chatgpt gemini">Before you send any of these prompts, type <b>@</b> and pick <b>Broadsheet</b>.</p>
 <h3>Privacy and stopping anytime</h3>
-<p data-kind="chat"><span class="app"></span> reads your sources under its own privacy terms. Broadsheet stores only your preferences, saved stories, ongoing story timelines, and scrambled fingerprints of already-read items (never email bodies). To erase everything and stop, ask <span class="app"></span> to <b>"delete my Broadsheet data"</b> and remove the connector. <a href="https://github.com/naheed/broadsheet/blob/main/PRIVACY.md">Privacy policy</a>.</p>
+<p data-kind="chat"><span class="app"></span> reads your sources under its own privacy terms. Broadsheet stores only your preferences, saved stories, ongoing story timelines, and scrambled hashes of already-read items (never email bodies). To erase everything and stop, ask <span class="app"></span> to <b>"delete my Broadsheet data"</b> and remove the connector. <a href="https://github.com/naheed/broadsheet/blob/main/PRIVACY.md">Privacy policy</a>.</p>
 <p data-kind="code"><span class="app"></span> reads your sources under its own privacy terms. Broadsheet builds the issue locally on your computer and sends us nothing. Delete your local history anytime with <code>cli.py memory-clear</code> or by removing <code>~/.config/broadsheet</code>. <a href="https://github.com/naheed/broadsheet/blob/main/PRIVACY.md">Privacy policy</a>.</p>
 </div>
 
@@ -227,6 +239,7 @@ const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const APPS={claude:['Claude','Free or paid plan'],chatgpt:['ChatGPT','Plus, Pro, or Team'],gemini:['Gemini','Personal account (18+, US)'],
 antigravity:['Antigravity','Desktop app (Free or Google AI Pro)'],'claude-code':['Claude Code','Terminal'],codex:['Codex','Terminal']};
 const CHAT=['claude','chatgpt','gemini'];
+const WAYS=['gmail','links','paste'];
 const STEPS=[['setup','Set up'],['first','First issue'],['yours','Your sources'],['tell','Feedback']];
 const NEXT=['Continue to Step 2: First issue →','Continue to Step 3: Your sources →','Continue to Step 4: Feedback →'];
 const PROMPTS=[
@@ -236,10 +249,19 @@ const PROMPTS=[
   "You've reached the last step (4 of 4)."
 ];
 let app='',step=0,way='gmail';
-const card=id=>`<button id="pick-${id}" data-pick="${id}" aria-pressed="false">${APPS[id][0]}<small>${APPS[id][1]}</small></button>`;
+const card=id=>`<button id="pick-${id}" data-pick="${id}" aria-pressed="false"><span class="label">${APPS[id][0]}<small>${APPS[id][1]}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
 $('#apps').innerHTML=CHAT.map(card).join('');
 $('#agents').innerHTML=Object.keys(APPS).filter(a=>!CHAT.includes(a)).map(card).join('');
 $('.steps').innerHTML=STEPS.map((s,i)=>`<li><button id="step-${s[0]}" data-go="${i}"><span class="num">${i+1}</span><span>${s[1]}</span></button></li>`).join('');
+const syncUrl=()=>{
+  if(!app)return;
+  try{
+    const u=new URL(location.href);
+    if(way&&way!=='gmail')u.searchParams.set('way',way);else u.searchParams.delete('way');
+    u.hash='#'+app+(step?'-'+STEPS[step][0]:'');
+    history.replaceState(null,'',u);
+  }catch{}
+};
 const draw=()=>{
   $('#guide').hidden=!app;
   $$('[data-pick]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pick===app));
@@ -256,23 +278,31 @@ const draw=()=>{
     if(i<step)b.setAttribute('data-done','true');else b.removeAttribute('data-done');
     b.querySelector('.num').textContent=i<step?'✓':String(i+1);
   });
-  $('#stepMeta').textContent=`Step ${step+1} of ${STEPS.length} · ${APPS[app][0]}`;
+  $('#stepMeta').innerHTML=`<span>Step ${step+1} of ${STEPS.length}</span><span class="step-app">${APPS[app][0]}</span>`;
   $('#navPrompt').textContent=PROMPTS[step]||'';
   $('#next').hidden=step===3;$('#next').textContent=NEXT[step]||'';
   $('#back').textContent=step?`← Back to Step ${step}`:'← Change AI app';
 };
-const go=(a,s,move=true)=>{app=a;step=s;draw();
-  try{history.replaceState(null,'','#'+a+(s?'-'+STEPS[s][0]:''))}catch{}
+const go=(a,s,move=true)=>{app=a;step=s;draw();syncUrl();
   if(move){$('#guide').scrollIntoView();$(`[data-step=${STEPS[s][0]}] h2`).focus({preventScroll:true})}};
-const route=()=>{const h=location.hash.slice(1),s=STEPS.findIndex((x,i)=>i&&h.endsWith('-'+x[0])),a=s>0?h.slice(0,-STEPS[s][0].length-1):h;
-  if(Object.hasOwn(APPS,a))go(a,Math.max(s,0))};
+const route=()=>{
+  try{const w=new URLSearchParams(location.search).get('way');if(WAYS.includes(w))way=w}catch{}
+  const h=location.hash.slice(1),s=STEPS.findIndex((x,i)=>i&&h.endsWith('-'+x[0])),a=s>0?h.slice(0,-STEPS[s][0].length-1):h;
+  if(Object.hasOwn(APPS,a))go(a,Math.max(s,0));else draw();
+};
 $$('[data-pick]').forEach(b=>b.onclick=()=>go(b.dataset.pick,0));
-$$('[data-way]').forEach(b=>b.onclick=()=>{way=b.dataset.way;draw()});
+$$('[data-way]').forEach(b=>b.onclick=()=>{way=b.dataset.way;draw();syncUrl()});
 $$('[data-go]').forEach(b=>b.onclick=()=>go(app,+b.dataset.go));
 $('#next').onclick=()=>go(app,step+1);
 $('#back').onclick=()=>step?go(app,step-1):$('#choose').scrollIntoView();
 $$('[data-copy]').forEach(b=>{const label=b.textContent;b.onclick=async()=>{const el=document.getElementById(b.dataset.copy);
   try{await navigator.clipboard.writeText(el.textContent);b.textContent='Copied'}catch{getSelection().selectAllChildren(el);b.textContent='Selected. Press copy'}
   setTimeout(()=>b.textContent=label,2000)}});
+$$('.tip').forEach(t=>{
+  t.addEventListener('mouseleave',()=>t.removeAttribute('data-dismissed'));
+  t.addEventListener('focusout',()=>{if(!t.matches(':hover'))t.removeAttribute('data-dismissed')});
+  t.querySelector('.tip-btn')?.addEventListener('click',()=>t.removeAttribute('data-dismissed'));
+});
+addEventListener('keydown',e=>{if(e.key==='Escape'){$$('.tip').forEach(t=>{if(t.matches(':hover,:focus-within'))t.setAttribute('data-dismissed','')});if(document.activeElement?.classList.contains('tip-btn'))document.activeElement.blur()}});
 addEventListener('hashchange',route);draw();route();
 }</script></body></html>
