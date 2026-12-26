@@ -328,14 +328,24 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
         self.assertEqual(len(metrics), 1)
         self.assertGreater(metrics[0]["score_delta"], 0)
 
-        # 3) shadow mode via MCP returns raw 3 stories while logging anonymized scorecard
+        # 3) shadow mode via MCP returns raw 3 stories IMMEDIATELY without waiting on slow Gemini call
+        import threading
+
         metrics.clear()
+        release_shadow = threading.Event()
+        shadow_started = threading.Event()
+
+        def slow_shadow_transport(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
+            shadow_started.set()
+            release_shadow.wait(timeout=3.0)
+            return _make_interaction_response(CLEAN_EDITED_PAYLOAD)
+
         srv_shadow = BroadsheetMCPServer(
             remote_mode=True,
             stateless=True,
             cloud_memory=mem,
             editor_mode="shadow",
-            editor_transport_fn=ok_transport,
+            editor_transport_fn=slow_shadow_transport,
             editor_metrics_sink=metrics.append,
         )
         sh_resp, _ = srv_shadow.handle_message(
@@ -351,12 +361,19 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
             auth_uid="uid_editor_1",
             auth_scopes=scopes,
         )
+        # Response arrived BEFORE slow_shadow_transport was released (proves out-of-band non-blocking)
+        self.assertEqual(len(metrics), 0)
         sh_sc = sh_resp["result"]["structuredContent"]
         self.assertEqual(len(sh_sc["bundle"]["editions"][0]["stories"]), 3)
         self.assertFalse(sh_sc["editorial_quality"]["editor_applied"])
-        self.assertEqual(sh_sc["editorial_quality"]["editor_status"], "shadow_ok")
+        self.assertEqual(sh_sc["editorial_quality"]["editor_status"], "shadow_queued")
+
+        self.assertTrue(shadow_started.wait(timeout=2.0))
+        release_shadow.set()
+        srv_shadow.wait_for_shadow_tasks(timeout=3.0)
         self.assertEqual(len(metrics), 1)
         self.assertEqual(metrics[0]["mode"], "shadow")
+        self.assertEqual(metrics[0]["status"], "shadow_ok")
 
     def test_editor_module_imports_without_sqlite3(self) -> None:
         code = (
@@ -377,19 +394,55 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
         # Intra-word underscores (e.g. x86_64) must be preserved while boundary italics are stripped
         self.assertEqual(_plain_text("Linux x86_64 _italic_ **bold**"), "Linux x86_64 italic bold")
 
+        # Parenthesized source URLs survive structured stories round-trip intact
+        paren_url = "https://en.wikipedia.org/wiki/Python_(programming_language)"
+        paren_bundle = ingest_stories(
+            [
+                {
+                    "headline": "Python Packaging Standard Reaches Consensus",
+                    "rubric": "ENGINEERING",
+                    "tldr": "Maintainers approved a single lockfile format after 18 months of review.",
+                    "why_it_matters": "Simplifies reproducible CI builds.",
+                    "sources": [{"label": "Python Docs", "url": paren_url, "role": "Primary"}],
+                }
+            ],
+            timestamp_iso="2026-12-25",
+        )
+        self.assertEqual(paren_bundle["editions"][0]["stories"][0]["links"][0]["url"], paren_url)
+
+        # Hallucinated numbers or URLs inside generated intro MUST fail verify_editorial_preservation
+        raw_bundle = ingest_stories(MESSY_RAW_STORIES, timestamp_iso="2026-12-25")
+
+        def bad_intro_transport(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
+            bad = json.loads(json.dumps(CLEAN_EDITED_PAYLOAD))
+            bad["intro"] = "Today's issue covers $999 million deals from https://invented.example/news."
+            return _make_interaction_response(bad)
+
+        out_intro_fb, rep_intro_fb = maybe_edit_bundle(
+            raw_bundle,
+            hot_roster=HOT_ROSTER,
+            mode="on",
+            transport_fn=bad_intro_transport,
+        )
+        self.assertFalse(rep_intro_fb["applied"])
+        self.assertEqual(rep_intro_fb["status"], "fallback_guardrail")
+        self.assertIn("999", rep_intro_fb["preservation"]["invented_numbers"])
+        self.assertIn("https://invented.example/news", rep_intro_fb["preservation"]["invented_urls"])
+        self.assertEqual(len(out_intro_fb["editions"][0]["stories"]), 3)
+
         # Layered v2.0 fields (pull_quote, go_deeper, in_brief) survive Gemini editing
         sample_md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
-        raw_bundle = ingest_markdown(sample_md, timestamp_iso="2026-12-25")
-        self.assertTrue(raw_bundle["editions"][0].get("in_brief"))
+        sample_bundle = ingest_markdown(sample_md, timestamp_iso="2026-12-25")
+        self.assertTrue(sample_bundle["editions"][0].get("in_brief"))
 
         def echo_transport(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
             inp = json.loads(payload["input"])
             return _make_interaction_response({"stories": inp["draft_stories"]})
 
-        edited, _meta = call_gemini_editor(raw_bundle, transport_fn=echo_transport)
-        check = verify_editorial_preservation(raw_bundle, edited)
+        edited, _meta = call_gemini_editor(sample_bundle, transport_fn=echo_transport)
+        check = verify_editorial_preservation(sample_bundle, edited)
         self.assertTrue(check["ok"], check["reasons"])
-        self.assertEqual(len(edited["editions"][0].get("in_brief") or []), len(raw_bundle["editions"][0]["in_brief"]))
+        self.assertEqual(len(edited["editions"][0].get("in_brief") or []), len(sample_bundle["editions"][0]["in_brief"]))
         self.assertTrue(edited["editions"][0]["stories"][0].get("pull_quote"))
         self.assertTrue(edited["editions"][0]["stories"][0].get("deeper_html"))
 

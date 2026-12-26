@@ -25,6 +25,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import copy
 import ipaddress
 import json
 import os
@@ -347,6 +348,9 @@ class BroadsheetMCPServer:
         self.editor_timeout_s = resolve_editor_timeout(editor_timeout_s)
         self._editor_transport_fn = editor_transport_fn
         self._editor_metrics_sink = editor_metrics_sink or self._default_editor_metrics_sink
+        self._shadow_sem = threading.BoundedSemaphore(4)
+        self._shadow_threads_lock = threading.Lock()
+        self._shadow_threads: list[threading.Thread] = []
         self._lock = threading.Lock()
         # session_id -> {"last_access": float, "issues": OrderedDict[issue_id, dict]}
         self._sessions: OrderedDict[str, dict[str, Any]] = OrderedDict()
@@ -361,6 +365,50 @@ class BroadsheetMCPServer:
         # Log ONLY anonymized numeric scorecards (zero user text, URLs, or personal data)
         sys.stderr.write(f"[broadsheet-editor-eval] {json.dumps(record, ensure_ascii=False)}\n")
         sys.stderr.flush()
+
+    def _dispatch_shadow_editor(
+        self,
+        bundle: dict[str, Any],
+        *,
+        reader_lens: str,
+        hot_roster: list[dict[str, Any]] | None,
+    ) -> str:
+        """Run shadow Gemini Managing Editor out-of-band on an immutable snapshot without blocking build."""
+        if not self._shadow_sem.acquire(blocking=False):
+            return "shadow_skipped_busy"
+        shadow_bundle = copy.deepcopy(bundle)
+        shadow_roster = copy.deepcopy(hot_roster) if hot_roster else None
+
+        def _worker() -> None:
+            try:
+                maybe_edit_bundle(
+                    shadow_bundle,
+                    reader_lens=reader_lens,
+                    hot_roster=shadow_roster,
+                    mode="shadow",
+                    model=self.editor_model,
+                    timeout_s=self.editor_timeout_s,
+                    transport_fn=self._editor_transport_fn,
+                    metrics_sink=self._editor_metrics_sink,
+                )
+            finally:
+                self._shadow_sem.release()
+
+        t = threading.Thread(target=_worker, name="broadsheet-editor-shadow", daemon=True)
+        with self._shadow_threads_lock:
+            self._shadow_threads = [th for th in self._shadow_threads if th.is_alive()]
+            self._shadow_threads.append(t)
+        t.start()
+        return "shadow_queued"
+
+    def wait_for_shadow_tasks(self, timeout: float = 5.0) -> None:
+        """Join any in-flight background shadow evaluation threads (useful for tests/shutdown)."""
+        with self._shadow_threads_lock:
+            threads = list(self._shadow_threads)
+        deadline = time.monotonic() + max(0.0, timeout)
+        for th in threads:
+            remaining = max(0.0, deadline - time.monotonic())
+            th.join(timeout=remaining)
 
     # ------------------------------------------------------------------
     # Isolated per-session cache lifecycle
@@ -1821,12 +1869,12 @@ class BroadsheetMCPServer:
 
             editor_applied = False
             editor_status = "disabled"
-            if is_synthesized and self.editor_mode in ("on", "shadow"):
+            if is_synthesized and self.editor_mode == "on":
                 bundle, ed_report = maybe_edit_bundle(
                     bundle,
                     reader_lens=eff_lens,
                     hot_roster=hot_roster,
-                    mode=self.editor_mode,
+                    mode="on",
                     model=self.editor_model,
                     timeout_s=self.editor_timeout_s,
                     transport_fn=self._editor_transport_fn,
@@ -1834,6 +1882,12 @@ class BroadsheetMCPServer:
                 )
                 editor_applied = bool(ed_report.get("applied"))
                 editor_status = str(ed_report.get("status") or "disabled")
+            elif is_synthesized and self.editor_mode == "shadow":
+                editor_status = self._dispatch_shadow_editor(
+                    bundle,
+                    reader_lens=eff_lens,
+                    hot_roster=hot_roster,
+                )
 
             safe_bundle = sanitize_bundle_for_render(
                 _project_bundle_arcs(

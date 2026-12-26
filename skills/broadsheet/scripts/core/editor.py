@@ -96,6 +96,21 @@ def _norm_url_key(raw_url: str) -> str:
     return cleaned.rstrip("/")
 
 
+_INLINE_URL_RE = re.compile(r"https?://[^\s<>\"'\]`]+")
+
+
+def _extract_prose_urls(text: str) -> set[str]:
+    found: set[str] = set()
+    for match in _INLINE_URL_RE.findall(str(text or "")):
+        candidate = match.rstrip(".,;:!?")
+        while candidate.endswith(")") and candidate.count(")") > candidate.count("("):
+            candidate = candidate[:-1]
+        key = _norm_url_key(candidate)
+        if key:
+            found.add(key)
+    return found
+
+
 def _extract_numeric_roots(text: str, *, significant_only: bool = False) -> set[str]:
     plain = _plain_text(text)
     if significant_only:
@@ -244,7 +259,8 @@ def _stories_to_markdown(
                 label = str(src.get("label") or src.get("title") or url).strip().replace("]", "")
                 role = str(src.get("role") or "").strip()
                 suffix = f" — {role}" if role else ""
-                src_lines.append(f"{s_idx}. [{label}]({url}){suffix}")
+                md_url = url.replace("(", "%28").replace(")", "%29")
+                src_lines.append(f"{s_idx}. [{label}]({md_url}){suffix}")
         if src_lines:
             lines.append("**Sources**")
             lines.extend(src_lines)
@@ -287,7 +303,7 @@ def ingest_stories(
     )
     bundle["source_kind"] = source_kind
 
-    # Preserve explicit arc_id, delta, and keep_reading_hint metadata from typed input
+    # Preserve explicit arc_id, delta, keep_reading_hint, and exact parentheses in source URLs
     ed_stories = (bundle.get("editions") or [{}])[0].get("stories") or []
     for raw_st, out_st in zip(clean_inputs, ed_stories):
         explicit_arc_id = str(raw_st.get("arc_id") or "").strip()
@@ -301,6 +317,21 @@ def ingest_stories(
         hint = str(raw_st.get("keep_reading_hint") or "").strip()
         if hint:
             out_st["keep_reading_hint"] = hint[:90]
+
+        # Restore literal parentheses in structured source URLs (encoded during Markdown round-trip)
+        raw_url_restore: dict[str, str] = {}
+        for src in raw_st.get("sources") or raw_st.get("links") or []:
+            if isinstance(src, dict):
+                exact_url = unwrap_url(str(src.get("url") or "").strip())
+                if is_safe_http_url(exact_url) and ("(" in exact_url or ")" in exact_url):
+                    encoded_url = exact_url.replace("(", "%28").replace(")", "%29")
+                    raw_url_restore[encoded_url] = exact_url
+        if raw_url_restore:
+            for lk in out_st.get("links") or []:
+                if isinstance(lk, dict) and lk.get("url") in raw_url_restore:
+                    lk["url"] = raw_url_restore[lk["url"]]
+            if out_st.get("primary_url") in raw_url_restore:
+                out_st["primary_url"] = raw_url_restore[out_st["primary_url"]]
 
     return bundle
 
@@ -471,6 +502,10 @@ def _collect_bundle_urls_and_numbers(
         date_iso = str(ed.get("date_iso") or "")
         if not significant_numbers_only and date_iso:
             nums.update(_extract_numeric_roots(date_iso, significant_only=False))
+        intro_html = str(ed.get("intro_html") or "")
+        if intro_html:
+            nums.update(_extract_numeric_roots(intro_html, significant_only=significant_numbers_only))
+            urls.update(_extract_prose_urls(intro_html))
         for st in ed.get("stories") or []:
             if not isinstance(st, dict):
                 continue
@@ -493,7 +528,9 @@ def _collect_bundle_urls_and_numbers(
                         urls.add(k)
                     if not significant_numbers_only:
                         parts.append(str(lk.get("label") or ""))
-            nums.update(_extract_numeric_roots(" ".join(parts), significant_only=significant_numbers_only))
+            joined = " ".join(parts)
+            nums.update(_extract_numeric_roots(joined, significant_only=significant_numbers_only))
+            urls.update(_extract_prose_urls(joined))
     return urls, nums
 
 
