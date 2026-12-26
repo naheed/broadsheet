@@ -2347,10 +2347,13 @@ class BroadsheetMCPServer:
                             auth_uid,
                             query=arc_title or arc_id,
                             kind="arcs",
-                            limit=3,
+                            limit=5,
                         )
-                        for arc_item in recalled.get("arcs") or []:
+                        arc_candidates = recalled.get("story_arcs") or recalled.get("arcs") or []
+                        for arc_item in arc_candidates:
                             if not isinstance(arc_item, dict):
+                                continue
+                            if arc_item.get("superseded_by"):
                                 continue
                             if (
                                 (arc_id and str(arc_item.get("arc_id") or "") == arc_id)
@@ -2362,7 +2365,18 @@ class BroadsheetMCPServer:
                             ):
                                 raw_ms = arc_item.get("milestones")
                                 if isinstance(raw_ms, list):
-                                    arc_milestones = [m for m in raw_ms if isinstance(m, dict)]
+                                    for m in raw_ms:
+                                        if not isinstance(m, dict):
+                                            continue
+                                        m_text = str(
+                                            m.get("text") or m.get("delta") or m.get("headline") or ""
+                                        ).strip()
+                                        if not m_text:
+                                            continue
+                                        m_date = str(
+                                            m.get("date") or m.get("event_date") or m.get("issue_date") or ""
+                                        ).strip()
+                                        arc_milestones.append({"date": m_date, "text": m_text})
                                 break
                     except Exception:
                         arc_milestones = []

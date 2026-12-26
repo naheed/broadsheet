@@ -302,15 +302,21 @@ def run_go_deeper(
 
     primary_excerpts: list[dict[str, str]] = []
     if allow_network and clean_urls:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(2, len(clean_urls))) as pool:
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(2, len(clean_urls)))
+        try:
             futs = [pool.submit(_fetch_primary_source, u, timeout=3.5) for u in clean_urls[:2]]
-            for fut in concurrent.futures.as_completed(futs, timeout=4.2):
-                try:
-                    res = fut.result()
-                    if res:
-                        primary_excerpts.append(res)
-                except Exception:
-                    continue
+            try:
+                for fut in concurrent.futures.as_completed(futs, timeout=4.2):
+                    try:
+                        res = fut.result()
+                        if res:
+                            primary_excerpts.append(res)
+                    except Exception:
+                        continue
+            except (TimeoutError, concurrent.futures.TimeoutError):
+                pass
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
 
     api_key = os.environ.get("GEMINI_API_KEY", "").strip() if allow_network else ""
     grounded: tuple[str, list[dict[str, Any]]] | None = None
