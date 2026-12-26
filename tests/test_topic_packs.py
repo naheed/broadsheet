@@ -114,6 +114,110 @@ class TestStarterTopicPacks(unittest.TestCase):
             self.assertEqual(ed.get("feed_count"), len(urls))
             self.assertFalse(ed.get("failed_feeds"))
 
+    def test_mcp_topic_pack_build_ingest_catchup_and_validation(self) -> None:
+        import html
+        import subprocess
+        from unittest.mock import patch
+        from core.cloud_memory import FirestoreMemoryStore, InMemoryFirestoreClient
+        from core.topic_packs import list_topic_packs, resolve_topic_pack_urls, topic_pack_ids
+        from mcp_server import BroadsheetMCPServer
+
+        self.assertEqual(tuple(topic_pack_ids()), EXPECTED_PACK_IDS)
+        self.assertEqual(len(list_topic_packs()), 5)
+        with self.assertRaises(ValueError):
+            resolve_topic_pack_urls("nonexistent-pack")
+
+        mem = FirestoreMemoryStore(InMemoryFirestoreClient())
+        srv = BroadsheetMCPServer(remote_mode=True, stateless=True, cloud_memory=mem, editor_mode="off")
+        scopes = frozenset({"broadsheet:read", "broadsheet:write"})
+
+        # 1) broadsheet_catchup_state exposes starter_topic_packs
+        st_resp, _ = srv.handle_message(
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "broadsheet_catchup_state", "arguments": {}}},
+            auth_uid="uid_pack_1",
+            auth_scopes=scopes,
+        )
+        st_sc = st_resp["result"]["structuredContent"]
+        self.assertEqual([p["id"] for p in st_sc["starter_topic_packs"]], list(EXPECTED_PACK_IDS))
+
+        # 2) broadsheet_build(topic_pack="ai-frontier") uses pack feeds + default_reader_lens
+        ai_urls, ai_meta = resolve_topic_pack_urls("ai-frontier")
+
+        def fake_fetch(url: str, **_kwargs: object) -> str:
+            idx = ai_urls.index(url) + 1 if url in ai_urls else 1
+            link = html.escape(f"https://example.org/pack/post-{idx}")
+            return (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                f'<rss version="2.0"><channel><title>Feed {idx}</title>'
+                f"<item><title>Primary Update {idx}</title>"
+                f"<link>{link}</link>"
+                "<pubDate>Fri, 25 Dec 2026 12:00:00 GMT</pubDate>"
+                f"<description>Concrete primary update {idx}.</description>"
+                "</item></channel></rss>"
+            )
+
+        with patch("ingest.rss_adapter.safe_fetch_text", side_effect=fake_fetch):
+            build_resp, _ = srv.handle_message(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "broadsheet_build",
+                        "arguments": {"topic_pack": "ai-frontier", "include_html": False},
+                    },
+                },
+                auth_uid="uid_pack_1",
+                auth_scopes=scopes,
+            )
+            sc = build_resp["result"]["structuredContent"]
+            self.assertEqual(sc["topic_pack"], "ai-frontier")
+            self.assertEqual(sc["bundle"]["reader_lens"], ai_meta["default_reader_lens"])
+            self.assertGreaterEqual(len(sc["bundle"]["editions"][0]["stories"]), 5)
+
+            # 3) broadsheet_ingest_rss(topic_pack="biotech") works and sets topic_pack + feed_urls
+            ing_resp, _ = srv.handle_message(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "broadsheet_ingest_rss",
+                        "arguments": {"topic_pack": "biotech"},
+                    },
+                },
+                auth_uid="uid_pack_1",
+                auth_scopes=scopes,
+            )
+            ing_sc = ing_resp["result"]["structuredContent"]
+            self.assertEqual(ing_sc["topic_pack"], "biotech")
+            self.assertEqual(len(ing_sc["feed_urls"]), 6)
+
+        # 4) Mutual exclusivity validation
+        err_resp, _ = srv.handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {
+                    "name": "broadsheet_build",
+                    "arguments": {"topic_pack": "ai-frontier", "rss_urls": ["https://example.org/rss"]},
+                },
+            },
+            auth_uid="uid_pack_1",
+            auth_scopes=scopes,
+        )
+        self.assertTrue(err_resp["result"]["isError"])
+
+        # 5) Zero sqlite3 imports invariant
+        code = (
+            "import sys; sys.modules['sqlite3'] = None; "
+            f"sys.path.insert(0, {str(SCRIPTS_DIR)!r}); "
+            "import core.topic_packs, mcp_server; print('OK')"
+        )
+        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+        self.assertEqual(proc.stdout.strip(), "OK")
+
 
 def run_live_pack_check() -> int:
     """Manually run live network verification: `python3 tests/test_topic_packs.py --live`."""

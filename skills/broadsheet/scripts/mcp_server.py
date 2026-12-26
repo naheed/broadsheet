@@ -67,7 +67,8 @@ from core.profile import (  # noqa: E402
     write_profile_template,
 )
 from core.sanitize import sanitize_bundle_for_render  # noqa: E402
-from core.schema import compact_bundle_for_render, validate_bundle  # noqa: E402
+from core.schema import DEFAULT_READER_LENS, compact_bundle_for_render, validate_bundle  # noqa: E402
+from core.topic_packs import list_topic_packs, resolve_topic_pack_urls, topic_pack_ids  # noqa: E402
 from ingest.gemini_share_adapter import ALLOWED_SHARE_HOSTS  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
 from ingest.rss_adapter import NothingNewError, ingest_rss  # noqa: E402
@@ -791,6 +792,11 @@ class BroadsheetMCPServer:
                             "enum": sorted(DEMO_FEED_PRESETS.keys()),
                             "description": "Optional curated public feed preset name (e.g. 'ai-tech') used when urls is omitted.",
                         },
+                        "topic_pack": {
+                            "type": "string",
+                            "enum": topic_pack_ids(),
+                            "description": "Optional curated primary-source starter topic pack ('ai-frontier', 'systems-engineering', 'markets-macro', 'founders', 'biotech') used when urls/demo/preset are omitted.",
+                        },
                         "max_stories": {"type": "integer", "minimum": 1, "maximum": 25, "default": 8},
                         "since_hours": {"type": "integer", "minimum": 1, "maximum": 720},
                         "timezone": {
@@ -814,6 +820,7 @@ class BroadsheetMCPServer:
                         "summary": {"type": "object"},
                         "bundle": {"type": "object"},
                         "demo_preset": {"type": "string"},
+                        "topic_pack": {"type": "string"},
                         "feed_urls": {"type": "array", "items": {"type": "string"}},
                         "synthesis_guidance": {"type": "string"},
                     },
@@ -882,8 +889,9 @@ class BroadsheetMCPServer:
                     "Build and display a Broadsheet issue in the MCP Apps viewer. Pass exactly ONE of: "
                     "(1) structured `stories` array (preferred — 3–6 merged, fluff-free stories tailored to the reader's lens, "
                     "with concise <=45-word `tldr`, non-repeating `more_details`, matching `arc_id` from hot_roster, and verified original `sources` URLs), "
-                    "(2) structured `markdown` digest, OR "
-                    "(3) public `rss_urls` to combine feeds with repeated links dropped and links to originals."
+                    "(2) structured `markdown` digest, "
+                    "(3) public `rss_urls` to combine feeds with repeated links dropped and links to originals, OR "
+                    "(4) a curated starter `topic_pack` ('ai-frontier', 'systems-engineering', 'markets-macro', 'founders', or 'biotech')."
                 ),
                 "annotations": {
                     "title": "Build Broadsheet Magazine Issue",
@@ -969,7 +977,16 @@ class BroadsheetMCPServer:
                             "description": (
                                 "Public RSS/Atom feed URLs you choose. Combines them into one issue "
                                 "with short previews, repeated links dropped, and links to the original "
-                                "sources (used if stories and markdown are omitted)."
+                                "sources (used if stories, markdown, and topic_pack are omitted)."
+                            ),
+                        },
+                        "topic_pack": {
+                            "type": "string",
+                            "enum": topic_pack_ids(),
+                            "description": (
+                                "Curated primary-source starter topic pack ('ai-frontier', 'systems-engineering', "
+                                "'markets-macro', 'founders', or 'biotech') for an instant first issue without "
+                                "connecting email or pasting feed URLs."
                             ),
                         },
                         "theme": {"type": "string", "enum": theme_ids, "default": "editorial"},
@@ -1016,6 +1033,7 @@ class BroadsheetMCPServer:
                         "external_font_urls": {"type": "array", "items": {"type": "string"}},
                         "external_resource_urls": {"type": "array", "items": {"type": "string"}},
                         "output_path": {"type": "string"},
+                        "topic_pack": {"type": "string"},
                         "summary": {"type": "object"},
                         "bundle": {"type": "object"},
                         "html": {"type": "string"},
@@ -1835,9 +1853,18 @@ class BroadsheetMCPServer:
             urls = args.get("urls")
             demo_flag = bool(args.get("demo"))
             preset_name = args.get("preset")
+            topic_pack_arg = args.get("topic_pack")
             preset_key: str | None = None
             preset_meta: dict[str, Any] | None = None
-            if demo_flag or preset_name is not None:
+            topic_pack_id: str | None = None
+            topic_pack_meta: dict[str, Any] | None = None
+
+            if topic_pack_arg is not None and str(topic_pack_arg).strip():
+                if urls or demo_flag or preset_name is not None:
+                    raise ValueError("Provide 'topic_pack' without 'urls', 'demo', or 'preset'.")
+                urls, topic_pack_meta = resolve_topic_pack_urls(str(topic_pack_arg))
+                topic_pack_id = str(topic_pack_meta["id"])
+            elif demo_flag or preset_name is not None:
                 preset_key = str(preset_name or "ai-tech").strip().lower()
                 if preset_key not in DEMO_FEED_PRESETS:
                     supported = ", ".join(sorted(DEMO_FEED_PRESETS.keys()))
@@ -1847,9 +1874,11 @@ class BroadsheetMCPServer:
                     urls = list(preset_meta["urls"])
             if not isinstance(urls, list) or not urls or not all(isinstance(u, str) for u in urls):
                 raise ValueError(
-                    "'urls' must be a non-empty list of public http(s) feed URLs (or set demo=true / preset='ai-tech')."
+                    "'urls' must be a non-empty list of public http(s) feed URLs (or set topic_pack / demo=true / preset='ai-tech')."
                 )
             eff_lens = args.get("reader_lens") or defaults["reader_lens"]
+            if topic_pack_meta and not args.get("reader_lens") and eff_lens == DEFAULT_READER_LENS:
+                eff_lens = str(topic_pack_meta.get("default_reader_lens") or eff_lens)
             default_max = preset_meta["default_max_stories"] if preset_meta else 8
             default_since = preset_meta["default_since_hours"] if preset_meta else None
             max_stories = int(args.get("max_stories") or default_max)
@@ -1897,6 +1926,9 @@ class BroadsheetMCPServer:
                     "editor_status": editor_status,
                 },
             }
+            if topic_pack_id:
+                out["topic_pack"] = topic_pack_id
+                out["feed_urls"] = list(urls)
             if preset_key and preset_meta:
                 scanned = len(bundle.get("stories") or [])
                 out["demo_preset"] = preset_key
@@ -1998,11 +2030,13 @@ class BroadsheetMCPServer:
             stories_arg = args.get("stories")
             md = args.get("markdown")
             rss_urls = args.get("rss_urls")
-            provided_inputs = sum(1 for x in (stories_arg, md, rss_urls) if x)
+            topic_pack_arg = args.get("topic_pack")
+            provided_inputs = sum(1 for x in (stories_arg, md, rss_urls, topic_pack_arg) if x)
             if provided_inputs != 1:
-                raise ValueError("Provide exactly one of 'stories', 'markdown', or 'rss_urls'.")
+                raise ValueError("Provide exactly one of 'stories', 'markdown', 'rss_urls', or 'topic_pack'.")
 
             eff_lens = args.get("reader_lens") or defaults["reader_lens"]
+            resolved_pack_id: str | None = None
             if stories_arg:
                 bundle = ingest_stories(
                     stories_arg,
@@ -2026,11 +2060,18 @@ class BroadsheetMCPServer:
                     source_kind=args.get("source_kind") or "markdown",
                 )
             else:
-                if not isinstance(rss_urls, list) or not all(isinstance(u, str) for u in rss_urls):
-                    raise ValueError("'rss_urls' must be a list of public http(s) URLs.")
+                if topic_pack_arg:
+                    feed_urls, pack_meta = resolve_topic_pack_urls(str(topic_pack_arg))
+                    resolved_pack_id = str(pack_meta["id"])
+                    if not args.get("reader_lens") and eff_lens == DEFAULT_READER_LENS:
+                        eff_lens = str(pack_meta.get("default_reader_lens") or eff_lens)
+                else:
+                    if not isinstance(rss_urls, list) or not all(isinstance(u, str) for u in rss_urls):
+                        raise ValueError("'rss_urls' must be a list of public http(s) URLs.")
+                    feed_urls = rss_urls
                 try:
                     bundle = ingest_rss(
-                        rss_urls,
+                        feed_urls,
                         max_stories=int(args.get("max_stories") or 8),
                         since_hours=int(args["since_hours"]) if args.get("since_hours") is not None else None,
                         issue_number=int(args.get("issue_number") or 1),
@@ -2053,6 +2094,8 @@ class BroadsheetMCPServer:
                         "external_resource_urls": [],
                         "summary": {"story_count": 0, "headlines": []},
                     }
+                    if resolved_pack_id:
+                        quiet_res["topic_pack"] = resolved_pack_id
                     if auth_uid and self.cloud_memory is not None and "broadsheet:write" in (auth_scopes or frozenset()):
                         quiet_res["account_linked"] = True
                     return quiet_res
@@ -2111,6 +2154,8 @@ class BroadsheetMCPServer:
                     "editor_status": editor_status,
                 },
             }
+            if resolved_pack_id:
+                res["topic_pack"] = resolved_pack_id
             if can_write_cloud:
                 res["account_linked"] = True
             if cached:
@@ -2346,6 +2391,7 @@ class BroadsheetMCPServer:
                     hot_roster=state.get("hot_roster") if isinstance(state.get("hot_roster"), list) else None,
                     issue_style=str(state.get("issue_style") or "catch-up"),
                 )
+                state["starter_topic_packs"] = list_topic_packs()
                 return state
 
             if name == "broadsheet_filter_digested":
