@@ -1,0 +1,44 @@
+{
+  "id": "systems-engineering",
+  "title": "Systems Engineering",
+  "description": "Core language releases, cloud architecture, databases, Kubernetes, and kernel engineering.",
+  "default_reader_lens": "Staff Systems Engineer Lens",
+  "feeds": [
+    {
+      "name": "The Rust Programming Language Blog",
+      "url": "https://blog.rust-lang.org/feed.xml",
+      "kind": "primary",
+      "notes": "Official Rust compiler, toolchain, and release announcements."
+    },
+    {
+      "name": "The Go Blog",
+      "url": "https://go.dev/blog/feed.atom",
+      "kind": "primary",
+      "notes": "Official Go runtime, standard library, and compiler engineering posts."
+    },
+    {
+      "name": "Kubernetes Blog",
+      "url": "https://kubernetes.io/feed.xml",
+      "kind": "primary",
+      "notes": "Official Kubernetes releases, SIG updates, and security advisories."
+    },
+    {
+      "name": "PostgreSQL News",
+      "url": "https://www.postgresql.org/news.rss",
+      "kind": "primary",
+      "notes": "Official PostgreSQL releases, security patches, and ecosystem updates."
+    },
+    {
+      "name": "AWS Architecture Blog",
+      "url": "https://aws.amazon.com/blogs/architecture/feed/",
+      "kind": "primary",
+      "notes": "Production distributed-systems patterns and reference architectures."
+    },
+    {
+      "name": "LWN.net",
+      "url": "https://lwn.net/headlines/rss",
+      "kind": "reporting",
+      "notes": "Deep Linux kernel, security, and open-source systems reporting."
+    }
+  ]
+}

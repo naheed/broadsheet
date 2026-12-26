@@ -1,0 +1,44 @@
+{
+  "id": "ai-frontier",
+  "title": "AI Frontier",
+  "description": "Primary AI research labs, open-weight engineering releases, and builder notes.",
+  "default_reader_lens": "AI Engineering & Product Lens",
+  "feeds": [
+    {
+      "name": "Google DeepMind Blog",
+      "url": "https://deepmind.google/blog/rss.xml",
+      "kind": "primary",
+      "notes": "Official model releases, safety evaluations, and lab breakthroughs."
+    },
+    {
+      "name": "Google Research Blog",
+      "url": "https://research.google/blog/rss/",
+      "kind": "primary",
+      "notes": "Published research summaries across ML, systems, and science."
+    },
+    {
+      "name": "Hugging Face Blog",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "kind": "primary",
+      "notes": "Open-weight releases, benchmarks, quantization, and inference tooling."
+    },
+    {
+      "name": "MIT News — Artificial Intelligence",
+      "url": "https://news.mit.edu/topic/mitartificial-intelligence2-rss.xml",
+      "kind": "primary",
+      "notes": "Primary academic AI research announcements from MIT CSAIL and labs."
+    },
+    {
+      "name": "BAIR Blog (UC Berkeley)",
+      "url": "https://bair.berkeley.edu/blog/feed.xml",
+      "kind": "primary",
+      "notes": "Direct posts from Berkeley AI Research faculty and doctoral authors."
+    },
+    {
+      "name": "Simon Willison's Weblog",
+      "url": "https://simonwillison.net/atom/everything/",
+      "kind": "analysis",
+      "notes": "Hands-on LLM engineering notes, tool evaluations, and primary-source links."
+    }
+  ]
+}

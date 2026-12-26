@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "packs": [
+    {
+      "id": "ai-frontier",
+      "title": "AI Frontier",
+      "description": "Primary AI research labs, open-weight engineering releases, and builder notes.",
+      "default_reader_lens": "AI Engineering & Product Lens",
+      "feed_count": 6,
+      "file": "ai-frontier.json"
+    },
+    {
+      "id": "systems-engineering",
+      "title": "Systems Engineering",
+      "description": "Core language releases, cloud architecture, databases, Kubernetes, and kernel engineering.",
+      "default_reader_lens": "Staff Systems Engineer Lens",
+      "feed_count": 6,
+      "file": "systems-engineering.json"
+    },
+    {
+      "id": "markets-macro",
+      "title": "Markets & Macro",
+      "description": "Primary central bank policy releases, regional Fed research, and macroeconomic data.",
+      "default_reader_lens": "Executive & Macro Strategy Lens",
+      "feed_count": 5,
+      "file": "markets-macro.json"
+    },
+    {
+      "id": "founders",
+      "title": "Founders & Startups",
+      "description": "Operator essays, founder guides, SaaS market data, and new builder launches.",
+      "default_reader_lens": "Founder & Startup Operator Lens",
+      "feed_count": 5,
+      "file": "founders.json"
+    },
+    {
+      "id": "biotech",
+      "title": "Biotech & Life Sciences",
+      "description": "FDA announcements, preprints, genomics institutes, and peer-reviewed biology journals.",
+      "default_reader_lens": "Biotech & Life Sciences Lens",
+      "feed_count": 6,
+      "file": "biotech.json"
+    }
+  ]
+}

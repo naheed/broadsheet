@@ -1,0 +1,38 @@
+{
+  "id": "founders",
+  "title": "Founders & Startups",
+  "description": "Operator essays, founder guides, SaaS market data, and new builder launches.",
+  "default_reader_lens": "Founder & Startup Operator Lens",
+  "feeds": [
+    {
+      "name": "Y Combinator Blog",
+      "url": "https://www.ycombinator.com/blog/rss/",
+      "kind": "primary",
+      "notes": "Direct essays, batch updates, and tactical startup advice from YC partners."
+    },
+    {
+      "name": "Stripe Blog",
+      "url": "https://stripe.com/blog/feed.rss",
+      "kind": "primary",
+      "notes": "Product launches, internet economy reports, and engineering-led company notes."
+    },
+    {
+      "name": "Sequoia Stories",
+      "url": "https://www.sequoiacap.com/feed/",
+      "kind": "primary",
+      "notes": "Founder case studies, company-building playbooks, and market theses."
+    },
+    {
+      "name": "Tomasz Tunguz",
+      "url": "https://tomtunguz.com/index.xml",
+      "kind": "analysis",
+      "notes": "Data-driven benchmarks on SaaS growth, AI GTM, and venture financing."
+    },
+    {
+      "name": "Hacker News — Show HN",
+      "url": "https://hnrss.org/show",
+      "kind": "primary",
+      "notes": "Direct developer and founder product launches shared with the HN community."
+    }
+  ]
+}
