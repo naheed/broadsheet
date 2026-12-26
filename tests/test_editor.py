@@ -718,6 +718,22 @@ Default production workloads to the smaller tier and promote only verified hard 
         self.assertEqual([lk["url"] for lk in out["editions"][0]["stories"][0]["links"]], [gmail_link])
         self.assertNotIn("original-email.invalid", json.dumps(out))
 
+        # No part of the link leaks when it holds unusual characters, or has no scheme in the text.
+        for tail in ("O'Reilly+Secret", "O`Reilly+Secret", "a]Secret", "(Secret)+Secret", "%22Secret%22", '"Secret+Offer"'):
+            url = f"https://mail.google.com/mail/u/0/#search/{tail}"
+            odd = {**story, "more_details": f"Read {url} or {url[8:]} today.", "sources": [{"label": "Gmail", "url": url}]}
+            odd_bundle = ingest_stories([odd], timestamp_iso="2026-12-26")
+            sent.clear()
+            out, report = maybe_edit_bundle(odd_bundle, mode="on", transport_fn=echo)
+            self.assertNotIn("Secret", sent[0], tail)
+            self.assertEqual(report["status"], "applied", tail)
+            self.assertNotIn("original-email.invalid", json.dumps(out), tail)
+            self.assertEqual(
+                [lk["url"] for lk in out["editions"][0]["stories"][0]["links"]],
+                [lk["url"] for lk in odd_bundle["editions"][0]["stories"][0]["links"]],
+                tail,
+            )
+
         def invent(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
             st = json.loads(payload["input"])["draft_stories"][0]
             st["sources"][0]["url"] = "https://original-email.invalid/9"

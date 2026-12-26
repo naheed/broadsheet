@@ -29,7 +29,7 @@ from core.schema import (
     slugify_arc_id,
 )
 from core.sanitize import is_safe_http_url
-from core.urls import is_homepage_url, is_private_webmail_url, unwrap_url
+from core.urls import PRIVATE_WEBMAIL_HOSTS, is_homepage_url, is_private_webmail_url, unwrap_url
 from ingest.markdown_adapter import ingest_markdown
 
 DEFAULT_EDITOR_MODEL = "gemini-helium"
@@ -813,6 +813,11 @@ def _bundle_to_editor_payload(
 
 
 _WEBMAIL_PLACEHOLDER_RE = re.compile(r"https://original-email\.invalid/(\d+)")
+# Runs to the next space. Taking too much is safe, because it is restored verbatim.
+_WEBMAIL_TEXT_RE = re.compile(
+    r"(?:https?://)?(?:" + "|".join(re.escape(h) for h in sorted(PRIVATE_WEBMAIL_HOSTS)) + r")\S*",
+    re.IGNORECASE,
+)
 
 
 def _map_strings(value: Any, fn: Callable[[str], str]) -> Any:
@@ -829,15 +834,17 @@ def _mask_webmail_urls(payload: dict[str, Any]) -> tuple[dict[str, Any], list[st
     """Swap private webmail links for placeholders so they are never sent to Gemini."""
     originals: list[str] = []
 
-    def _swap(match: re.Match[str]) -> str:
-        url = match.group(0)
-        if not is_private_webmail_url(url):
-            return url
+    def _placeholder(url: str) -> str:
         if url not in originals:
             originals.append(url)
         return f"https://original-email.invalid/{originals.index(url) + 1}"
 
-    return _map_strings(payload, lambda s: _INLINE_URL_RE.sub(_swap, s)), originals
+    def _mask_text(text: str) -> str:
+        if is_private_webmail_url(text):  # A whole source URL, even with spaces or quotes in it
+            return _placeholder(text)
+        return _WEBMAIL_TEXT_RE.sub(lambda m: _placeholder(m.group(0)), text)
+
+    return _map_strings(payload, _mask_text), originals
 
 
 def _unmask_webmail_urls(payload: dict[str, Any], originals: list[str]) -> dict[str, Any]:
