@@ -6,67 +6,76 @@
 
 # Meet Broadsheet: understand what changed without clearing your inbox
 
-**Broadsheet turns the emails and blogs you follow into one calm catch-up, with original sources beside each story and timelines that remember what you've read.**
+**Broadsheet turns the newsletters and blogs you follow into one short issue. It links to the original sources and remembers what you've read.**
 
-**SAN FRANCISCO.** Many heavy readers follow 20 to 50 newsletters, blogs, and research sources. By Wednesday, half of them sit unread. The readers still care. But catching up can take 45 minutes, and most of it is the same five announcements wrapped in filler and tracking links.
+Some people follow 20 to 50 newsletters, blogs, and research feeds. By Wednesday, half of them sit unread. Many of the unread ones cover the same few announcements.
 
-Today we're introducing **Broadsheet**, a calm reading desk inside the assistants you already use. You don't switch to another app, clear every email, or start from zero each morning. Check in after one day or five, and Broadsheet shows what changed, links to the original sources, and connects today's news to the longer story.
+Broadsheet runs inside the AI assistant you already use. Check in after one day or five. You see what changed, where each fact came from, and how today's news fits the longer story.
 
-## Five promises in every issue
+## What you get in every issue
 
-A typical chat summary treats every morning like the first one. It blends rumors with facts and gives you a list to throw away. Broadsheet makes five different choices.
-
-- **Catch up on your own schedule.** You get no unread counts, streaks, or alerts. Broadsheet covers the time since your last visit in one short issue, and tells you when little has changed.
-- **Work where you already read.** Broadsheet uses the sources and assistants you already have. You don't need to move your subscriptions to get your first issue.
-- **Cut the noise.** When ten newsletters cover one launch, you read one story. Start with a calm two-sentence summary and *Why it matters:*. Tap **Keep reading** for the numbers, quote, and reporting—or **Go deeper** for live web updates, original docs, and Story Arc history.
-- **Show the source.** Each story separates original work, such as papers, filings, and official posts, from commentary. Broadsheet removes tracking links and leaves out any number that it can't trace to a source.
-- **Remember the whole story.** Broadsheet keeps track of what you've seen and links follow-up news into **Story Arcs**. You see what shifted over the past month instead of reading the same background again.
+- **Your own schedule.** Broadsheet covers the time since your last visit. It has no unread counts, streaks, or alerts. When little has changed, it says so.
+- **Your own sources.** Use the newsletters and feeds you already follow, in the assistant you already have.
+- **One story instead of ten.** When ten newsletters cover one launch, you read one story. It starts with a two-sentence summary and a note on why it matters. Select **Keep reading** for the full story, or **Go deeper** for original documents and later updates.
+- **Sources you can check.** Papers, filings, and official posts come before commentary. Broadsheet tells your assistant to leave out any number that has no source.
+- **A memory.** Broadsheet skips what you've read and links follow-up news into a timeline called a **Story Arc**.
 
 ## Voices
 
 > *"I built Broadsheet because reading the news shouldn't feel like clearing a ticket queue. You want to know what changed in the topics you care about—without paying a 45-minute repeat tax or starting from zero every morning."*  
 > — **Naheed**, Creator of Broadsheet
 
-## Four moments with Broadsheet
+## Four ways to use Broadsheet
 
-**Catching up after four days away**
+These people are made up. The needs come from [what heavy readers say](PRODUCT_BACKLOG.md#what-heavy-readers-say).
 
-Maya skips her morning reading during a busy launch week. On Friday she has 38 unread emails. She checks in and gets one five-minute issue about the six things that changed since Monday.
+**Catch up after four days away**
 
-**Checking what really happened**
+Maya stops reading during a busy launch week. On Friday, 38 emails are waiting. Maya checks in and gets one issue about the six things that changed since Monday.
 
-A new model test sets off six conflicting newsletter takes. Devon taps **Keep reading** and then **Go deeper** to check the original paper and where two trusted analysts agree and disagree.
+**Check what happened**
 
-**Following a story over two months**
+Six newsletters disagree about a new model test. Devon opens the story, goes to the original paper, and sees where two analysts agree and disagree.
 
-Marcus used to read the same background on an industry pricing shift every Tuesday. Now Marcus opens the Story Arc, which shows three earlier steps above yesterday's reversal. The whole path takes less than a minute to read.
+**Follow a story for two months**
 
-**Finding something from weeks ago**
+Marcus follows a pricing change in one industry. Every article explains the background again. In Broadsheet, Marcus opens the Story Arc and sees three earlier steps above yesterday's reversal.
 
-Priya needs a number from three weeks ago for a planning document. Instead of searching old email, Priya asks for the pricing stories saved in Broadsheet last month, and gets the short summary and the original link.
+**Find something from weeks ago**
+
+Priya needs a number for a planning document. Priya asks for the pricing stories saved last month, and gets the summary and the original link.
 
 ## Common questions
 
-### How is Broadsheet different from asking my assistant for today's news?
+### How is this different from asking my assistant for today's news?
 
-A chat answer usually starts from zero and turns web results into bullets. Broadsheet starts from the writers you follow and focuses on what's new since your last visit. It separates original sources from opinions, and it remembers the stories you save.
+Your assistant usually starts with a web search. Broadsheet starts with the writers you follow. It covers what's new since your last visit, and it remembers the stories you save.
 
 ### Do I have to read every email I get?
 
-No. Broadsheet expects you to skip days. It shows no unread badges and never asks you to reach inbox zero. When you check in, it covers the time that passed.
+No. Skip as many days as you like. The next issue covers the gap. After more than two weeks away, it keeps to the stories that still matter.
 
-### What are Story Arcs, and do they work on day one?
+### Do Story Arcs work on day one?
 
-A Story Arc groups related updates over weeks, so you can see shifts and reversals instead of separate headlines. You get catch-ups and original links on day one. Story Arcs and saved stories become more useful as you keep reading.
+They start empty. On day one you get a short issue with original links. Story Arcs and saved stories become useful after a few weeks of reading.
+
+### Which inboxes work?
+
+Gmail. You connect it to your assistant, not to Broadsheet. For any other inbox, share feed links or paste text.
 
 ### How does Broadsheet treat writers and publishers?
 
-It sends readers to the original work. Each story numbers its sources, puts original posts and papers ahead of commentary, and removes tracking parameters from links. Broadsheet never goes around a paywall.
+Every story links to the original work, and original posts come before commentary. Broadsheet doesn't go around paywalls.
 
 ### Can I change how it looks?
 
-Broadsheet uses one calm single-column reader for every issue, with light or dark mode, text-size controls, `Expand all`, `Saved`, and `Search`. Instead of switching modes and re-reading, each story unpacks in place: **Summary** → **Keep reading** → **Go deeper**.
+You can change the text size and choose light or dark mode. There is one layout.
 
-### Who sees what I follow and save?
+### Where is my reading history kept?
 
-Your reading history, saved stories, and Story Arcs stay on your computer, and you can delete them at any time. Your AI assistant processes the content you share with it, under its provider's privacy policy.
+It depends on how you run Broadsheet:
+
+- **On your computer:** The local plugin keeps your history, saved stories, and Story Arcs in a file on your computer.
+- **In your account:** The hosted version keeps them in your account, so they follow you across devices. It doesn't store the text of your emails.
+
+You can export or delete your history at any time. Your AI assistant processes what you share with it under its own privacy policy. For details, see the [Broadsheet privacy policy](../PRIVACY.md).
