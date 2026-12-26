@@ -884,12 +884,25 @@ def call_gemini_editor(
         source_kind=str(raw_bundle.get("source_kind") or "markdown"),
     )
     if edited_bundle.get("editions"):
-        if ed0.get("housekeeping_html"):
-            edited_bundle["editions"][0]["housekeeping_html"] = ed0["housekeeping_html"]
-        if ed0.get("housekeeping_md"):
-            edited_bundle["editions"][0]["housekeeping_md"] = ed0["housekeeping_md"]
+        dst_ed = edited_bundle["editions"][0]
+        for key in (
+            "date_iso",
+            "date_display",
+            "date_short",
+            "timestamp",
+            "timezone",
+            "feed_count",
+            "housekeeping_html",
+            "housekeeping_md",
+        ):
+            if key in ed0 and ed0[key] is not None and ed0[key] != "":
+                dst_ed[key] = ed0[key]
+        if ed0.get("failed_feeds"):
+            dst_ed["failed_feeds"] = copy.deepcopy(ed0["failed_feeds"])
         if ed0.get("in_brief"):
-            edited_bundle["editions"][0]["in_brief"] = copy.deepcopy(ed0["in_brief"])
+            dst_ed["in_brief"] = copy.deepcopy(ed0["in_brief"])
+    if raw_bundle.get("source_title"):
+        edited_bundle["source_title"] = raw_bundle["source_title"]
     if isinstance(raw_bundle.get("arcs"), dict) and raw_bundle["arcs"]:
         edited_bundle["arcs"] = copy.deepcopy(raw_bundle["arcs"])
 

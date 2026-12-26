@@ -410,6 +410,47 @@ class BroadsheetMCPServer:
             remaining = max(0.0, deadline - time.monotonic())
             th.join(timeout=remaining)
 
+    def _apply_editorial_pass(
+        self,
+        bundle: dict[str, Any],
+        *,
+        reader_lens: str,
+        auth_uid: str | None = None,
+        auth_scopes: frozenset[str] | None = None,
+    ) -> tuple[dict[str, Any], list[dict[str, Any]] | None, bool, str]:
+        """Run optional Gemini Managing Editor (`off` | `shadow` | `on`) on any ingested bundle."""
+        granted_scopes = auth_scopes or frozenset()
+        can_read_cloud = bool(auth_uid and self.cloud_memory is not None and "broadsheet:read" in granted_scopes)
+        hot_roster: list[dict[str, Any]] | None = None
+        if can_read_cloud and self.cloud_memory is not None and auth_uid:
+            try:
+                hot_roster = self.cloud_memory.get_hot_roster(auth_uid)
+            except Exception:
+                hot_roster = None
+
+        editor_applied = False
+        editor_status = "disabled"
+        if self.editor_mode == "on":
+            bundle, ed_report = maybe_edit_bundle(
+                bundle,
+                reader_lens=reader_lens,
+                hot_roster=hot_roster,
+                mode="on",
+                model=self.editor_model,
+                timeout_s=self.editor_timeout_s,
+                transport_fn=self._editor_transport_fn,
+                metrics_sink=self._editor_metrics_sink,
+            )
+            editor_applied = bool(ed_report.get("applied"))
+            editor_status = str(ed_report.get("status") or "disabled")
+        elif self.editor_mode == "shadow":
+            editor_status = self._dispatch_shadow_editor(
+                bundle,
+                reader_lens=reader_lens,
+                hot_roster=hot_roster,
+            )
+        return bundle, hot_roster, editor_applied, editor_status
+
     # ------------------------------------------------------------------
     # Isolated per-session cache lifecycle
     # ------------------------------------------------------------------
@@ -1651,22 +1692,35 @@ class BroadsheetMCPServer:
             md = args.get("markdown")
             if not isinstance(md, str) or not md.strip():
                 raise ValueError("'markdown' must be a non-empty string.")
-            bundle = sanitize_bundle_for_render(
-                ingest_markdown(
-                    md,
-                    issue_number=int(args.get("issue_number") or 1),
-                    timestamp_iso=args.get("date"),
-                    publication=args.get("publication") or defaults["publication"],
-                    subtitle=args.get("subtitle") or defaults["subtitle"],
-                    reader_lens=args.get("reader_lens") or defaults["reader_lens"],
-                    source_kind=args.get("source_kind") or "markdown",
-                )
+            eff_lens = args.get("reader_lens") or defaults["reader_lens"]
+            bundle = ingest_markdown(
+                md,
+                issue_number=int(args.get("issue_number") or 1),
+                timestamp_iso=args.get("date"),
+                publication=args.get("publication") or defaults["publication"],
+                subtitle=args.get("subtitle") or defaults["subtitle"],
+                reader_lens=eff_lens,
+                source_kind=args.get("source_kind") or "markdown",
             )
+            bundle, hot_roster, editor_applied, editor_status = self._apply_editorial_pass(
+                bundle,
+                reader_lens=eff_lens,
+                auth_uid=auth_uid,
+                auth_scopes=auth_scopes,
+            )
+            bundle = sanitize_bundle_for_render(bundle)
             issue_id, cached = self._store_issue(bundle, session_id=session_id)
+            lint_res = lint_bundle(bundle, hot_roster=hot_roster)
             out: dict[str, Any] = {
                 "issue_id": issue_id,
                 "cached": cached,
                 "summary": self._summarize_bundle(bundle),
+                "editorial_quality": {
+                    "quality_score": lint_res["quality_score"],
+                    "warnings": lint_res["warnings"],
+                    "editor_applied": editor_applied,
+                    "editor_status": editor_status,
+                },
             }
             if cached:
                 out["resource_uri"] = f"broadsheet://issues/{issue_id}"
@@ -1678,19 +1732,18 @@ class BroadsheetMCPServer:
             urls = args.get("urls")
             if not isinstance(urls, list) or not urls or not all(isinstance(u, str) for u in urls):
                 raise ValueError("'urls' must be a non-empty list of public http(s) feed URLs.")
+            eff_lens = args.get("reader_lens") or defaults["reader_lens"]
             try:
-                bundle = sanitize_bundle_for_render(
-                    ingest_rss(
-                        urls,
-                        max_stories=int(args.get("max_stories") or 8),
-                        since_hours=int(args["since_hours"]) if args.get("since_hours") is not None else None,
-                        issue_number=int(args.get("issue_number") or 1),
-                        publication=args.get("publication") or defaults["publication"],
-                        subtitle=args.get("subtitle") or defaults["subtitle"],
-                        reader_lens=args.get("reader_lens") or defaults["reader_lens"],
-                        allow_local_files=False,
-                        timezone=args.get("timezone"),
-                    )
+                bundle = ingest_rss(
+                    urls,
+                    max_stories=int(args.get("max_stories") or 8),
+                    since_hours=int(args["since_hours"]) if args.get("since_hours") is not None else None,
+                    issue_number=int(args.get("issue_number") or 1),
+                    publication=args.get("publication") or defaults["publication"],
+                    subtitle=args.get("subtitle") or defaults["subtitle"],
+                    reader_lens=eff_lens,
+                    allow_local_files=False,
+                    timezone=args.get("timezone"),
                 )
             except NothingNewError as quiet:
                 return {
@@ -1699,11 +1752,25 @@ class BroadsheetMCPServer:
                     "message": str(quiet),
                     "summary": {"story_count": 0, "headlines": []},
                 }
+            bundle, hot_roster, editor_applied, editor_status = self._apply_editorial_pass(
+                bundle,
+                reader_lens=eff_lens,
+                auth_uid=auth_uid,
+                auth_scopes=auth_scopes,
+            )
+            bundle = sanitize_bundle_for_render(bundle)
             issue_id, cached = self._store_issue(bundle, session_id=session_id)
+            lint_res = lint_bundle(bundle, hot_roster=hot_roster)
             out = {
                 "issue_id": issue_id,
                 "cached": cached,
                 "summary": self._summarize_bundle(bundle),
+                "editorial_quality": {
+                    "quality_score": lint_res["quality_score"],
+                    "warnings": lint_res["warnings"],
+                    "editor_applied": editor_applied,
+                    "editor_status": editor_status,
+                },
             }
             if cached:
                 out["resource_uri"] = f"broadsheet://issues/{issue_id}"
@@ -1799,7 +1866,6 @@ class BroadsheetMCPServer:
                 raise ValueError("Provide exactly one of 'stories', 'markdown', or 'rss_urls'.")
 
             eff_lens = args.get("reader_lens") or defaults["reader_lens"]
-            is_synthesized = bool(stories_arg or md)
             if stories_arg:
                 bundle = ingest_stories(
                     stories_arg,
@@ -1860,34 +1926,12 @@ class BroadsheetMCPServer:
             cloud_render_store = self.cloud_memory.as_render_store(auth_uid) if can_read_cloud else None
             use_local_memory = (not self.remote_mode) and (cloud_render_store is None)
 
-            hot_roster: list[dict[str, Any]] | None = None
-            if is_synthesized and can_read_cloud and self.cloud_memory is not None and auth_uid:
-                try:
-                    hot_roster = self.cloud_memory.get_hot_roster(auth_uid)
-                except Exception:
-                    hot_roster = None
-
-            editor_applied = False
-            editor_status = "disabled"
-            if is_synthesized and self.editor_mode == "on":
-                bundle, ed_report = maybe_edit_bundle(
-                    bundle,
-                    reader_lens=eff_lens,
-                    hot_roster=hot_roster,
-                    mode="on",
-                    model=self.editor_model,
-                    timeout_s=self.editor_timeout_s,
-                    transport_fn=self._editor_transport_fn,
-                    metrics_sink=self._editor_metrics_sink,
-                )
-                editor_applied = bool(ed_report.get("applied"))
-                editor_status = str(ed_report.get("status") or "disabled")
-            elif is_synthesized and self.editor_mode == "shadow":
-                editor_status = self._dispatch_shadow_editor(
-                    bundle,
-                    reader_lens=eff_lens,
-                    hot_roster=hot_roster,
-                )
+            bundle, hot_roster, editor_applied, editor_status = self._apply_editorial_pass(
+                bundle,
+                reader_lens=eff_lens,
+                auth_uid=auth_uid,
+                auth_scopes=auth_scopes,
+            )
 
             safe_bundle = sanitize_bundle_for_render(
                 _project_bundle_arcs(
@@ -1911,6 +1955,7 @@ class BroadsheetMCPServer:
             )
             written_path = self._maybe_write_output(args.get("output_path"), html_out)
 
+            lint_res = lint_bundle(safe_bundle, hot_roster=hot_roster)
             res = {
                 "issue_id": issue_id,
                 "cached": cached,
@@ -1922,15 +1967,13 @@ class BroadsheetMCPServer:
                 "external_resource_urls": scan_external_resource_urls(html_out),
                 "summary": self._summarize_bundle(safe_bundle),
                 "bundle": safe_bundle,
-            }
-            if is_synthesized:
-                lint_res = lint_bundle(safe_bundle, hot_roster=hot_roster)
-                res["editorial_quality"] = {
+                "editorial_quality": {
                     "quality_score": lint_res["quality_score"],
                     "warnings": lint_res["warnings"],
                     "editor_applied": editor_applied,
                     "editor_status": editor_status,
-                }
+                },
+            }
             if can_write_cloud:
                 res["account_linked"] = True
             if cached:
