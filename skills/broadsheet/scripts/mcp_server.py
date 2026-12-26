@@ -87,6 +87,24 @@ SUPPORTED_PROTOCOL_VERSIONS = {
     "2024-11-05",
 }
 DEFAULT_PROTOCOL_VERSION = "2025-06-18"
+DEMO_FEED_PRESETS: dict[str, dict[str, Any]] = {
+    "ai-tech": {
+        "label": "AI & Tech",
+        "description": (
+            "Four high-cadence AI and technology news feeds with frequent multi-outlet "
+            "story overlap so Broadsheet can merge duplicates and highlight where writers differ."
+        ),
+        "urls": [
+            "https://techcrunch.com/category/artificial-intelligence/feed/",
+            "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
+            "https://arstechnica.com/ai/feed/",
+            "https://www.technologyreview.com/topic/artificial-intelligence/feed",
+        ],
+        "default_since_hours": 168,
+        "default_max_stories": 20,
+    },
+}
+
 SERVER_INSTRUCTIONS = (
     "Broadsheet turns structured stories, Markdown digests, and public RSS or Atom feeds "
     "you choose into a single calm reading issue with clean links to original "
@@ -96,15 +114,25 @@ SERVER_INSTRUCTIONS = (
 )
 SERVER_V2_INSTRUCTIONS = (
     SERVER_INSTRUCTIONS
-    + " When connected via /mcp/v2 with a signed-in Broadsheet desk, follow this continuity loop: "
-    "(1) Call broadsheet_catchup_state first to get the reader's profile, priority sources, catch-up window "
-    "(issue_style, days, gmail_query), active Story Arc hot_roster, and editorial_contract. If profile_configured is false, "
-    "offer a quick 30-second setup (reading lens, RSS feeds or read-only Gmail label/query) and save it with "
-    "broadsheet_profile(action='set'). "
+    + " When connected via /mcp/v2 with a signed-in Broadsheet desk, you have everything needed to run "
+    "Broadsheet from short natural prompts (no separate plugin or long prompt required): "
+    "[DEMO FLOW] If the reader asks for a demo or sample issue (e.g. 'Give me a Broadsheet demo' or "
+    "'Try Broadsheet'), call broadsheet_ingest_rss(demo=True) to fetch the built-in overlapping AI & Tech "
+    "feeds, merge colliding coverage across outlets into 3-5 distinct stories (highlighting where sources "
+    "differ), note the compression ratio (e.g. '20 articles across 4 feeds -> 4 stories'), and display the "
+    "synthesized issue with broadsheet_build. Do not commit demo runs to the reader's personal history unless asked. "
+    "[GUIDED SETUP] If the reader asks to set up Broadsheet with Gmail (or if broadsheet_catchup_state returns "
+    "profile_configured=false), keep Gmail strictly read-only (never modify labels, archive, or mark read), "
+    "inspect their labels and the last 7 days of newsletters/updates, suggest which labels or publications to "
+    "watch, confirm their role for 'Why It Matters', save via broadsheet_profile(action='set'), build their "
+    "first issue, and commit it with broadsheet_commit_issue. "
+    "[CATCH-UP LOOP] (1) Call broadsheet_catchup_state first to get the reader's profile, priority sources, "
+    "catch-up window (issue_style, days, gmail_query), active Story Arc hot_roster, and editorial_contract. "
     "(2) Gather matching emails (strictly read-only — never modify Gmail labels or read status) or RSS feeds, "
     "then pass candidate message IDs to broadsheet_filter_digested so already-covered emails are skipped. "
-    "(3) Synthesize 3–6 merged, fluff-free stories following editorial_contract (tagging continuing stories with matching "
-    "`arc` / `arc_id` from hot_roster) and display the issue with broadsheet_build (preferring typed `stories` JSON or `markdown`). "
+    "(3) Synthesize 3–6 merged, fluff-free stories following editorial_contract (highlighting where sources "
+    "differ and tagging continuing stories with matching `arc` / `arc_id` from hot_roster) and display the "
+    "issue with broadsheet_build (preferring typed `stories` JSON or `markdown`). "
     "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
     "(passing bundle and/or source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
     "(5) Use broadsheet_save_dispatch, broadsheet_recall, broadsheet_import_snapshot, and broadsheet_delete_my_data "
@@ -730,11 +758,11 @@ class BroadsheetMCPServer:
             {
                 "name": "broadsheet_ingest_rss",
                 "description": (
-                    "Combines the public RSS 2.0 or Atom feeds you choose into one Issue Bundle JSON v1.0 "
-                    "in the caller's isolated session, with repeated links dropped, short previews (up to "
-                    "100 words), and links to the original sources. Fetches feeds in parallel under a "
-                    "single time limit and skips feeds that fail when others succeed. Enforces DNS-pinned "
-                    "SSRF protection, redirect caps, byte caps, and XXE filtering."
+                    "Combines the public RSS 2.0 or Atom feeds you choose (or a built-in curated demo preset) "
+                    "into one Issue Bundle JSON v1.0 in the caller's isolated session, with repeated links "
+                    "dropped, short previews (up to 100 words), and links to the original sources. Fetches "
+                    "feeds in parallel under a single time limit and skips feeds that fail when others succeed. "
+                    "Enforces DNS-pinned SSRF protection, redirect caps, byte caps, and XXE filtering."
                 ),
                 "annotations": {
                     "title": "Ingest Public RSS/Atom Feeds",
@@ -751,7 +779,17 @@ class BroadsheetMCPServer:
                             "items": {"type": "string"},
                             "minItems": 1,
                             "maxItems": 20,
-                            "description": "Public http:// or https:// RSS/Atom feed URLs chosen by the reader.",
+                            "description": "Public http:// or https:// RSS/Atom feed URLs chosen by the reader. Optional when demo=true or preset is set.",
+                        },
+                        "demo": {
+                            "type": "boolean",
+                            "default": False,
+                            "description": "When true, fetches the curated AI & Tech overlapping sample feeds (last 7 days, up to 20 articles) for a quick first-run demo.",
+                        },
+                        "preset": {
+                            "type": "string",
+                            "enum": sorted(DEMO_FEED_PRESETS.keys()),
+                            "description": "Optional curated public feed preset name (e.g. 'ai-tech') used when urls is omitted.",
                         },
                         "max_stories": {"type": "integer", "minimum": 1, "maximum": 25, "default": 8},
                         "since_hours": {"type": "integer", "minimum": 1, "maximum": 720},
@@ -765,7 +803,6 @@ class BroadsheetMCPServer:
                         "issue_number": {"type": "integer", "minimum": 1, "default": 1},
                         "include_bundle": {"type": "boolean", "default": True},
                     },
-                    "required": ["urls"],
                     "additionalProperties": False,
                 },
                 "outputSchema": {
@@ -776,6 +813,9 @@ class BroadsheetMCPServer:
                         "resource_uri": {"type": "string"},
                         "summary": {"type": "object"},
                         "bundle": {"type": "object"},
+                        "demo_preset": {"type": "string"},
+                        "feed_urls": {"type": "array", "items": {"type": "string"}},
+                        "synthesis_guidance": {"type": "string"},
                     },
                     "required": ["issue_id", "cached", "summary"],
                 },
@@ -1793,14 +1833,36 @@ class BroadsheetMCPServer:
 
         if name == "broadsheet_ingest_rss":
             urls = args.get("urls")
+            demo_flag = bool(args.get("demo"))
+            preset_name = args.get("preset")
+            preset_key: str | None = None
+            preset_meta: dict[str, Any] | None = None
+            if demo_flag or preset_name is not None:
+                preset_key = str(preset_name or "ai-tech").strip().lower()
+                if preset_key not in DEMO_FEED_PRESETS:
+                    supported = ", ".join(sorted(DEMO_FEED_PRESETS.keys()))
+                    raise ValueError(f"Unknown demo preset '{preset_key}'. Supported presets: {supported}.")
+                preset_meta = DEMO_FEED_PRESETS[preset_key]
+                if not urls:
+                    urls = list(preset_meta["urls"])
             if not isinstance(urls, list) or not urls or not all(isinstance(u, str) for u in urls):
-                raise ValueError("'urls' must be a non-empty list of public http(s) feed URLs.")
+                raise ValueError(
+                    "'urls' must be a non-empty list of public http(s) feed URLs (or set demo=true / preset='ai-tech')."
+                )
             eff_lens = args.get("reader_lens") or defaults["reader_lens"]
+            default_max = preset_meta["default_max_stories"] if preset_meta else 8
+            default_since = preset_meta["default_since_hours"] if preset_meta else None
+            max_stories = int(args.get("max_stories") or default_max)
+            since_hours = (
+                int(args["since_hours"])
+                if args.get("since_hours") is not None
+                else default_since
+            )
             try:
                 bundle = ingest_rss(
                     urls,
-                    max_stories=int(args.get("max_stories") or 8),
-                    since_hours=int(args["since_hours"]) if args.get("since_hours") is not None else None,
+                    max_stories=max_stories,
+                    since_hours=since_hours,
                     issue_number=int(args.get("issue_number") or 1),
                     publication=args.get("publication") or defaults["publication"],
                     subtitle=args.get("subtitle") or defaults["subtitle"],
@@ -1824,7 +1886,7 @@ class BroadsheetMCPServer:
             bundle = sanitize_bundle_for_render(bundle)
             issue_id, cached = self._store_issue(bundle, session_id=session_id)
             lint_res = lint_bundle(bundle, hot_roster=hot_roster)
-            out = {
+            out: dict[str, Any] = {
                 "issue_id": issue_id,
                 "cached": cached,
                 "summary": self._summarize_bundle(bundle),
@@ -1835,6 +1897,18 @@ class BroadsheetMCPServer:
                     "editor_status": editor_status,
                 },
             }
+            if preset_key and preset_meta:
+                scanned = len(bundle.get("stories") or [])
+                out["demo_preset"] = preset_key
+                out["feed_urls"] = list(urls)
+                out["synthesis_guidance"] = (
+                    f"Demo preset '{preset_meta['label']}' scanned {scanned} articles across {len(urls)} overlapping feeds. "
+                    "Synthesize these into 3-5 distinct Broadsheet stories: merge articles covering the same event or theme "
+                    "across outlets, explicitly note where writers differ, write a 2-sentence factual TL;DR, a role-specific "
+                    "Why It Matters, and non-repeating More Details with clean original links. Include the compression ratio "
+                    f"(e.g. '{scanned} articles across {len(urls)} feeds -> 4 stories') in the subtitle or intro, then display "
+                    "the finished issue in Broadsheet. Do not commit this demo run to the reader's personal history unless asked."
+                )
             if cached:
                 out["resource_uri"] = f"broadsheet://issues/{issue_id}"
             if args.get("include_bundle", True):
@@ -2531,8 +2605,8 @@ class BroadsheetMCPServer:
             ]
         raise ValueError(f"Unknown resource URI '{uri}'.")
 
-    def list_prompts(self) -> list[dict[str, Any]]:
-        return [
+    def list_prompts(self, *, auth_uid: str | None = None) -> list[dict[str, Any]]:
+        prompts: list[dict[str, Any]] = [
             {
                 "name": "morning-briefing",
                 "description": (
@@ -2551,8 +2625,45 @@ class BroadsheetMCPServer:
                         "required": False,
                     },
                 ],
-            }
+            },
+            {
+                "name": "demo-issue",
+                "description": (
+                    "Build a zero-setup demo Broadsheet issue from four overlapping AI & Tech feeds "
+                    "showing story deduplication, source disagreement, and compression ratio."
+                ),
+                "arguments": [
+                    {
+                        "name": "reader_lens",
+                        "description": "Role perspective for Why It Matters (e.g., Product Manager, Staff Engineer).",
+                        "required": False,
+                    },
+                    {
+                        "name": "preset",
+                        "description": "Curated demo feed preset (default: ai-tech).",
+                        "required": False,
+                    },
+                ],
+            },
         ]
+        if (auth_uid and self.cloud_memory is not None) or not self.remote_mode:
+            prompts.append(
+                {
+                    "name": "setup-gmail",
+                    "description": (
+                        "Guided read-only Gmail onboarding: inspect labels and recent newsletters without "
+                        "modifying Gmail, save the reader's profile, and build their first issue."
+                    ),
+                    "arguments": [
+                        {
+                            "name": "reader_lens",
+                            "description": "Optional role perspective for Why It Matters.",
+                            "required": False,
+                        },
+                    ],
+                }
+            )
+        return prompts
 
     def get_prompt(
         self,
@@ -2561,9 +2672,65 @@ class BroadsheetMCPServer:
         *,
         auth_uid: str | None = None,
     ) -> dict[str, Any]:
+        args = arguments if isinstance(arguments, dict) else {}
+        if name == "demo-issue":
+            lens = args.get("reader_lens") or "Product Manager"
+            preset = str(args.get("preset") or "ai-tech").strip().lower()
+            if preset not in DEMO_FEED_PRESETS:
+                supported = ", ".join(sorted(DEMO_FEED_PRESETS.keys()))
+                raise ValueError(f"Unknown demo preset '{preset}'. Supported presets: {supported}.")
+            instructions = (
+                f"Build a Broadsheet demo issue for a '{lens}' reader using the '{preset}' overlapping feed preset.\n\n"
+                "Steps:\n"
+                f"1. Call broadsheet_ingest_rss with demo=true and preset='{preset}' to pull recent articles across "
+                "four overlapping AI & Tech feeds.\n"
+                "2. Merge colliding stories across outlets into 3-5 distinct stories, explicitly noting where writers "
+                "or publications differ.\n"
+                "3. For each story write a plain headline, a 2-sentence factual 'What's the TL;DR', a role-specific "
+                f"'Why It Matters' for a {lens}, unique numbers in 'By the Numbers', non-repeating 'More Details', "
+                "and clean links to the original articles.\n"
+                "4. Include the compression ratio (e.g., '20 articles across 4 feeds -> 4 stories') in the subtitle or "
+                "intro, then render the finished issue in Broadsheet. Do not commit this demo run to personal history."
+            )
+            return {
+                "description": "Broadsheet zero-setup overlapping demo issue guide",
+                "messages": [{"role": "user", "content": {"type": "text", "text": instructions}}],
+            }
+        if name == "setup-gmail":
+            is_v2 = bool(auth_uid and self.cloud_memory is not None)
+            if not is_v2 and self.remote_mode:
+                raise ValueError(
+                    "The 'setup-gmail' prompt requires an authenticated /mcp/v2 session or local stdio server."
+                )
+            lens = args.get("reader_lens") or ""
+            lens_hint = f" The reader's role is '{lens}'." if lens else " Ask the reader their role for 'Why It Matters'."
+            if is_v2:
+                commit_step = (
+                    "4. Save the confirmed preferences via broadsheet_profile(action='set'), build the reader's first "
+                    "Broadsheet issue, and commit it with broadsheet_commit_issue so future check-ins skip repeats and "
+                    "track ongoing Story Arcs."
+                )
+            else:
+                commit_step = (
+                    "4. Save the confirmed preferences via broadsheet_profile(action='set'), build the reader's first "
+                    "Broadsheet issue, and record it locally with broadsheet_memory(action='mark_seen') so future "
+                    "check-ins skip repeats and track ongoing Story Arcs."
+                )
+            instructions = (
+                "Run Broadsheet's guided read-only Gmail setup.\n\n"
+                "Rules:\n"
+                "1. Keep Gmail strictly read-only — never modify labels, archive, or mark anything as read.\n"
+                "2. Inspect the reader's Gmail labels and the last 7 days of newsletters or updates.\n"
+                "3. Suggest which labels or publications to prioritize and which noise/promos to skip."
+                f"{lens_hint}\n"
+                f"{commit_step}"
+            )
+            return {
+                "description": "Broadsheet guided read-only Gmail onboarding",
+                "messages": [{"role": "user", "content": {"type": "text", "text": instructions}}],
+            }
         if name != "morning-briefing":
             raise ValueError(f"Unknown prompt '{name}'.")
-        args = arguments if isinstance(arguments, dict) else {}
         theme = args.get("theme") or "editorial"
         lens = args.get("reader_lens") or "Strategic Lens"
         if auth_uid and self.cloud_memory is not None:
@@ -2574,9 +2741,10 @@ class BroadsheetMCPServer:
                 "priority sources, and active Story Arc hot_roster.\n"
                 "2. Gather matching newsletters from Gmail (strictly read-only — never alter labels or read status) "
                 "or the reader's public RSS feeds, then call broadsheet_filter_digested with candidate message IDs.\n"
-                "3. Synthesize 3-6 distinct stories with plain headlines, tagging continuing stories with matching "
-                "'**Arc**: <Title>' from hot_roster. Do not repeat points across TL;DR, Why It Matters, By the Numbers, "
-                "and More Details. Attach clean original source URLs tagged Primary, Paper, Reporting, or Analysis.\n"
+                "3. Synthesize 3-6 distinct stories with plain headlines, merging overlapping coverage and noting where "
+                "writers differ. Tag continuing stories with matching '**Arc**: <Title>' from hot_roster. Do not repeat "
+                "points across TL;DR, Why It Matters, By the Numbers, and More Details. Attach clean original source URLs "
+                "tagged Primary, Paper, Reporting, or Analysis.\n"
                 "4. Render the issue with broadsheet_build (or broadsheet_render) in the MCP Apps viewer.\n"
                 "5. Immediately call broadsheet_commit_issue with the delivered bundle and digested source_ids "
                 "(or source_ids + advance_window=true on a quiet window) so tomorrow's issue picks up cleanly."
@@ -2686,7 +2854,7 @@ class BroadsheetMCPServer:
                     raise KeyError("Missing required 'uri' parameter for resources/read.")
                 result = {"contents": self.read_resource(uri, session_id=session_id)}
             elif method == "prompts/list":
-                result = {"prompts": self.list_prompts()}
+                result = {"prompts": self.list_prompts(auth_uid=auth_uid)}
             elif method == "prompts/get":
                 pname = params.get("name")
                 if not isinstance(pname, str):

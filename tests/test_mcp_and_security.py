@@ -1378,6 +1378,104 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 self.assertNotIn(b"gmail_id_1", db_raw)
                 self.assertNotIn(b"gmail_id_2", db_raw)
 
+    def test_demo_preset_ingest_and_self_sufficient_v2_prompts(self) -> None:
+        from unittest.mock import patch
+        import mcp_server
+        from mcp_server import DEMO_FEED_PRESETS, SERVER_V2_INSTRUCTIONS
+
+        self.assertIn("ai-tech", DEMO_FEED_PRESETS)
+        expected_urls = DEMO_FEED_PRESETS["ai-tech"]["urls"]
+        self.assertEqual(len(expected_urls), 4)
+
+        # SERVER_V2_INSTRUCTIONS covers 1-line demo, guided read-only Gmail setup, and overlap synthesis
+        for token in ("broadsheet_ingest_rss(demo=True)", "strictly read-only", "compression ratio", "where sources"):
+            self.assertIn(token, SERVER_V2_INSTRUCTIONS)
+
+        srv = BroadsheetMCPServer(stateless=True, remote_mode=True)
+        captured: dict = {}
+
+        def _fake_ingest_rss(urls, **kwargs):
+            captured["urls"] = list(urls)
+            captured["kwargs"] = dict(kwargs)
+            return {
+                "schema_version": "1.0",
+                "issue_number": 1,
+                "date": "2026-12-25",
+                "publication": "BROADSHEET",
+                "subtitle": "AI & Tech Demo",
+                "reader_lens": "Product Manager",
+                "source_kind": "rss",
+                "stories": [
+                    {
+                        "id": "s1",
+                        "number": 1,
+                        "headline": "Sample Article 1",
+                        "tldr": "First sample preview.",
+                        "sources": [{"label": "TechCrunch", "url": "https://techcrunch.com/1", "kind": "Reporting"}],
+                    },
+                    {
+                        "id": "s2",
+                        "number": 2,
+                        "headline": "Sample Article 2",
+                        "tldr": "Second sample preview.",
+                        "sources": [{"label": "The Verge", "url": "https://theverge.com/2", "kind": "Reporting"}],
+                    },
+                ],
+            }
+
+        with patch.object(mcp_server, "ingest_rss", side_effect=_fake_ingest_rss):
+            res = srv.call_tool("broadsheet_ingest_rss", {"demo": True, "reader_lens": "Product Manager"})
+        self.assertFalse(res["isError"], res)
+        sc = res["structuredContent"]
+        self.assertEqual(sc["demo_preset"], "ai-tech")
+        self.assertEqual(sc["feed_urls"], expected_urls)
+        self.assertEqual(captured["urls"], expected_urls)
+        self.assertEqual(captured["kwargs"]["max_stories"], 20)
+        self.assertEqual(captured["kwargs"]["since_hours"], 168)
+        self.assertIn("synthesis_guidance", sc)
+        self.assertIn("2 articles across 4 feeds", sc["synthesis_guidance"])
+
+        # Unknown preset returns a clean tool error
+        bad = srv.call_tool("broadsheet_ingest_rss", {"preset": "nonexistent-pack"})
+        self.assertTrue(bad["isError"])
+
+        # Missing both urls and demo returns a clean tool error
+        empty = srv.call_tool("broadsheet_ingest_rss", {})
+        self.assertTrue(empty["isError"])
+
+        # Remote v1 (unauthenticated): setup-gmail is omitted and rejected
+        prompt_names_v1 = [p["name"] for p in srv.list_prompts()]
+        self.assertEqual(prompt_names_v1, ["morning-briefing", "demo-issue"])
+        with self.assertRaises(ValueError):
+            srv.get_prompt("setup-gmail", {})
+
+        demo_prompt = srv.get_prompt("demo-issue", {"reader_lens": "Staff Engineer"})["messages"][0]["content"]["text"]
+        self.assertIn("demo=true", demo_prompt)
+        self.assertIn("Staff Engineer", demo_prompt)
+        self.assertIn("compression ratio", demo_prompt)
+
+        # Local stdio: setup-gmail is advertised and uses broadsheet_memory(action='mark_seen')
+        local_srv = BroadsheetMCPServer(stateless=False, remote_mode=False)
+        self.assertEqual([p["name"] for p in local_srv.list_prompts()], ["morning-briefing", "demo-issue", "setup-gmail"])
+        local_gmail = local_srv.get_prompt("setup-gmail", {})["messages"][0]["content"]["text"]
+        self.assertIn("strictly read-only", local_gmail)
+        self.assertIn("broadsheet_profile", local_gmail)
+        self.assertIn("broadsheet_memory(action='mark_seen')", local_gmail)
+        self.assertNotIn("broadsheet_commit_issue", local_gmail)
+
+        # Authenticated /mcp/v2: setup-gmail is advertised and uses broadsheet_commit_issue
+        v2_srv = BroadsheetMCPServer(stateless=True, remote_mode=True)
+        v2_srv.cloud_memory = object()
+        self.assertEqual(
+            [p["name"] for p in v2_srv.list_prompts(auth_uid="user-1")],
+            ["morning-briefing", "demo-issue", "setup-gmail"],
+        )
+        v2_gmail = v2_srv.get_prompt("setup-gmail", {}, auth_uid="user-1")["messages"][0]["content"]["text"]
+        self.assertIn("strictly read-only", v2_gmail)
+        self.assertIn("broadsheet_profile", v2_gmail)
+        self.assertIn("broadsheet_commit_issue", v2_gmail)
+
 
 if __name__ == "__main__":
     unittest.main()
+

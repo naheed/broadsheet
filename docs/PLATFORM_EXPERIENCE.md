@@ -19,7 +19,7 @@ The local options need Python 3.10 or later. They have no other dependencies.
 | App | How to connect | Where you read | Gmail |
 | --- | --- | --- | --- |
 | [ChatGPT on the web](#chatgpt-on-the-web) | Hosted MCP v2 server | Inside the chat (with persistent Save) | ChatGPT Gmail app |
-| [Claude.ai and Cowork](#claudeai-and-cowork) | Directory plugin + Hosted MCP v2 server | Inside the chat (with persistent Save) | Claude Gmail connector |
+| [Claude.ai and Cowork](#claudeai-and-cowork) | Hosted MCP v2 server *(directory plugin optional)* | Inside the chat (with persistent Save) | Claude Gmail connector |
 | [Gemini on the web & mobile](#gemini-on-the-web-and-mobile) | Hosted MCP v2 server | Inside the chat | Google Workspace connector |
 | [Google Antigravity](#google-antigravity) | Local plugin | Artifact pane | Antigravity Gmail plugin |
 | [Claude Code](#claude-code) | Local plugin | Your browser | Claude Gmail connector |
@@ -140,13 +140,13 @@ Claude saves the issue as an HTML file and offers to open it in your browser.
 
 ## Claude.ai and Cowork
 
-Install **Broadsheet** from the Claude directory and connect the Hosted MCP v2 server:
+Connect the Hosted MCP v2 server as a custom connector (**Settings > Connectors > Add custom connector**):
 
 ```text
 https://broadsheet-mcp.cloud.run/mcp/v2
 ```
 
-When prompted, sign in once with Google (identity only—zero Gmail scopes). Connecting `/mcp/v2` gives Claude.ai and Cowork persistent catch-up windows, Story Arc timelines, and saved stories across chats—even when the Claude cloud sandbox resets between sessions.
+When prompted, sign in once with Google (identity only—zero Gmail scopes). The Hosted MCP v2 server already includes Broadsheet's demo preset, guided read-only Gmail onboarding, and editorial writing rules, so you do **not** need to install the directory plugin separately (it remains optional). Connecting `/mcp/v2` gives Claude.ai and Cowork persistent catch-up windows, Story Arc timelines, and saved stories across chats—even when the Claude cloud sandbox resets between sessions.
 
 ## OpenAI Codex
 
