@@ -465,17 +465,18 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         self.assertNotIn("broadsheet_catchup_state", v1_names)
         self.assertNotIn("broadsheet_save_dispatch", v1_names)
 
-        # Authenticated /mcp/v2 -> 13 tools (5 core + 8 continuity)
+        # Authenticated /mcp/v2 -> 14 tools (5 core + 9 continuity/research)
         alice = self._register_and_authorize(fb_token="fb-token-alice")
         st, _h, resp = self._mcp_call("/mcp/v2", "tools/list", bearer=alice["access_token"])
         self.assertEqual(st, 200)
         v2_names = {t["name"] for t in resp["result"]["tools"]}
-        self.assertEqual(len(v2_names), 13)
+        self.assertEqual(len(v2_names), 14)
         for expected in (
             "broadsheet_catchup_state",
             "broadsheet_filter_digested",
             "broadsheet_commit_issue",
             "broadsheet_save_dispatch",
+            "broadsheet_go_deeper",
             "broadsheet_recall",
             "broadsheet_import_snapshot",
             "broadsheet_profile",
@@ -1311,8 +1312,81 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         )
         proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
         out = json.loads(proc.stdout.strip())
-        self.assertEqual(out["count"], 13)
+        self.assertEqual(out["count"], 14)
         self.assertFalse(out["has_sqlite3"])
+
+    def test_v2_go_deeper_recalls_story_arcs_and_survives_fetch_timeout(self) -> None:
+        from unittest.mock import patch
+        from core.go_deeper import clear_cache, run_go_deeper
+
+        clear_cache()
+        alice = self._register_and_authorize(fb_token="fb-token-alice")
+
+        # Seed a Story Arc in CloudMemory via broadsheet_import_snapshot (uses delta/headline/event_date)
+        st, _h, _resp = self._mcp_call(
+            "/mcp/v2",
+            "tools/call",
+            {
+                "name": "broadsheet_import_snapshot",
+                "arguments": {
+                    "snapshot": {
+                        "schema_version": "2.0",
+                        "story_arcs": [
+                            {
+                                "arc_id": "sustainable-aviation-fuel",
+                                "title": "Sustainable Aviation Fuel",
+                                "status": "active",
+                                "milestones": [
+                                    {
+                                        "event_date": "2026-12-18",
+                                        "headline": "Airlines lobbied for 45Z tax-credit extensions.",
+                                        "delta": "Lobbying intensified around 45Z lifecycle scoring.",
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                },
+            },
+            bearer=alice["access_token"],
+        )
+        self.assertEqual(st, 200)
+
+        # Call broadsheet_go_deeper with no reachable URL and no GEMINI_API_KEY -> should fall back to recalled story_arcs
+        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+            st2, _h2, resp2 = self._mcp_call(
+                "/mcp/v2",
+                "tools/call",
+                {
+                    "name": "broadsheet_go_deeper",
+                    "arguments": {
+                        "headline": "Jet fuel made from crops may not help the climate",
+                        "arc_title": "Sustainable Aviation Fuel",
+                        "arc_id": "sustainable-aviation-fuel",
+                    },
+                },
+                bearer=alice["access_token"],
+            )
+        self.assertEqual(st2, 200)
+        sc = resp2["result"]["structuredContent"]
+        self.assertEqual(sc["mode"], "arc_context")
+        self.assertIn("45Z lifecycle scoring", sc["deeper_html"])
+
+        # Simulate as_completed TimeoutError on slow primary fetch -> must not raise, should preserve arc context
+        clear_cache()
+        with (
+            patch("core.go_deeper.concurrent.futures.as_completed", side_effect=TimeoutError("fetch timed out")),
+            patch("core.go_deeper._fetch_primary_source", return_value=None),
+            patch.dict(os.environ, {"GEMINI_API_KEY": ""}),
+        ):
+            res = run_go_deeper(
+                headline="Slow primary source test",
+                urls=["https://example.org/slow"],
+                arc_title="Sustainable Aviation Fuel",
+                arc_milestones=[{"date": "Dec 18", "text": "Fallback milestone preserved on timeout."}],
+            )
+        self.assertEqual(res["mode"], "arc_context")
+        self.assertIn("Fallback milestone preserved on timeout.", res["deeper_html"])
 
 
 if __name__ == "__main__":

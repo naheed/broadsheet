@@ -687,9 +687,15 @@
       text-align: left;
     }
     .bs-deeper-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .bs-deeper-toggle:disabled { opacity: 0.6; cursor: default; text-decoration: none; }
     .bs-deeper-hint {
       color: var(--muted);
       font-weight: 400;
+    }
+    .bs-deeper-error {
+      margin: 8px 0 0;
+      font-size: 12.5px;
+      color: var(--muted);
     }
     .bs-in-brief {
       margin-top: 22px;
@@ -911,11 +917,15 @@
         inBriefExpanded: false,
         expanded: new Set(),
         deeperExpanded: new Set(),
+        deeperData: new Map(),
+        deeperLoading: new Set(),
+        deeperError: new Map(),
         arcExpanded: new Set(),
         savedKeys: new Set(),
         savingKeys: new Set(),
         storyByKey: new Map(),
         pendingSaveRpc: new Map(),
+        pendingDeeperRpc: new Map(),
         nextRpcId: 100
       };
 
@@ -1123,7 +1133,8 @@
         const rawTldr = sanitizeHtml(st && st.tldr_html);
         const rawWhy = sanitizeHtml(st && st.why_html);
         const rawDetails = sanitizeHtml(st && st.details_html);
-        const rawDeeper = sanitizeHtml(st && st.deeper_html);
+        const fetchedDeeper = state.deeperData.get(key) || null;
+        const rawDeeper = sanitizeHtml((fetchedDeeper && fetchedDeeper.deeper_html) || (st && st.deeper_html));
         const keepHint = st && st.keep_reading_hint ? String(st.keep_reading_hint).trim() : "";
         const deeperHint = st && st.go_deeper_hint ? String(st.go_deeper_hint).trim() : "";
         const pullQuote = st && st.pull_quote ? String(st.pull_quote).trim() : "";
@@ -1145,6 +1156,9 @@
         );
         const detailsHtml = showDetails ? rawDetails : "";
         const hasDeeper = Boolean(rawDeeper && plainText(rawDeeper).trim());
+        const isDeeperLoading = state.deeperLoading.has(key);
+        const deeperErr = state.deeperError.get(key) || "";
+        const canFetchDeeper = Boolean(state.accountLinked && !hasDeeper);
         const isOpen = (showDetails || hasDeeper) && state.expanded.has(key);
         const isDeeperOpen = hasDeeper && state.deeperExpanded.has(key);
         const isArcOpen = Boolean(arcObj && state.arcExpanded.has(key));
@@ -1156,7 +1170,10 @@
           ? st.links.filter(l => l && safeHref(l.url))
           : [];
         const links = allLinks.filter(l => !l.is_deeper);
-        const deeperLinks = allLinks.filter(l => l.is_deeper);
+        const fetchedDeeperLinks = (fetchedDeeper && Array.isArray(fetchedDeeper.links))
+          ? fetchedDeeper.links.filter(l => l && safeHref(l.url))
+          : [];
+        const deeperLinks = fetchedDeeperLinks.length ? fetchedDeeperLinks : allLinks.filter(l => l.is_deeper);
 
         const primaryFirst = state.theme === "in-depth"
           ? [...links].sort((a, b) => {
@@ -1212,7 +1229,12 @@
               ${deeperLinks.length ? renderSourcesBar(deeperLinks, issueNum, num, headline) : ""}
             </div>
           ` : ""}
-        ` : "";
+        ` : (canFetchDeeper ? `
+          <button class="bs-deeper-toggle" data-deeper-fetch="${esc(key)}" type="button"${isDeeperLoading ? " disabled" : ""}>
+            <span>${isDeeperLoading ? "Checking sources&hellip;" : "Go deeper"}</span>${!isDeeperLoading && deeperHint ? `<span class="bs-deeper-hint">&mdash; ${esc(deeperHint)}</span>` : ""}
+          </button>
+          ${deeperErr ? `<p class="bs-deeper-error" role="status">${esc(deeperErr)}</p>` : ""}
+        ` : "");
 
         const detailsId = `details-${issueNum}-${num}`;
         const railBtns = [];
@@ -1220,6 +1242,12 @@
           railBtns.push(`
             <button class="bs-details-toggle" data-toggle="${esc(key)}" type="button" aria-expanded="${isOpen ? "true" : "false"}" aria-controls="${esc(detailsId)}">
               ${isOpen ? "Show less &#9652;" : ("Keep reading" + (keepHint ? " &mdash; " + esc(keepHint) : "") + " &#9662;")}
+            </button>
+          `);
+        } else if (canFetchDeeper) {
+          railBtns.push(`
+            <button class="bs-deeper-toggle" style="margin-top:0" data-deeper-fetch="${esc(key)}" type="button"${isDeeperLoading ? " disabled" : ""}>
+              <span>${isDeeperLoading ? "Checking sources&hellip;" : "Go deeper"}</span>
             </button>
           `);
         }
@@ -1254,9 +1282,12 @@
             ${arcObj.question ? `<p class="bs-arc-question">${esc(arcObj.question)}</p>` : ""}
           </div>
         ` : "";
+        const inlineErrOnly = (!showDetails && !hasDeeper && deeperErr)
+          ? `<p class="bs-deeper-error" role="status">${esc(deeperErr)}</p>`
+          : "";
         const detailsPanelHtml = (showDetails || hasDeeper) && isOpen
           ? `<div id="${esc(detailsId)}" class="bs-prose bs-details">${detailsHtml}${deeperInnerHtml}</div>`
-          : "";
+          : inlineErrOnly;
 
         const rubricLabel = (st && st.rubric) ? String(st.rubric).trim() : "STORY";
         const storyCls = sectionClass ? `bs-story ${sectionClass}` : "bs-story";
@@ -1340,6 +1371,105 @@
           return;
         }
         state.savedKeys.add(key);
+        render();
+      }
+
+      function extractDeeperResult(payload) {
+        if (!payload || typeof payload !== "object") return null;
+        if (payload.structuredContent && typeof payload.structuredContent === "object" && typeof payload.structuredContent.deeper_html === "string") {
+          return payload.structuredContent;
+        }
+        if (typeof payload.deeper_html === "string") {
+          return payload;
+        }
+        if (payload.result && typeof payload.result === "object") {
+          const inner = extractDeeperResult(payload.result);
+          if (inner) return inner;
+        }
+        if (Array.isArray(payload.content)) {
+          for (const item of payload.content) {
+            if (item && item.type === "text" && typeof item.text === "string") {
+              const trimmed = item.text.trim();
+              if (trimmed.startsWith("{")) {
+                try {
+                  const parsed = JSON.parse(trimmed);
+                  if (parsed && typeof parsed === "object" && typeof parsed.deeper_html === "string") {
+                    return parsed;
+                  }
+                } catch (_) {}
+              }
+            }
+          }
+        }
+        return null;
+      }
+
+      function applyDeeperResult(key, payload) {
+        state.deeperLoading.delete(key);
+        const parsed = extractDeeperResult(payload);
+        if (parsed && typeof parsed.deeper_html === "string" && parsed.deeper_html.trim()) {
+          state.deeperError.delete(key);
+          state.deeperData.set(key, {
+            deeper_html: parsed.deeper_html,
+            links: Array.isArray(parsed.links) ? parsed.links : []
+          });
+          state.expanded.add(key);
+          state.deeperExpanded.add(key);
+        } else {
+          state.deeperError.set(key, "Couldn't check sources right now. Try again.");
+        }
+        render();
+      }
+
+      function fetchDeeperForStory(key) {
+        if (!state.accountLinked || state.deeperLoading.has(key)) return;
+        const entry = state.storyByKey.get(key);
+        if (!entry || !entry.st) return;
+        const st = entry.st;
+        const urls = (Array.isArray(st.links) ? st.links : [])
+          .map(l => (l && safeHref(l.url)) || "")
+          .filter(Boolean)
+          .slice(0, 5);
+        const summaryParts = [plainText(st.tldr_html || ""), plainText(st.why_html || "")].filter(Boolean);
+        const toolArgs = {
+          headline: String(st.headline || ""),
+          urls,
+          summary: summaryParts.join(" ").slice(0, 600),
+          question: String(st.go_deeper_hint || ""),
+          arc_title: String(st.arc || ""),
+          arc_id: String(st.arc_id || "")
+        };
+
+        state.deeperLoading.add(key);
+        state.deeperError.delete(key);
+        render();
+
+        if (window.openai && typeof window.openai.callTool === "function") {
+          Promise.resolve(window.openai.callTool("broadsheet_go_deeper", toolArgs))
+            .then(resp => applyDeeperResult(key, resp))
+            .catch(() => {
+              state.deeperLoading.delete(key);
+              state.deeperError.set(key, "Couldn't check sources right now. Try again.");
+              render();
+            });
+          return;
+        }
+        if (window.parent && window.parent !== window) {
+          const rpcId = state.nextRpcId++;
+          state.pendingDeeperRpc.set(rpcId, key);
+          window.parent.postMessage({
+            jsonrpc: "2.0",
+            id: rpcId,
+            method: "tools/call",
+            params: {
+              name: "broadsheet_go_deeper",
+              arguments: toolArgs
+            }
+          }, "*");
+          return;
+        }
+        state.deeperLoading.delete(key);
+        state.deeperError.set(key, "Connect Broadsheet to check live sources.");
         render();
       }
 
@@ -1553,6 +1683,12 @@
           });
         });
 
+        root.querySelectorAll("[data-deeper-fetch]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            fetchDeeperForStory(btn.dataset.deeperFetch);
+          });
+        });
+
         root.querySelectorAll("[data-jump]").forEach(btn => {
           btn.addEventListener("click", () => {
             const el = document.getElementById("story-" + btn.dataset.jump);
@@ -1642,6 +1778,9 @@
           state.inBriefExpanded = false;
           state.expanded.clear();
           state.deeperExpanded.clear();
+          state.deeperData.clear();
+          state.deeperLoading.clear();
+          state.deeperError.clear();
           state.arcExpanded.clear();
           state.savedKeys.clear();
           state.savingKeys.clear();
@@ -1651,6 +1790,9 @@
           state.inBriefExpanded = false;
           state.expanded.clear();
           state.deeperExpanded.clear();
+          state.deeperData.clear();
+          state.deeperLoading.clear();
+          state.deeperError.clear();
           state.arcExpanded.clear();
           state.savedKeys.clear();
           state.savingKeys.clear();
@@ -1715,6 +1857,16 @@
               state.savedKeys.add(savedKey);
             }
             render();
+          } else if (data.id != null && state.pendingDeeperRpc.has(data.id)) {
+            const deeperKey = state.pendingDeeperRpc.get(data.id);
+            state.pendingDeeperRpc.delete(data.id);
+            if (data.error || (data.result && data.result.isError)) {
+              state.deeperLoading.delete(deeperKey);
+              state.deeperError.set(deeperKey, "Couldn't check sources right now. Try again.");
+              render();
+            } else {
+              applyDeeperResult(deeperKey, data.result);
+            }
           } else if (data.method === "ui/notifications/tool-result" && data.params) {
             ingestPayload(data.params);
           } else if (data.method === "ui/notifications/host-context-changed" && data.params) {

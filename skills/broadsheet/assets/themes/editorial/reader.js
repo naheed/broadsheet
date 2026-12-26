@@ -49,8 +49,7 @@ const state = {
   theme: THEMES.includes(prefs.theme) ? prefs.theme : "auto",
   saved: new Set(Array.isArray(prefs.saved) ? prefs.saved : []),
   depth: {}, // storyKey -> 0 (summary) | 1 (keep reading) | 2 (go deeper)
-  arcOpen: {}, // storyKey -> boolean
-  promptNotice: {} // storyKey -> { message, prompt }
+  arcOpen: {} // storyKey -> boolean
 };
 
 function savePrefs() {
@@ -210,10 +209,6 @@ function splitPullQuote(rawQuote) {
   return { text: cleaned.replace(/[”"]+$/, "").trim(), attr: "" };
 }
 
-function buildLiveSearchPrompt(story) {
-  return `Go deeper with live search on Broadsheet story #${story.number} ("${story.headline}"): search the web for the latest updates, open original sources, and check past Story Arc history.`;
-}
-
 function hasExpandableContent(story) {
   return Boolean(
     (story.details_html && story.details_html.trim()) ||
@@ -360,7 +355,6 @@ function renderStory(edition, st, sectionClass) {
   const hasDeeper = Boolean(st.deeper_html && st.deeper_html.trim());
   const canExpand = hasExpandableContent(st);
   const leadHtml = stripLeadingUpdate(st.tldr_html, Boolean(st.arc || arc));
-  const notice = state.promptNotice[k];
 
   const beatText = formatBeat(st.rubric);
   const storyDate = shortDateForEdition(edition);
@@ -410,30 +404,15 @@ function renderStory(edition, st, sectionClass) {
   let expandedHtml = "";
   if (canExpand && lvl >= 1) {
     let footerPrimary = "";
-    let noticeHtml = "";
 
-    if (lvl === 1) {
-      if (hasDeeper) {
-        const hint = st.go_deeper_hint
-          ? ` <span class="unpack-hint">&mdash; From the web: ${esc(st.go_deeper_hint)}</span>`
-          : "";
-        footerPrimary = `
-          <button type="button" class="unpack-btn deeper" data-depth-key="${esc(k)}" data-depth="2" aria-expanded="false">
-            <span class="cta-primary">Go deeper</span>${hint}<span class="unpack-arrow" aria-hidden="true">&darr;</span>
-          </button>`;
-      } else {
-        footerPrimary = `
-          <button type="button" class="unpack-btn deeper" data-prompt-story="${esc(k)}" aria-expanded="false">
-            <span class="cta-primary">Go deeper with live search</span> <span class="unpack-hint">&mdash; Runs a new web search for the latest &amp; original sources (up to 1 min)</span>
-          </button>`;
-        if (notice) {
-          noticeHtml = `
-            <div class="prompt-notice" role="status" aria-live="polite">
-              <p class="prompt-notice-text">${esc(notice.message)}</p>
-              <textarea class="prompt-box" rows="2" readonly aria-label="Prompt for live search">${esc(notice.prompt)}</textarea>
-            </div>`;
-        }
-      }
+    if (lvl === 1 && hasDeeper) {
+      const hint = st.go_deeper_hint
+        ? ` <span class="unpack-hint">&mdash; From the web: ${esc(st.go_deeper_hint)}</span>`
+        : "";
+      footerPrimary = `
+        <button type="button" class="unpack-btn deeper" data-depth-key="${esc(k)}" data-depth="2" aria-expanded="false">
+          <span class="cta-primary">Go deeper</span>${hint}<span class="unpack-arrow" aria-hidden="true">&darr;</span>
+        </button>`;
     }
 
     const deeperHtml = (lvl >= 2 && hasDeeper) ? `
@@ -452,7 +431,6 @@ function renderStory(edition, st, sectionClass) {
         ${quoteHtml}
         ${st.details_html ? `<div class="prose">${st.details_html}</div>` : ""}
         ${lvl === 1 ? `
-          ${noticeHtml}
           <div class="action-rail unpacked-footer">
             ${footerPrimary}
             <button type="button" class="less-btn" data-depth-key="${esc(k)}" data-depth="0">Show less</button>
@@ -610,27 +588,6 @@ function render() {
   bindDynamicEvents(entries, expandableEntries, anyExpanded);
 }
 
-function copyLiveSearchPrompt(story, key) {
-  const prompt = buildLiveSearchPrompt(story);
-  const done = message => {
-    state.promptNotice[key] = { message, prompt };
-    render();
-    const box = document.querySelector(`article[data-story-key="${key}"] .prompt-box`);
-    if (box) {
-      box.focus();
-      box.select();
-    }
-  };
-  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-    navigator.clipboard.writeText(prompt).then(
-      () => done("Copied prompt \u2014 paste it in your assistant chat to run a live search (takes up to 1 min)."),
-      () => done("Copy this prompt into your assistant chat to run a live search (takes up to 1 min).")
-    );
-  } else {
-    done("Copy this prompt into your assistant chat to run a live search (takes up to 1 min).");
-  }
-}
-
 function bindDynamicEvents(entries, expandableEntries, anyExpanded) {
   const showMoreBriefBtn = document.getElementById("showMoreBriefBtn");
   if (showMoreBriefBtn) {
@@ -644,7 +601,6 @@ function bindDynamicEvents(entries, expandableEntries, anyExpanded) {
     btn.addEventListener("click", () => {
       const k = btn.dataset.depthKey;
       const next = Number(btn.dataset.depth);
-      if (next === 0) delete state.promptNotice[k];
       state.depth[k] = next;
       render();
       if (next === 0) {
@@ -661,14 +617,6 @@ function bindDynamicEvents(entries, expandableEntries, anyExpanded) {
       const k = btn.dataset.arcToggle;
       state.arcOpen[k] = !state.arcOpen[k];
       render();
-    });
-  });
-
-  document.querySelectorAll("[data-prompt-story]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const k = btn.dataset.promptStory;
-      const match = entries.find(({ edition, story }) => keyFor(edition, story) === k);
-      if (match) copyLiveSearchPrompt(match.story, k);
     });
   });
 
@@ -699,7 +647,6 @@ function bindDynamicEvents(entries, expandableEntries, anyExpanded) {
   document.getElementById("expandAllBtn").onclick = () => {
     expandableEntries.forEach(({ edition, story }) => {
       const k = keyFor(edition, story);
-      if (anyExpanded) delete state.promptNotice[k];
       state.depth[k] = anyExpanded ? 0 : 1;
     });
     render();

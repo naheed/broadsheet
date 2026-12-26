@@ -742,34 +742,6 @@ blockquote.pullquote cite {
   margin-top: 18px;
 }
 
-/* Calm inline prompt-copy notice for on-demand live search in static HTML */
-.prompt-notice {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--bs-border);
-  font-size: 0.8rem;
-  color: var(--bs-muted);
-  line-height: 1.5;
-}
-.prompt-notice-text {
-  margin: 0 0 6px;
-  color: var(--bs-ink-soft);
-  font-weight: 500;
-}
-.prompt-box {
-  display: block;
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--bs-border);
-  border-radius: 6px;
-  background: var(--bs-surface);
-  color: var(--bs-ink);
-  font-family: var(--bs-font-sans);
-  font-size: 0.78rem;
-  line-height: 1.45;
-  resize: none;
-}
-
 .empty-state {
   padding: 64px 0;
   text-align: center;

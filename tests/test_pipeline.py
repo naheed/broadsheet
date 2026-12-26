@@ -804,7 +804,7 @@ class TestIngestionAndRendering(unittest.TestCase):
         # Confirm editorial theme renders cleanly across antigravity, browser, and offline targets
         agy_html = render_bundle(bundle, theme_name="editorial", target="antigravity")
         self._assert_valid_html_and_js(agy_html, target="antigravity")
-        self.assertIn("Go deeper with live search", agy_html)
+        self.assertNotIn("Go deeper with live search", agy_html)
         self.assertIn("From the web", agy_html)
         self.assertIn("Order growth & payback lag", agy_html)
 
