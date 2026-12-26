@@ -1,0 +1,74 @@
+# Deploys broadsheet-mcp (/mcp/v2) to Google Cloud Run after CI passes on main.
+# Uses keyless Workload Identity Federation (WIF) via repository secrets:
+#   - GCP_WIF_PROVIDER
+#   - GCP_DEPLOY_SA
+#   - GCP_PROJECT_ID
+name: Deploy Cloud Run
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-cloud-run
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out verified commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+
+      - name: Set up gcloud CLI (with alpha component)
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          install_components: alpha
+
+      - name: Deploy broadsheet-mcp to Cloud Run
+        env:
+          CLOUDSDK_CORE_INTERACTIVE_UX_STYLE: OFF
+        run: |
+          gcloud alpha run deploy broadsheet-mcp \
+            --project="${{ secrets.GCP_PROJECT_ID }}" \
+            --source=. \
+            --no-build \
+            --base-image=python313 \
+            --run-upload \
+            --region=us-east1 \
+            --allow-unauthenticated \
+            --command=python3 \
+            --args=skills/broadsheet/scripts/mcp_server.py,--transport,http,--host,0.0.0.0 \
+            --labels=managed-by=github-actions \
+            --quiet
+
+      - name: Verify Cloud Run readiness and live /health
+        run: |
+          gcloud run services describe broadsheet-mcp \
+            --project="${{ secrets.GCP_PROJECT_ID }}" \
+            --region=us-east1 \
+            --format=json \
+            --quiet | jq -e '.status.conditions[] | select(.type == "Ready" and .status == "True")' >/dev/null
+          HEALTH=$(curl -fsS https://broadsheet-mcp.cloud.run/health)
+          echo "${HEALTH}"
+          echo "${HEALTH}" | jq -e '.status == "ok" and .v2_enabled == true' >/dev/null
