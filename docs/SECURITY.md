@@ -67,7 +67,7 @@ These controls apply when the server runs with `--transport http`. For the setti
 - **Overload:** Each container handles 20 `POST` requests at a time. Above that, it returns `503` with `Retry-After: 2`.
 - **Request limits:** The server waits 15 seconds for a request (`408`), accepts bodies of up to 2 MiB (`413`), and rejects invalid JSON (`400`).
 - **Response headers:** Responses include `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
-- **Logs:** The server logs the HTTP method, path, and status code. It doesn't log request bodies, newsletter text, or tokens.
+- **Logs:** The server logs the HTTP method, path, and status code. When it refuses an app's registration, it also logs the host of the app's redirect address. It doesn't log request bodies, newsletter text, or tokens.
 
 ## Authenticated personal desk (`/mcp/v2` — primary hosted endpoint)
 
@@ -90,6 +90,6 @@ GitHub Actions runs these tests on every pull request. To run them yourself, see
 | Size limits, XML safety, and local files | `test_streaming_byte_cap_aborts_oversized_chunked_payload`, `test_xxe_and_doctype_rejected_in_rss`, `test_rss_allow_local_files_false_blocks_filesystem_paths` |
 | HTML and link safety | `test_html_sanitizer_strips_xss_and_unsafe_urls`, `test_render_bundle_sanitizes_untrusted_json_and_supports_offline_mode`, `test_unwrap_url_rejects_unsafe_schemes_offline` |
 | Statelessness and session isolation | `test_http_stateless_multi_instance_workflow`, `test_http_cross_user_session_isolation_delete_and_stateless_fallback`, `test_http_stateful_session_ttl_expiry` |
-| OAuth 2.1, PKCE, token rotation, & `/mcp/v2` isolation | `test_discovery_metadata_cors_and_health`, `test_dcr_redirect_allowlist_enforcement`, `test_oauth_pkce_hash_only_storage_code_replay_and_tx_tamper`, `test_refresh_rotation_reuse_revokes_family_and_rfc7009_revoke`, `test_v2_auth_gate_and_v1_remains_stateless`, `test_end_to_end_continuity_isolation_arc_projection_and_delete` |
+| OAuth 2.1, PKCE, token rotation, & `/mcp/v2` isolation | `test_discovery_metadata_cors_and_health`, `test_dcr_redirect_allowlist_enforcement`, `test_muse_sign_in_reaches_v2_tools`, `test_refused_registration_logs_only_the_redirect_host`, `test_oauth_pkce_hash_only_storage_code_replay_and_tx_tamper`, `test_refresh_rotation_reuse_revokes_family_and_rfc7009_revoke`, `test_v2_auth_gate_and_v1_remains_stateless`, `test_end_to_end_continuity_isolation_arc_projection_and_delete` |
 | Rate limits, forged addresses, and overload | `test_http_trusted_proxy_spoofed_xff_cannot_evade_rate_limit`, `test_http_trusted_provider_ip_gets_higher_limit_and_unknown_ip_stays_limited`, `test_trusted_provider_ranges_refresh_and_reject_bad_lists`, `test_http_concurrency_overload_and_malformed_requests` |
 | Personal data in the repository | `test_zero_personal_data_leakage` |
