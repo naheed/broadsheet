@@ -435,6 +435,13 @@ def _number_list(numbers: list[int]) -> str:
     return ", ".join(str(n) for n in numbers)
 
 
+def thin_story_warning(numbers: list[int]) -> str:
+    return (
+        f"Nothing to keep reading in story {_number_list(numbers)}, so Editorial and In-Depth look the same. "
+        "Add `more_details` if the source has more. If it doesn't, leave it as is."
+    )
+
+
 def lint_bundle(
     bundle: dict[str, Any],
     *,
@@ -579,10 +586,7 @@ def lint_bundle(
     if missing_why_count:
         warnings.append(f"{missing_why_count} story(s) are missing a Why It Matters takeaway.")
     if thin_stories:
-        warnings.append(
-            f"Nothing to keep reading in story {_number_list(thin_stories)}, so Editorial and In-Depth look the same. "
-            "Add `more_details` if the source has more. If it doesn't, leave it as is."
-        )
+        warnings.append(thin_story_warning(thin_stories))
     if redirect_link_stories:
         warnings.append(
             f"Search redirect link in story {_number_list(redirect_link_stories)}. Use the publisher's own address."

@@ -240,6 +240,30 @@ class TestWarnings(ToolCase):
         self.assertEqual(len(warnings), 1)
         self.assertIn("story 2,", warnings[0])
 
+    def test_thin_story_is_named_when_an_app_only_commits(self) -> None:
+        built = self.call(
+            "broadsheet_build",
+            {"stories": [story("Chips", CHIPS, more_details="Memory costs drove the change."), story("Grid", GRID)]},
+        )
+        res = self.call("broadsheet_commit_issue", {"bundle": built["bundle"], "sources_checked": ["feeds"]})
+        self.assertEqual(res["stories_recorded"], 2)
+        self.assertEqual(len(res["warnings"]), 1)
+        self.assertIn("story 2,", res["warnings"][0])
+
+    def test_feed_fields_say_which_substack_address_to_use(self) -> None:
+        res, _ = self.server.handle_message(
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}, auth_uid=UID, auth_scopes=READ_WRITE
+        )
+        fields = {t["name"]: t["inputSchema"]["properties"] for t in res["result"]["tools"]}
+        updates = fields["broadsheet_profile"]["updates"]["properties"]
+        for field in (
+            updates["rss_feeds"],
+            updates["add_rss_feeds"],
+            fields["broadsheet_build"]["rss_urls"],
+            fields["broadsheet_ingest_rss"]["urls"],
+        ):
+            self.assertIn("https://name.substack.com/feed", field["description"])
+
     def test_profile_page_is_not_saved_as_a_feed(self) -> None:
         good = "https://name.substack.com/feed"
         res = self.call(
