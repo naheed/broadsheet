@@ -34,6 +34,7 @@ DEFAULT_PROFILE: dict[str, Any] = {
     "rss_feeds": [],
     "gemini_share_url": "",
     "issue_count": 5,
+    "story_history": True,
     "last_seen_at": "",
 }
 

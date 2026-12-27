@@ -130,6 +130,7 @@ When running locally, `~/.config/broadsheet/memory.db` (SQLite FTS5; auto-migrat
 - **Match a drifted story to an arc:** `python3 <skill_dir>/scripts/cli.py arcs match --headline "..." --entity "..." --json`
 - **Depth-adaptive memory slice (`Brief → Editorial → Go Deeper`):** `python3 <skill_dir>/scripts/cli.py memory-context --depth <brief|editorial|go-deeper> --arc <arc_id>`
 - **Save a story for later:** `python3 <skill_dir>/scripts/cli.py save issue.json --story 1 --tag pricing --arc "Model Economics"`
+- **Find a story from a past issue:** `python3 <skill_dir>/scripts/cli.py recall "chip exports" --kind delivered --from 2026-12-15 --to 2026-12-21`
 - **Find saved stories or arcs later:** `python3 <skill_dir>/scripts/cli.py recall "open-weight pricing"` *(supports `--as-of YYYY-MM-DD`, `--mode current|as_of|reversal`, and `--json`)*
 - **List, alias, or update Story Arcs:** `python3 <skill_dir>/scripts/cli.py arcs list`, `arcs alias --arc-id "..." --alias "..."`, or `arcs add --title "..." --headline "..." --delta "..." --kind <origin|update|reversal|resolution> --url "https://..."`
 - **Collate multiple daily digests into a weekly rollup:** `python3 <skill_dir>/scripts/cli.py collate 2026-12-22.json 2026-12-23.json 2026-12-24.json 2026-12-25.json -o weekly.json` *(also accepts `.md` files; renders into `Developing this week` and `Also this week` with automatic arc rollup)*

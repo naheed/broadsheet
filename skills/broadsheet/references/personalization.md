@@ -53,6 +53,7 @@ Commands in this guide run from the `skills/broadsheet` folder.
   ],
   "gemini_share_url": "",
   "issue_count": 5,
+  "story_history": true,
   "last_seen_at": ""
 }
 ```
@@ -68,6 +69,7 @@ Commands in this guide run from the `skills/broadsheet` folder.
 | `rss_feeds` | Feeds to use when you don't name any. |
 | `gemini_share_url` | A public Gemini share link to use when you don't supply one. |
 | `issue_count` | How many issues to include from a Gemini share link. |
+| `story_history` | Keeps the stories from past issues so that you can search them. Set it to `false` to stop, and to delete the ones kept. |
 | `last_seen_at` | The time of your last visit, in UTC. `mark-seen` updates this for you. |
 
 Broadsheet keeps Gmail **strictly read-only**—it never changes Gmail labels or marks messages as read. Digested email tracking lives locally in `~/.config/broadsheet/memory.db`.
@@ -142,6 +144,7 @@ Broadsheet keeps your reading history in `~/.config/broadsheet/memory.db` (SQLit
 | Inspect your active profile | `python3 scripts/cli.py profile show` |
 | Filter already-digested Gmail IDs locally | `python3 scripts/cli.py filter-digested --source-id <ID1> --json` |
 | Save the first story in an issue | `python3 scripts/cli.py save issue.json --story 1 --tag pricing` |
+| Search past stories by topic and date | `python3 scripts/cli.py recall "chip exports" --kind delivered --from 2026-12-15 --to 2026-12-21` |
 | Search saved stories and Story Arcs | `python3 scripts/cli.py recall "open-weight pricing"` *(add `--as-of YYYY-MM-DD` or `--mode reversal`)* |
 | Match a story against active/dormant arcs | `python3 scripts/cli.py arcs match --headline "..." --entity "..." --json` |
 | Fetch depth-adaptive memory context | `python3 scripts/cli.py memory-context --depth <brief\|editorial\|go-deeper> --arc <arc_id>` |

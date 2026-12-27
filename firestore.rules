@@ -5,7 +5,7 @@ rules_version = '2';
 // 1. users/{userId}
 //    - Owner: Firebase Auth user whose UID equals {userId}.
 //    - Fields: uid, publication, subtitle, reader_lens, theme, gmail_query,
-//              priority_sources, rss_feeds, gemini_share_url, issue_count,
+//              priority_sources, rss_feeds, gemini_share_url, issue_count, story_history,
 //              last_seen_at, created_at, updated_at.
 //
 // 2. users/{userId}/digested_sources/{sourceHash}
@@ -26,7 +26,19 @@ rules_version = '2';
 //    - Fields: uid, id, headline, rubric, tldr, why, stats, sources, tags,
 //              arc_id, issue_date, saved_at.
 //
-// 6. Server-only OAuth 2.1 collections (accessed strictly by Cloud Run backend IAM):
+// 6. users/{userId}/delivered_stories/{day}
+//    - Owner: {userId}. Stores each delivered story in full, one document per issue day.
+//      Expires through native TTL on ttl_at, 90 days after delivery.
+//    - Fields: uid, period, stories, updated_at, expires_at, ttl_at.
+//
+// 7. users/{userId}/story_history/{month}
+//    - Owner: {userId}. Stores one short line per delivered story, one document per month.
+//      Kept until the owner deletes it.
+//    - Fields: uid, period, stories, updated_at.
+//
+//    The server writes 6 and 7. Owners can read and delete them.
+//
+// 8. Server-only OAuth 2.1 collections (accessed strictly by Cloud Run backend IAM):
 //    - oauth_clients/{clientId}
 //    - oauth_codes/{codeHash}
 //    - oauth_tokens/{tokenHash}
@@ -80,6 +92,7 @@ service cloud.firestore {
           'rss_feeds',
           'gemini_share_url',
           'issue_count',
+          'story_history',
           'last_seen_at',
           'created_at',
           'updated_at'
@@ -95,6 +108,7 @@ service cloud.firestore {
         && isBoundedString(data.gemini_share_url, 300)
         && (data.gemini_share_url == '' || data.gemini_share_url.matches('^https://.*'))
         && data.issue_count is int && data.issue_count >= 1 && data.issue_count <= 20
+        && data.story_history is bool
         && (data.last_seen_at == '' || isIsoLikeTimestamp(data.last_seen_at))
         && isIsoLikeTimestamp(data.created_at)
         && isIsoLikeTimestamp(data.updated_at);
@@ -253,6 +267,16 @@ service cloud.firestore {
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.id == resource.data.id;
         allow delete: if isOwner(userId);
+      }
+
+      match /delivered_stories/{day} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if false;
+      }
+
+      match /story_history/{month} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if false;
       }
     }
 

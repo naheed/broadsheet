@@ -8,7 +8,8 @@ Strict privacy invariant (identical to local `core/memory.py`):
   - Partitioned strictly under `users/{uid}/...` with path-traversal rejection.
   - Stores only profile preferences, `last_seen_at`, one-way SHA-256 hashes of digested
     external source IDs (never raw Gmail IDs or email bodies), canonical public URL
-    hashes, concise verified summaries, saved dispatches, and Story Arc milestones.
+    hashes, concise verified summaries, saved dispatches, Story Arc milestones, and story
+    history (delivered stories in full for 90 days, then one short line each).
   - Supports 1-click full user data deletion (`delete_all_user_data`).
 """
 
@@ -27,6 +28,17 @@ import urllib.request
 import uuid
 from typing import Any
 
+from .history import (
+    HISTORY_KINDS,
+    expires_at,
+    is_expired,
+    parse_day,
+    recent_headlines,
+    search_stories,
+    short_line,
+    stories_from_bundle,
+    story_from_snapshot,
+)
 from .profile import (
     DEFAULT_PROFILE,
     compute_catchup_window,
@@ -201,6 +213,10 @@ def _validate_doc_id(doc_id: str) -> str:
 MAX_STORY_ARCS_PER_USER = 200
 MAX_SAVED_DISPATCHES_PER_USER = 500
 MAX_IMPORT_ITEMS_PER_CALL = 200
+# Story history is grouped into documents. Past this size a new one starts, well under Firestore's 1 MiB limit.
+MAX_HISTORY_DOC_BYTES = 400_000
+HISTORY_FULL = "delivered_stories"  # one document per issue day, expires on `ttl_at`
+HISTORY_LINES = "story_history"  # one document per month, kept until the reader deletes it
 _HEX16_RE = re.compile(r"^[a-f0-9]{16}$")
 
 
@@ -543,6 +559,7 @@ class FirestoreMemoryStore:
             "rss_feeds",
             "gemini_share_url",
             "issue_count",
+            "story_history",
         }
     )
 
@@ -602,6 +619,8 @@ class FirestoreMemoryStore:
 
         existing, existed = self.get_profile(u)
         base = dict(DEFAULT_PROFILE) if (reset or not existed) else dict(existing)
+        # Resetting other preferences must not quietly turn story history back on.
+        base["story_history"] = existing.get("story_history") is not False
         existing_doc = self.db.get_doc(f"users/{u}") or {}
         now = _utc_iso(timestamp_iso)
 
@@ -624,6 +643,10 @@ class FirestoreMemoryStore:
                 base[key] = t
             elif key == "issue_count":
                 base[key] = max(1, min(20, int(val)))
+            elif key == "story_history":
+                if not isinstance(val, bool):
+                    raise ValueError("'story_history' must be true or false.")
+                base[key] = val
             else:
                 text = _strip_html(str(val))[:240]
                 if self._is_prompt_injection(text):
@@ -641,11 +664,14 @@ class FirestoreMemoryStore:
             "rss_feeds": list(base.get("rss_feeds") or []),
             "gemini_share_url": str(base.get("gemini_share_url") or "")[:300],
             "issue_count": int(base.get("issue_count") or 5),
+            "story_history": base["story_history"],
             "last_seen_at": "" if reset else str(base.get("last_seen_at") or ""),
             "created_at": str(existing_doc.get("created_at") or now),
             "updated_at": now,
         }
         self.db.set_doc(f"users/{u}", doc_payload)
+        if not doc_payload["story_history"]:
+            self.delete_story_history(u)
         return doc_payload
 
     def _set_last_seen(self, uid: str, timestamp_iso: str) -> None:
@@ -664,6 +690,7 @@ class FirestoreMemoryStore:
             "rss_feeds": list(prof.get("rss_feeds") or []),
             "gemini_share_url": str(prof.get("gemini_share_url") or "")[:300],
             "issue_count": int(prof.get("issue_count") or 5),
+            "story_history": prof.get("story_history") is not False,
             "last_seen_at": now,
             "created_at": str(existing_doc.get("created_at") or now),
             "updated_at": now,
@@ -706,6 +733,7 @@ class FirestoreMemoryStore:
             "priority_sources": list(profile.get("priority_sources") or []),
             "active_arcs": [a["title"] for a in hot_roster],
             "hot_roster": hot_roster,
+            "recent_headlines": self.get_recent_headlines(u, profile, now=now),
         }
 
     # --- Strictly Read-Only Gmail Digested Source Hashing ---
@@ -990,6 +1018,10 @@ class FirestoreMemoryStore:
                     if arc_doc["arc_id"] not in arcs_updated:
                         arcs_updated.append(arc_doc["arc_id"])
 
+        stories_recorded = 0
+        if bundle and self._history_on(u):
+            stories_recorded = self._record_stories(u, stories_from_bundle(bundle, delivered_at=ts), now=ts)
+
         digested_added = 0
         if source_ids:
             dig_res = self.mark_digested(u, source_ids, source_kind=source_kind, timestamp_iso=ts, advance_window=False)
@@ -1002,6 +1034,7 @@ class FirestoreMemoryStore:
             "urls_recorded": urls_added,
             "digested_sources_added": digested_added,
             "arcs_updated": arcs_updated,
+            "stories_recorded": stories_recorded,
         }
 
     def project_arcs_for_render(self, uid: str, arc_refs: list[str] | set[str]) -> dict[str, dict[str, Any]]:
@@ -1072,6 +1105,119 @@ class FirestoreMemoryStore:
     def as_render_store(self, uid: str) -> "_UserRenderStoreAdapter":
         """Return a tiny adapter compatible with `render_bundle(..., memory_store=...)`."""
         return _UserRenderStoreAdapter(self, validate_uid(uid))
+
+    # --- Story History ---
+
+    def _history_on(self, uid: str) -> bool:
+        return self.get_profile(uid)[0].get("story_history") is not False
+
+    def _merge_history(self, u: str, collection: str, key: str, items: list[dict[str, Any]], *, now: str) -> None:
+        """Add `items` to the documents for one day or month, replacing stories already there by ID."""
+        base = f"users/{u}/{collection}/{key}"
+        full = collection == HISTORY_FULL
+        for attempt in range(5):
+            parts: list[tuple[str, list[dict[str, Any]], str]] = []
+            while True:
+                path = base if not parts else f"{base}.{len(parts) + 1}"
+                doc, version = self.db.get_doc_with_meta(path)
+                if doc is None:
+                    break
+                kept = [s for s in doc.get("stories") or [] if not (full and is_expired(s, now=now))]
+                parts.append((path, kept, version))
+            changed: set[int] = set()
+            for item in items:
+                spot = next(
+                    ((p, i) for p, part in enumerate(parts) for i, s in enumerate(part[1]) if s.get("id") == item["id"]),
+                    None,
+                )
+                if spot:
+                    parts[spot[0]][1][spot[1]] = item
+                    changed.add(spot[0])
+                    continue
+                size = len(json.dumps(item, ensure_ascii=False).encode("utf-8"))
+                if not parts or size + len(json.dumps(parts[-1][1], ensure_ascii=False).encode("utf-8")) > MAX_HISTORY_DOC_BYTES:
+                    parts.append((base if not parts else f"{base}.{len(parts) + 1}", [], ""))
+                parts[-1][1].append(item)
+                changed.add(len(parts) - 1)
+            try:
+                for idx in sorted(changed):
+                    path, stories, version = parts[idx]
+                    data: dict[str, Any] = {"uid": u, "period": key, "stories": stories, "updated_at": now}
+                    if full:
+                        last = max((expires_at(s) for s in stories), key=_utc_now)
+                        data.update({"expires_at": last, "ttl_at": FirestoreTimestamp(last)})
+                    if version:
+                        self.db.update_doc_if_unmodified(path, data, update_time=version)
+                    else:
+                        self.db.create_doc(path, data)
+                return
+            except (PreconditionFailedError, DocumentAlreadyExistsError):
+                # Another commit wrote the same document. Read it again and merge into that.
+                if attempt == 4:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
+
+    def _record_stories(self, u: str, stories: list[dict[str, Any]], *, now: str) -> int:
+        """Write the short lines and the full stories together, so nothing has to run when a story expires."""
+        months: dict[str, list[dict[str, Any]]] = {}
+        days: dict[str, list[dict[str, Any]]] = {}
+        for story in stories:
+            months.setdefault(story["issue_date"][:7], []).append(short_line(story))
+            if story["detail"] == "full" and not is_expired(story, now=now):
+                days.setdefault(story["issue_date"], []).append(story)
+        for month, items in months.items():
+            self._merge_history(u, HISTORY_LINES, month, items, now=now)
+        for day, items in days.items():
+            self._merge_history(u, HISTORY_FULL, day, items, now=now)
+        return len(stories)
+
+    def _history_docs(self, u: str, collection: str) -> list[tuple[str, list[dict[str, Any]]]]:
+        docs = self.db.list_docs(f"users/{u}/{collection}", page_size=20)
+        return [(doc_id, list(d.get("stories") or [])) for doc_id, d in docs]
+
+    def _load_history(self, u: str, *, month: str = "") -> list[dict[str, Any]]:
+        """Return every delivered story once, in full while its full record lasts."""
+        found: dict[str, dict[str, Any]] = {}
+        for collection in (HISTORY_LINES, HISTORY_FULL):
+            for doc_id, stories in self._history_docs(u, collection):
+                if month and doc_id[:7] != month:
+                    continue
+                for s in stories:
+                    # Firestore can take a while to remove an expired document.
+                    if collection == HISTORY_LINES or not is_expired(s):
+                        found[str(s.get("id") or "")] = s
+        return list(found.values())
+
+    def get_recent_headlines(
+        self, uid: str, profile: dict[str, Any], *, now: dt.datetime | None = None
+    ) -> list[dict[str, str]]:
+        """Headlines from the week up to the reader's last visit, so the next issue can build on them."""
+        u = validate_uid(uid)
+        last = _parse_utc_dt(str(profile.get("last_seen_at") or ""))
+        if last is None or profile.get("story_history") is False:
+            return []
+        paths = [
+            f"users/{u}/{HISTORY_FULL}/{(last.date() + dt.timedelta(days=1 - back)).isoformat()}" for back in range(9)
+        ]
+        now_iso = now.isoformat() if now else None
+        stories = [
+            s
+            for doc in self.db.batch_get_docs(paths).values()
+            for s in doc.get("stories") or []
+            if not is_expired(s, now=now_iso)
+        ]
+        return recent_headlines(stories)
+
+    def delete_story_history(self, uid: str) -> dict[str, int]:
+        u = validate_uid(uid)
+        counts: dict[str, int] = {}
+        for sub in (HISTORY_FULL, HISTORY_LINES):
+            counts[sub] = sum(
+                1
+                for doc_id, _ in self.db.list_docs(f"users/{u}/{sub}", page_size=20)
+                if self.db.delete_doc(f"users/{u}/{sub}/{doc_id}")
+            )
+        return counts
 
     # --- Saved Dispatches & Recall ---
 
@@ -1152,15 +1298,35 @@ class FirestoreMemoryStore:
         *,
         kind: str = "all",
         limit: int = 10,
+        date_from: str = "",
+        date_to: str = "",
     ) -> dict[str, Any]:
         u = validate_uid(uid)
         want = str(kind or "all").lower()
+        if want not in HISTORY_KINDS:
+            raise ValueError(f"'kind' must be one of: {', '.join(HISTORY_KINDS)}.")
+        day_from = parse_day(date_from, field="date_from")
+        day_to = parse_day(date_to, field="date_to")
         cap = max(1, min(50, int(limit or 10)))
         profile, _ = self.get_profile(u)
         tokens = [t for t in re.findall(r"[a-z0-9.%$-]+", str(query or "").lower()) if len(t) >= 2]
 
         saved_docs = [d for _, d in self.db.list_docs(f"users/{u}/saved_dispatches")] if want in ("all", "saved") else []
         arc_docs = [d for _, d in self.db.list_docs(f"users/{u}/story_arcs")] if want in ("all", "arcs") else []
+
+        if day_from or day_to:
+
+            def _in_range(day: Any) -> bool:
+                d = str(day or "")[:10]
+                return bool(d) and (not day_from or d >= day_from) and (not day_to or d <= day_to)
+
+            saved_docs = [d for d in saved_docs if _in_range(d.get("issue_date"))]
+            arc_docs = [a for a in arc_docs if any(_in_range(m.get("event_date")) for m in a.get("milestones") or [])]
+        delivered = (
+            search_stories(self._load_history(u), query, date_from=day_from, date_to=day_to, limit=cap)
+            if want in ("all", "delivered")
+            else []
+        )
 
         if not tokens:
             saved_docs.sort(key=lambda d: str(d.get("saved_at") or ""), reverse=True)
@@ -1170,6 +1336,7 @@ class FirestoreMemoryStore:
                 "last_seen_at": str(profile.get("last_seen_at") or ""),
                 "saved_dispatches": saved_docs[:cap],
                 "story_arcs": arc_docs[:cap],
+                "delivered_stories": delivered,
             }
 
         def _score(blob: str, title: str) -> float:
@@ -1221,6 +1388,7 @@ class FirestoreMemoryStore:
             "last_seen_at": str(profile.get("last_seen_at") or ""),
             "saved_dispatches": [d for _, d in scored_saved[:cap]],
             "story_arcs": [d for _, d in scored_arcs[:cap]],
+            "delivered_stories": delivered,
         }
 
     def export_snapshot(self, uid: str) -> dict[str, Any]:
@@ -1244,7 +1412,17 @@ class FirestoreMemoryStore:
             "digested_sources": digested,
             "saved_dispatches": saved,
             "story_arcs": arcs,
+            "history_months": sorted({doc_id[:7] for doc_id, _ in self._history_docs(u, HISTORY_LINES)}),
         }
+
+    def export_history_month(self, uid: str, month: str) -> dict[str, Any]:
+        """Export one month of story history as a snapshot. A longer history is too large for one call."""
+        u = validate_uid(uid)
+        if not re.fullmatch(r"\d{4}-(?:0[1-9]|1[0-2])", str(month or "")):
+            raise ValueError("'history_month' must be a month like 2026-12.")
+        stories = self._load_history(u, month=month)
+        stories.sort(key=lambda s: (str(s.get("issue_date") or ""), str(s.get("id") or "")))
+        return {"schema_version": "2.0", "history_month": month, "delivered_stories": stories}
 
     def _import_story_arc(self, u: str, arc: dict[str, Any], *, now: str) -> bool:
         """Merge one exported Story Arc into `users/{u}/story_arcs`, preserving supersession & recency."""
@@ -1464,7 +1642,7 @@ class FirestoreMemoryStore:
         # Validate per-call limits BEFORE writing anything so large snapshots are never silently truncated.
         section_errors: list[str] = []
         sections: dict[str, list[Any]] = {}
-        for sec in ("digested_sources", "seen_urls", "story_arcs", "saved_dispatches"):
+        for sec in ("digested_sources", "seen_urls", "story_arcs", "saved_dispatches", "delivered_stories"):
             raw_sec = snapshot.get(sec)
             if raw_sec is None:
                 sections[sec] = []
@@ -1578,6 +1756,9 @@ class FirestoreMemoryStore:
             except ValueError:
                 continue
 
+        history = [s for s in (story_from_snapshot(x, now=now) for x in sections["delivered_stories"]) if s]
+        history_imported = self._record_stories(u, history, now=now) if history and self._history_on(u) else 0
+
         # Advance last_seen_at only if snapshot timestamp is strictly newer
         prof, _ = self.get_profile(u)
         cur_seen = str(prof.get("last_seen_at") or "")
@@ -1595,6 +1776,7 @@ class FirestoreMemoryStore:
             "seen_urls_imported": urls_imported,
             "story_arcs_imported": arcs_imported,
             "saved_dispatches_imported": saved_imported,
+            "delivered_stories_imported": history_imported,
             "last_seen_at": effective_seen,
         }
 
@@ -1609,6 +1791,7 @@ class FirestoreMemoryStore:
                 if self.db.delete_doc(f"users/{u}/{sub}/{doc_id}"):
                     cnt += 1
             deleted_counts[sub] = cnt
+        deleted_counts.update(self.delete_story_history(u))
         root_deleted = self.db.delete_doc(f"users/{u}")
         deleted_counts["profile"] = 1 if root_deleted else 0
         return {"deleted": True, "counts": deleted_counts}

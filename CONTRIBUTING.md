@@ -77,7 +77,7 @@ Run each command as `python3 skills/broadsheet/scripts/cli.py COMMAND`. For its 
 | `catchup-window` | Shows the time since your last visit, and the matching Gmail search |
 | `mark-seen` | Records an issue as read, and updates its Story Arcs |
 | `save` | Saves a story |
-| `recall` | Searches saved stories and Story Arcs |
+| `recall` | Searches past stories, saved stories, and Story Arcs |
 | `arcs` | Lists Story Arcs or adds an update to one |
 | `memory-clear` | Deletes your reading memory |
 
@@ -109,6 +109,7 @@ These paths are relative to `skills/broadsheet/scripts/`.
 | `core/metrics.py` | Key numbers, pull quotes, and overlap checks |
 | `core/rubrics.py` | Section labels and illustrations |
 | `core/profile.py` | Preferences and the catch-up window |
+| `core/history.py` | What is kept of each delivered story, and for how long |
 | `core/memory.py` | Seen links, saved stories, and Story Arcs |
 
 ### Other files

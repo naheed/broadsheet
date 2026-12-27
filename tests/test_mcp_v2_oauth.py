@@ -660,6 +660,18 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         self.assertEqual(len(recalled["saved_dispatches"]), 1)
         self.assertEqual(len(recalled["story_arcs"]), 1)
 
+        # Past issues are searchable by date, and export by month
+        for args in (
+            {"kind": "delivered", "date_from": "2026-12-20", "date_to": "2026-12-20"},
+            {"export_snapshot": True, "history_month": "2026-12"},
+        ):
+            st, _h, resp = self._mcp_call(
+                "/mcp/v2", "tools/call", {"name": "broadsheet_recall", "arguments": args}, bearer=a_tok
+            )
+            past = resp["result"]["structuredContent"]["delivered_stories"]
+            self.assertEqual(len(past), commit1["stories_recorded"])
+            self.assertGreaterEqual(len(past), 1)
+
         st, _h, resp = self._mcp_call(
             "/mcp/v2",
             "tools/call",
@@ -696,6 +708,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         )
         self.assertEqual(b_rec["result"]["structuredContent"]["saved_dispatches"], [])
         self.assertEqual(b_rec["result"]["structuredContent"]["story_arcs"], [])
+        self.assertEqual(b_rec["result"]["structuredContent"]["delivered_stories"], [])
 
         # 10. Write firewall & UID path traversal protection
         with self.assertRaises(ValueError):
