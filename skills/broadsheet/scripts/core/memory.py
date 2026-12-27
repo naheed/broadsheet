@@ -23,6 +23,17 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from .history import (
+    FULL_STORY_DAYS,
+    HISTORY_KINDS,
+    is_expired,
+    parse_day,
+    recent_headlines,
+    search_stories,
+    short_line,
+    stories_from_bundle,
+    story_from_snapshot,
+)
 from .sanitize import is_safe_http_url
 from .urls import is_private_webmail_url, publisher_from_url, unwrap_url
 
@@ -90,6 +101,7 @@ def _empty_memory() -> dict[str, Any]:
         "seen_urls": [],
         "saved_dispatches": [],
         "story_arcs": [],
+        "delivered_stories": [],
     }
 
 
@@ -385,6 +397,13 @@ class TieredMemoryStore:
                 issue_date TEXT NOT NULL,
                 saved_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS delivered_stories (
+                id TEXT PRIMARY KEY,
+                issue_date TEXT NOT NULL,
+                delivered_at TEXT NOT NULL,
+                detail TEXT NOT NULL,
+                story_json TEXT NOT NULL
+            );
             CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
                 doc_type UNINDEXED,
                 doc_id UNINDEXED,
@@ -516,7 +535,7 @@ class TieredMemoryStore:
         norm_mode = str(mode or "merge").strip().lower()
         if norm_mode not in ("merge", "replace"):
             raise ValueError(f"Unsupported import mode: {mode!r} (expected 'merge' or 'replace').")
-        for list_key in ("seen_urls", "digested_sources", "story_arcs", "saved_dispatches"):
+        for list_key in ("seen_urls", "digested_sources", "story_arcs", "saved_dispatches", "delivered_stories"):
             val = raw.get(list_key)
             if val is not None and not isinstance(val, list):
                 raise ValueError(f"Memory snapshot field '{list_key}' must be a list.")
@@ -537,6 +556,7 @@ class TieredMemoryStore:
             self.conn.execute("DELETE FROM milestones")
             self.conn.execute("DELETE FROM arcs")
             self.conn.execute("DELETE FROM saved_dispatches")
+            self.conn.execute("DELETE FROM delivered_stories")
             self.conn.execute("DELETE FROM memory_fts")
             self.conn.execute("DELETE FROM meta WHERE key != 'schema_version'")
 
@@ -825,6 +845,10 @@ class TieredMemoryStore:
                 stats=stats_txt,
             )
 
+        now_iso = _utc_now_iso()
+        history = [s for s in (story_from_snapshot(x, now=now_iso) for x in raw.get("delivered_stories") or []) if s]
+        self.record_stories(history, now_iso=now_iso)
+
         self.conn.commit()
         self._sync_mirror()
         return {
@@ -834,8 +858,46 @@ class TieredMemoryStore:
             "arcs_imported": arcs_imported,
             "milestones_imported": milestones_added,
             "saved_dispatches_imported": saved_imported,
+            "delivered_stories_imported": len(history),
             "last_seen_at": self._get_meta("last_seen_at", ""),
         }
+
+    # --- Story history ---
+
+    def record_stories(self, stories: list[dict[str, Any]], *, now_iso: str) -> int:
+        """Add delivered stories. A short line never replaces a full story."""
+        for s in stories:
+            self.conn.execute(
+                "INSERT INTO delivered_stories (id, issue_date, delivered_at, detail, story_json) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET delivered_at = excluded.delivered_at, detail = excluded.detail, "
+                "story_json = excluded.story_json WHERE excluded.detail = 'full' OR delivered_stories.detail = 'line'",
+                (s["id"], s["issue_date"], str(s.get("delivered_at") or now_iso), s["detail"], json.dumps(s, ensure_ascii=False)),
+            )
+        return len(stories)
+
+    def compact_stories(self, now_iso: str) -> int:
+        """Shorten full stories that are past `FULL_STORY_DAYS`."""
+        cut = (_parse_iso(now_iso) - dt.timedelta(days=FULL_STORY_DAYS)).isoformat()[:10]
+        done = 0
+        for row in self.conn.execute(
+            "SELECT id, story_json FROM delivered_stories WHERE detail = 'full' AND substr(delivered_at, 1, 10) <= ?", (cut,)
+        ).fetchall():
+            story = json.loads(row["story_json"])
+            if is_expired(story, now=now_iso):
+                self.conn.execute(
+                    "UPDATE delivered_stories SET detail = 'line', story_json = ? WHERE id = ?",
+                    (json.dumps(short_line(story), ensure_ascii=False), row["id"]),
+                )
+                done += 1
+        return done
+
+    def load_stories(self) -> list[dict[str, Any]]:
+        rows = self.conn.execute("SELECT story_json FROM delivered_stories ORDER BY issue_date, id").fetchall()
+        stories = [json.loads(r["story_json"]) for r in rows]
+        return [short_line(s) if s["detail"] == "full" and is_expired(s) else s for s in stories]
+
+    def clear_stories(self) -> int:
+        return self.conn.execute("DELETE FROM delivered_stories").rowcount
 
     def record_seen_url(
         self,
@@ -1356,6 +1418,7 @@ class TieredMemoryStore:
         )
         cur_s = self.conn.execute("DELETE FROM seen_items WHERE seen_at < ?", (seen_cut,))
         cur_dig = self.conn.execute("DELETE FROM digested_sources WHERE digested_at < ?", (seen_cut,))
+        stories_compacted = self.compact_stories(as_of_iso)
 
         compacted = 0
         for arc in self.conn.execute("SELECT * FROM arcs").fetchall():
@@ -1404,6 +1467,7 @@ class TieredMemoryStore:
             "seen_pruned": cur_s.rowcount,
             "digested_pruned": cur_dig.rowcount,
             "arcs_compacted": compacted,
+            "stories_compacted": stories_compacted,
         }
 
     def match_arc(
@@ -1561,11 +1625,29 @@ class TieredMemoryStore:
         as_of_date: str | None = None,
         mode: str = "auto",
         limit: int = 10,
+        date_from: str = "",
+        date_to: str = "",
     ) -> dict[str, Any]:
         """Hybrid bi-temporal recall: FTS5 BM25 + concept expansion + exact literal boost."""
         want_kind = (kind or "all").lower()
         cap = max(1, min(50, int(limit or 10)))
         last_seen = self._get_meta("last_seen_at", "")
+        if want_kind not in HISTORY_KINDS:
+            raise ValueError(f"'kind' must be one of: {', '.join(HISTORY_KINDS)}.")
+        day_from = parse_day(date_from, field="date_from")
+        day_to = parse_day(date_to, field="date_to")
+        cutoff = str(as_of_date or "")[:10]
+        delivered = (
+            search_stories(
+                self.load_stories(),
+                query,
+                date_from=day_from,
+                date_to=min(d for d in (day_to, cutoff) if d) if (day_to or cutoff) else "",
+                limit=cap,
+            )
+            if want_kind in ("all", "delivered")
+            else []
+        )
 
         if not query.strip():
             saved_out = (
@@ -1580,6 +1662,7 @@ class TieredMemoryStore:
                 "last_seen_at": last_seen,
                 "saved_dispatches": saved_out,
                 "story_arcs": arc_out,
+                "delivered_stories": delivered,
                 "hits": [],
             }
 
@@ -1740,6 +1823,7 @@ class TieredMemoryStore:
             "last_seen_at": last_seen,
             "saved_dispatches": [item for _, item in saved_scores[:cap]],
             "story_arcs": top_arcs,
+            "delivered_stories": delivered,
             "hits": [item for _, item in ranked_hits[:cap]],
         }
 
@@ -1989,6 +2073,7 @@ class TieredMemoryStore:
             "digested_sources": [dict(r) for r in digested_rows],
             "saved_dispatches": [self._saved_row_to_dict(r) for r in saved_rows],
             "story_arcs": arcs,
+            "delivered_stories": self.load_stories(),
         }
 
 
@@ -2274,6 +2359,7 @@ def mark_edition_seen(
     timestamp_iso: str | None = None,
     source_ids: list[str] | tuple[str, ...] | None = None,
     source_kind: str = "gmail",
+    keep_history: bool = True,
 ) -> dict[str, Any]:
     """Record URLs + headline fingerprints + digested source hashes, update `last_seen_at`, and sync Story Arcs."""
     now_iso = _utc_now_iso(timestamp_iso)
@@ -2339,6 +2425,12 @@ def mark_edition_seen(
                 commit=False,
             )
 
+        stories_recorded = 0
+        if keep_history:
+            stories_recorded = store.record_stories(stories_from_bundle(bundle, delivered_at=now_iso), now_iso=now_iso)
+        else:
+            store.clear_stories()
+
         lifecycle = store.run_lifecycle(now_iso, commit=False)
         store._set_meta("last_seen_at", now_iso, commit=False)
         store.conn.commit()
@@ -2355,6 +2447,7 @@ def mark_edition_seen(
         "digested_sources_added": digested_added,
         "total_digested_sources": total_digested,
         "arcs_updated": arcs_updated,
+        "stories_recorded": stories_recorded,
         "lifecycle": lifecycle,
     }
 
@@ -2391,13 +2484,42 @@ def recall_memory(
     mode: str = "auto",
     limit: int = 10,
     memory_path: str | Path | None = None,
+    date_from: str = "",
+    date_to: str = "",
 ) -> dict[str, Any]:
     """Search saved dispatches and bi-temporal Story Arcs using FTS5 BM25 + exact-literal boost."""
     store = _open_store(memory_path, create=False)
     if store is None:
-        return {"query": query, "as_of_date": as_of_date, "last_seen_at": "", "saved_dispatches": [], "story_arcs": [], "hits": []}
+        return {"query": query, "as_of_date": as_of_date, "last_seen_at": "", "saved_dispatches": [], "story_arcs": [], "delivered_stories": [], "hits": []}
     with store:
-        return store.recall(query, kind=kind, as_of_date=as_of_date, mode=mode, limit=limit)
+        return store.recall(
+            query, kind=kind, as_of_date=as_of_date, mode=mode, limit=limit, date_from=date_from, date_to=date_to
+        )
+
+
+def clear_story_history(memory_path: str | Path | None = None) -> int:
+    """Delete the delivered stories and leave the rest of the reading memory."""
+    store = _open_store(memory_path, create=False)
+    if store is None:
+        return 0
+    with store:
+        cleared = store.clear_stories()
+        store.conn.commit()
+        store._sync_mirror()
+        return cleared
+
+
+def get_recent_headlines(memory_path: str | Path | None = None) -> list[dict[str, str]]:
+    """Headlines from the week up to the last visit, so the next issue can build on them."""
+    store = _open_store(memory_path, create=False)
+    if store is None:
+        return []
+    with store:
+        last = store._get_meta("last_seen_at", "")
+        if not last:
+            return []
+        first_day = (_parse_iso(last).date() - dt.timedelta(days=7)).isoformat()
+        return recent_headlines([s for s in store.load_stories() if s["issue_date"] >= first_day])
 
 
 def match_story_arc(

@@ -8,7 +8,7 @@ Use this reference when turning raw emails, feeds, or web links into a structure
    ```bash
    python3 <skill_dir>/scripts/cli.py catchup-window --json
    ```
-   Use the returned `gmail_query` and note any `active_arcs` so ongoing stories connect cleanly. Never nag the user about unread counts or missed days.
+   Use the returned `gmail_query` and note any `active_arcs` so ongoing stories connect cleanly. `recent_headlines` lists what the last issues covered, so say what changed instead of repeating it. Never nag the user about unread counts or missed days.
 2. **Quiet-Window Honesty**: If the window only has repeats, promos, or minor chatter with no real news, say so plainly in 1–2 sentences instead of padding an issue.
 3. **Pick What Matters**:
    - Prioritize newsletters listed in `priority_sources` (if configured) and trusted publications.

@@ -128,7 +128,8 @@ SERVER_V2_INSTRUCTIONS = (
     "watch, confirm their role for 'Why It Matters', save via broadsheet_profile(action='set'), build their "
     "first issue, and commit it with broadsheet_commit_issue. "
     "[CATCH-UP LOOP] (1) Call broadsheet_catchup_state first to get the reader's profile, priority sources, "
-    "catch-up window (issue_style, days, gmail_query), active Story Arc hot_roster, and editorial_contract. "
+    "catch-up window (issue_style, days, gmail_query), active Story Arc hot_roster, recent_headlines (what the last "
+    "issues covered, so say what changed instead of repeating it), and editorial_contract. "
     "(2) Gather matching emails (strictly read-only — never modify Gmail labels or read status) or RSS feeds, "
     "then pass candidate message IDs to broadsheet_filter_digested so already-covered emails are skipped. "
     "(3) Synthesize 3–6 merged, fluff-free stories following editorial_contract (highlighting where sources "
@@ -139,7 +140,7 @@ SERVER_V2_INSTRUCTIONS = (
     "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
     "(passing bundle and/or source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
     "(5) Use broadsheet_save_dispatch, broadsheet_recall, broadsheet_import_snapshot, and broadsheet_delete_my_data "
-    "to save stories, search history, migrate local memory.db snapshots, or clear all cloud data."
+    "to save stories, search past issues and saved stories, migrate local memory.db snapshots, or clear all cloud data."
 )
 
 LOCAL_STDIO_SESSION_ID = "local-stdio"
@@ -194,6 +195,7 @@ ALLOWED_PROFILE_KEYS = {
     "digested_label",
     "gemini_share_url",
     "issue_count",
+    "story_history",
     "last_seen_at",
 }
 
@@ -1190,7 +1192,8 @@ class BroadsheetMCPServer:
                                 "description": (
                                     "Allowed keys for action='set': publication, subtitle, reader_lens, "
                                     "theme, rss_feeds, priority_sources, gmail_query, digested_label, "
-                                    "gemini_share_url, issue_count, last_seen_at."
+                                    "gemini_share_url, issue_count, last_seen_at, story_history (false stops keeping "
+                                    "past stories and deletes the ones kept)."
                                 ),
                                 "additionalProperties": False,
                                 "properties": {
@@ -1205,6 +1208,7 @@ class BroadsheetMCPServer:
                                     "gemini_share_url": {"type": "string"},
                                     "issue_count": {"type": "integer", "minimum": 1, "maximum": 30},
                                     "last_seen_at": {"type": "string"},
+                                    "story_history": {"type": "boolean"},
                                 },
                             },
                         },
@@ -1287,7 +1291,9 @@ class BroadsheetMCPServer:
                             "depth": {"type": "string", "enum": ["brief", "editorial", "go-deeper", "in-depth"]},
                             "as_of_date": {"type": "string"},
                             "mode": {"type": "string", "enum": ["auto", "current", "as_of", "reversal"], "default": "auto"},
-                            "kind": {"type": "string", "enum": ["all", "saved", "arcs"], "default": "all"},
+                            "kind": {"type": "string", "enum": ["all", "saved", "arcs", "delivered"], "default": "all"},
+                            "date_from": {"type": "string", "description": "Earliest issue date, YYYY-MM-DD."},
+                            "date_to": {"type": "string", "description": "Latest issue date, YYYY-MM-DD."},
                             "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
                             "status": {"type": "string", "enum": ["active", "dormant", "resolved", "archived", "all"], "default": "active"},
                             "title": {"type": "string"},
@@ -1314,7 +1320,8 @@ class BroadsheetMCPServer:
                         "name": "broadsheet_catchup_state",
                         "description": (
                             "Read the signed-in reader's catch-up window since last visit (48h on first run), "
-                            "reading profile defaults, priority sources, and active Story Arc hot roster."
+                            "reading profile defaults, priority sources, active Story Arc hot roster, and recent_headlines from "
+                            "the last issues."
                         ),
                         "annotations": {
                             "title": "Get Catch-Up State",
@@ -1377,7 +1384,8 @@ class BroadsheetMCPServer:
                         "description": (
                             "Commit a delivered Broadsheet issue (or a quiet check-in window with 0 new items) "
                             "to the signed-in reader's cloud desk: advances last_seen_at, records canonical public "
-                            "URL hashes, hashes digested source IDs, and appends Story Arc milestones."
+                            "URL hashes, hashes digested source IDs, appends Story Arc milestones, and adds the stories to the "
+                            "reader's story history."
                         ),
                         "annotations": {
                             "title": "Commit Delivered Issue or Quiet Window",
@@ -1418,6 +1426,7 @@ class BroadsheetMCPServer:
                                 "urls_recorded": {"type": "integer"},
                                 "digested_sources_added": {"type": "integer"},
                                 "arcs_updated": {"type": "array", "items": {"type": "string"}},
+                                "stories_recorded": {"type": "integer"},
                             },
                             "required": ["last_seen_at", "urls_recorded", "digested_sources_added", "arcs_updated"],
                         },
@@ -1524,11 +1533,12 @@ class BroadsheetMCPServer:
                     {
                         "name": "broadsheet_recall",
                         "description": (
-                            "Search the signed-in reader's saved stories and Story Arcs, or export a portable "
+                            "Search the signed-in reader's past issues (delivered_stories, by topic and date_from/date_to), "
+                            "saved stories, and Story Arcs, or export a portable "
                             "v2.0 JSON snapshot compatible with local `cli.py memory-import`."
                         ),
                         "annotations": {
-                            "title": "Recall Saved Stories & Arcs",
+                            "title": "Recall Past Stories & Arcs",
                             "readOnlyHint": True,
                             "destructiveHint": False,
                             "idempotentHint": True,
@@ -1538,12 +1548,21 @@ class BroadsheetMCPServer:
                             "type": "object",
                             "properties": {
                                 "query": {"type": "string", "default": ""},
-                                "kind": {"type": "string", "enum": ["all", "saved", "arcs"], "default": "all"},
+                                "kind": {"type": "string", "enum": ["all", "saved", "arcs", "delivered"], "default": "all"},
+                                "date_from": {"type": "string", "description": "Earliest issue date, YYYY-MM-DD."},
+                                "date_to": {"type": "string", "description": "Latest issue date, YYYY-MM-DD."},
                                 "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
                                 "export_snapshot": {
                                     "type": "boolean",
                                     "default": False,
-                                    "description": "When true, returns a full portable v2.0 snapshot of the reader's desk.",
+                                    "description": (
+                                        "When true, returns a portable v2.0 snapshot of the reader's desk. Story history "
+                                        "comes separately: call again with each month in history_months."
+                                    ),
+                                },
+                                "history_month": {
+                                    "type": "string",
+                                    "description": "With export_snapshot=true, returns that month (YYYY-MM) of story history.",
                                 },
                             },
                             "additionalProperties": False,
@@ -1555,7 +1574,7 @@ class BroadsheetMCPServer:
                         "description": (
                             "Import a portable v2.0 JSON snapshot (e.g. from local `cli.py memory-export`) "
                             "into the signed-in reader's cloud desk, merging digested hashes, seen URLs, "
-                            "Story Arcs (preserving supersession links and newer arc state), and saved stories. "
+                            "Story Arcs (preserving supersession links and newer arc state), saved stories, and story history. "
                             "Accepts at most 200 items per section (and 100 milestones per arc) per call; "
                             "split larger exports into sequential batches."
                         ),
@@ -1585,6 +1604,7 @@ class BroadsheetMCPServer:
                                 "seen_urls_imported": {"type": "integer"},
                                 "story_arcs_imported": {"type": "integer"},
                                 "saved_dispatches_imported": {"type": "integer"},
+                                "delivered_stories_imported": {"type": "integer"},
                                 "last_seen_at": {"type": "string"},
                             },
                             "required": ["imported"],
@@ -1622,6 +1642,10 @@ class BroadsheetMCPServer:
                                         "gmail_query": {"type": "string"},
                                         "gemini_share_url": {"type": "string"},
                                         "issue_count": {"type": "integer", "minimum": 1, "maximum": 20},
+                                        "story_history": {
+                                            "type": "boolean",
+                                            "description": "Keep past stories for search. False stops this and deletes the ones kept.",
+                                        },
                                     },
                                 },
                             },
@@ -2232,7 +2256,13 @@ class BroadsheetMCPServer:
                 if isinstance(share_url, str) and share_url.strip():
                     validate_public_url(share_url, allow_hosts=ALLOWED_SHARE_HOSTS, require_https=True)
                 target_path = Path.home() / ".config" / "broadsheet" / "profile.json"
+                if "story_history" in updates and not isinstance(updates["story_history"], bool):
+                    raise ValueError("'story_history' must be true or false.")
                 saved = write_profile_template(target_path, overrides=updates, merge=True)
+                if updates.get("story_history") is False:
+                    from core.memory import clear_story_history
+
+                    clear_story_history()
                 return {"profile": load_profile(str(saved)), "saved_path": str(saved)}
             raise ValueError(f"Unsupported profile action '{action}'.")
 
@@ -2254,6 +2284,7 @@ class BroadsheetMCPServer:
                     "priority_sources": list(profile.get("priority_sources") or []),
                     "active_arcs": active_arcs,
                     "hot_roster": hot_roster,
+                    "recent_headlines": mem_mod.get_recent_headlines(),
                 }
             if action == "filter_digested":
                 raw_ids = args.get("source_ids")
@@ -2294,6 +2325,7 @@ class BroadsheetMCPServer:
                     bundle,
                     source_ids=source_ids,
                     source_kind=source_kind,
+                    keep_history=load_profile().get("story_history") is not False,
                 )
                 updated_prof, _ = update_last_seen(timestamp_iso=res["last_seen_at"])
                 if updated_prof is not None:
@@ -2320,6 +2352,8 @@ class BroadsheetMCPServer:
                     as_of_date=str(args.get("as_of_date") or "") or None,
                     mode=str(args.get("mode") or "auto"),
                     limit=int(args.get("limit") or 10),
+                    date_from=str(args.get("date_from") or ""),
+                    date_to=str(args.get("date_to") or ""),
                 )
             if action == "list_arcs":
                 return {"story_arcs": mem_mod.list_story_arcs(status=str(args.get("status") or "active"))}
@@ -2526,6 +2560,8 @@ class BroadsheetMCPServer:
 
             if name == "broadsheet_recall":
                 self._require_scope(auth_scopes, "broadsheet:read", name)
+                if args.get("export_snapshot") is True and args.get("history_month"):
+                    return self.cloud_memory.export_history_month(auth_uid, str(args["history_month"]))
                 if args.get("export_snapshot") is True:
                     return self.cloud_memory.export_snapshot(auth_uid)
                 return self.cloud_memory.recall(
@@ -2533,6 +2569,8 @@ class BroadsheetMCPServer:
                     query=str(args.get("query") or ""),
                     kind=str(args.get("kind") or "all"),
                     limit=int(args.get("limit") or 10),
+                    date_from=str(args.get("date_from") or ""),
+                    date_to=str(args.get("date_to") or ""),
                 )
 
             if name == "broadsheet_import_snapshot":

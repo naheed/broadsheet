@@ -37,7 +37,7 @@ This service accepts requests from anyone. With `--min-instances 0`, Cloud Run s
 To enable `/mcp/v2` (OAuth 2.1 + PKCE and personal cloud reading desks), also set `BROADSHEET_FIRESTORE_PROJECT`, `BROADSHEET_FIRESTORE_DB`, `BROADSHEET_OAUTH_ISSUER`, `BROADSHEET_FIREBASE_API_KEY`, `BROADSHEET_FIREBASE_AUTH_DOMAIN`, mount `BROADSHEET_OAUTH_CSRF_SECRET` from Secret Manager, release [`firestore.rules`](../firestore.rules), and enable native Firestore TTL on the `ttl_at` field:
 
 ```bash
-for cg in digested_sources seen_urls oauth_codes oauth_tokens; do
+for cg in digested_sources seen_urls delivered_stories oauth_codes oauth_tokens; do
   gcloud firestore fields ttls update ttl_at \
     --collection-group="$cg" \
     --database="broadsheet-db" \

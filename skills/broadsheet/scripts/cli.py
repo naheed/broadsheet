@@ -15,7 +15,7 @@ Commands:
   mark-digested   Record hashed external source IDs locally (zero Gmail mutations; useful on quiet windows).
   mark-seen       Record URL hashes, digested source hashes, and Story Arc updates from an Issue Bundle.
   save            Save a story from an Issue Bundle into local reading memory.
-  recall          Search saved stories and bi-temporal Story Arcs in local memory.
+  recall          Search past stories, saved stories, and bi-temporal Story Arcs in local memory.
   arcs            List, match, alias, or add updates to Story Arcs in local memory.
   memory-context  Get depth-adaptive memory slice (brief, editorial, go-deeper, in-depth).
   memory-export   Export local reading memory as JSON.
@@ -37,12 +37,14 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from core.memory import (  # noqa: E402
     clear_memory,
+    clear_story_history,
     drop_seen_stories,
     export_memory_json,
     filter_undigested_sources,
     filter_unseen_urls,
     get_hot_arc_roster,
     get_issue_memory_context,
+    get_recent_headlines,
     get_story_go_deeper_context,
     import_memory_json,
     list_story_arcs,
@@ -399,6 +401,11 @@ def main(argv: list[str] | None = None) -> int:
     p_prof.add_argument("--gemini-share-url", help="Optional personal Gemini shared digest URL.")
     p_prof.add_argument("--rss-feed", action="append", dest="rss_feeds", help="RSS/Atom feed URL (repeatable).")
     p_prof.add_argument(
+        "--story-history",
+        choices=["on", "off"],
+        help="Keep past stories for search (default: on). 'off' also deletes the ones kept.",
+    )
+    p_prof.add_argument(
         "--reset",
         action="store_true",
         help="Overwrite an existing profile from defaults instead of merging.",
@@ -490,7 +497,9 @@ def main(argv: list[str] | None = None) -> int:
     # recall
     p_rec = sub.add_parser("recall", help="Search saved dispatches and bi-temporal Story Arcs.")
     p_rec.add_argument("query", nargs="*", help="Search query words.")
-    p_rec.add_argument("--kind", choices=["all", "saved", "arcs"], default="all", help="Memory record type.")
+    p_rec.add_argument("--kind", choices=["all", "saved", "arcs", "delivered"], default="all", help="Memory record type.")
+    p_rec.add_argument("--from", dest="date_from", default="", help="Earliest issue date for past stories (YYYY-MM-DD).")
+    p_rec.add_argument("--to", dest="date_to", default="", help="Latest issue date for past stories (YYYY-MM-DD).")
     p_rec.add_argument("--as-of", dest="as_of", default="", help="Optional YYYY-MM-DD bi-temporal cutoff date.")
     p_rec.add_argument("--mode", choices=["auto", "current", "as_of", "reversal"], default="auto", help="Temporal ranking mode.")
     p_rec.add_argument("--limit", type=int, default=10, help="Max results per section.")
@@ -602,6 +611,7 @@ def main(argv: list[str] | None = None) -> int:
             "digested_label": args.digested_label,
             "gemini_share_url": args.gemini_share_url,
             "rss_feeds": args.rss_feeds,
+            "story_history": None if args.story_history is None else args.story_history == "on",
         }
         try:
             written = write_profile_template(
@@ -612,6 +622,8 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 1
+        if args.story_history == "off":
+            clear_story_history()
         print(f"Saved Broadsheet personalization profile -> {written}")
         return 0
 
@@ -658,6 +670,7 @@ def main(argv: list[str] | None = None) -> int:
             "priority_sources": priority_sources,
             "active_arcs": active_arcs,
             "hot_roster": hot_roster,
+            "recent_headlines": get_recent_headlines(memory_path=args.memory),
         }
         if args.json:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
@@ -729,6 +742,7 @@ def main(argv: list[str] | None = None) -> int:
             timestamp_iso=args.timestamp,
             source_ids=source_ids or None,
             source_kind=args.source_kind,
+            keep_history=load_profile(args.profile).get("story_history") is not False,
         )
         prof_path = Path(args.profile).expanduser() if args.profile else None
         updated_prof, _ = update_last_seen(prof_path, timestamp_iso=result["last_seen_at"])
@@ -768,14 +782,17 @@ def main(argv: list[str] | None = None) -> int:
             mode=args.mode,
             limit=args.limit,
             memory_path=args.memory,
+            date_from=args.date_from,
+            date_to=args.date_to,
         )
         if args.json:
             print(json.dumps(hits, indent=2, ensure_ascii=False))
         else:
             saved = hits["saved_dispatches"]
             arcs = hits["story_arcs"]
-            if not saved and not arcs:
-                print("No matching saved dispatches or Story Arcs found.")
+            delivered = hits["delivered_stories"]
+            if not saved and not arcs and not delivered:
+                print("No matching stories or Story Arcs found.")
                 return 0
             if saved:
                 print(f"Saved Dispatches ({len(saved)}):")
@@ -785,6 +802,14 @@ def main(argv: list[str] | None = None) -> int:
                         print(f"  {item['tldr']}")
                     for src in item.get("sources") or []:
                         print(f"  Source: {src.get('label', '')} ({src.get('url', '')})")
+            if delivered:
+                print(f"Past Stories ({len(delivered)}):")
+                for item in delivered:
+                    print(f"- [{item['issue_date']}] {item['headline']}")
+                    if item.get("tldr"):
+                        print(f"  {item['tldr']}")
+                    for src in item.get("sources") or []:
+                        print(f"  Source: {src['label']} ({src['url']})")
             if arcs:
                 print(f"Story Arcs ({len(arcs)}):")
                 for arc in arcs:

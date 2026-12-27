@@ -1,13 +1,13 @@
 # Broadsheet privacy policy
 
-*Last updated: December 26, 2026*
+*Last updated: December 27, 2026*
 
 Broadsheet is an open-source plugin, Agent Skill, and Model Context Protocol (MCP) server, maintained at [github.com/naheed/broadsheet](https://github.com/naheed/broadsheet). This policy explains what Broadsheet reads, stores, and sends.
 
 ## Summary
 
 - **On your computer:** Broadsheet's scripts send no analytics, telemetry, or content to the maintainer.
-- **On the hosted server (`/mcp/v2` — primary signed-in personal desk):** When you connect with Google Sign-In, Broadsheet stores only your personal reading desk (preferences, catch-up timestamp, one-way SHA-256 hashes of digested source IDs, canonical public URL hashes, saved stories, and Story Arc milestones) isolated under your account ID (`users/{uid}`). You can export a portable JSON snapshot or delete everything in one step at any time.
+- **On the hosted server (`/mcp/v2` — primary signed-in personal desk):** When you connect with Google Sign-In, Broadsheet stores only your personal reading desk (preferences, catch-up timestamp, one-way SHA-256 hashes of digested source IDs, canonical public URL hashes, saved stories, story history, and Story Arc milestones) isolated under your account ID (`users/{uid}`). You can export a portable JSON snapshot or delete everything in one step at any time.
 - **On legacy stateless endpoints (`/mcp` and `/mcp/v1`):** Kept online for backward compatibility. The server processes the content you send in memory and discards it after it responds, without writing to disk or a database.
 - **In your AI assistant:** Your AI provider processes whatever you share in a conversation. Its privacy policy applies to that content, not this one.
 - **Gmail (read-only):** Broadsheet has no Gmail OAuth scopes, never receives your Gmail credentials, and never modifies Gmail labels or read status.
@@ -25,7 +25,7 @@ Broadsheet stores two files on your computer:
 | File | Contains | Written when |
 | --- | --- | --- |
 | `~/.config/broadsheet/profile.json` | Your display preferences, feeds, preferred publication names (never email addresses), read-only Gmail search text, Gemini share link, and the time of your last visit | You run `init-profile` or `mark-seen`, or your assistant saves your preferences |
-| `~/.config/broadsheet/memory.db` | Local SQLite FTS5 database (auto-migrates legacy `memory.json`). For links you've seen: a hash of the link, its canonical public URL, domain, headline fingerprint, extracted entities, and date. For digested emails: one-way SHA-256 hashes of processed message IDs (never raw IDs, subjects, bodies, or addresses). For saved stories and Story Arcs: short verified summaries, key numbers, writer stances, aliases, and source links. Also the time of your last visit. | You or your assistant run `mark-seen`, `mark-digested`, `save`, or `arcs`, or use the reading memory tool |
+| `~/.config/broadsheet/memory.db` | Local SQLite FTS5 database (auto-migrates legacy `memory.json`). For links you've seen: a hash of the link, its canonical public URL, domain, headline fingerprint, extracted entities, and date. For digested emails: one-way SHA-256 hashes of processed message IDs (never raw IDs, subjects, bodies, or addresses). For saved stories and Story Arcs: short verified summaries, key numbers, writer stances, aliases, and source links. For delivered stories: the same [story history](#story-history) as the hosted server. Also the time of your last visit. | You or your assistant run `mark-seen`, `mark-digested`, `save`, or `arcs`, or use the reading memory tool |
 
 These files never contain email bodies, raw Gmail message IDs, personal email addresses, passwords, API keys, or sign-in tokens. Seen links and digested-email hashes expire automatically after 180 days; idle Story Arcs move to `dormant` after 21 days and `archived` after 90 days while keeping verified milestones intact until you delete them with `memory-clear`.
 
@@ -44,9 +44,23 @@ When you connect your assistant to `https://broadsheet-mcp.cloud.run/mcp/v2`, yo
   - Canonical public HTTP(S) URLs already covered (`seen_urls`, automatically removed after 180 days via native Firestore TTL on `ttl_at`).
   - Developing Story Arc titles, concise deltas, and public source links (`story_arcs`, soft-capped at 200 per reader with automatic pruning of oldest non-active arcs).
   - Stories you explicitly save (`saved_dispatches`, soft-capped at 500 per reader).
+  - The stories in the issues you receive (`delivered_stories` and `story_history`). See [Story history](#story-history).
 - **Portability:** You can move your reading desk freely between Local (`cli.py memory-export` / `memory-import`) and Hosted MCP v2 (`broadsheet_recall(export_snapshot=true)` / `broadsheet_import_snapshot`).
 - **OAuth token safety:** Authorization codes, access tokens (1-hour lifetime), and rotating refresh tokens (30-day lifetime) are stored only as one-way SHA-256 hashes and expire automatically via native Firestore TTL. Reusing a rotated refresh token immediately revokes the entire token family.
 - **Isolation:** Every `/mcp/v2` tool call derives your account ID strictly from your verified Bearer token, enforces OAuth scopes (`broadsheet:read` / `broadsheet:write`), and scopes all reads and writes to `users/{uid}/...`.
+
+#### Story history
+
+Broadsheet keeps the stories it delivers so that you can find them later and so that the next issue can build on them.
+
+| Record | What it holds | Kept for |
+| --- | --- | --- |
+| Full story | Headline, topic, summary, "Why it matters", key numbers, public source links, Story Arc, and issue date | 90 days |
+| Short line | Headline, the first 30 words of the summary, up to 3 links, Story Arc, and issue date | Until you delete it |
+
+- Story history never includes email text or Gmail links.
+- Fixed rules shorten the stories. They aren't sent to an AI model for this.
+- To turn story history off, ask your assistant to set `story_history` to false in your Broadsheet profile. This also deletes the history that was kept.
 
 ### Automated editorial pass (Gemini Managing Editor)
 
@@ -109,12 +123,13 @@ When you select a source link, you visit the publisher's site, and its privacy p
 
 **Data on your computer**
 
-- To delete your reading history, saved stories, and Story Arcs, run this command from your copy of the repository:
+- To delete your reading history, story history, saved stories, and Story Arcs, run this command from your copy of the repository:
 
   ```bash
   python3 skills/broadsheet/scripts/cli.py memory-clear
   ```
 
+- To turn off story history and delete only that, run `python3 skills/broadsheet/scripts/cli.py init-profile --story-history off`.
 - To delete your profile as well, delete the `~/.config/broadsheet` folder.
 - Issues are ordinary `.html` and `.json` files. Delete them wherever you saved them.
 
@@ -122,7 +137,7 @@ If you set a different location with `--profile`, `--memory`, `BROADSHEET_PROFIL
 
 **Data on the hosted server (`/mcp/v2` and legacy `/mcp/v1`)**
 
-- **Delete your Broadsheet cloud desk (`/mcp/v2`):** Ask your assistant to delete all your Broadsheet cloud data (which calls `broadsheet_delete_my_data(confirm=true)`). That permanently deletes your profile, digested hashes, seen URLs, Story Arcs, and saved stories from Firestore and immediately revokes all active OAuth tokens. You can export a portable JSON snapshot first via `broadsheet_recall(export_snapshot=true)` to import into a local `memory.db`.
+- **Delete your Broadsheet cloud desk (`/mcp/v2`):** Ask your assistant to delete all your Broadsheet cloud data (which calls `broadsheet_delete_my_data(confirm=true)`). That permanently deletes your profile, digested hashes, seen URLs, Story Arcs, saved stories, and story history from Firestore and immediately revokes all active OAuth tokens. You can export a portable JSON snapshot first via `broadsheet_recall(export_snapshot=true)` to import into a local `memory.db`. Story history exports one month at a time, with `history_month`.
 - **Legacy stateless endpoints (`/mcp` and `/mcp/v1`):** There is no account and no stored content to delete. If a self-hosted server uses `--stateful-sessions`, clear a session at once with `broadsheet_delete_issue(issue_id="all")`, or send `DELETE` to `/mcp` or `/mcp/v1`.
 - **Cloud Run logs:** Request logs expire automatically after 30 days.
 

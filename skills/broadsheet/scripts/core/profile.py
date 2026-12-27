@@ -34,6 +34,7 @@ DEFAULT_PROFILE: dict[str, Any] = {
     "rss_feeds": [],
     "gemini_share_url": "",
     "issue_count": 5,
+    "story_history": True,
     "last_seen_at": "",
 }
 
@@ -114,6 +115,14 @@ def write_profile_template(
         if not isinstance(raw, dict):
             raise ValueError(f"{target_path} is not a Broadsheet profile, so it was left unchanged.")
         data.update({k: v for k, v in raw.items() if v is not None})
+    elif target_path.exists():
+        # Resetting other preferences must not quietly turn story history back on.
+        try:
+            old = json.loads(target_path.read_text(encoding="utf-8"))
+        except ValueError:
+            old = None
+        if isinstance(old, dict) and old.get("story_history") is False:
+            data["story_history"] = False
     if overrides:
         for k, v in overrides.items():
             if v is None:
