@@ -784,38 +784,58 @@ MAX_QUOTES_PER_STORY = 8
 _ADDRESS_RE = re.compile(r"https?://|www\.|\S@\S+\.\w")
 
 
-def _headline_key(story: dict[str, Any]) -> str:
-    return _plain_text(str(story.get("headline") or "")).casefold()
+def _story_key(story: dict[str, Any]) -> str:
+    """Identify one story by its content, because two stories can have the same headline."""
+    links = [str(lk.get("url") or "") for lk in story.get("links") or [] if isinstance(lk, dict)]
+    return json.dumps([_story_text(story), links])
 
 
-def quote_warnings(stories_in: Any, bundle: dict[str, Any], articles: Articles) -> list[str]:
-    """Check stories from emails and paid posts against the exact quotes that the assistant sent as `evidence`.
+def collect_quotes(stories_in: list[Any], bundle: dict[str, Any]) -> tuple[dict[str, list[str]], list[str]]:
+    """Return each story's usable quotes, by `_story_key`, and the headlines that had a quote we can't use.
 
-    `stories_in` is the assistant's own input. The quotes are read only here: they are never copied into the
-    bundle, so they can't be saved, shown, or sent to the Managing Editor.
+    `bundle` is what `ingest_stories` made from `stories_in`. The quotes are never copied into it, so they
+    can't be saved, shown, or sent to the Managing Editor.
     """
-    quotes_by_headline: dict[str, list[str]] = {}
+    inputs = [st for st in stories_in if isinstance(st, dict) and str(st.get("headline") or "").strip()]
+    quotes: dict[str, list[str]] = {}
     rejected: list[str] = []
-    for story in stories_in if isinstance(stories_in, list) else []:
-        if not isinstance(story, dict):
-            continue
-        sent = story.get("evidence")
+    for given, story in zip(inputs, (bundle.get("editions") or [{}])[0].get("stories") or []):
+        sent = given.get("evidence")
         sent = [" ".join(q.split()) for q in sent if isinstance(q, str) and q.strip()] if isinstance(sent, list) else []
         usable = [q for q in sent if len(q.split()) <= MAX_QUOTE_WORDS and not _ADDRESS_RE.search(q)]
         if len(usable) < len(sent):
             rejected.append(_plain_text(str(story.get("headline") or "")))
-        quotes_by_headline.setdefault(_headline_key(story), []).extend(usable[:MAX_QUOTES_PER_STORY])
+        quotes[_story_key(story)] = usable[:MAX_QUOTES_PER_STORY]
+    return quotes, rejected
+
+
+def quote_warnings(
+    collected: tuple[dict[str, list[str]], list[str]],
+    draft: dict[str, Any],
+    delivered: dict[str, Any],
+    articles: Articles,
+) -> list[str]:
+    """Check the draft's stories from emails and paid posts against the quotes that the assistant sent for them.
+
+    The Managing Editor can merge stories, so the draft shows which quotes belong to which figures. A figure
+    that the editor removed isn't reported.
+    """
+    quotes_by_story, rejected = collected
+    delivered_figures: set[str] = set()
+    for edition in delivered.get("editions") or []:
+        for story in edition.get("stories") or []:
+            delivered_figures |= _extract_numeric_roots(_story_text(story), significant_only=True)
 
     warnings: list[str] = []
     unquoted: list[str] = []
-    for edition in bundle.get("editions") or []:
+    for edition in draft.get("editions") or []:
         for story in edition.get("stories") or []:
             links = [lk for lk in story.get("links") or [] if isinstance(lk, dict)]
             read = [articles.get(article_key(str(lk.get("url") or ""))) for lk in links]
             if links and all(a is not None and a["status"] == "read" for a in read):
                 continue  # `source_warnings` checks this story against its whole articles.
             headline = _plain_text(str(story.get("headline") or ""))
-            quotes = quotes_by_headline.get(_headline_key(story)) or []
+            quotes = quotes_by_story.get(_story_key(story)) or []
             if not quotes:
                 closed = [
                     is_private_webmail_url(str(lk.get("url") or ""))
@@ -828,7 +848,8 @@ def quote_warnings(stories_in: Any, bundle: dict[str, Any], articles: Articles) 
                 continue
             known = _article_numbers([{"title": "", "text": " ".join(quotes)}, *(a for a in read if a)])
             known.add(str(edition.get("date_iso") or "")[:4])
-            missing = sorted(_extract_numeric_roots(_story_text(story), significant_only=True) - known)
+            figures = _extract_numeric_roots(_story_text(story), significant_only=True)
+            missing = sorted((figures & delivered_figures) - known)
             if missing:
                 warnings.append(
                     f'"{headline}" has figures that its quotes don\'t contain: {", ".join(missing[:6])}. '

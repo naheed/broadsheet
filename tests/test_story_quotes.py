@@ -14,7 +14,7 @@ sys.path.insert(0, str(REPO_ROOT / "skills" / "broadsheet" / "scripts"))
 os.environ.setdefault("BROADSHEET_READ_ARTICLES", "off")  # Never open the made-up links in these tests
 
 from core import article  # noqa: E402
-from core.editor import ingest_stories, quote_warnings  # noqa: E402
+from core.editor import collect_quotes, ingest_stories, quote_warnings  # noqa: E402
 from mcp_server import BroadsheetMCPServer  # noqa: E402
 
 EMAIL = "https://mail.google.com/mail/u/0/#search/grid+batteries"
@@ -28,7 +28,8 @@ def _story(evidence=None, *, url: str = EMAIL, tldr: str = "Batteries met 38% of
 
 
 def _warnings(story, articles=None) -> list[str]:
-    return quote_warnings([story], ingest_stories([story], timestamp_iso="2026-12-26"), articles or {})
+    bundle = ingest_stories([story], timestamp_iso="2026-12-26")
+    return quote_warnings(collect_quotes([story], bundle), bundle, bundle, articles or {})
 
 
 class QuoteWarningTests(unittest.TestCase):
@@ -57,6 +58,22 @@ class QuoteWarningTests(unittest.TestCase):
     def test_malformed_evidence_does_not_break_the_check(self) -> None:
         for bad in ("text", {"a": 1}, [None, 3, ""]):
             self.assertIn("evidence", _warnings(_story(bad))[0])
+
+
+    def test_stories_with_the_same_headline_keep_their_own_quotes(self) -> None:
+        stories = [
+            _story([QUOTE], tldr="Batteries met 61% of evening demand."),
+            _story(["Batteries met 61 percent"], tldr="Another region reached 61%.", url=EMAIL + "+west"),
+        ]
+        bundle = ingest_stories(stories, timestamp_iso="2026-12-26")
+        got = quote_warnings(collect_quotes(stories, bundle), bundle, bundle, {})
+        self.assertEqual(len(got), 1)
+
+    def test_a_figure_that_the_editor_removed_is_not_reported(self) -> None:
+        story = _story([QUOTE], tldr="Batteries met 61% of evening demand.")
+        draft = ingest_stories([story], timestamp_iso="2026-12-26")
+        edited = ingest_stories([_story(tldr="Batteries met more demand.")], timestamp_iso="2026-12-26")
+        self.assertEqual(quote_warnings(collect_quotes([story], draft), draft, edited, {}), [])
 
 
 class BuildTests(unittest.TestCase):

@@ -62,6 +62,7 @@ from core.editor import (  # noqa: E402
     resolve_editor_mode,
     resolve_editor_model,
     resolve_editor_timeout,
+    collect_quotes,
     quote_warnings,
     source_warnings,
 )
@@ -2298,6 +2299,7 @@ class BroadsheetMCPServer:
                     quiet_res["account_linked"] = True
                 return quiet_res
 
+            quotes: tuple[dict[str, list[str]], list[str]] | None = None
             if stories_arg:
                 bundle = ingest_stories(
                     stories_arg,
@@ -2310,6 +2312,7 @@ class BroadsheetMCPServer:
                     housekeeping=str(args.get("housekeeping") or ""),
                     source_kind=args.get("source_kind") or "structured",
                 )
+                quotes = collect_quotes(stories_arg, bundle)
             elif md:
                 bundle = ingest_markdown(
                     md,
@@ -2411,7 +2414,7 @@ class BroadsheetMCPServer:
                     "quality_score": lint_res["quality_score"],
                     "warnings": lint_res["warnings"]
                     + source_warnings(bundle, articles)
-                    + (quote_warnings(stories_arg, draft, articles) if stories_arg else []),
+                    + (quote_warnings(quotes, draft, bundle, articles) if quotes else []),
                     "editor_applied": editor_applied,
                     "editor_status": editor_status,
                 },
