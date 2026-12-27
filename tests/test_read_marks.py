@@ -290,6 +290,23 @@ class TestWarnings(ToolCase):
         self.commit(story("Grid", GRID, arc="Grid buildout", delta="Right."), replaces=first["saved_issue_id"])
         arcs = [d for _, d in self.db.list_docs(f"users/{UID}/story_arcs")]
         self.assertEqual([m["delta"] for a in arcs for m in a["milestones"]], ["Right."])
+        self.assertEqual(arcs[0]["current_state"], "Right.")
+
+    def test_a_correction_drops_a_wrong_link(self) -> None:
+        first = self.commit(story("Grid", "https://example.org/wrong"))
+        self.commit(story("Grid", GRID), replaces=first["saved_issue_id"])
+        seen = {d["canonical_url"] for _, d in self.db.list_docs(f"users/{UID}/seen_urls")}
+        self.assertEqual(seen, {GRID})
+
+    def test_a_correction_works_with_story_history_off(self) -> None:
+        self.call("broadsheet_profile", {"action": "set", "updates": {"story_history": False}})
+        arc = {"arc": "Grid buildout", "delta": "A deal was signed."}
+        first = self.commit(story("Grid", GRID, **arc))
+        self.commit(story("Grid deal", GRID, **arc), replaces=first["saved_issue_id"])
+        seen = {d["canonical_url"] for _, d in self.db.list_docs(f"users/{UID}/seen_urls")}
+        self.assertEqual(seen, {GRID})
+        arcs = [d for _, d in self.db.list_docs(f"users/{UID}/story_arcs")]
+        self.assertEqual([m["headline"] for a in arcs for m in a["milestones"]], ["Grid deal"])
 
     def test_an_unknown_issue_id_adds_the_issue_with_a_warning(self) -> None:
         self.commit(story("Chips", CHIPS))

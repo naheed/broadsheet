@@ -1105,6 +1105,7 @@ class FirestoreMemoryStore:
         merged_entities = list(dict.fromkeys(ex_entities + [_strip_html(e)[:60] for e in (entities or []) if str(e).strip()]))[:40]
         clean_srcs = self._clean_sources(sources)
 
+        corrected = False
         if clean_hl:
             same = next(
                 (
@@ -1119,6 +1120,7 @@ class FirestoreMemoryStore:
             if same is not None:
                 if replaces and same.get("issues") == [replaces]:
                     same.update({"delta": clean_delta or clean_hl, "sources": clean_srcs})
+                    corrected = same is milestones[-1]
                 if not saved_issue_id:
                     same.pop("issues", None)
                 elif same.get("issues"):
@@ -1156,7 +1158,7 @@ class FirestoreMemoryStore:
             eff_status = norm_status
             eff_open_q = clean_q or str(existing.get("open_questions") or "")
             eff_rubric = _strip_html(rubric).upper()[:60] or str(existing.get("rubric") or "")
-            if clean_hl and not dup:
+            if clean_hl and (corrected or not dup):
                 current_state = _truncate_words(clean_delta or clean_hl, 30)
             elif not existing.get("current_state") and (clean_delta or clean_hl):
                 current_state = _truncate_words(clean_delta or clean_hl, 30)
@@ -1219,7 +1221,9 @@ class FirestoreMemoryStore:
         replaces = str(replaces or "").strip()
         if replaces and not bundle:
             raise ValueError("Provide the corrected 'bundle' when replacing a saved issue.")
-        if replaces and not self._issue_exists(u, replaces):
+        # Read the old links now, because saving a story again overwrites them.
+        old_links = self._issue_links(u, replaces) if replaces else None
+        if replaces and old_links is None:
             warnings.append(f"No saved issue has the ID {replaces[:40]!r}, so this one was added as a new issue.")
             replaces = ""
         # The reader's place was set by the first save. Moving it again could skip news from in between.
@@ -1233,6 +1237,7 @@ class FirestoreMemoryStore:
                 checked |= tracked_sources([source_kind])
         exp = _expires_iso(ts, days=SEEN_TTL_DAYS)
         urls_added = 0
+        new_links: set[str] = set()
         arcs_updated: list[str] = []
 
         for ed in (bundle or {}).get("editions") or []:
@@ -1260,6 +1265,7 @@ class FirestoreMemoryStore:
                         },
                     )
                     urls_added += 1
+                    new_links.add(uh)
 
                 arc_title = _strip_html(str(st.get("arc") or ""))[:140]
                 arc_id = str(st.get("arc_id") or "").strip() or (slugify_arc_id(arc_title) if arc_title else "")
@@ -1285,7 +1291,7 @@ class FirestoreMemoryStore:
             stories = [{**s, "issues": [saved_issue_id]} for s in stories_from_bundle(bundle, delivered_at=ts)]
             stories_recorded = self._record_stories(u, stories, now=ts)
         # Remove the old issue last, so a failed save never loses it.
-        stories_removed = self._remove_issue(u, replaces, now=ts) if replaces else 0
+        stories_removed = self._remove_issue(u, replaces, (old_links or set()) - new_links, now=ts) if replaces else 0
 
         digested_added = 0
         if source_ids:
@@ -1306,30 +1312,34 @@ class FirestoreMemoryStore:
             "warnings": warnings,
         }
 
-    def _issue_exists(self, u: str, issue_id: str) -> bool:
-        return any(
-            issue_id in (entry.get("issues") or [])
-            for collection, field in ((HISTORY_LINES, "stories"), ("story_arcs", "milestones"))
+    def _issue_links(self, u: str, issue_id: str) -> set[str] | None:
+        """Return the hashes of an issue's links, or None when no saved issue has this ID."""
+        entries = [
+            entry
+            for collection, field in ((HISTORY_LINES, "stories"), (HISTORY_FULL, "stories"), ("story_arcs", "milestones"))
             for _, doc in self.db.list_docs(f"users/{u}/{collection}")
             for entry in doc.get(field) or []
-        )
+            if issue_id in (entry.get("issues") or [])
+        ]
+        if not entries:
+            return None
+        return {canonical_url_hash(lk["url"]) for e in entries for lk in e.get("sources") or []} - {""}
 
-    def _remove_issue(self, u: str, issue_id: str, *, now: str) -> int:
+    def _remove_issue(self, u: str, issue_id: str, links: set[str], *, now: str) -> int:
         """Remove the stories, links, and Story Arc steps that only this issue added."""
-        removed: dict[str, dict[str, Any]] = {}
+        removed: set[str] = set()
         for collection in (HISTORY_LINES, HISTORY_FULL):
             for doc_id, doc in self.db.list_docs(f"users/{u}/{collection}", page_size=20):
                 if any(issue_id in (s.get("issues") or []) for s in doc.get("stories") or []):
-                    for story in self._remove_issue_from(f"users/{u}/{collection}/{doc_id}", "stories", issue_id, now=now):
-                        removed[str(story.get("id"))] = story
+                    gone = self._remove_issue_from(f"users/{u}/{collection}/{doc_id}", "stories", issue_id, now=now)
+                    removed.update(str(story.get("id")) for story in gone)
         for doc_id, doc in self.db.list_docs(f"users/{u}/story_arcs"):
             if any(issue_id in (m.get("issues") or []) for m in doc.get("milestones") or []):
                 self._remove_issue_from(f"users/{u}/story_arcs/{doc_id}", "milestones", issue_id, now=now)
 
-        links = {canonical_url_hash(lk["url"]) for s in removed.values() for lk in s.get("sources") or []}
         if links:
-            links -= {canonical_url_hash(lk["url"]) for s in self._load_history(u) for lk in s.get("sources") or []}
-        for url_hash in links - {""}:
+            links = links - {canonical_url_hash(lk["url"]) for s in self._load_history(u) for lk in s.get("sources") or []}
+        for url_hash in links:
             self.db.delete_doc(f"users/{u}/seen_urls/{url_hash}")
         return len(removed)
 
