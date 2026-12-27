@@ -820,10 +820,13 @@ def verify_editorial_preservation(
             invented |= _extract_numeric_roots(text, significant_only=True) - allowed_nums - _article_numbers(own)
             new_runs = _word_runs(text) - draft_runs
             copied = copied or any(new_runs & _word_runs(a["text"]) for a in own)
-        intro_numbers = _extract_numeric_roots(
-            str(((edited_bundle.get("editions") or [{}])[0]).get("intro_html") or ""), significant_only=True
+        intro, draft_intro = (
+            _plain_text(str((b.get("editions") or [{}])[0].get("intro_html") or "")) for b in (edited_bundle, raw_bundle)
         )
-        invented |= intro_numbers - allowed_nums - _article_numbers(list(articles.values()))
+        all_read = list(articles.values())
+        invented |= _extract_numeric_roots(intro, significant_only=True) - allowed_nums - _article_numbers(all_read)
+        new_runs = _word_runs(intro) - _word_runs(draft_intro)
+        copied = copied or any(new_runs & _word_runs(a["text"]) for a in all_read)
         invented_numbers = sorted(invented)
         if copied:
             reasons.append(f"Copied {MAX_COPIED_WORDS} or more words in a row from an article.")

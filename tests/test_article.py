@@ -144,6 +144,34 @@ class ReadArticleTests(unittest.TestCase):
         with mock.patch.object(article, "safe_fetch_text", side_effect=fetch):
             self.assertEqual(article.read_article(URL)["status"], "disallowed")
 
+    def test_a_redirect_to_an_account_or_email_link_is_not_followed(self) -> None:
+        for target in ("https://news.example.com/unsubscribe?id=1", "https://mail.google.com/mail/u/0/#inbox"):
+            article.clear_cache()
+            followed: list[str] = []
+
+            def fetch(url: str, **kwargs):
+                if url == URL:
+                    kwargs["on_redirect"](target)
+                    followed.append(target)
+                    return PAGE
+                return ""
+
+            with mock.patch.object(article, "safe_fetch_text", side_effect=fetch):
+                self.assertEqual(article.read_article(URL)["status"], "failed")
+            self.assertEqual(followed, [])
+
+    def test_text_is_deleted_on_time_without_another_read(self) -> None:
+        if article._cleanup is not None:
+            article._cleanup.cancel()
+            article._cleanup = None
+        with mock.patch.object(article, "_ARTICLE_TTL_SECONDS", 0.1):
+            self.read({URL: PAGE})
+            self.assertEqual(len(article._articles), 1)
+            deadline = time.monotonic() + 2
+            while article._articles and time.monotonic() < deadline:
+                time.sleep(0.02)
+        self.assertEqual(article._articles, {})
+
     def test_email_search_home_and_account_links_are_never_opened(self) -> None:
         for url in (
             "https://mail.google.com/mail/u/0/#search/news",
@@ -204,13 +232,13 @@ class IssueTests(unittest.TestCase):
         with patch:
             self.articles = article.read_articles([URL])
 
-    def edit(self, change: dict[str, str], articles=None):
+    def edit(self, change: dict[str, str], articles=None, intro: str = ""):
         sent: list[dict] = []
 
         def transport(payload, *, api_key, timeout_s):
             sent.append({**payload, "timeout": timeout_s})
             stories = [{**st, **change} for st in json.loads(payload["input"])["draft_stories"]]
-            text = json.dumps({"stories": stories})
+            text = json.dumps({"stories": stories, "intro": intro})
             return {"steps": [{"type": "model_output", "content": [{"type": "text", "text": text}]}]}
 
         _, report = maybe_edit_bundle(
@@ -234,6 +262,8 @@ class IssueTests(unittest.TestCase):
     def test_editor_cannot_invent_a_figure_or_copy_a_passage(self) -> None:
         self.assertEqual(self.edit({"more_details": "It added 9,900 megawatts."})[0], "fallback_guardrail")
         self.assertEqual(self.edit({"more_details": BODY[:260]})[0], "fallback_guardrail")
+        self.assertEqual(self.edit({}, intro=BODY[:260])[0], "fallback_guardrail")
+        self.assertEqual(self.edit({}, intro="Batteries met 38 percent of demand.")[0], "applied")
 
     def test_warns_about_a_figure_the_article_does_not_have(self) -> None:
         self.assertEqual(source_warnings(_bundle("Batteries met 38% of demand."), self.articles), [])

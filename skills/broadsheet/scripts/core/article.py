@@ -39,6 +39,11 @@ _MAX_CACHED = 256
 _cache_lock = threading.Lock()
 _articles: dict[str, tuple[float, dict[str, Any]]] = {}
 _robots: dict[str, tuple[float, str | None]] = {}
+_cleanup: threading.Timer | None = None
+
+
+class NotAnArticle(Exception):
+    """A link redirects to an email, a homepage, or an account page."""
 
 
 class RobotsDisallowed(Exception):
@@ -52,11 +57,35 @@ def clear_cache() -> None:
         _robots.clear()
 
 
+def _drop_expired() -> None:
+    """Delete expired entries, and come back while any are left, so unread text doesn't stay in memory."""
+    global _cleanup
+    with _cache_lock:
+        now = time.monotonic()
+        for cache in (_articles, _robots):
+            for key in [k for k, (expires, _) in cache.items() if expires <= now]:
+                del cache[key]
+        _cleanup = None
+        _schedule_cleanup()
+
+
+def _schedule_cleanup() -> None:
+    """Set one timer for the next entry to expire. The caller holds the lock."""
+    global _cleanup
+    expiries = [expires for cache in (_articles, _robots) for expires, _ in cache.values()]
+    if _cleanup is not None or not expiries:
+        return
+    _cleanup = threading.Timer(max(0.01, min(min(expiries) - time.monotonic(), _ARTICLE_TTL_SECONDS)), _drop_expired)
+    _cleanup.daemon = True
+    _cleanup.start()
+
+
 def _remember(cache: dict[str, tuple[float, Any]], key: str, value: Any, ttl: float) -> None:
     with _cache_lock:
         if len(cache) >= _MAX_CACHED and key not in cache:
             cache.pop(min(cache, key=lambda k: cache[k][0]))
         cache[key] = (time.monotonic() + ttl, value)
+        _schedule_cleanup()
 
 
 def _recall(cache: dict[str, tuple[float, Any]], key: str) -> tuple[bool, Any]:
@@ -351,6 +380,12 @@ def read_article(url: str, *, deadline: float | None = None) -> dict[str, Any]:
         return {**cached, "url": clean}
     if deadline is None:
         deadline = time.monotonic() + DEFAULT_TOTAL_SECONDS
+
+    def check_redirect(new_url: str) -> None:
+        if not can_read(new_url):
+            raise NotAnArticle(new_url)
+        _check_robots(new_url, deadline)
+
     try:
         _check_robots(clean, deadline)
         page = safe_fetch_text(
@@ -363,7 +398,7 @@ def read_article(url: str, *, deadline: float | None = None) -> dict[str, Any]:
                 "Accept-Encoding": "gzip",
             },
             deadline=deadline,
-            on_redirect=lambda new_url: _check_robots(new_url, deadline),
+            on_redirect=check_redirect,
         )
         if "<" not in page[:2000] or page.startswith("%PDF"):
             result = _result(clean, "no_text")
