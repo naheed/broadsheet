@@ -137,11 +137,11 @@ When running locally, `~/.config/broadsheet/memory.db` (SQLite FTS5; auto-migrat
 
 ## Layered Stories & Hybrid Live Search (`Go Deeper`)
 
-Every story in the default `editorial` reader unfolds in place so you never re-read what you already scanned: **Summary** (`What's the TL;DR` + `Why It Matters`) → **Keep reading** (`More Details`, optional key numbers & quote) → **Go deeper** (live web updates, original documents, and past Story Arc history).
+Every story in the default `editorial` reader unfolds in place so you never re-read what you already scanned: **Summary** (`What's the TL;DR` + `Why It Matters`) → **Keep reading** (`More Details`, optional key numbers & quote) → **Go deeper** (background, what the original shows, what's disputed or new, and what to read in it).
 
 - **Default fast run:** Gather newsletters or feeds and write the Summary plus `Keep reading` (`**More Details**`) from those sources only. Do **not** run extra web searches for every story—keep morning catch-ups fast.
 - **Smart hybrid `Go Deeper` rule:** Pre-generate `**Go Deeper**` **only for the top 1–2 lead stories or active Story Arcs** (or on scheduled overnight runs / when the user asks for deep coverage). Add short 4–6 word `**Keep Reading Hint**:` and `**Go Deeper Hint**:` lines so buttons promise what is inside.
-- **On-demand live search:** Leave `**Go Deeper**` out of the remaining stories on the first pass. When the user asks to go deeper on a specific story—or pastes the prompt from the reader's **Go deeper with live search** button—tell them plainly that it triggers a new web search and can take **up to a minute**, run 1–2 targeted web searches, open the original sources, check `python3 <skill_dir>/scripts/cli.py memory-context --depth go-deeper --arc <arc_id>`, and re-render the issue with that story's `**Go Deeper**` section filled in.
+- **On-demand live search:** Leave `**Go Deeper**` out of the remaining stories on the first pass. When the user asks to go deeper on a specific story—or pastes the prompt from the reader's **Go deeper with live search** button—tell them plainly that it triggers a new web search and can take **up to a minute**, run 1–2 targeted web searches, open the original sources, check `python3 <skill_dir>/scripts/cli.py memory-context --depth go-deeper --arc <arc_id>`, and re-render the issue with that story's `**Go Deeper**` section filled in. If the app can't show the reader, reply with the same parts as plain text.
 
 ## Switching Reading Modes
 

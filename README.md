@@ -126,7 +126,7 @@ Each story opens in place, one step at a time:
 | --- | --- |
 | **Summary** | A headline, a two-sentence lead, a "Why it matters" note, and the sources. |
 | **Keep reading** | The full reporting, with key numbers and a quote when the sources have them. |
-| **Go deeper** | Original documents, later updates, and earlier steps in the story. Your assistant prepares this for the top one or two stories. For any other story, ask your assistant to go deeper. It can take up to a minute. |
+| **Go deeper** | The background, what the original shows, what's disputed or new, and what to read in it. Your assistant prepares this for the top one or two stories. For any other story, ask your assistant to go deeper. It can take up to a minute. |
 
 When a story continues over weeks, Broadsheet links the updates into a timeline called a **Story Arc**. Short updates go in a list called **In brief** at the end.
 

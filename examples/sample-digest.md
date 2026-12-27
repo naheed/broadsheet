@@ -30,9 +30,11 @@ Evaluation discipline—not raw parameter count—has become the deciding factor
 **Go Deeper Hint**: Where parity breaks & past arc context
 
 **Go Deeper**
-**Watch long-context error rates.** Benchmark scores stayed tight on short prompts, while complex multi-step tool chains still drifted more often than top closed models. Test your longest real prompts before switching unattended jobs.
+**Background.** Earlier steps in this arc tracked sparse routing as a research trick for cutting cost. A sparse model runs only a small share of its parameters for each word.
 
-**How we got here:** Earlier milestones in this arc tracked sparse routing research as an experimental cost trick. This round puts verified prices and single-GPU speeds into production reach.
+**What the original shows.** Scores stayed close on short prompts in the [OpenBench report](https://example.org/openbench-2026). Long chains of tool calls still drifted more often than on top closed models.
+
+**Read the original.** Start with the long-context error tables in the [OpenBench report](https://example.org/openbench-2026), then test your longest real prompts.
 
 **Sources**
 1. [OpenBench 2026 Evaluation Report](https://example.org/openbench-2026) — Paper

@@ -1073,6 +1073,9 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             calls = page.evaluate("() => window.__deeperCalls")
             self.assertEqual(calls[0]["name"], "broadsheet_go_deeper")
             self.assertTrue(bool(calls[0]["args"]["headline"]))
+            # The server is told what Keep reading already showed, so it doesn't repeat it.
+            details = s1.locator(".bs-details > p").first.inner_text()
+            self.assertIn(details[:40], calls[0]["args"]["summary"])
             self.assertIn("3.2x throughput gain", s1.locator(".bs-deeper-wrap").inner_text())
             self.assertIn("Benchmark Paper", s1.locator(".bs-deeper-wrap").inner_text())
         finally:

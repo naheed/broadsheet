@@ -134,6 +134,8 @@ SERVER_V2_INSTRUCTIONS = (
     "(3) Synthesize 3–6 merged, fluff-free stories following editorial_contract (highlighting where sources "
     "differ and tagging continuing stories with matching `arc` / `arc_id` from hot_roster) and display the "
     "issue with broadsheet_build (preferring typed `stories` JSON or `markdown`). "
+    "When you write a story's Go Deeper yourself, give context before the original, in this order: background, "
+    "what the original shows, what's disputed or new, then what to read in it. Leave out any part you can't source. "
     "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
     "(passing bundle and/or source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
     "(5) Use broadsheet_save_dispatch, broadsheet_recall, broadsheet_import_snapshot, and broadsheet_delete_my_data "
@@ -1463,9 +1465,10 @@ class BroadsheetMCPServer:
                     {
                         "name": "broadsheet_go_deeper",
                         "description": (
-                            "Run a fast inline deep dive on a Broadsheet story: checks primary source URLs, "
-                            "recalls past Story Arc context, and (when configured) runs grounded web search "
-                            "to return a concise, cited briefing directly into the reader UI."
+                            "Give the reader the context they need before they open a story's original article: "
+                            "background, what the original shows, what's disputed or new, and what to read in it. "
+                            "Uses the source URLs, past Story Arc steps, and (when configured) grounded web search. "
+                            "Parts with nothing sourced are left out. `deeper_text` is the same answer as plain text."
                         ),
                         "annotations": {
                             "title": "Go Deeper on Story",
@@ -1494,7 +1497,7 @@ class BroadsheetMCPServer:
                                 },
                                 "summary": {
                                     "type": "string",
-                                    "description": "Summary already shown to the reader (to avoid repeating it).",
+                                    "description": "Everything the reader has already seen on this story, including Keep reading (to avoid repeating it).",
                                 },
                                 "question": {
                                     "type": "string",
@@ -1510,6 +1513,7 @@ class BroadsheetMCPServer:
                             "type": "object",
                             "properties": {
                                 "deeper_html": {"type": "string"},
+                                "deeper_text": {"type": "string"},
                                 "links": {"type": "array", "items": {"type": "object"}},
                                 "cached": {"type": "boolean"},
                                 "mode": {"type": "string"},
@@ -2485,8 +2489,11 @@ class BroadsheetMCPServer:
                             ):
                                 raw_ms = arc_item.get("milestones")
                                 if isinstance(raw_ms, list):
+                                    superseded = {
+                                        m.get("supersedes_milestone_id") for m in raw_ms if isinstance(m, dict)
+                                    } - {None}
                                     for m in raw_ms:
-                                        if not isinstance(m, dict):
+                                        if not isinstance(m, dict) or m.get("milestone_id") in superseded:
                                             continue
                                         m_text = str(
                                             m.get("text") or m.get("delta") or m.get("headline") or ""
@@ -2496,7 +2503,15 @@ class BroadsheetMCPServer:
                                         m_date = str(
                                             m.get("date") or m.get("event_date") or m.get("issue_date") or ""
                                         ).strip()
-                                        arc_milestones.append({"date": m_date, "text": m_text})
+                                        m_url = next(
+                                            (
+                                                str(src["url"])
+                                                for src in (m.get("sources") or [])
+                                                if isinstance(src, dict) and src.get("url")
+                                            ),
+                                            "",
+                                        )
+                                        arc_milestones.append({"date": m_date, "text": m_text, "url": m_url})
                                 break
                     except Exception:
                         arc_milestones = []

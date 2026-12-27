@@ -53,9 +53,13 @@ When you connect your assistant to `https://broadsheet-mcp.cloud.run/mcp/v2`, yo
 On the hosted server (`https://broadsheet-mcp.cloud.run`), story drafts and RSS items sent to `broadsheet_build`, `broadsheet_ingest_markdown`, or `broadsheet_ingest_rss` are tightened by Broadsheet's Managing Editor (`gemini-helium` via the Google Gemini Interactions API) to merge duplicate coverage, remove filler phrasing, and match active Story Arcs:
 
 - **What is sent to Gemini:** The drafted stories or fetched RSS items for the current issue, your configured reading lens, and — for signed-in `/mcp/v2` requests with `broadsheet:read` — up to 15 active Story Arcs from your personal desk (each arc's ID, title, aliases, and short current-state summary) so new coverage can be linked to ongoing threads. Raw emails, Gmail search links, OAuth tokens, and digested-source hashes are never sent.
-- **Zero server-side retention (`store: false`):** Every Gemini API call passes `store: false` so Gemini does not retain the interaction state on its servers.
+- **Zero server-side retention (`store: false`):** Every Managing Editor call passes `store: false` so Gemini does not retain the interaction state on its servers.
 - **Deterministic preservation guardrail:** Broadsheet checks that the edited output introduces zero invented URLs, ungrounded numbers, or distorted magnitudes; if a check fails or the API times out, Broadsheet serves your original draft untouched.
 - **Self-hosting control:** Operators hosting their own server can disable this pass completely with `BROADSHEET_EDITOR_MODE=off` (the code default).
+
+### Go deeper
+
+When you tap **Go deeper** on the hosted server, Broadsheet may send that story's headline and text, excerpts from its public source pages, and earlier steps of its Story Arc to the Google Gemini API, which searches Google for background. Raw emails and Gmail links are never sent.
 
 ### Legacy stateless endpoints (`/mcp` and `/mcp/v1`)
 

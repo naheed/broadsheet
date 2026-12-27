@@ -247,6 +247,7 @@ def build_editorial_contract(
             "Keep 3 to 6 highest-signal stories; skip promos, sponsorship blurbs, and routine product noise.",
             "Write plain, concrete sentences with zero hype filler (never use 'game-changing', 'revolutionize', 'delve', 'seamless', or 'landscape').",
             "Keep `tldr` to 2 crisp factual sentences (<= 45 words); make `why_it_matters` specific to the reader's lens; put ONLY new specifics in `more_details` without repeating `tldr`.",
+            "When you write `go_deeper`, use this order, each part a short paragraph with a bold lead-in: **Background.** (what came before, who is involved, terms to know), **What the original shows.** (main finding, numbers, limits), **What's disputed or new.**, **Read the original.** (link, plus what is worth reading there). Link a source for every claim and leave out any part you can't source.",
             "Include at least one verified deep HTTP(S) source URL per story—the exact newsletter web post ('View in browser' / blog permalink) and/or primary article or paper URL—never a bare domain homepage. For a Gmail newsletter with no public web post, link a Gmail search instead (https://mail.google.com/mail/u/0/#search/<subject-keywords>), never a raw message ID.",
             "If a story continues an active Story Arc from `hot_roster`, set matching `arc` title and `arc_id` plus a 1-sentence `delta`.",
         ],
@@ -741,7 +742,7 @@ _EDITOR_SYSTEM_INSTRUCTION = (
     "   - `tldr`: 1-2 crisp factual sentences (<= 45 words).\n"
     "   - `why_it_matters`: 1-2 concrete sentences tailored specifically to `reader_lens` (no generic filler).\n"
     "   - `more_details`: ONLY genuinely new details, context, or caveats from the input; NEVER repeat the `tldr`. Preserve short paragraphs separated by blank lines and `**Bold lead-ins.**` when present.\n"
-    "   - `pull_quote`, `keep_reading_hint`, `go_deeper_hint`, and `go_deeper`: preserve if present in the draft (tightening fluff); leave empty if absent.\n"
+    "   - `pull_quote`, `keep_reading_hint`, `go_deeper_hint`, and `go_deeper`: preserve if present in the draft (tightening fluff, and keeping the order and bold lead-ins of `go_deeper` parts); leave empty if absent.\n"
     "   - `sources`: copy every verified `url` verbatim and preserve `is_deeper: true` on Go Deeper sources.\n"
     "   - `stats`: up to 3 concise numeric callouts drawn directly from the input.\n"
     "4. STORY ARC CONTINUITY: If a draft story already carries an `arc` or `arc_id`, preserve it (or normalize it "

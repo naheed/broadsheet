@@ -105,6 +105,10 @@ def _short_source_name(label: str, domain: str) -> str:
     return (domain or "").strip()[:34]
 
 
+# Fixed Go deeper lead-ins. They say nothing about the story, so they make poor hints.
+_FIXED_LEAD_INS = {"background", "what the original shows", "what's disputed or new", "read the original"}
+
+
 def _derive_hint_from_html(section_html: str) -> str:
     """Derive a concise preview hint from up to 2-3 short bold micro-paragraph lead-ins."""
     if not section_html:
@@ -117,7 +121,7 @@ def _derive_hint_from_html(section_html: str) -> str:
         if not txt or len(txt) > 38:
             continue
         key = txt.lower()
-        if key in seen:
+        if key in seen or key.replace("\u2019", "'") in _FIXED_LEAD_INS:
             continue
         candidate = " · ".join(items + [txt])
         if len(candidate) > 72:
