@@ -67,6 +67,23 @@ python3 evals/run_eval.py leaderboard
 python3 evals/build_private_corpus.py --labels "label:Newsletters" --days 60 --dry-run
 ```
 
+## Instruction checks
+
+Check whether a model follows the hosted server's instructions. It uses the real server code with an in-memory store and made-up news, and calls the OpenAI API with `OPENAI_API_KEY`.
+
+```bash
+python3 evals/run_eval.py instructions --model gpt-6.2-sol --runs 5 --out evals/results/instructions.json
+```
+
+| Scenario | What must happen |
+| --- | --- |
+| `first_issue` | A new reader gets an issue in the first reply, and it is recorded. |
+| `separate_sources` | An app without Gmail moves only the feeds' place, and doesn't ask to connect Gmail. |
+| `mark_read` | "I've read the first story" keeps that story out of a new chat. |
+| `clean_links` | Stories from cluttered newsletters have clean text and only links from the sources. |
+
+Each scenario runs with the `full` instructions, a `short` version (the first 512 characters), and `none`. The `--out` file has every reply and tool call. Read it before you trust a failure.
+
 ## How the Eval Rubric Evolves (After Saturation)
 
 In December 2026 Round 3 testing, all four tested frontier models (`claude-opus-5-6`, `claude-sonnet-5-6`, `gpt-6.2-sol`, `gemini-4-neon`) reached `20/20` on all five deterministic stages across the synthetic golden scenarios (`87.5–92.5/100` with cross-family LLM judging). Those deterministic checks now serve as regression guards, not hill-climb targets.

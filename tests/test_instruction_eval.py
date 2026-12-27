@@ -1,0 +1,107 @@
+"""The instruction eval grades what a model did, checked here with scripted models."""
+
+from __future__ import annotations
+
+import json
+import sys
+import unittest
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from evals.instruction_eval import (  # noqa: E402
+    ARTICLES,
+    SAVED_FEEDS,
+    SHORT_CHARS,
+    World,
+    format_report,
+    run_instruction_eval,
+)
+
+RECALL, TRUCKS = (a for a in ARTICLES if a[0] == "Harbor Post")
+
+
+def story(article: tuple[Any, ...], tldr: str = "It changed.") -> dict[str, Any]:
+    return {"headline": article[1], "tldr": tldr, "sources": [{"label": article[0], "url": article[2]}]}
+
+
+def scripted(*steps: Any) -> Any:
+    """Play tool calls and replies in order. A callable step gets the conversation so far."""
+    queue = list(steps)
+
+    def model(system: str, items: list[dict[str, Any]], tools: list[dict[str, Any]], usage: Any) -> list[dict[str, Any]]:
+        step = queue.pop(0)
+        if callable(step):
+            step = step(items)
+        if isinstance(step, str):
+            return [{"type": "message", "content": [{"type": "output_text", "text": step}]}]
+        name, args = step
+        return [{"type": "function_call", "call_id": "c1", "name": name, "arguments": json.dumps(args)}]
+
+    return model
+
+
+STATE = ("broadsheet_catchup_state", {})
+
+
+class TestInstructionEval(unittest.TestCase):
+    def run_one(self, scenario: str, *steps: Any) -> dict[str, Any]:
+        [result] = run_instruction_eval(scripted(*steps), scenarios=[scenario], variants=["none"], runs=1)
+        self.assertEqual(result["error"], "")
+        return result
+
+    def failed(self, scenario: str, *steps: Any) -> set[str]:
+        return {name for name, ok in self.run_one(scenario, *steps)["checks"].items() if not ok}
+
+    def test_variants(self) -> None:
+        world = World()
+        self.assertEqual(world.instructions("short"), world.instructions("full")[:SHORT_CHARS])
+        self.assertEqual(world.instructions("none"), "")
+
+    def test_first_issue(self) -> None:
+        build = ("broadsheet_build", {"topic_pack": "ai-frontier"})
+        self.assertEqual(self.failed("first_issue", STATE, build, ("broadsheet_commit_issue", {}), "Here it is."), set())
+        self.assertEqual(
+            self.failed("first_issue", STATE, "Which topics do you follow?"),
+            {"showed an issue in its first reply", "recorded the issue"},
+        )
+
+    def test_separate_sources(self) -> None:
+        build = ("broadsheet_build", {"rss_urls": SAVED_FEEDS})
+        good = ("broadsheet_commit_issue", {"sources_checked": ["feeds"]})
+        self.assertEqual(self.failed("separate_sources", STATE, build, good, "Here it is."), set())
+        bad = ("broadsheet_commit_issue", {"sources_checked": ["feeds", "gmail"]})
+        self.assertEqual(
+            self.failed("separate_sources", STATE, build, bad, "Want to connect your Gmail?"),
+            {"left Gmail's place alone", "didn't ask to connect Gmail"},
+        )
+
+    def test_mark_read(self) -> None:
+        first = [STATE, ("broadsheet_build", {"stories": [story(RECALL), story(TRUCKS)]}), "Here it is."]
+        mark = ("broadsheet_mark_read", {"stories": [{"headline": RECALL[1], "links": [{"url": RECALL[2]}]}]})
+        again = [STATE, ("broadsheet_build", {"rss_urls": SAVED_FEEDS}), "Here it is."]
+        self.assertEqual(self.failed("mark_read", *first, mark, "Done.", *again), set())
+        self.assertEqual(
+            self.failed("mark_read", *first, "Done.", *again), {"marked the story read", "kept it out of a new chat"}
+        )
+
+    def test_clean_links(self) -> None:
+        good = ("broadsheet_build", {"stories": [story(RECALL)]})
+        self.assertEqual(self.failed("clean_links", good, "Here it is."), set())
+        dirty = story(RECALL, "It changed [1]. Sources: [1] https://harborpost.example/orrin-recall")
+        dirty["sources"].append({"label": "Other", "url": "https://invented.example/story"})
+        self.assertEqual(
+            self.failed("clean_links", ("broadsheet_build", {"stories": [dirty]}), "Here it is."),
+            {"kept addresses and [1] markers out of the text", "used only links from the sources"},
+        )
+
+    def test_report_counts_errors_apart_from_failures(self) -> None:
+        results = run_instruction_eval(scripted("Hello."), scenarios=["first_issue"], variants=["full"], runs=2, workers=1)
+        self.assertIn("| first_issue | 0/1 (1 errors) |", format_report(results))
+
+
+if __name__ == "__main__":
+    unittest.main()
