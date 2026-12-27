@@ -24,6 +24,7 @@ from core.memory import (  # noqa: E402
     mark_edition_seen,
     recall_memory,
 )
+from core.profile import load_profile, write_profile_template  # noqa: E402
 
 UID = "reader_0001"
 NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
@@ -145,6 +146,11 @@ class CloudHistoryTests(unittest.TestCase):
         self.commit(3, story("This week"))
         self.assertEqual([h["headline"] for h in self.store.get_catchup_state(UID)["recent_headlines"]], ["This week"])
 
+    def test_recent_headlines_after_a_long_break_and_from_in_brief(self) -> None:
+        self.commit(120, story("Last issue"), in_brief=[{"text_html": "Small note"}])
+        recent = self.store.get_catchup_state(UID)["recent_headlines"]
+        self.assertEqual({h["headline"] for h in recent}, {"Last issue", "Small note"})
+
     def test_turning_history_off_deletes_it_and_a_reset_keeps_it_off(self) -> None:
         self.commit(1, story("Forget me"))
         with self.assertRaises(ValueError):
@@ -228,6 +234,19 @@ class LocalHistoryTests(unittest.TestCase):
         self.assertEqual(len(self.delivered("chip exports", date_to=day(50))), 1)
         self.assertEqual(len(self.delivered("chip exports", as_of_date=day(50))), 1)
         self.assertEqual([h["headline"] for h in get_recent_headlines(self.db)], ["Chip exports resume"])
+
+    def test_recent_headlines_after_a_long_break(self) -> None:
+        self.mark(120, story("Last issue"))
+        self.assertEqual([h["headline"] for h in get_recent_headlines(self.db)], ["Last issue"])
+
+    def test_resetting_the_profile_keeps_history_off(self) -> None:
+        path = Path(self.db).with_name("profile.json")
+        write_profile_template(path, {"story_history": False, "theme": "brief"})
+        write_profile_template(path, {}, merge=False)
+        profile = load_profile(str(path))
+        self.assertEqual((profile["story_history"], profile["theme"]), (False, "editorial"))
+        write_profile_template(path, {"story_history": True}, merge=False)
+        self.assertIs(load_profile(str(path))["story_history"], True)
 
     def test_export_import_and_turning_it_off(self) -> None:
         self.mark(100, story("Old"))

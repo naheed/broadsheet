@@ -2519,7 +2519,7 @@ def get_recent_headlines(memory_path: str | Path | None = None) -> list[dict[str
         if not last:
             return []
         first_day = (_parse_iso(last).date() - dt.timedelta(days=7)).isoformat()
-        return recent_headlines([s for s in store.load_stories() if s["issue_date"] >= first_day and s["detail"] == "full"])
+        return recent_headlines([s for s in store.load_stories() if s["issue_date"] >= first_day])
 
 
 def match_story_arc(

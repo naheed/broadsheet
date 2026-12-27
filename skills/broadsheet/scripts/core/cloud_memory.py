@@ -733,7 +733,7 @@ class FirestoreMemoryStore:
             "priority_sources": list(profile.get("priority_sources") or []),
             "active_arcs": [a["title"] for a in hot_roster],
             "hot_roster": hot_roster,
-            "recent_headlines": self.get_recent_headlines(u, profile, now=now),
+            "recent_headlines": self.get_recent_headlines(u, profile),
         }
 
     # --- Strictly Read-Only Gmail Digested Source Hashing ---
@@ -1188,24 +1188,21 @@ class FirestoreMemoryStore:
                         found[str(s.get("id") or "")] = s
         return list(found.values())
 
-    def get_recent_headlines(
-        self, uid: str, profile: dict[str, Any], *, now: dt.datetime | None = None
-    ) -> list[dict[str, str]]:
+    def get_recent_headlines(self, uid: str, profile: dict[str, Any]) -> list[dict[str, str]]:
         """Headlines from the week up to the reader's last visit, so the next issue can build on them."""
         u = validate_uid(uid)
         last = _parse_utc_dt(str(profile.get("last_seen_at") or ""))
         if last is None or profile.get("story_history") is False:
             return []
-        paths = [
-            f"users/{u}/{HISTORY_FULL}/{(last.date() + dt.timedelta(days=1 - back)).isoformat()}" for back in range(9)
-        ]
-        now_iso = now.isoformat() if now else None
-        stories = [
-            s
-            for doc in self.db.batch_get_docs(paths).values()
-            for s in doc.get("stories") or []
-            if not is_expired(s, now=now_iso)
-        ]
+        first = (last.date() - dt.timedelta(days=7)).isoformat()
+        end = (last.date() + dt.timedelta(days=1)).isoformat()
+        # The short lines cover every delivered story, In Brief items included, and don't expire.
+        stories: list[dict[str, Any]] = []
+        for month in sorted({first[:7], end[:7]}):
+            path, part = f"users/{u}/{HISTORY_LINES}/{month}", 1
+            while (doc := self.db.get_doc(path if part == 1 else f"{path}.{part}")) is not None:
+                stories.extend(s for s in doc.get("stories") or [] if first <= str(s.get("issue_date") or "") <= end)
+                part += 1
         return recent_headlines(stories)
 
     def delete_story_history(self, uid: str) -> dict[str, int]:
