@@ -16,7 +16,7 @@ from typing import Any
 
 from .clean import clean_story_text
 from .sanitize import is_safe_http_url
-from .schema import slugify_arc_id
+from .schema import normalize_access, normalize_source_role, slugify_arc_id
 from .urls import is_unstorable_url, publisher_from_url, unwrap_url
 
 FULL_STORY_DAYS = 90
@@ -52,6 +52,15 @@ def _text(raw: Any, limit: int) -> str:
 def _first_words(text: str, count: int) -> str:
     words = text.split()
     return " ".join(words) if len(words) <= count else " ".join(words[:count]) + "..."
+
+
+def _first_sentences(text: str, count: int) -> str:
+    """Cut to `count` words, at the end of a sentence when there is one."""
+    cut = _first_words(text, count)
+    if cut == text:
+        return text
+    whole = re.match(r"(.*[.!?][\"')\u201d\u2019]?)\s", " ".join(text.split()[: count + 1]))
+    return whole.group(1) if whole and len(whole.group(1).split()) >= 5 else cut
 
 
 def _parse_time(raw: Any) -> dt.datetime | None:
@@ -101,7 +110,14 @@ def _links(raw: Any) -> list[dict[str, str]]:
         ):
             continue
         seen.add(url)
-        out.append({"label": _text(item.get("label"), 140) or publisher_from_url(url), "url": url})
+        link = {"label": _text(item.get("label"), 140) or publisher_from_url(url), "url": url}
+        for field, value in (
+            ("role", normalize_source_role(item.get("role"))),
+            ("access", normalize_access(item.get("access"))),
+        ):
+            if value:
+                link[field] = value
+        out.append(link)
         if len(out) >= MAX_LINKS:
             break
     return out
@@ -148,15 +164,18 @@ def clean_story(raw: Any, *, issue_date: Any = "", delivered_at: Any = "") -> di
 
 def short_line(story: dict[str, Any]) -> dict[str, Any]:
     """Cut a story down to the line that outlives its full record."""
-    return {
+    line = {
         "id": story["id"],
         "detail": "line",
         "issue_date": story["issue_date"],
         "headline": story["headline"],
-        "tldr": _first_words(str(story.get("tldr") or ""), LINE_WORDS),
+        "tldr": _first_sentences(str(story.get("tldr") or ""), LINE_WORDS),
         "sources": list(story.get("sources") or [])[:LINE_LINKS],
         "arc_id": str(story.get("arc_id") or ""),
     }
+    if story.get("issues"):
+        line["issues"] = list(story["issues"])
+    return line
 
 
 def stories_from_bundle(bundle: dict[str, Any] | None, *, delivered_at: str) -> list[dict[str, Any]]:

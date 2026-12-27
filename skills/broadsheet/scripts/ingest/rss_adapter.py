@@ -437,6 +437,7 @@ def ingest_rss(
                 "stats": [],
                 "pull_quote": "",
                 "read_minutes": estimate_read_minutes(f"{title} {summary} {extra_body}"),
+                "published": it["published"].date().isoformat() if it["published"] else "",
             }
         )
 

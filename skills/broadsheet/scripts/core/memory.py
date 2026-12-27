@@ -37,6 +37,7 @@ from .history import (
 )
 from .repeats import article_urls, drop_stories
 from .sanitize import is_safe_http_url
+from .schema import normalize_access
 from .urls import article_hash, article_hashes, is_unstorable_url, publisher_from_url, unwrap_url
 
 MEMORY_SCHEMA_VERSION = "2.0"
@@ -272,12 +273,15 @@ def _clean_source(raw: dict[str, Any]) -> dict[str, str] | None:
     label = _strip_html(str(raw.get("label") or ""))[:140]
     domain = _strip_html(str(raw.get("domain") or "")) or publisher_from_url(url)
     role = _strip_html(str(raw.get("role") or ""))[:24]
-    return {
+    source = {
         "label": label or domain,
         "url": url,
         "domain": domain,
         "role": role,
     }
+    if access := normalize_access(raw.get("access")):
+        source["access"] = access
+    return source
 
 
 def _clean_sources(entries: list[dict[str, Any]] | None) -> list[dict[str, str]]:

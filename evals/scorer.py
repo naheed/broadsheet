@@ -27,9 +27,8 @@ from core.metrics import (  # noqa: E402
     text_overlap_ratio,
     unescape_md,
 )
-from core.schema import validate_bundle  # noqa: E402
+from core.schema import KNOWN_ROLES, validate_bundle  # noqa: E402
 from ingest.markdown_adapter import (  # noqa: E402
-    KNOWN_ROLES,
     ingest_markdown,
     parse_by_the_numbers,
 )

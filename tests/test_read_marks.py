@@ -16,6 +16,8 @@ sys.path.insert(0, str(SCRIPTS))
 from core import memory  # noqa: E402
 from core.clean import clean_prose  # noqa: E402
 from core.cloud_memory import FirestoreMemoryStore, InMemoryFirestoreClient  # noqa: E402
+from core.history import short_line  # noqa: E402
+from core.sanitize import sanitize_bundle_for_render  # noqa: E402
 from core.urls import article_hash, article_hashes, article_key  # noqa: E402
 from mcp_server import BroadsheetMCPServer  # noqa: E402
 
@@ -249,6 +251,94 @@ class TestWarnings(ToolCase):
         self.assertEqual(res["stories_recorded"], 2)
         self.assertEqual(len(res["warnings"]), 1)
         self.assertIn("story 2,", res["warnings"][0])
+
+    def commit(self, *stories: dict[str, Any], **extra: Any) -> dict[str, Any]:
+        built = self.call("broadsheet_build", {"stories": list(stories)})
+        return self.call("broadsheet_commit_issue", {"bundle": built["bundle"], "sources_checked": ["feeds"], **extra})
+
+    def headlines(self) -> set[str]:
+        return {s["headline"] for s in self.call("broadsheet_recall", {"kind": "delivered"})["delivered_stories"]}
+
+    def test_a_corrected_issue_leaves_only_its_own_stories(self) -> None:
+        arc = {"arc": "Grid buildout", "delta": "A deal was signed."}
+        first = self.commit(story("Chips", CHIPS), story("Grid", GRID, **arc))
+        place = self.call("broadsheet_catchup_state", {})["source_windows"]["feeds"]["last_checked_at"]
+        fixed = self.commit(story("Chip prices", CHIPS), replaces=first["saved_issue_id"])
+
+        self.assertEqual(self.headlines(), {"Chip prices"})
+        self.assertEqual(fixed["stories_removed"], 2)
+        self.assertEqual(self.db.list_docs(f"users/{UID}/story_arcs"), [])
+        seen = {d["canonical_url"] for _, d in self.db.list_docs(f"users/{UID}/seen_urls")}
+        self.assertEqual(seen, {CHIPS})
+        after = self.call("broadsheet_catchup_state", {})
+        self.assertEqual(after["source_windows"]["feeds"]["last_checked_at"], place)
+        self.assertEqual([h["headline"] for h in after["recent_headlines"]], ["Chip prices"])
+
+    def test_a_correction_keeps_what_another_issue_or_the_reader_holds(self) -> None:
+        arc = {"arc": "Grid buildout", "delta": "A deal was signed."}
+        muse = self.commit(story("Chips", CHIPS), story("Grid", GRID, **arc))
+        self.commit(story("Chips", CHIPS), story("Rates", "https://example.net/rates"))
+        self.call("broadsheet_save_dispatch", {"story": story("Grid", GRID, **arc)})
+        self.commit(story("Water", "https://example.net/water"), replaces=muse["saved_issue_id"])
+
+        self.assertEqual(self.headlines(), {"Chips", "Rates", "Water"})
+        arcs = [d for _, d in self.db.list_docs(f"users/{UID}/story_arcs")]
+        self.assertEqual([m["headline"] for a in arcs for m in a["milestones"]], ["Grid"])
+
+    def test_a_correction_updates_a_story_arc_step(self) -> None:
+        first = self.commit(story("Grid", GRID, arc="Grid buildout", delta="Wrong."))
+        self.commit(story("Grid", GRID, arc="Grid buildout", delta="Right."), replaces=first["saved_issue_id"])
+        arcs = [d for _, d in self.db.list_docs(f"users/{UID}/story_arcs")]
+        self.assertEqual([m["delta"] for a in arcs for m in a["milestones"]], ["Right."])
+
+    def test_an_unknown_issue_id_adds_the_issue_with_a_warning(self) -> None:
+        self.commit(story("Chips", CHIPS))
+        res = self.commit(story("Grid", GRID), replaces="issue-0000")
+        self.assertEqual(self.headlines(), {"Chips", "Grid"})
+        self.assertIn("No saved issue has the ID", res["warnings"][0])
+
+    def test_old_and_incomplete_stories_are_named_but_saved(self) -> None:
+        today = dt.datetime.now(dt.timezone.utc).date()
+        self.commit(story("Rates", "https://example.net/rates"))
+        stories = [
+            story("Chips", CHIPS, more_details="Memory costs.", published=today.isoformat()),
+            story("Grid", "https://example.org/", more_details="A vote.", published=(today - dt.timedelta(days=60)).isoformat()),
+        ]
+        built = self.call("broadsheet_build", {"stories": stories})
+        res = self.call("broadsheet_commit_issue", {"bundle": built["bundle"], "sources_checked": ["feeds"]})
+        self.assertEqual(res["stories_recorded"], 2)
+        for warnings in (built["editorial_quality"]["warnings"], res["warnings"]):
+            self.assertTrue(any("Story 2 was published before" in w for w in warnings), warnings)
+            self.assertTrue(any("bare homepage is linked in story 2." in w for w in warnings), warnings)
+
+    def test_source_labels_and_access_are_kept(self) -> None:
+        sources = [
+            {"label": "Post", "url": CHIPS, "role": "primary", "access": "paid"},
+            {"label": "Talk", "url": GRID, "role": "Rumor", "access": "maybe"},
+        ]
+        self.commit({"headline": "Chips", "tldr": "Costs rose.", "sources": sources})
+        expected = [
+            {"label": "Post", "url": CHIPS, "role": "Primary", "access": "paid"},
+            {"label": "Talk", "url": GRID},
+        ]
+        month = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m")
+        self.assertEqual(self.store.export_history_month(UID, month)["delivered_stories"][0]["sources"], expected)
+        other = FirestoreMemoryStore(InMemoryFirestoreClient())
+        other.import_snapshot(UID, {"schema_version": "2.0", **self.store.export_history_month(UID, month)})
+        kept = other.recall(UID, "", kind="delivered")["delivered_stories"]
+        self.assertEqual(kept[0]["sources"], expected)
+
+    def test_story_numbers_are_unique_when_rendered(self) -> None:
+        built = self.call("broadsheet_build", {"stories": [story("Chips", CHIPS), story("Grid", GRID)]})["bundle"]
+        for st in built["editions"][0]["stories"]:
+            st["number"] = 1
+        safe = sanitize_bundle_for_render(built)
+        self.assertEqual([st["number"] for st in safe["editions"][0]["stories"]], [1, 2])
+
+    def test_short_line_ends_at_a_sentence(self) -> None:
+        text = "The board approved the plan on Friday. " + "It then listed many more details about the plan " * 5
+        line = short_line({"id": "x", "issue_date": "2026-12-26", "headline": "h", "tldr": text})
+        self.assertEqual(line["tldr"], "The board approved the plan on Friday.")
 
     def test_feed_fields_say_which_substack_address_to_use(self) -> None:
         res, _ = self.server.handle_message(
