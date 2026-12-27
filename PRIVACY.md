@@ -71,7 +71,7 @@ Someone who hosts their own copy can turn on `--stateful-sessions`. That option 
 Two log streams are recorded on Google Cloud Run for uptime, rate limiting, and quality monitoring:
 
 - **Cloud Run platform request logs (`run.googleapis.com/requests`):** Generated automatically by Google Cloud Run for every HTTP request. Each entry records the timestamp, HTTP method, request path, status code, caller IP address (`remoteIp`), user agent (`userAgent`), and latency. Request bodies, newsletter text, and OAuth Bearer tokens are not logged.
-- **Broadsheet application logs (`run.googleapis.com/stderr`):** Record only the HTTP method, path, and status line, plus anonymized numeric quality scorecards (`[broadsheet-editor-eval]` — quality score before/after, story counts, latency, and guardrail pass/fail, with zero story text, URLs, or personal identifiers).
+- **Broadsheet application logs (`run.googleapis.com/stderr`):** Record only the HTTP method, path, and status line, the host name of a refused app's redirect address, plus anonymized numeric quality scorecards (`[broadsheet-editor-eval]` — quality score before/after, story counts, latency, and guardrail pass/fail, with zero story text, URLs, or personal identifiers).
 - **Retention:** Both log streams are stored in Google Cloud Logging's `_Default` bucket and are automatically deleted after **30 days**.
 
 ## What Broadsheet accesses

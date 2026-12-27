@@ -58,6 +58,7 @@ DEFAULT_ALLOWED_REDIRECT_HOSTS = frozenset(
         "oauth-redirect-sandbox.googleusercontent.com",
         "gemini.google.com",
         "developers.google.com",
+        "agent.meta.ai",
         "localhost",
         "127.0.0.1",
     }
@@ -66,6 +67,7 @@ DEFAULT_ALLOWED_REDIRECT_HOSTS = frozenset(
 _PKCE_CHALLENGE_RE = re.compile(r"^[A-Za-z0-9_-]{43,128}$")
 _PKCE_VERIFIER_RE = re.compile(r"^[A-Za-z0-9._~-]{43,128}$")
 _CLIENT_ID_RE = re.compile(r"^bs_client_[a-f0-9]{16,40}$")
+_LOGGABLE_HOST_RE = re.compile(r"^[a-z0-9.-]{1,253}$")
 
 
 def _utc_now() -> dt.datetime:
@@ -147,11 +149,15 @@ def verify_firebase_id_token_via_rest(id_token: str, *, api_key: str, timeout: f
 class OAuthError(Exception):
     """Structured OAuth 2.1 error response."""
 
-    def __init__(self, error: str, description: str, *, status: int = 400) -> None:
+    def __init__(self, error: str, description: str, *, status: int = 400, refused_host: str = "") -> None:
         super().__init__(description)
         self.error = error
         self.description = description
         self.status = status
+        # Set only when a redirect host is not on the allowlist. Safe to log: anything unusual becomes "invalid".
+        self.refused_host = (
+            (refused_host if _LOGGABLE_HOST_RE.fullmatch(refused_host) else "invalid") if refused_host else ""
+        )
 
     def to_dict(self) -> dict[str, str]:
         return {"error": self.error, "error_description": self.description}
@@ -238,7 +244,10 @@ class BroadsheetOAuthServer:
         raw = str(uri or "").strip()
         if not raw or len(raw) > 512 or "*" in raw:
             raise OAuthError("invalid_redirect_uri", "Redirect URI is missing, too long, or contains wildcards.")
-        parsed = urllib.parse.urlsplit(raw)
+        try:
+            parsed = urllib.parse.urlsplit(raw)
+        except ValueError as exc:
+            raise OAuthError("invalid_redirect_uri", "Redirect URI is malformed.") from exc
         if parsed.fragment or parsed.username or parsed.password:
             raise OAuthError("invalid_redirect_uri", "Redirect URI must not include fragments or credentials.")
         host = (parsed.hostname or "").lower()
@@ -253,6 +262,7 @@ class BroadsheetOAuthServer:
             raise OAuthError(
                 "invalid_redirect_uri",
                 f"Redirect host '{host}' is not on Broadsheet's allowed OAuth client list.",
+                refused_host=host or "invalid",
             )
         return raw
 

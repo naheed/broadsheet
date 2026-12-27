@@ -3396,6 +3396,8 @@ def build_http_server(
                         )
                         return
                     except OAuthError as exc:
+                        if exc.refused_host:
+                            self.log_message("[broadsheet-oauth] refused redirect host: %s", exc.refused_host)
                         self._send_json(exc.status, exc.to_dict(), extra_headers=oauth_cors_headers)
                         return
                     except FirestoreError:

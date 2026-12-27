@@ -17,6 +17,7 @@ Covers:
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -30,6 +31,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "skills" / "broadsheet" / "scripts"
@@ -153,6 +155,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         redirect_uri: str = "https://claude.ai/api/mcp/auth_callback",
         client_name: str = "Claude Test Client",
         scope: str = "broadsheet:read broadsheet:write",
+        resource: str = "",
     ) -> dict[str, Any]:
         status, _hdrs, raw = self._http(
             "POST",
@@ -178,6 +181,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
                 "code_challenge_method": "S256",
                 "state": state_val,
                 "scope": scope,
+                **({"resource": resource} if resource else {}),
             }
         )
         status, hdrs, html_body = self._http("GET", f"/oauth/authorize?{qs}")
@@ -288,6 +292,10 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
             {"redirect_uris": ["https://evil.example/callback"]},
             {"redirect_uris": ["https://claude.ai/cb#frag"]},
             {"redirect_uris": ["https://claude.ai/cb"], "token_endpoint_auth_method": "client_secret_basic"},
+            {"redirect_uris": ["http://agent.meta.ai/api/hatch/oauth/callback"]},
+            {"redirect_uris": ["https://meta.ai/api/hatch/oauth/callback"]},
+            {"redirect_uris": ["https://agent.meta.ai.evil.example/api/hatch/oauth/callback"]},
+            {"redirect_uris": ["https://[broken/callback"]},
         ]
         for payload in bad_cases:
             st, _hdrs, raw = self._http("POST", "/oauth/register", json_body=payload)
@@ -297,11 +305,43 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
             "https://claude.ai/api/mcp/auth_callback",
             "https://chatgpt.com/connector_platform_oauth_redirect",
             "https://oauth-redirect.googleusercontent.com/r/broadsheet",
+            "https://agent.meta.ai/api/hatch/oauth/callback",
             "http://localhost:8999/callback",
         ]
         for uri in good_uris:
             st, _hdrs, raw = self._http("POST", "/oauth/register", json_body={"redirect_uris": [uri]})
             self.assertEqual(st, 201, f"Expected 201 for {uri}, got {st}: {raw}")
+
+    def test_muse_sign_in_reaches_v2_tools(self) -> None:
+        tokens = self._register_and_authorize(
+            fb_token="fb-token-alice",
+            redirect_uri="https://agent.meta.ai/api/hatch/oauth/callback",
+            client_name="Muse",
+            resource=self.oauth.resource_url,
+        )
+        st, _hdrs, body = self._mcp_call("/mcp/v2", "tools/list", {}, bearer=tokens["access_token"])
+        self.assertEqual(st, 200)
+        self.assertIn("broadsheet_catchup_state", [t["name"] for t in body["result"]["tools"]])
+
+    def test_refused_registration_logs_only_the_redirect_host(self) -> None:
+        cases = [
+            ("https://new-assistant.example/private-path?user=alice", "new-assistant.example"),
+            ("https://bad_host\u202e.example/callback", "invalid"),
+        ]
+        for uri, logged_host in cases:
+            with self.subTest(uri=uri), patch("sys.stderr", new_callable=io.StringIO) as err:
+                st, _hdrs, _raw = self._http(
+                    "POST", "/oauth/register", json_body={"client_name": "Secret Name", "redirect_uris": [uri]}
+                )
+                log = err.getvalue()
+            self.assertEqual(st, 400)
+            self.assertIn(f"[broadsheet-oauth] refused redirect host: {logged_host}\n", log)
+            for private in ("private-path", "alice", "Secret Name"):
+                self.assertNotIn(private, log)
+
+        with patch("sys.stderr", new_callable=io.StringIO) as err:
+            self._http("POST", "/oauth/register", json_body={"redirect_uris": ["https://claude.ai/callback"]})
+            self.assertNotIn("refused redirect host", err.getvalue())
 
     def test_oauth_pkce_hash_only_storage_code_replay_and_tx_tamper(self) -> None:
         # Tampered tx rejected
