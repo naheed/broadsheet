@@ -46,7 +46,12 @@ SKILL_ROOT = SCRIPTS_DIR.parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from core.cloud_memory import FirestoreError, FirestoreMemoryStore, RestFirestoreClient  # noqa: E402
+from core.cloud_memory import (  # noqa: E402
+    TRACKED_SOURCES,
+    FirestoreError,
+    FirestoreMemoryStore,
+    RestFirestoreClient,
+)
 from core.editor import (  # noqa: E402
     build_editorial_contract,
     ingest_stories,
@@ -116,7 +121,8 @@ SERVER_INSTRUCTIONS = (
 FIRST_ISSUE_GUIDE = (
     "This reader is new. Unless they asked for guided setup, deliver an issue before you ask any setup question. "
     "Use the first source you have, and try the next one if it has nothing usable: "
-    "(1) text, links, or feeds that the reader gave; (2) their connected Gmail, read-only, for the last 48 hours; "
+    "(1) text, links, or feeds that the reader gave; (2) their Gmail, read-only, for the last 48 hours, but only if "
+    "it is already connected in this app; "
     "(3) the starter topic pack closest to what they told you, or 'ai-frontier' if you can't tell, with "
     "broadsheet_build(topic_pack=...). Tell the reader which source you used. Commit the issue, then end with one "
     "short offer: write 'Why it matters' for their role, choose their sources, or schedule a morning issue. If you "
@@ -139,10 +145,15 @@ SERVER_V2_INSTRUCTIONS = (
     "watch, confirm their role for 'Why It Matters', save via broadsheet_profile(action='set'), build their "
     "first issue, and commit it with broadsheet_commit_issue. "
     "[CATCH-UP LOOP] (1) Call broadsheet_catchup_state first to get the reader's profile, priority sources, "
-    "catch-up window (issue_style, days, gmail_query), active Story Arc hot_roster, recent_headlines (what the last "
+    "catch-up window (issue_style, days, gmail_query), source_windows, rss_feeds, active Story Arc hot_roster, recent_headlines (what the last "
     "issues covered, so say what changed instead of repeating it), and editorial_contract. "
+    "The reader may use Broadsheet from several apps with different sources, so source_windows gives each source "
+    "its own window since any app last checked it. If one is much longer than the others, follow its issue_style "
+    "for that source. "
     "(2) Gather matching emails (strictly read-only — never modify Gmail labels or read status) or RSS feeds, "
-    "then pass candidate message IDs to broadsheet_filter_digested so already-covered emails are skipped. "
+    "each for its own window. If Gmail isn't connected in this app, use the reader's feeds, links, or a starter "
+    "topic pack. Don't ask them to connect Gmail, and don't call the missing inbox a quiet period. "
+    "Then pass candidate message IDs to broadsheet_filter_digested so already-covered emails are skipped. "
     "(3) Synthesize 3–6 merged, fluff-free stories following editorial_contract (highlighting where sources "
     "differ and tagging continuing stories with matching `arc` / `arc_id` from hot_roster) and display the "
     "issue with broadsheet_build (preferring typed `stories` JSON or `markdown`). "
@@ -150,6 +161,8 @@ SERVER_V2_INSTRUCTIONS = (
     "what the original shows, what's disputed or new, then what to read in it. Leave out any part you can't source. "
     "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
     "(passing bundle and/or source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
+    "Set sources_checked to the sources you searched for their whole window. Leave out any source that "
+    "isn't connected or whose search failed, so that another app can still catch up on it. "
     "(5) Use broadsheet_save_dispatch, broadsheet_recall, broadsheet_import_snapshot, and broadsheet_delete_my_data "
     "to save stories, search past issues and saved stories, migrate local memory.db snapshots, or clear all cloud data."
 )
@@ -1330,7 +1343,8 @@ class BroadsheetMCPServer:
                     {
                         "name": "broadsheet_catchup_state",
                         "description": (
-                            "Read the signed-in reader's catch-up window since last visit (48h on first run), "
+                            "Read the signed-in reader's catch-up window since last visit (48h on first run), a window for "
+                            "each source since any app last checked it (source_windows), "
                             "reading profile defaults, priority sources, active Story Arc hot roster, and recent_headlines from "
                             "the last issues. For a new reader, also returns "
                             "`first_issue`: how to deliver their first issue before any setup questions."
@@ -1428,6 +1442,15 @@ class BroadsheetMCPServer:
                                     "default": True,
                                     "description": "Advance last_seen_at to now (default: true).",
                                 },
+                                "sources_checked": {
+                                    "type": "array",
+                                    "items": {"type": "string", "enum": list(TRACKED_SOURCES)},
+                                    "description": (
+                                        "Sources you searched for their whole window, even if nothing was new. "
+                                        "'feeds' means the reader's saved feeds. Leave out a source that isn't connected in "
+                                        "this app or whose search failed. Pass [] if you only used links or pasted text."
+                                    ),
+                                },
                             },
                             "additionalProperties": False,
                         },
@@ -1435,6 +1458,7 @@ class BroadsheetMCPServer:
                             "type": "object",
                             "properties": {
                                 "last_seen_at": {"type": "string"},
+                                "sources_checked": {"type": "array", "items": {"type": "string"}},
                                 "urls_recorded": {"type": "integer"},
                                 "digested_sources_added": {"type": "integer"},
                                 "arcs_updated": {"type": "array", "items": {"type": "string"}},
@@ -1627,6 +1651,7 @@ class BroadsheetMCPServer:
                         "description": (
                             "Read or update the signed-in reader's Broadsheet desk preferences (publication title, "
                             "reader lens, reading mode, Gmail query string, priority sources, RSS feeds). "
+                            "To add or drop some feeds or priority sources, use the add_ and remove_ fields. "
                             "Never stores credentials or email bodies."
                         ),
                         "annotations": {
@@ -1649,8 +1674,20 @@ class BroadsheetMCPServer:
                                         "subtitle": {"type": "string"},
                                         "reader_lens": {"type": "string"},
                                         "theme": {"type": "string", "enum": theme_ids},
-                                        "rss_feeds": {"type": "array", "items": {"type": "string"}},
-                                        "priority_sources": {"type": "array", "items": {"type": "string"}},
+                                        "rss_feeds": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                            "description": "Replaces the whole list, including feeds saved from other apps.",
+                                        },
+                                        "add_rss_feeds": {"type": "array", "items": {"type": "string"}},
+                                        "remove_rss_feeds": {"type": "array", "items": {"type": "string"}},
+                                        "priority_sources": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                            "description": "Replaces the whole list, including sources saved from other apps.",
+                                        },
+                                        "add_priority_sources": {"type": "array", "items": {"type": "string"}},
+                                        "remove_priority_sources": {"type": "array", "items": {"type": "string"}},
                                         "gmail_query": {"type": "string"},
                                         "gemini_share_url": {"type": "string"},
                                         "issue_count": {"type": "integer", "minimum": 1, "maximum": 20},
@@ -2479,12 +2516,16 @@ class BroadsheetMCPServer:
                 if clean_bundle is None and not source_ids and not advance_window:
                     raise ValueError("Provide 'bundle', 'source_ids', or advance_window=true.")
                 source_kind = str(args.get("source_kind") or "gmail")
+                sources_checked = args.get("sources_checked")
+                if sources_checked is not None and not isinstance(sources_checked, list):
+                    raise ValueError("'sources_checked' must be a list of source names.")
                 return self.cloud_memory.commit_issue(
                     auth_uid,
                     clean_bundle,
                     source_ids=source_ids,
                     source_kind=source_kind,
                     advance_window=advance_window,
+                    sources_checked=sources_checked,
                 )
 
             if name == "broadsheet_save_dispatch":
@@ -2851,16 +2892,19 @@ class BroadsheetMCPServer:
                 f"Run today's Broadsheet catch-up using the '{theme}' reading mode and '{lens}' perspective.\n\n"
                 "Continuity workflow (/mcp/v2):\n"
                 "1. Call broadsheet_catchup_state to fetch the reader's profile, catch-up window, gmail_query, "
-                "priority sources, and active Story Arc hot_roster. If it returns `first_issue`, follow that guidance.\n"
+                "source_windows, priority sources, and active Story Arc hot_roster. If it returns `first_issue`, follow "
+                "that guidance.\n"
                 "2. Gather matching newsletters from Gmail (strictly read-only — never alter labels or read status) "
-                "or the reader's public RSS feeds, then call broadsheet_filter_digested with candidate message IDs.\n"
+                "or the reader's public RSS feeds, each for its own window in source_windows. If Gmail isn't connected in "
+                "this app, use the feeds and don't ask for Gmail. Call broadsheet_filter_digested with candidate message IDs.\n"
                 "3. Synthesize 3-6 distinct stories with plain headlines, merging overlapping coverage and noting where "
                 "writers differ. Tag continuing stories with matching '**Arc**: <Title>' from hot_roster. Do not repeat "
                 "points across TL;DR, Why It Matters, By the Numbers, and More Details. Attach clean original source URLs "
                 "tagged Primary, Paper, Reporting, or Analysis.\n"
                 "4. Render the issue with broadsheet_build (or broadsheet_render) in the MCP Apps viewer.\n"
                 "5. Immediately call broadsheet_commit_issue with the delivered bundle and digested source_ids "
-                "(or source_ids + advance_window=true on a quiet window) so tomorrow's issue picks up cleanly."
+                "(or source_ids + advance_window=true on a quiet window) so tomorrow's issue picks up cleanly. Set "
+                "sources_checked to the sources you searched, and leave out any that isn't connected or that failed."
             )
         else:
             instructions = (

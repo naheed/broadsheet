@@ -64,8 +64,8 @@ Once the reader confirms, save their preferences and deliver their first real is
    - Collect Gmail message/thread IDs returned by the read-only Gmail search.
    - Call `broadsheet_filter_digested(source_ids=[...])` to skip emails already digested on this reader's cloud desk.
    - Read bodies only for `new` IDs, merge repeats, check 3–5 original links, match against `hot_roster` from `broadsheet_catchup_window`, and call `broadsheet_build(digest_markdown=..., theme="editorial")`.
-   - Call `broadsheet_commit_issue(bundle=issue_bundle, source_ids=[...])` to atomically record URL hashes, Story Arc updates, `last_seen_at`, and one-way hashes of processed Gmail IDs.
-   - *(On a quiet window with only promos or repeats and no issue to render, call `broadsheet_commit_issue(source_ids=[...], advance_window=true)` without `bundle` so scanned IDs are recorded and the window advances cleanly.)*
+   - Call `broadsheet_commit_issue(bundle=issue_bundle, source_ids=[...], sources_checked=["gmail"])` to atomically record URL hashes, Story Arc updates, `last_seen_at`, and one-way hashes of processed Gmail IDs.
+   - *(On a quiet window with only promos or repeats and no issue to render, call `broadsheet_commit_issue(source_ids=[...], sources_checked=["gmail"], advance_window=true)` without `bundle` so scanned IDs are recorded and the window advances cleanly.)*
 
 ### Option B — Local Plugin / CLI (`~/.config/broadsheet/memory.db`, Antigravity / Claude Code / Codex / Cursor)
 

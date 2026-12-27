@@ -6,7 +6,7 @@ rules_version = '2';
 //    - Owner: Firebase Auth user whose UID equals {userId}.
 //    - Fields: uid, publication, subtitle, reader_lens, theme, gmail_query,
 //              priority_sources, rss_feeds, gemini_share_url, issue_count, story_history,
-//              last_seen_at, created_at, updated_at.
+//              last_seen_at, source_checks (last check per source), created_at, updated_at.
 //
 // 2. users/{userId}/digested_sources/{sourceHash}
 //    - Owner: {userId}. Stores 16-char SHA-256 hashes of digested source IDs (never raw IDs).
@@ -94,6 +94,7 @@ service cloud.firestore {
           'issue_count',
           'story_history',
           'last_seen_at',
+          'source_checks',
           'created_at',
           'updated_at'
         ])
@@ -110,6 +111,11 @@ service cloud.firestore {
         && data.issue_count is int && data.issue_count >= 1 && data.issue_count <= 20
         && data.story_history is bool
         && (data.last_seen_at == '' || isIsoLikeTimestamp(data.last_seen_at))
+        && data.source_checks is map
+        && data.source_checks.keys().hasOnly(['gmail', 'outlook', 'feeds'])
+        && isIsoLikeTimestamp(data.source_checks.get('gmail', data.created_at))
+        && isIsoLikeTimestamp(data.source_checks.get('outlook', data.created_at))
+        && isIsoLikeTimestamp(data.source_checks.get('feeds', data.created_at))
         && isIsoLikeTimestamp(data.created_at)
         && isIsoLikeTimestamp(data.updated_at);
     }

@@ -16,9 +16,11 @@ Strict privacy invariant (identical to local `core/memory.py`):
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import hashlib
 import html as html_lib
 import json
+import random
 import re
 import threading
 import time
@@ -26,7 +28,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from typing import Any
+from typing import Any, Callable
 
 from .history import (
     HISTORY_KINDS,
@@ -49,6 +51,12 @@ from .schema import slugify_arc_id
 from .urls import is_private_webmail_url, publisher_from_url, unwrap_url
 
 SEEN_TTL_DAYS = 180
+MAX_RSS_FEEDS = 30
+MAX_PRIORITY_SOURCES = 30
+MAX_WRITE_ATTEMPTS = 8
+# Sources that each keep their own place, because a reader's apps don't all have the same ones.
+TRACKED_SOURCES = ("gmail", "outlook", "feeds")
+_SOURCE_NAMES = {"rss": "feeds", "atom": "feeds", "feed": "feeds"}
 _UID_RE = re.compile(r"^[A-Za-z0-9_-]{4,128}$")
 _DOC_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -124,6 +132,43 @@ def _ts_min(a: str, b: str) -> str:
     if not b:
         return a
     return a if _ts_cmp(a, b) <= 0 else b
+
+
+def _retry_conflicts(method: Callable[..., Any]) -> Callable[..., Any]:
+    """Run a read-then-write method again when another app changed the document in between."""
+
+    @functools.wraps(method)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        for attempt in range(MAX_WRITE_ATTEMPTS):
+            try:
+                return method(*args, **kwargs)
+            except (PreconditionFailedError, DocumentAlreadyExistsError):
+                if attempt == MAX_WRITE_ATTEMPTS - 1:
+                    raise
+                time.sleep(random.uniform(0.02, 0.05 * (attempt + 1)))
+
+    return wrapper
+
+
+def tracked_sources(names: Any) -> set[str]:
+    """Return the sources in `names` that keep their own place. Other names are ignored."""
+    found = (str(n or "").strip().lower() for n in (names or []))
+    return {_SOURCE_NAMES.get(n, n) for n in found} & set(TRACKED_SOURCES)
+
+
+def _source_checks(doc: dict[str, Any] | None) -> dict[str, str]:
+    """Return when each source was last checked, for a stored profile document."""
+    doc = doc or {}
+    if isinstance(doc.get("source_checks"), dict):
+        return {k: str(v) for k, v in doc["source_checks"].items() if k in TRACKED_SOURCES and v}
+    # Profiles saved before sources were tracked have one time for everything.
+    last = str(doc.get("last_seen_at") or "")
+    return {k: last for k in TRACKED_SOURCES} if last else {}
+
+
+def _feed_key(url: str) -> str:
+    parts = urllib.parse.urlsplit(unwrap_url(str(url or "")))
+    return parts._replace(scheme=parts.scheme.lower(), netloc=parts.netloc.lower()).geturl().rstrip("/")
 
 
 def _strip_html(raw: str) -> str:
@@ -562,9 +607,20 @@ class FirestoreMemoryStore:
             "story_history",
         }
     )
+    # These change one entry, so an app can't drop what another app added.
+    LIST_CHANGE_FIELDS = frozenset(
+        {"add_rss_feeds", "remove_rss_feeds", "add_priority_sources", "remove_priority_sources"}
+    )
 
     def __init__(self, db: RestFirestoreClient | InMemoryFirestoreClient) -> None:
         self.db = db
+
+    def _write_if_unchanged(self, path: str, data: dict[str, Any], *, version: str) -> None:
+        """Save a document only if it is still the one read as `version` (empty if it didn't exist)."""
+        if version:
+            self.db.update_doc_if_unmodified(path, data, update_time=version)
+        else:
+            self.db.create_doc(path, data)
 
     @staticmethod
     def _clean_sources(links: list[dict[str, Any]] | None) -> list[dict[str, str]]:
@@ -593,7 +649,10 @@ class FirestoreMemoryStore:
 
     def get_profile(self, uid: str) -> tuple[dict[str, Any], bool]:
         u = validate_uid(uid)
-        doc = self.db.get_doc(f"users/{u}")
+        return self._profile_from_doc(self.db.get_doc(f"users/{u}"))
+
+    @staticmethod
+    def _profile_from_doc(doc: dict[str, Any] | None) -> tuple[dict[str, Any], bool]:
         merged = dict(DEFAULT_PROFILE)
         if not doc:
             return merged, False
@@ -602,6 +661,37 @@ class FirestoreMemoryStore:
                 merged[key] = doc[key]
         return merged, True
 
+    @staticmethod
+    def _apply_list_changes(base: dict[str, Any], updates: dict[str, Any]) -> None:
+        """Add or remove single feeds and priority sources in `base`."""
+        for field, limit in (("rss_feeds", MAX_RSS_FEEDS), ("priority_sources", MAX_PRIORITY_SOURCES)):
+            add, remove = updates.get(f"add_{field}"), updates.get(f"remove_{field}")
+            if add is None and remove is None:
+                continue
+            if updates.get(field) is not None:
+                raise ValueError(f"Use '{field}' to replace the list, or add and remove entries, but not both.")
+            for name, val in ((f"add_{field}", add), (f"remove_{field}", remove)):
+                if val is not None and not isinstance(val, list):
+                    raise ValueError(f"'{name}' must be a list.")
+            if field == "rss_feeds":
+                key: Callable[[str], str] = _feed_key
+                added = [unwrap_url(str(x)) for x in add or []]
+                bad = [x for x in added if not is_safe_http_url(x)]
+                if bad:
+                    raise ValueError(f"Not a public feed URL: {bad[0][:200]}")
+            else:
+                key = str.casefold
+                added = validate_priority_sources([str(x) for x in add or []])
+            dropped = {key(" ".join(str(x).split())) for x in remove or []}
+            merged = {key(str(x)): str(x) for x in base.get(field) or []}
+            for item in added:
+                merged.setdefault(key(item), item)
+            result = [item for k, item in merged.items() if k not in dropped]
+            if added and len(result) > limit:
+                raise ValueError(f"'{field}' can hold at most {limit} entries. Remove some first.")
+            base[field] = result
+
+    @_retry_conflicts
     def update_profile(
         self,
         uid: str,
@@ -613,19 +703,21 @@ class FirestoreMemoryStore:
         u = validate_uid(uid)
         if not isinstance(updates, dict):
             raise ValueError("'updates' must be an object.")
-        unknown = set(updates.keys()) - self.ALLOWED_PROFILE_FIELDS
+        unknown = set(updates.keys()) - self.ALLOWED_PROFILE_FIELDS - self.LIST_CHANGE_FIELDS
         if unknown:
             raise ValueError(f"Unsupported profile key(s): {', '.join(sorted(unknown))}")
 
-        existing, existed = self.get_profile(u)
+        stored, version = self.db.get_doc_with_meta(f"users/{u}")
+        existing_doc = stored or {}
+        existing, existed = self._profile_from_doc(stored)
         base = dict(DEFAULT_PROFILE) if (reset or not existed) else dict(existing)
         # Resetting other preferences must not quietly turn story history back on.
         base["story_history"] = existing.get("story_history") is not False
-        existing_doc = self.db.get_doc(f"users/{u}") or {}
         now = _utc_iso(timestamp_iso)
 
+        self._apply_list_changes(base, updates)
         for key, val in updates.items():
-            if val is None:
+            if val is None or key in self.LIST_CHANGE_FIELDS:
                 continue
             if key == "priority_sources":
                 if not isinstance(val, list):
@@ -635,7 +727,7 @@ class FirestoreMemoryStore:
                 if not isinstance(val, list):
                     raise ValueError("'rss_feeds' must be a list of URLs.")
                 cleaned_feeds = [unwrap_url(str(x)) for x in val if is_safe_http_url(unwrap_url(str(x)))]
-                base[key] = cleaned_feeds[:30]
+                base[key] = cleaned_feeds[:MAX_RSS_FEEDS]
             elif key == "theme":
                 t = str(val).strip().lower()
                 if t not in ("brief", "editorial", "in-depth"):
@@ -666,19 +758,34 @@ class FirestoreMemoryStore:
             "issue_count": int(base.get("issue_count") or 5),
             "story_history": base["story_history"],
             "last_seen_at": "" if reset else str(base.get("last_seen_at") or ""),
+            "source_checks": {} if reset else _source_checks(stored),
             "created_at": str(existing_doc.get("created_at") or now),
             "updated_at": now,
         }
-        self.db.set_doc(f"users/{u}", doc_payload)
+        self._write_if_unchanged(f"users/{u}", doc_payload, version=version)
         if not doc_payload["story_history"]:
             self.delete_story_history(u)
         return doc_payload
 
-    def _set_last_seen(self, uid: str, timestamp_iso: str) -> None:
+    @_retry_conflicts
+    def _record_visit(
+        self,
+        uid: str,
+        timestamp_iso: str,
+        *,
+        checks: dict[str, str] | None = None,
+        visited: bool = True,
+    ) -> dict[str, str]:
+        """Move the last visit and the sources in `checks` forward. Other sources keep their place."""
         u = validate_uid(uid)
-        prof, _ = self.get_profile(u)
-        existing_doc = self.db.get_doc(f"users/{u}") or {}
+        stored, version = self.db.get_doc_with_meta(f"users/{u}")
+        existing_doc = stored or {}
+        prof, _ = self._profile_from_doc(stored)
         now = _utc_iso(timestamp_iso)
+        merged = _source_checks(stored)
+        for name, when in (checks or {}).items():
+            merged[name] = _ts_max(merged.get(name, ""), when)
+        last_seen = str(prof.get("last_seen_at") or "")
         doc_payload = {
             "uid": u,
             "publication": str(prof.get("publication") or DEFAULT_PROFILE["publication"])[:120],
@@ -691,11 +798,13 @@ class FirestoreMemoryStore:
             "gemini_share_url": str(prof.get("gemini_share_url") or "")[:300],
             "issue_count": int(prof.get("issue_count") or 5),
             "story_history": prof.get("story_history") is not False,
-            "last_seen_at": now,
+            "last_seen_at": _ts_max(last_seen, now) if visited else last_seen,
+            "source_checks": merged,
             "created_at": str(existing_doc.get("created_at") or now),
             "updated_at": now,
         }
-        self.db.set_doc(f"users/{u}", doc_payload)
+        self._write_if_unchanged(f"users/{u}", doc_payload, version=version)
+        return merged
 
     def get_hot_roster(self, uid: str, *, max_arcs: int = 15) -> list[dict[str, Any]]:
         u = validate_uid(uid)
@@ -715,22 +824,44 @@ class FirestoreMemoryStore:
             for d in active[:max_arcs]
         ]
 
+    @staticmethod
+    def _source_windows(
+        profile: dict[str, Any], checks: dict[str, str], *, now: dt.datetime | None = None
+    ) -> dict[str, dict[str, Any]]:
+        """Return the window since each source was last checked. Outlook appears once it has been used."""
+        out: dict[str, dict[str, Any]] = {}
+        for name in TRACKED_SOURCES:
+            if name == "outlook" and name not in checks:
+                continue
+            window = compute_catchup_window({**profile, "last_seen_at": checks.get(name, "")}, now=now)
+            out[name] = {
+                "last_checked_at": window["last_seen_at"],
+                "since_hours": window["since_hours"],
+                "days": window["days"],
+                "issue_style": window["issue_style"],
+            }
+            if name == "gmail":
+                out[name]["gmail_query"] = window["gmail_query"]
+        return out
+
     def get_catchup_state(self, uid: str, *, now: dt.datetime | None = None) -> dict[str, Any]:
         u = validate_uid(uid)
-        profile, configured = self.get_profile(u)
-        window = compute_catchup_window(
-            profile,
-            memory_last_seen=str(profile.get("last_seen_at") or ""),
-            now=now,
-        )
+        stored = self.db.get_doc(f"users/{u}")
+        profile, configured = self._profile_from_doc(stored)
+        window = compute_catchup_window(profile, now=now)
+        source_windows = self._source_windows(profile, _source_checks(stored), now=now)
         hot_roster = self.get_hot_roster(u)
         return {
             **window,
+            # Old and new apps both read this one, so it must follow Gmail's own place.
+            "gmail_query": source_windows["gmail"]["gmail_query"],
+            "source_windows": source_windows,
             "profile_configured": configured,
             "publication": profile.get("publication") or DEFAULT_PROFILE["publication"],
             "reader_lens": profile.get("reader_lens") or DEFAULT_PROFILE["reader_lens"],
             "theme": profile.get("theme") or "editorial",
             "priority_sources": list(profile.get("priority_sources") or []),
+            "rss_feeds": list(profile.get("rss_feeds") or []),
             "active_arcs": [a["title"] for a in hot_roster],
             "hot_roster": hot_roster,
             "recent_headlines": self.get_recent_headlines(u, profile),
@@ -811,7 +942,7 @@ class FirestoreMemoryStore:
             )
             added += 1
         if advance_window:
-            self._set_last_seen(u, ts)
+            self._record_visit(u, ts, checks=dict.fromkeys(tracked_sources([kind]) if added else [], ts))
         return {
             "source_kind": kind,
             "digested_sources_added": added,
@@ -820,6 +951,7 @@ class FirestoreMemoryStore:
 
     # --- Story Arcs & Issue Commit ---
 
+    @_retry_conflicts
     def upsert_arc_milestone(
         self,
         uid: str,
@@ -860,7 +992,8 @@ class FirestoreMemoryStore:
             norm_kind = "update"
 
         path = f"users/{u}/story_arcs/{aid}"
-        existing = self.db.get_doc(path) or {}
+        stored, version = self.db.get_doc_with_meta(path)
+        existing = stored or {}
         if not existing:
             all_arcs = self.db.list_docs(f"users/{u}/story_arcs", page_size=250)
             if len(all_arcs) >= MAX_STORY_ARCS_PER_USER:
@@ -956,7 +1089,7 @@ class FirestoreMemoryStore:
             "current_state": current_state,
             "milestones": milestones,
         }
-        self.db.set_doc(path, doc_payload)
+        self._write_if_unchanged(path, doc_payload, version=version)
         return doc_payload
 
     def commit_issue(
@@ -967,10 +1100,23 @@ class FirestoreMemoryStore:
         source_ids: list[str] | None = None,
         source_kind: str = "gmail",
         advance_window: bool = True,
+        sources_checked: list[str] | None = None,
         timestamp_iso: str | None = None,
     ) -> dict[str, Any]:
+        """Record a delivered issue or a quiet check-in.
+
+        Only the sources in `sources_checked` move forward. Without it, they are worked out from the
+        source IDs and the bundle, and a source that can't be confirmed keeps its place.
+        """
         u = validate_uid(uid)
         ts = _utc_iso(timestamp_iso)
+        if sources_checked is not None:
+            checked = tracked_sources(sources_checked)
+        else:
+            checked = tracked_sources([(bundle or {}).get("source_kind")])
+            # `source_kind` defaults to gmail, so an app that sends feed links as IDs must not count as Gmail.
+            if any(str(x or "").strip() and "://" not in str(x) for x in source_ids or []):
+                checked |= tracked_sources([source_kind])
         exp = _expires_iso(ts, days=SEEN_TTL_DAYS)
         urls_added = 0
         arcs_updated: list[str] = []
@@ -1028,9 +1174,10 @@ class FirestoreMemoryStore:
             digested_added = int(dig_res["digested_sources_added"])
 
         if advance_window:
-            self._set_last_seen(u, ts)
+            self._record_visit(u, ts, checks=dict.fromkeys(checked, ts))
         return {
             "last_seen_at": ts if advance_window else "",
+            "sources_checked": sorted(checked) if advance_window else [],
             "urls_recorded": urls_added,
             "digested_sources_added": digested_added,
             "arcs_updated": arcs_updated,
@@ -1391,7 +1538,8 @@ class FirestoreMemoryStore:
     def export_snapshot(self, uid: str) -> dict[str, Any]:
         """Export user's cloud memory in portable v2.0 JSON format compatible with `cli.py memory-import`."""
         u = validate_uid(uid)
-        profile, _ = self.get_profile(u)
+        stored = self.db.get_doc(f"users/{u}")
+        profile, _ = self._profile_from_doc(stored)
         seen = [
             {k: v for k, v in d.items() if k != "ttl_at"}
             for _, d in self.db.list_docs(f"users/{u}/seen_urls")
@@ -1405,6 +1553,7 @@ class FirestoreMemoryStore:
         return {
             "schema_version": "2.0",
             "last_seen_at": str(profile.get("last_seen_at") or ""),
+            "source_checks": _source_checks(stored),
             "seen_urls": seen,
             "digested_sources": digested,
             "saved_dispatches": saved,
@@ -1421,6 +1570,7 @@ class FirestoreMemoryStore:
         stories.sort(key=lambda s: (str(s.get("issue_date") or ""), str(s.get("id") or "")))
         return {"schema_version": "2.0", "history_month": month, "delivered_stories": stories}
 
+    @_retry_conflicts
     def _import_story_arc(self, u: str, arc: dict[str, Any], *, now: str) -> bool:
         """Merge one exported Story Arc into `users/{u}/story_arcs`, preserving supersession & recency."""
         clean_title = _strip_html(str(arc.get("title") or ""))[:140]
@@ -1443,7 +1593,8 @@ class FirestoreMemoryStore:
             or f"arc-{uuid.uuid4().hex[:8]}"
         )
         path = f"users/{u}/story_arcs/{aid}"
-        existing = self.db.get_doc(path) or {}
+        stored, version = self.db.get_doc_with_meta(path)
+        existing = stored or {}
         if not existing:
             all_arcs = self.db.list_docs(f"users/{u}/story_arcs", page_size=250)
             if len(all_arcs) >= MAX_STORY_ARCS_PER_USER:
@@ -1627,8 +1778,27 @@ class FirestoreMemoryStore:
             "current_state": eff_state,
             "milestones": milestones,
         }
-        self.db.set_doc(path, doc_payload)
+        self._write_if_unchanged(path, doc_payload, version=version)
         return True
+
+    @staticmethod
+    def _snapshot_checks(snapshot: dict[str, Any], *, now: str) -> dict[str, str]:
+        """Return when a snapshot last checked each source."""
+        raw = snapshot.get("source_checks")
+        found: list[tuple[str, Any]] = []
+        if isinstance(raw, dict):
+            found = [(name, when) for name in TRACKED_SOURCES if (when := raw.get(name))]
+        else:
+            # Local snapshots have one time for everything, so go by the newest email of each kind.
+            for item in snapshot.get("digested_sources") or []:
+                if isinstance(item, dict):
+                    kind = str(item.get("source_kind") or "gmail")
+                    found.extend((name, item.get("digested_at")) for name in tracked_sources([kind]))
+        checks: dict[str, str] = {}
+        for name, when in found:
+            if _parse_utc_dt(when) is not None:
+                checks[name] = _ts_max(checks.get(name, ""), _ts_min(_utc_iso(str(when)), now))
+        return checks
 
     def import_snapshot(self, uid: str, snapshot: dict[str, Any]) -> dict[str, Any]:
         """Merge a portable v2.0 JSON snapshot (e.g. from `cli.py memory-export`) into `users/{uid}`."""
@@ -1756,16 +1926,12 @@ class FirestoreMemoryStore:
         history = [s for s in (story_from_snapshot(x, now=now) for x in sections["delivered_stories"]) if s]
         history_imported = self._record_stories(u, history, now=now) if history and self._history_on(u) else 0
 
-        # Advance last_seen_at only if snapshot timestamp is strictly newer
-        prof, _ = self.get_profile(u)
-        cur_seen = str(prof.get("last_seen_at") or "")
         snap_seen = str(snapshot.get("last_seen_at") or "").strip()
-        effective_seen = cur_seen
-        if snap_seen:
-            norm_snap_seen = _utc_iso(snap_seen)
-            if not cur_seen or _ts_cmp(norm_snap_seen, cur_seen) > 0:
-                self._set_last_seen(u, norm_snap_seen)
-                effective_seen = norm_snap_seen
+        snap_checks = self._snapshot_checks(snapshot, now=now)
+        if snap_seen or snap_checks:
+            visit = _ts_min(_utc_iso(snap_seen), now) if snap_seen else now
+            self._record_visit(u, visit, checks=snap_checks, visited=bool(snap_seen))
+        effective_seen = str(self.get_profile(u)[0].get("last_seen_at") or "")
 
         return {
             "imported": True,
