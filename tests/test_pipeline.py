@@ -19,6 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = REPO_ROOT / "skills" / "broadsheet" / "scripts"
 CLI = SCRIPTS_DIR / "cli.py"
 sys.path.insert(0, str(SCRIPTS_DIR))
+os.environ.setdefault("BROADSHEET_READ_ARTICLES", "off")  # Never open the made-up links in these tests
 
 from core.metrics import (  # noqa: E402
     chunk_paragraphs,

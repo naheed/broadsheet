@@ -62,7 +62,9 @@ from core.editor import (  # noqa: E402
     resolve_editor_mode,
     resolve_editor_model,
     resolve_editor_timeout,
+    source_warnings,
 )
+from core.article import describe_reads, read_story_sources  # noqa: E402
 from core.go_deeper import run_go_deeper  # noqa: E402
 from core.net import URLSecurityError, safe_fetch_text, validate_public_url  # noqa: E402
 from core.oauth import BroadsheetOAuthServer, OAuthError  # noqa: E402
@@ -170,6 +172,9 @@ SERVER_V2_INSTRUCTIONS = (
     "(3) Synthesize up to 6 merged, fluff-free stories from the window following editorial_contract, without padding a quiet day (highlighting where sources "
     "differ and tagging continuing stories with matching `arc` / `arc_id` from hot_roster) and display the "
     "issue with broadsheet_build (preferring typed `stories` JSON or `markdown`). "
+    "Give each story the exact links to its public articles. The server opens them itself, so you don't need to copy their text. "
+    "`articles_read` says what it could open. For an email, a paid post, or a link whose status isn't `read`, the server can't "
+    "add the substance, so put the evidence, figures, and limits that you can see in `more_details`. "
     "When you write a story's Go Deeper yourself, give context before the original, in this order: background, "
     "what the original shows, what's disputed or new, then what to read in it. Leave out any part you can't source. "
     "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
@@ -419,6 +424,7 @@ class BroadsheetMCPServer:
         editor_timeout_s: float | None = None,
         editor_transport_fn: Any = None,
         editor_metrics_sink: Any = None,
+        read_articles: bool | None = None,
     ) -> None:
         self.remote_mode = remote_mode
         self.stateless = remote_mode if stateless is None else bool(stateless)
@@ -430,6 +436,10 @@ class BroadsheetMCPServer:
         self.editor_timeout_s = resolve_editor_timeout(editor_timeout_s)
         self._editor_transport_fn = editor_transport_fn
         self._editor_metrics_sink = editor_metrics_sink or self._default_editor_metrics_sink
+        # On a reader's own computer their assistant can open links itself, so only the hosted server reads by default.
+        setting = os.environ.get("BROADSHEET_READ_ARTICLES", "").strip().lower()
+        default = setting in ("1", "true", "on") if setting else remote_mode
+        self.read_articles = default if read_articles is None else read_articles
         self._shadow_sem = threading.BoundedSemaphore(4)
         self._shadow_threads_lock = threading.Lock()
         self._shadow_threads: list[threading.Thread] = []
@@ -454,6 +464,7 @@ class BroadsheetMCPServer:
         *,
         reader_lens: str,
         hot_roster: list[dict[str, Any]] | None,
+        articles: dict[str, dict[str, Any]] | None = None,
     ) -> str:
         """Run shadow Gemini Managing Editor out-of-band on an immutable snapshot without blocking build."""
         if not self._shadow_sem.acquire(blocking=False):
@@ -472,6 +483,7 @@ class BroadsheetMCPServer:
                     timeout_s=self.editor_timeout_s,
                     transport_fn=self._editor_transport_fn,
                     metrics_sink=self._editor_metrics_sink,
+                    articles=articles,
                 )
             finally:
                 self._shadow_sem.release()
@@ -499,8 +511,8 @@ class BroadsheetMCPServer:
         reader_lens: str,
         auth_uid: str | None = None,
         auth_scopes: frozenset[str] | None = None,
-    ) -> tuple[dict[str, Any], list[dict[str, Any]] | None, bool, str]:
-        """Run optional Gemini Managing Editor (`off` | `shadow` | `on`) on any ingested bundle."""
+    ) -> tuple[dict[str, Any], list[dict[str, Any]] | None, bool, str, dict[str, dict[str, Any]]]:
+        """Read the public articles behind the stories, then run the optional Managing Editor (`off` | `shadow` | `on`)."""
         granted_scopes = auth_scopes or frozenset()
         can_read_cloud = bool(auth_uid and self.cloud_memory is not None and "broadsheet:read" in granted_scopes)
         hot_roster: list[dict[str, Any]] | None = None
@@ -509,6 +521,10 @@ class BroadsheetMCPServer:
                 hot_roster = self.cloud_memory.get_hot_roster(auth_uid)
             except Exception:
                 hot_roster = None
+
+        articles: dict[str, dict[str, Any]] = {}
+        if self.read_articles:
+            articles = read_story_sources(((bundle.get("editions") or [{}])[0]).get("stories") or [])
 
         editor_applied = False
         editor_status = "disabled"
@@ -522,6 +538,7 @@ class BroadsheetMCPServer:
                 timeout_s=self.editor_timeout_s,
                 transport_fn=self._editor_transport_fn,
                 metrics_sink=self._editor_metrics_sink,
+                articles=articles,
             )
             editor_applied = bool(ed_report.get("applied"))
             editor_status = str(ed_report.get("status") or "disabled")
@@ -530,8 +547,9 @@ class BroadsheetMCPServer:
                 bundle,
                 reader_lens=reader_lens,
                 hot_roster=hot_roster,
+                articles=articles,
             )
-        return bundle, hot_roster, editor_applied, editor_status
+        return bundle, hot_roster, editor_applied, editor_status, articles
 
     # ------------------------------------------------------------------
     # Isolated per-session cache lifecycle
@@ -946,7 +964,9 @@ class BroadsheetMCPServer:
                     "with concise <=45-word `tldr`, non-repeating `more_details`, matching `arc_id` from hot_roster, and verified original `sources` URLs), "
                     "(2) structured `markdown` digest, "
                     "(3) public `rss_urls` to combine feeds with repeated links dropped and links to originals, OR "
-                    "(4) a curated starter `topic_pack` ('ai-frontier', 'systems-engineering', 'markets-macro', 'founders', or 'biotech')."
+                    "(4) a curated starter `topic_pack` ('ai-frontier', 'systems-engineering', 'markets-macro', 'founders', or 'biotech'). "
+                    "The hosted server opens each story's main public links to add substance and check figures. "
+                    "`articles_read` lists what it opened. It follows robots.txt and doesn't open email links or read past paywalls."
                 ),
                 "annotations": {
                     "title": "Build Broadsheet Magazine Issue",
@@ -2027,7 +2047,7 @@ class BroadsheetMCPServer:
                 reader_lens=eff_lens,
                 source_kind=args.get("source_kind") or "markdown",
             )
-            bundle, hot_roster, editor_applied, editor_status = self._apply_editorial_pass(
+            bundle, hot_roster, editor_applied, editor_status, articles = self._apply_editorial_pass(
                 bundle,
                 reader_lens=eff_lens,
                 auth_uid=auth_uid,
@@ -2042,11 +2062,13 @@ class BroadsheetMCPServer:
                 "summary": self._summarize_bundle(bundle),
                 "editorial_quality": {
                     "quality_score": lint_res["quality_score"],
-                    "warnings": lint_res["warnings"],
+                    "warnings": lint_res["warnings"] + source_warnings(bundle, articles),
                     "editor_applied": editor_applied,
                     "editor_status": editor_status,
                 },
             }
+            if articles:
+                out["articles_read"] = describe_reads(articles)
             if cached:
                 out["resource_uri"] = f"broadsheet://issues/{issue_id}"
             if args.get("include_bundle", True):
@@ -2111,7 +2133,7 @@ class BroadsheetMCPServer:
                     "message": str(quiet),
                     "summary": {"story_count": 0, "headlines": []},
                 }
-            bundle, hot_roster, editor_applied, editor_status = self._apply_editorial_pass(
+            bundle, hot_roster, editor_applied, editor_status, articles = self._apply_editorial_pass(
                 bundle,
                 reader_lens=eff_lens,
                 auth_uid=auth_uid,
@@ -2126,7 +2148,7 @@ class BroadsheetMCPServer:
                 "summary": self._summarize_bundle(bundle),
                 "editorial_quality": {
                     "quality_score": lint_res["quality_score"],
-                    "warnings": lint_res["warnings"],
+                    "warnings": lint_res["warnings"] + source_warnings(bundle, articles),
                     "editor_applied": editor_applied,
                     "editor_status": editor_status,
                 },
@@ -2146,6 +2168,8 @@ class BroadsheetMCPServer:
                     f"(e.g. '{scanned} articles across {len(urls)} feeds -> 4 stories') in the subtitle or intro, then display "
                     "the finished issue in Broadsheet. Do not commit this demo run to the reader's personal history unless asked."
                 )
+            if articles:
+                out["articles_read"] = describe_reads(articles)
             if cached:
                 out["resource_uri"] = f"broadsheet://issues/{issue_id}"
             if args.get("include_bundle", True):
@@ -2325,7 +2349,7 @@ class BroadsheetMCPServer:
                         "skipped_read": skipped_read,
                     }
 
-            bundle, hot_roster, editor_applied, editor_status = self._apply_editorial_pass(
+            bundle, hot_roster, editor_applied, editor_status, articles = self._apply_editorial_pass(
                 bundle,
                 reader_lens=eff_lens,
                 auth_uid=auth_uid,
@@ -2372,11 +2396,13 @@ class BroadsheetMCPServer:
                 "bundle": safe_bundle,
                 "editorial_quality": {
                     "quality_score": lint_res["quality_score"],
-                    "warnings": lint_res["warnings"],
+                    "warnings": lint_res["warnings"] + source_warnings(bundle, articles),
                     "editor_applied": editor_applied,
                     "editor_status": editor_status,
                 },
             }
+            if articles:
+                res["articles_read"] = describe_reads(articles)
             if skipped_read:
                 res["skipped_read"] = skipped_read
             if resolved_pack_id:

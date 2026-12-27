@@ -6,11 +6,12 @@ import http.client
 import ipaddress
 import socket
 import ssl
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
-from typing import Iterable
+from typing import Callable, Iterable
 
 DEFAULT_TIMEOUT_SECONDS = 20
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024  # 5 MiB
@@ -213,8 +214,10 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         allow_hosts: Iterable[str] | None = None,
         require_https: bool = False,
         pinned_ips: dict[str, str] | None = None,
+        on_redirect: Callable[[str], None] | None = None,
     ) -> None:
         super().__init__()
+        self._on_redirect = on_redirect
         self._max_redirects = max_redirects
         self._allow_hosts = list(allow_hosts) if allow_hosts is not None else None
         self._require_https = require_https
@@ -231,6 +234,8 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
             allow_hosts=self._allow_hosts,
             require_https=self._require_https,
         )
+        if self._on_redirect is not None:
+            self._on_redirect(clean_url)
         self._pinned_ips[hostname] = pinned_ip
         return super().redirect_request(req, fp, code, msg, headers, clean_url)
 
@@ -244,8 +249,14 @@ def safe_fetch_bytes(
     headers: dict[str, str] | None = None,
     allow_hosts: Iterable[str] | None = None,
     require_https: bool = False,
+    deadline: float | None = None,
+    on_redirect: Callable[[str], None] | None = None,
 ) -> bytes:
-    """Fetch a public HTTP(S) resource with DNS-rebinding IP pinning, redirect caps, and streaming byte limits."""
+    """Fetch a public HTTP(S) resource with DNS-rebinding IP pinning, redirect caps, and streaming byte limits.
+
+    `timeout` limits each wait on the network. `deadline`, a `time.monotonic()` value, limits the whole download.
+    `on_redirect` gets each new address before it is opened, and can raise an error to stop there.
+    """
     clean_url, hostname, pinned_ip = resolve_and_validate_public_url(
         url,
         allow_hosts=allow_hosts,
@@ -257,6 +268,7 @@ def safe_fetch_bytes(
         allow_hosts=allow_hosts,
         require_https=require_https,
         pinned_ips=pinned_ips,
+        on_redirect=on_redirect,
     )
     opener = urllib.request.build_opener(
         _PinnedHTTPHandler(pinned_ips),
@@ -283,7 +295,10 @@ def safe_fetch_bytes(
         out_total = 0
         chunk_size = 65536
         while True:
-            chunk = resp.read(chunk_size)
+            if deadline is not None and time.monotonic() > deadline:
+                raise TimeoutError("The download took too long.")
+            # read1 returns what has arrived, so a site that sends a few bytes at a time can't outlast the deadline.
+            chunk = resp.read(chunk_size) if deadline is None else resp.read1(chunk_size)
             if not chunk:
                 break
             wire_total += len(chunk)
@@ -331,6 +346,8 @@ def safe_fetch_text(
     headers: dict[str, str] | None = None,
     allow_hosts: Iterable[str] | None = None,
     require_https: bool = False,
+    deadline: float | None = None,
+    on_redirect: Callable[[str], None] | None = None,
 ) -> str:
     """Fetch a public HTTP(S) text resource safely and decode as UTF-8."""
     raw = safe_fetch_bytes(
@@ -341,5 +358,7 @@ def safe_fetch_text(
         headers=headers,
         allow_hosts=allow_hosts,
         require_https=require_https,
+        deadline=deadline,
+        on_redirect=on_redirect,
     )
     return raw.decode("utf-8", errors="replace")

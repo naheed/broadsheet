@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 import sys
 import threading
 import unittest
@@ -11,6 +12,7 @@ from typing import Any
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "broadsheet" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+os.environ.setdefault("BROADSHEET_READ_ARTICLES", "off")  # Never open the made-up links in these tests
 
 from core.cloud_memory import FirestoreMemoryStore, InMemoryFirestoreClient, tracked_sources  # noqa: E402
 from mcp_server import SERVER_V2_INSTRUCTIONS, BroadsheetMCPServer  # noqa: E402

@@ -13,6 +13,7 @@ We accept two constraints:
 
 - We don't publish news. We start from the emails, feeds, and links that people already follow.
 - We respect paywalls and link to the original source.
+- We read the public article itself, not only what an assistant says about it.
 
 ## The problem
 

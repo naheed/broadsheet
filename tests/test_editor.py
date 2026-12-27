@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -14,6 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "skills" / "broadsheet" / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
+os.environ.setdefault("BROADSHEET_READ_ARTICLES", "off")  # Never open the made-up links in these tests
 
 from core.cloud_memory import FirestoreMemoryStore, InMemoryFirestoreClient  # noqa: E402
 from core.editor import (  # noqa: E402
@@ -758,7 +760,7 @@ Default production workloads to the smaller tier and promote only verified hard 
         _, report = maybe_edit_bundle(bundle, mode="on", transport_fn=invent)
         self.assertEqual(report["status"], "fallback_guardrail")
 
-        with mock.patch.object(go_deeper, "safe_fetch_text") as fetch, mock.patch.dict(
+        with mock.patch("core.article.safe_fetch_text") as fetch, mock.patch.dict(
             "os.environ", {"GEMINI_API_KEY": ""}
         ):
             res = go_deeper.run_go_deeper(headline="Webmail only story", urls=[gmail_link])
