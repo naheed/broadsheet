@@ -118,6 +118,7 @@ Gmail is the only inbox we support today. Outlook connects in Claude, ChatGPT, a
 | Set up Broadsheet with your Gmail newsletters | "Set up Broadsheet with my Gmail." |
 | Catch up after a few days away | "Catch me up on my newsletters since my last Broadsheet check-in." |
 | Read feeds as one issue | "Build a Broadsheet issue from these RSS feeds: ..." |
+| Stop seeing a story, on the hosted server | "Mark the first story read." |
 | Find a story you saved | "Find my saved Broadsheet stories about inference pricing." |
 
 ## Read an issue

@@ -41,6 +41,7 @@ When you connect your assistant to `https://broadsheet-mcp.cloud.run/mcp/v2`, yo
 - **What is stored in Firestore (`users/{uid}/...`):**
   - Your reading preferences (publication title, subtitle, reading lens, preferred mode, priority publication names, RSS feed URLs, read-only Gmail search string, `last_seen_at`, and when Gmail, Outlook, and your feeds were last checked).
   - One-way SHA-256 hashes of digested external source IDs (`digested_sources`, automatically removed after 180 days via native Firestore TTL on `ttl_at`) — raw Gmail message IDs, email subjects, senders, and bodies are never stored.
+  - Which stories you mark read, as one-way SHA-256 hashes of their links, or of the headline when a story has no link. These are also removed after 180 days.
   - Canonical public HTTP(S) URLs already covered (`seen_urls`, automatically removed after 180 days via native Firestore TTL on `ttl_at`).
   - Developing Story Arc titles, concise deltas, and public source links (`story_arcs`, soft-capped at 200 per reader with automatic pruning of oldest non-active arcs).
   - Stories you explicitly save (`saved_dispatches`, soft-capped at 500 per reader).

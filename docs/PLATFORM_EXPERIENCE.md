@@ -34,6 +34,10 @@ Broadsheet never connects to Gmail itself. If you connect Gmail to your assistan
 
 Gmail is the only inbox we support today. You can also [connect Outlook](#connect-outlook), but it isn't tested with Broadsheet yet.
 
+## Mark stories read
+
+On the hosted server, select **Mark read** on a story, or tell your assistant "I've read that." The story won't come back in any app unless there is an update. To bring it back, select **Undo**.
+
 ## Connect Gmail
 
 Connect Gmail to your assistant, not to Broadsheet. Your assistant reads the newsletters and passes what it finds to Broadsheet. Broadsheet keeps Gmail **strictly read-only**—it never changes labels or marks messages as read, and tracks digested emails only as one-way SHA-256 hashes (locally in `~/.config/broadsheet/memory.db` or in your signed-in `/mcp/v2` desk). If you'd rather not connect Gmail, use public feeds or pasted text.
@@ -200,6 +204,10 @@ The issue opens as an interactive magazine inside the chat with a persistent **S
    > Save these feeds to my Broadsheet and build my first issue: ...
 
 The issue opens inside the chat. If you see only text, reply "Show it in Broadsheet."
+
+To keep a daily issue in your sidebar, ask Muse:
+
+> Make a Broadsheet space, and put a new issue in it every morning at 7.
 
 ## Cursor and Windsurf
 

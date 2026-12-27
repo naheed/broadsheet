@@ -29,7 +29,7 @@ from typing import Any
 
 from .net import safe_fetch_text
 from .sanitize import is_safe_http_url, sanitize_html_fragment
-from .urls import is_private_webmail_url
+from .urls import is_private_webmail_url, is_search_redirect_url, is_unstorable_url
 
 _CACHE_LOCK = threading.Lock()
 _CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -54,6 +54,7 @@ _PARTS: tuple[tuple[str, str], ...] = (
     ("READ", "Read the original."),
 )
 _PART_LINE_RE = re.compile(r"^[\s*_#>-]*(BACKGROUND|ORIGINAL|DISPUTED|READ)[\s*_]*:[\s*_]*(.*)$")
+_SITE_RE = re.compile(r"(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}")
 _MARKER_RE = re.compile(r"\s*\[((?:[SA]\d+)(?:\s*,\s*[SA]\d+)*)\]")
 
 _STRIP_BLOCKS_RE = re.compile(
@@ -263,13 +264,18 @@ def _call_gemini_grounded_search(
         url = str(web.get("uri") or "").strip()
         if not url or not is_safe_http_url(url):
             continue
+        # Search results link through Google, and their title is the publisher's site.
+        title = _WS_RE.sub(" ", str(web.get("title") or "")).strip()
+        site = _domain_of(url)
+        if is_search_redirect_url(url):
+            site = title.lower().removeprefix("www.") if _SITE_RE.fullmatch(title) else ""
         if url not in pos_by_url:
             pos_by_url[url] = len(web_links)
             web_links.append(
                 {
-                    "label": str(web.get("title") or "").strip() or _domain_of(url) or "Web source",
+                    "label": title or site or "Web source",
                     "url": url,
-                    "domain": _domain_of(url),
+                    "domain": site,
                     "role": "Web",
                     "is_deeper": True,
                 }
@@ -400,12 +406,13 @@ def _render_parts(
                     links.append({**src, "index": index_by_url[url]})
                 num = index_by_url[url]
                 html_bits.append(f'<a href="{html.escape(url, quote=True)}">[{num}]</a>')
-                text_bits.append(f"[{num}]")
+                # Numbers and addresses would end up pasted into stories, so the text names the site.
+                site = f"({src['domain'] or src['label']})"
+                if text_bits[-1] != site:
+                    text_bits.append(site)
         html_paras.append(f"<p>{' '.join(html_bits)}</p>")
         text_paras.append(" ".join(text_bits))
 
-    if links:
-        text_paras.append("Sources:\n" + "\n".join(f"[{lk['index']}] {lk['label']}: {lk['url']}" for lk in links))
     return sanitize_html_fragment("".join(html_paras)), "\n\n".join(text_paras), links
 
 
@@ -441,7 +448,8 @@ def run_go_deeper(
 
     Returns a dict with:
       - deeper_html: sanitized HTML fragment ready for inline rendering
-      - deeper_text: the same answer as plain text, for apps that don't show the reader
+      - deeper_text: the same answer as plain text, for apps that don't show the reader. It names each
+        source, and the addresses are only in `links`.
       - links: list of verified source link objects (is_deeper=True)
       - cached: bool
       - mode: "grounded_search" | "primary_source" | "arc_context" | "unavailable"
@@ -455,7 +463,7 @@ def run_go_deeper(
     for u in (urls or [])[:5]:
         u_str = str(u or "").strip()
         # A webmail link is private and only ever returns a sign-in page to the server.
-        if u_str and is_safe_http_url(u_str) and not is_private_webmail_url(u_str) and u_str not in seen_in:
+        if u_str and is_safe_http_url(u_str) and not is_unstorable_url(u_str) and u_str not in seen_in:
             seen_in.add(u_str)
             clean_urls.append(u_str)
         if len(clean_urls) >= 3:

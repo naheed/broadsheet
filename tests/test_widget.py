@@ -406,6 +406,42 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         finally:
             page.close()
 
+    def test_v2_mark_read_collapses_the_story_and_can_be_undone(self) -> None:
+        page, errors = self._open_widget(
+            {"structuredContent": {"theme": "editorial", "account_linked": True, "bundle": self._rich_bundle()}},
+            width=375,
+            bridge="openai",
+        )
+        try:
+            page.evaluate(
+                """() => {
+                    window.__calls = [];
+                    window.openai.callTool = (name, args) => {
+                        window.__calls.push({ name, args });
+                        return window.__fail ? Promise.reject(new Error("down")) : Promise.resolve({});
+                    };
+                }"""
+            )
+            s1 = page.locator("#story-1")
+            s1.locator("[data-read]").click()
+            self.assertIn("Marked read", s1.inner_text())
+            self.assertEqual(s1.locator(".bs-source-pill").count(), 0)
+            s1.locator("[data-read]").click()
+            self.assertGreater(s1.locator(".bs-source-pill").count(), 0)
+            calls = page.evaluate("() => window.__calls")
+            self.assertEqual([c["name"] for c in calls], ["broadsheet_mark_read"] * 2)
+            self.assertEqual([c["args"]["read"] for c in calls], [True, False])
+            self.assertTrue(calls[0]["args"]["stories"][0]["links"][0]["url"].startswith("https://"))
+
+            # A failed save must not look like it worked.
+            page.evaluate("() => { window.__fail = true; }")
+            s1.locator("[data-read]").click()
+            page.wait_for_selector("#story-1 .bs-deeper-error")
+            self.assertNotIn("Marked read", s1.inner_text())
+            self.assertEqual(errors, [])
+        finally:
+            page.close()
+
     def test_v2_all_three_modes_across_mobile_split_and_fullscreen_viewports(self) -> None:
         bundle = self._rich_bundle()
         modes = ["brief", "editorial", "in-depth"]
