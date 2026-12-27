@@ -39,7 +39,7 @@ When you connect your assistant to `https://broadsheet-mcp.cloud.run/mcp/v2`, yo
 
 - **Identity only (zero Gmail scopes):** Sign-in verifies only your Google identity (Firebase Auth UID). Broadsheet never requests Gmail permissions, never accesses your inbox directly, and never receives Gmail tokens.
 - **What is stored in Firestore (`users/{uid}/...`):**
-  - Your reading preferences (publication title, subtitle, reading lens, preferred mode, priority publication names, RSS feed URLs, read-only Gmail search string, and `last_seen_at`).
+  - Your reading preferences (publication title, subtitle, reading lens, preferred mode, priority publication names, RSS feed URLs, read-only Gmail search string, `last_seen_at`, and when Gmail, Outlook, and your feeds were last checked).
   - One-way SHA-256 hashes of digested external source IDs (`digested_sources`, automatically removed after 180 days via native Firestore TTL on `ttl_at`) — raw Gmail message IDs, email subjects, senders, and bodies are never stored.
   - Canonical public HTTP(S) URLs already covered (`seen_urls`, automatically removed after 180 days via native Firestore TTL on `ttl_at`).
   - Developing Story Arc titles, concise deltas, and public source links (`story_arcs`, soft-capped at 200 per reader with automatic pruning of oldest non-active arcs).

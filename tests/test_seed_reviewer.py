@@ -90,7 +90,7 @@ class TestSeedReviewer(unittest.TestCase):
             {"gemini_share_url": "https://gemini.google.com/share/abc123"},
             timestamp_iso="2026-12-25T12:00:00Z",
         )
-        store._set_last_seen(uid, "2026-12-25T12:00:00Z")
+        store._record_visit(uid, "2026-12-25T12:00:00Z")
 
         res = seed_reviewer.seed_reviewer_account(store, uid, reset=False)
         prof, _ = store.get_profile(uid)
