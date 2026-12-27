@@ -208,13 +208,13 @@ class IssueTests(unittest.TestCase):
         sent: list[dict] = []
 
         def transport(payload, *, api_key, timeout_s):
-            sent.append(payload)
+            sent.append({**payload, "timeout": timeout_s})
             stories = [{**st, **change} for st in json.loads(payload["input"])["draft_stories"]]
             text = json.dumps({"stories": stories})
             return {"steps": [{"type": "model_output", "content": [{"type": "text", "text": text}]}]}
 
         _, report = maybe_edit_bundle(
-            _bundle(), mode="on", transport_fn=transport, articles=self.articles if articles is None else articles
+            _bundle(), mode="on", timeout_s=8, transport_fn=transport, articles=self.articles if articles is None else articles
         )
         return report["status"], sent[0]
 
@@ -223,11 +223,13 @@ class IssueTests(unittest.TestCase):
         self.assertEqual(status, "applied")
         self.assertIn("megawatts of new storage", sent["input"])
         self.assertIn("ARTICLES", sent["system_instruction"])
+        self.assertEqual(sent["timeout"], 16)
 
     def test_editor_cannot_use_the_article_when_it_was_not_read(self) -> None:
         status, sent = self.edit({"more_details": "The operator added 4,200 megawatts."}, articles={})
         self.assertEqual(status, "fallback_guardrail")
         self.assertNotIn("ARTICLES", sent["system_instruction"])
+        self.assertEqual(sent["timeout"], 8)
 
     def test_editor_cannot_invent_a_figure_or_copy_a_passage(self) -> None:
         self.assertEqual(self.edit({"more_details": "It added 9,900 megawatts."})[0], "fallback_guardrail")

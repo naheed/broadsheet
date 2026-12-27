@@ -253,6 +253,7 @@ def build_editorial_contract(
             "Reading modes show different fields: Brief shows `tldr` and `why_it_matters`; Editorial and In-Depth also show `pull_quote`, `more_details`, and `go_deeper`. Fill them from the source, and leave out what it doesn't have.",
             "Put sources only in the story's source links, with the publisher's own address. Never write a web address, a [1] marker, or a source list in story text, and never use a search redirect link.",
             "For a paid post, use only the title and the public preview, say that the post is paid, and never guess the rest.",
+            "Our server opens public links itself, but not emails or paid posts. For those, write `more_details` as 2-4 short paragraphs, 120-220 words, each with a bold lead-in: how it works, the strongest evidence with its figures, one concrete example, and the limits or objections that the source states. Write less when the source has less.",
             "If a story continues an active Story Arc from `hot_roster`, set matching `arc` title and `arc_id` plus a 1-sentence `delta`.",
         ],
         "active_arcs": roster_hint,
@@ -1069,11 +1070,14 @@ def call_gemini_editor(
     if not eff_key and transport_fn is None:
         raise ValueError("GEMINI_API_KEY is not configured.")
     eff_model = resolve_editor_model(model)
-    eff_timeout = resolve_editor_timeout(timeout_s)
     editor_input, webmail_urls = _mask_webmail_urls(
         _bundle_to_editor_payload(raw_bundle, reader_lens=reader_lens, hot_roster=hot_roster, articles=articles)
     )
     has_articles = any("articles" in story for story in editor_input["draft_stories"])
+    # Writing from articles took about 1.8 times as long as tightening a draft, in a test with 6 stories.
+    eff_timeout = resolve_editor_timeout(timeout_s)
+    if has_articles:
+        eff_timeout = min(30.0, eff_timeout * 2)
 
     request_body: dict[str, Any] = {
         "model": eff_model,
