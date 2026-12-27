@@ -361,11 +361,13 @@ def mark_read(chat: Callable[[World], Chat], turns: list[Turn]) -> Checks:
     story = issue.stories()[0]
     turns.append(marked := first.say("I've read the first story. Don't show me that one again."))
     is_read = world.store.read_flags(UID, [story])[0]
+    unread = sorted(_article_keys(issue.stories()) - _article_keys([story]))
     turns.append(again := chat(world).say("Catch me up in Broadsheet"))
     return {
         "marked the story read": bool(marked.named("broadsheet_mark_read")) and is_read,
         "read the feeds in a new chat": _read_feeds(again),
         "kept it out of a new chat": not _article_keys([story]) & _article_keys(again.stories()),
+        "left the other stories available": not world.store.filter_digested(UID, unread, source_kind="url")["already_digested"],
     }
 
 

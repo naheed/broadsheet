@@ -79,7 +79,7 @@ python3 evals/run_eval.py instructions --model gpt-6.2-sol --runs 5 --out evals/
 | --- | --- |
 | `first_issue` | A new reader gets an issue in the first reply, and it is recorded. |
 | `separate_sources` | An app without Gmail moves only the feeds' place, and doesn't ask to connect Gmail. |
-| `mark_read` | "I've read the first story" keeps that story out of a new chat. |
+| `mark_read` | "I've read the first story" keeps that story out of a new chat, and the others stay available. |
 | `clean_links` | Stories from cluttered newsletters have clean text and only links from the sources. |
 
 Each scenario runs with the `full` instructions, a `short` version (the first 512 characters), and `none`. The `--out` file has every reply and tool call. Read it before you trust a failure.

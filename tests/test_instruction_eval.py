@@ -95,10 +95,12 @@ class TestInstructionEval(unittest.TestCase):
         self.assertEqual(
             self.failed("mark_read", *first, "Done.", *again), {"marked the story read", "kept it out of a new chat"}
         )
+        both = ("broadsheet_mark_read", {"stories": [{"headline": a[1], "links": [{"url": a[2]}]} for a in (RECALL, TRUCKS)]})
+        self.assertEqual(self.failed("mark_read", *first, both, "Done.", *again), {"left the other stories available"})
         wrong = ("broadsheet_mark_read", {"stories": [{"headline": TRUCKS[1], "links": [{"url": TRUCKS[2]}]}]})
         self.assertEqual(
             self.failed("mark_read", *first, wrong, "Done.", STATE, "Nothing new."),
-            {"marked the story read", "read the feeds in a new chat"},
+            {"marked the story read", "read the feeds in a new chat", "left the other stories available"},
         )
 
     def test_clean_links(self) -> None:
