@@ -323,6 +323,24 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertIn("broadsheet_catchup_state", [t["name"] for t in body["result"]["tools"]])
 
+    def test_new_reader_gets_first_issue_guide_until_an_issue_is_committed(self) -> None:
+        token = self._register_and_authorize(fb_token="fb-token-alice")["access_token"]
+
+        def call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+            _st, _hdrs, body = self._mcp_call(
+                "/mcp/v2", "tools/call", {"name": name, "arguments": arguments}, bearer=token
+            )
+            self.assertFalse(body["result"]["isError"], body)
+            return body["result"]["structuredContent"]
+
+        state = call("broadsheet_catchup_state", {})
+        self.assertFalse(state["profile_configured"])
+        self.assertIn("before you ask any setup question", state["first_issue"])
+
+        bundle = call("broadsheet_build", {"markdown": SAMPLE_MD_DAY1})["bundle"]
+        call("broadsheet_commit_issue", {"bundle": bundle})
+        self.assertNotIn("first_issue", call("broadsheet_catchup_state", {}))
+
     def test_refused_registration_logs_only_the_redirect_host(self) -> None:
         cases = [
             ("https://new-assistant.example/private-path?user=alice", "new-assistant.example"),

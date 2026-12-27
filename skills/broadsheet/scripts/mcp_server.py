@@ -113,6 +113,16 @@ SERVER_INSTRUCTIONS = (
     "when the reader wants to format notes or digests into an issue, combine "
     "public feeds they choose, or switch between Brief, Editorial, and In-Depth."
 )
+FIRST_ISSUE_GUIDE = (
+    "This reader is new. Unless they asked for guided setup, deliver an issue before you ask any setup question. "
+    "Use the first source you have, and try the next one if it has nothing usable: "
+    "(1) text, links, or feeds that the reader gave; (2) their connected Gmail, read-only, for the last 48 hours; "
+    "(3) the starter topic pack closest to what they told you, or 'ai-frontier' if you can't tell, with "
+    "broadsheet_build(topic_pack=...). Tell the reader which source you used. Commit the issue, then end with one "
+    "short offer: write 'Why it matters' for their role, choose their sources, or schedule a morning issue. If you "
+    "already know their role, confirm it instead of asking for it. Save only what they confirm, with "
+    "broadsheet_profile(action='set')."
+)
 SERVER_V2_INSTRUCTIONS = (
     SERVER_INSTRUCTIONS
     + " When connected via /mcp/v2 with a signed-in Broadsheet desk, you have everything needed to run "
@@ -122,8 +132,9 @@ SERVER_V2_INSTRUCTIONS = (
     "feeds, merge colliding coverage across outlets into 3-5 distinct stories (highlighting where sources "
     "differ), note the compression ratio (e.g. '20 articles across 4 feeds -> 4 stories'), and display the "
     "synthesized issue with broadsheet_build. Do not commit demo runs to the reader's personal history unless asked. "
-    "[GUIDED SETUP] If the reader asks to set up Broadsheet with Gmail (or if broadsheet_catchup_state returns "
-    "profile_configured=false), keep Gmail strictly read-only (never modify labels, archive, or mark read), "
+    f"[FIRST ISSUE] If broadsheet_catchup_state returns profile_configured=false: {FIRST_ISSUE_GUIDE} "
+    "[GUIDED SETUP] Only if the reader asks to set up Broadsheet with Gmail, keep Gmail strictly read-only "
+    "(never modify labels, archive, or mark read), "
     "inspect their labels and the last 7 days of newsletters/updates, suggest which labels or publications to "
     "watch, confirm their role for 'Why It Matters', save via broadsheet_profile(action='set'), build their "
     "first issue, and commit it with broadsheet_commit_issue. "
@@ -1321,7 +1332,8 @@ class BroadsheetMCPServer:
                         "description": (
                             "Read the signed-in reader's catch-up window since last visit (48h on first run), "
                             "reading profile defaults, priority sources, active Story Arc hot roster, and recent_headlines from "
-                            "the last issues."
+                            "the last issues. For a new reader, also returns "
+                            "`first_issue`: how to deliver their first issue before any setup questions."
                         ),
                         "annotations": {
                             "title": "Get Catch-Up State",
@@ -2430,6 +2442,8 @@ class BroadsheetMCPServer:
                     issue_style=str(state.get("issue_style") or "catch-up"),
                 )
                 state["starter_topic_packs"] = list_topic_packs()
+                if not state.get("profile_configured"):
+                    state["first_issue"] = FIRST_ISSUE_GUIDE
                 return state
 
             if name == "broadsheet_filter_digested":
@@ -2837,7 +2851,7 @@ class BroadsheetMCPServer:
                 f"Run today's Broadsheet catch-up using the '{theme}' reading mode and '{lens}' perspective.\n\n"
                 "Continuity workflow (/mcp/v2):\n"
                 "1. Call broadsheet_catchup_state to fetch the reader's profile, catch-up window, gmail_query, "
-                "priority sources, and active Story Arc hot_roster.\n"
+                "priority sources, and active Story Arc hot_roster. If it returns `first_issue`, follow that guidance.\n"
                 "2. Gather matching newsletters from Gmail (strictly read-only — never alter labels or read status) "
                 "or the reader's public RSS feeds, then call broadsheet_filter_digested with candidate message IDs.\n"
                 "3. Synthesize 3-6 distinct stories with plain headlines, merging overlapping coverage and noting where "
