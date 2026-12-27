@@ -112,6 +112,21 @@ class GoDeeperTests(unittest.TestCase):
         for missing in ("no source", "never supplied", "Background.", "disputed", "Read the original."):
             self.assertNotIn(missing, res["deeper_text"])
 
+    def test_sentence_backed_only_in_part_is_left_out(self) -> None:
+        reply = _gemini_reply(
+            "BACKGROUND: The study measured fuel emissions and proved every airline can reach net zero tomorrow.\n"
+            "BACKGROUND: Congress created the credit in 2022, and airlines lobbied to extend it.\n",
+            [
+                ("The study measured fuel emissions", [0]),
+                ("Congress created the credit in 2022,", [0]),
+                ("airlines lobbied to extend it.", [1]),
+            ],
+            [WEB, NEWS],
+        )
+        res, _ = self._run(reply, urls=[PAPER])
+        self.assertNotIn("net zero", res["deeper_text"])
+        self.assertIn("Congress created the credit in 2022, and airlines lobbied to extend it. [1] [2]", res["deeper_text"])
+
     def test_answer_with_nothing_sourced_falls_back_to_the_page(self) -> None:
         res, _ = self._run(_gemini_reply("BACKGROUND: Unsourced claim.", [], []), urls=[PAPER])
         self.assertEqual(res["mode"], "primary_source")

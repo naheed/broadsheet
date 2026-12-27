@@ -43,6 +43,8 @@ _GEMINI_TIMEOUT_SECONDS = 15.0
 # Thinking tokens count toward this limit on models that think, so it is well above the prompt's word limit.
 _GEMINI_MAX_OUTPUT_TOKENS = 2048
 _MAX_LINES_PER_PART = 3
+# Grounding spans can miss a word or two at the edge of a sentence.
+_MAX_UNCOVERED_WORDS = 2
 
 # (label the model writes, heading the reader sees), in reading order.
 _PARTS: tuple[tuple[str, str], ...] = (
@@ -293,6 +295,19 @@ def _compare_text(text: str) -> str:
     return " ".join(re.findall(r"\w+", _MARKER_RE.sub(" ", text).lower()))
 
 
+def _covered_words(body: list[str], span: list[str]) -> set[int]:
+    """Return the positions in `body` that `span` backs. Either one can contain the other."""
+    if not body or not span:
+        return set()
+    if len(span) >= len(body):
+        found = any(span[i : i + len(body)] == body for i in range(len(span) - len(body) + 1))
+        return set(range(len(body))) if found else set()
+    for i in range(len(body) - len(span) + 1):
+        if body[i : i + len(span)] == span:
+            return set(range(i, i + len(span)))
+    return set()
+
+
 def _parse_sourced_parts(
     text: str,
     *,
@@ -328,14 +343,22 @@ def _parse_sourced_parts(
                 idx = int(ref[1:]) - 1
                 if 0 <= idx < len(pool) and pool[idx] not in sources:
                     sources.append(pool[idx])
-        norm_body = _compare_text(body)
+        body_words = _compare_text(body).split()
+        covered: set[int] = set()
         web_count = 0
         for norm, positions in spans:
-            if norm in norm_body or (norm_body and norm_body in norm):
+            matched = _covered_words(body_words, norm.split())
+            if matched:
+                covered |= matched
                 for pos in positions:
                     if web_links[pos] not in sources and web_count < 2:
                         sources.append(web_links[pos])
                         web_count += 1
+
+        # Search results that back only part of a sentence don't source the rest of it.
+        has_marker = any(src in primary_links or src in arc_links for src in sources)
+        if not has_marker and len(body_words) - len(covered) > _MAX_UNCOVERED_WORDS:
+            continue
 
         clean = _WS_RE.sub(" ", _MARKER_RE.sub("", body)).replace("**", "").strip()
         lines = out.setdefault(label, [])
