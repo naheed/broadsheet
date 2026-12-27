@@ -583,7 +583,7 @@
       color: var(--muted);
       overflow-wrap: anywhere;
     }
-    .bs-role-tag {
+    .bs-role-tag, .bs-access-tag {
       font-family: var(--font-sans);
       font-size: 10px;
       font-weight: 600;
@@ -592,6 +592,7 @@
       color: var(--accent);
       flex-shrink: 0;
     }
+    .bs-access-tag { color: var(--muted); }
     .bs-source-arrow {
       font-family: var(--font-sans);
       font-size: 11px;
@@ -1066,6 +1067,21 @@
         }
       }
 
+      const ACCESS_LABELS = { paid: "Paid", preview: "Preview only" };
+
+      // Shown only for a story that came out before the day before its issue.
+      function olderDateLabel(st, issueNum) {
+        const published = String((st && st.published) || "");
+        const edition = ((state.bundle && state.bundle.editions) || []).find(e => String(e && e.issue_number) === String(issueNum));
+        const day = Date.parse(`${published}T00:00:00Z`);
+        const issued = Date.parse(`${String((edition && edition.date_iso) || "").slice(0, 10)}T00:00:00Z`);
+        if (!Number.isFinite(day) || !Number.isFinite(issued) || issued - day <= 86400000) return "";
+        const sameYear = new Date(day).getUTCFullYear() === new Date(issued).getUTCFullYear();
+        return new Date(day).toLocaleDateString("en-US", {
+          timeZone: "UTC", month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" })
+        });
+      }
+
       function renderSourcesBar(primaryFirst, issueNum, storyNum, headline) {
         if (!primaryFirst.length) return "";
         const normHead = normCompare(headline);
@@ -1076,6 +1092,8 @@
               const srcIdx = lk.index || idx + 1;
               const role = lk.role || "";
               const isPrimary = /^(primary|paper)$/i.test(role);
+              const access = ACCESS_LABELS[lk.access] || "";
+              const accessTag = access ? `<span class="bs-access-tag">${esc(access)}</span>` : "";
               const citeKey = `${issueNum}:${storyNum}:${srcIdx}`;
               const label = String(lk.label || "").trim();
               const domain = String(lk.domain || "").trim();
@@ -1085,6 +1103,7 @@
                 return `
                   <a class="bs-source-pill" data-source-key="${esc(citeKey)}" data-story-src="${esc(storyNum)}:${esc(srcIdx)}" href="${esc(safeHref(lk.url))}" target="_blank" rel="noopener noreferrer">
                     <span class="bs-source-dom">${esc(domain || "Read original")}</span>
+                    ${accessTag}
                     <span class="bs-source-arrow" aria-hidden="true">&#8599;</span>
                   </a>
                 `;
@@ -1095,6 +1114,7 @@
                   <span class="bs-source-num">${esc(srcIdx)}</span>
                   <span class="bs-source-label">${esc(label || domain || "Source")}</span>
                   ${role ? `<span class="bs-role-tag">${esc(role)}</span>` : ""}
+                  ${accessTag}
                   <span class="bs-source-arrow" aria-hidden="true">&#8599;</span>
                 </a>
               `;
@@ -1199,6 +1219,7 @@
             })
           : links;
 
+        const olderDate = olderDateLabel(st, issueNum);
         const isFeedOnlyStub = !showTldr && !rawWhy && !pullQuote && !showDetails && !hasDeeper;
         const primaryUrl = primaryFirst[0] ? safeHref(primaryFirst[0].url) : "";
 
@@ -1332,6 +1353,7 @@
                 ${arcBadgeHtml}
               </div>
               <span class="bs-meta-right">
+                ${olderDate ? `<span class="bs-story-date">${esc(olderDate)}</span>` : ""}
                 ${isFeedOnlyStub ? "" : `<span>${esc((st && st.read_minutes) || 1)} MIN</span>`}
               </span>
             </div>

@@ -88,7 +88,7 @@ class CloudHistoryTests(unittest.TestCase):
         line = by_name["Too old now"]
         self.assertEqual(line["detail"], "line")
         self.assertEqual(
-            set(line), {"id", "detail", "issue_date", "headline", "tldr", "sources", "arc_id"}
+            set(line), {"id", "detail", "issue_date", "headline", "tldr", "sources", "arc_id", "issues"}
         )
         self.assertEqual(len(line["tldr"].split()), history.LINE_WORDS)
         docs = self.db._docs

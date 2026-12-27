@@ -62,7 +62,6 @@ from core.editor import (  # noqa: E402
     resolve_editor_mode,
     resolve_editor_model,
     resolve_editor_timeout,
-    thin_story_warning,
 )
 from core.go_deeper import run_go_deeper  # noqa: E402
 from core.net import URLSecurityError, safe_fetch_text, validate_public_url  # noqa: E402
@@ -77,7 +76,13 @@ from core.profile import (  # noqa: E402
 )
 from core.repeats import drop_stories  # noqa: E402
 from core.sanitize import sanitize_bundle_for_render  # noqa: E402
-from core.schema import DEFAULT_READER_LENS, compact_bundle_for_render, validate_bundle  # noqa: E402
+from core.schema import (  # noqa: E402
+    DEFAULT_READER_LENS,
+    SOURCE_ACCESS,
+    SOURCE_ROLES,
+    compact_bundle_for_render,
+    validate_bundle,
+)
 from core.topic_packs import list_topic_packs, resolve_topic_pack_urls, topic_pack_ids  # noqa: E402
 from ingest.gemini_share_adapter import ALLOWED_SHARE_HOSTS  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
@@ -140,7 +145,7 @@ SERVER_V2_INSTRUCTIONS = (
     "Broadsheet from short natural prompts (no separate plugin or long prompt required): "
     "[DEMO FLOW] If the reader asks for a demo or sample issue (e.g. 'Give me a Broadsheet demo' or "
     "'Try Broadsheet'), call broadsheet_ingest_rss(demo=True) to fetch the built-in overlapping AI & Tech "
-    "feeds, merge colliding coverage across outlets into 3-5 distinct stories (highlighting where sources "
+    "feeds, merge colliding coverage across outlets into up to 5 distinct stories (highlighting where sources "
     "differ), note the compression ratio (e.g. '20 articles across 4 feeds -> 4 stories'), and display the "
     "synthesized issue with broadsheet_build. Do not commit demo runs to the reader's personal history unless asked. "
     f"[FIRST ISSUE] If broadsheet_catchup_state returns profile_configured=false: {FIRST_ISSUE_GUIDE} "
@@ -162,13 +167,14 @@ SERVER_V2_INSTRUCTIONS = (
     "topic pack. Don't ask them to connect Gmail, and don't call the missing inbox a quiet period. "
     "Then pass candidate message IDs to broadsheet_filter_digested so already-covered emails are skipped, and article "
     "links with source_kind='url' so articles marked read are skipped. "
-    "(3) Synthesize 3–6 merged, fluff-free stories following editorial_contract (highlighting where sources "
+    "(3) Synthesize up to 6 merged, fluff-free stories from the window following editorial_contract, without padding a quiet day (highlighting where sources "
     "differ and tagging continuing stories with matching `arc` / `arc_id` from hot_roster) and display the "
     "issue with broadsheet_build (preferring typed `stories` JSON or `markdown`). "
     "When you write a story's Go Deeper yourself, give context before the original, in this order: background, "
     "what the original shows, what's disputed or new, then what to read in it. Leave out any part you can't source. "
     "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
     "(passing bundle and/or source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
+    "To correct an issue you already saved, commit it again with `replaces` set to its saved_issue_id. "
     "Set sources_checked to the sources you searched for their whole window. Leave out any source that "
     "isn't connected or whose search failed, so that another app can still catch up on it. "
     "(5) When the reader says 'save that', call broadsheet_save_dispatch. For 'go deeper on story 2', call "
@@ -936,7 +942,7 @@ class BroadsheetMCPServer:
                 "name": "broadsheet_build",
                 "description": (
                     "Build and display a Broadsheet issue in the MCP Apps viewer. Pass exactly ONE of: "
-                    "(1) structured `stories` array (preferred — 3–6 merged, fluff-free stories tailored to the reader's lens, "
+                    "(1) structured `stories` array (preferred — up to 6 merged, fluff-free stories tailored to the reader's lens, "
                     "with concise <=45-word `tldr`, non-repeating `more_details`, matching `arc_id` from hot_roster, and verified original `sources` URLs), "
                     "(2) structured `markdown` digest, "
                     "(3) public `rss_urls` to combine feeds with repeated links dropped and links to originals, OR "
@@ -958,7 +964,7 @@ class BroadsheetMCPServer:
                             "minItems": 1,
                             "maxItems": 12,
                             "description": (
-                                "Preferred structured input: 3–6 merged, distinct stories with zero hype filler, "
+                                "Preferred structured input: up to 6 merged, distinct stories with zero hype filler, "
                                 "concise <=45-word `tldr`, concrete role-specific `why_it_matters`, non-repeating `more_details`, "
                                 "optional `arc`/`arc_id` matching `hot_roster`, and verified original HTTP(S) `sources`."
                             ),
@@ -970,6 +976,7 @@ class BroadsheetMCPServer:
                                     "arc": {"type": "string", "description": "Optional matching Story Arc title from hot_roster."},
                                     "arc_id": {"type": "string", "description": "Optional matching Story Arc slug ID from hot_roster."},
                                     "delta": {"type": "string", "description": "Optional 1-sentence summary of what changed in this Story Arc."},
+                                    "published": {"type": "string", "description": "Date the original was published, as YYYY-MM-DD."},
                                     "tldr": {"type": "string", "description": "1–2 crisp factual sentences (<=45 words), zero hype."},
                                     "why_it_matters": {"type": "string", "description": "Concrete takeaway tailored to the reader's lens."},
                                     "more_details": {"type": "string", "description": "Genuinely new details/caveats (never repeat `tldr`)."},
@@ -995,7 +1002,16 @@ class BroadsheetMCPServer:
                                             "properties": {
                                                 "label": {"type": "string"},
                                                 "url": {"type": "string"},
-                                                "role": {"type": "string", "description": "Primary | Paper | Reporting | Analysis"},
+                                                "role": {
+                                                    "type": "string",
+                                                    "enum": list(SOURCE_ROLES),
+                                                    "description": "What the source is. Primary means the original document, post, or data.",
+                                                },
+                                                "access": {
+                                                    "type": "string",
+                                                    "enum": list(SOURCE_ACCESS),
+                                                    "description": "Whether the reader can open it: free, paid, or preview (only part is public).",
+                                                },
                                             },
                                             "required": ["label", "url"],
                                         },
@@ -1473,6 +1489,13 @@ class BroadsheetMCPServer:
                                         "this app or whose search failed. Pass [] if you only used links or pasted text."
                                     ),
                                 },
+                                "replaces": {
+                                    "type": "string",
+                                    "description": (
+                                        "To correct an issue you already saved, its saved_issue_id. The stories you left out are "
+                                        "removed from history. Leave this empty for a new issue, even on the same day."
+                                    ),
+                                },
                             },
                             "additionalProperties": False,
                         },
@@ -1485,6 +1508,8 @@ class BroadsheetMCPServer:
                                 "digested_sources_added": {"type": "integer"},
                                 "arcs_updated": {"type": "array", "items": {"type": "string"}},
                                 "stories_recorded": {"type": "integer"},
+                                "saved_issue_id": {"type": "string"},
+                                "stories_removed": {"type": "integer"},
                                 "warnings": {"type": "array", "items": {"type": "string"}},
                             },
                             "required": ["last_seen_at", "urls_recorded", "digested_sources_added", "arcs_updated"],
@@ -2115,7 +2140,7 @@ class BroadsheetMCPServer:
                 out["feed_urls"] = list(urls)
                 out["synthesis_guidance"] = (
                     f"Demo preset '{preset_meta['label']}' scanned {scanned} articles across {len(urls)} overlapping feeds. "
-                    "Synthesize these into 3-5 distinct Broadsheet stories: merge articles covering the same event or theme "
+                    "Synthesize these into up to 5 distinct Broadsheet stories: merge articles covering the same event or theme "
                     "across outlets, explicitly note where writers differ, write a 2-sentence factual TL;DR, a role-specific "
                     "Why It Matters, and non-repeating More Details with clean original links. Include the compression ratio "
                     f"(e.g. '{scanned} articles across {len(urls)} feeds -> 4 stories') in the subtitle or intro, then display "
@@ -2329,7 +2354,11 @@ class BroadsheetMCPServer:
             )
             written_path = self._maybe_write_output(args.get("output_path"), html_out)
 
-            lint_res = lint_bundle(safe_bundle, hot_roster=hot_roster)
+            lint_res = lint_bundle(
+                safe_bundle,
+                hot_roster=hot_roster,
+                window_days=self.cloud_memory.window_days(auth_uid) if can_read_cloud else 0,
+            )
             res = {
                 "issue_id": issue_id,
                 "cached": cached,
@@ -2640,6 +2669,11 @@ class BroadsheetMCPServer:
                 sources_checked = args.get("sources_checked")
                 if sources_checked is not None and not isinstance(sources_checked, list):
                     raise ValueError("'sources_checked' must be a list of source names.")
+                replaces = str(args.get("replaces") or "").strip()
+                # Read the window before saving moves it. A correction comes after that, so it has no window.
+                window_days = (
+                    self.cloud_memory.window_days(auth_uid, sources_checked) if clean_bundle and not replaces else 0
+                )
                 committed = self.cloud_memory.commit_issue(
                     auth_uid,
                     clean_bundle,
@@ -2647,11 +2681,12 @@ class BroadsheetMCPServer:
                     source_kind=source_kind,
                     advance_window=advance_window,
                     sources_checked=sources_checked,
+                    replaces=replaces,
                 )
-                # An app that shows its own page may never call broadsheet_build, which also gives this warning.
-                thin = lint_bundle(clean_bundle)["thin_stories"] if clean_bundle else []
-                if thin:
-                    committed["warnings"] = [*committed["warnings"], thin_story_warning(thin)]
+                # An app that shows its own page may never call broadsheet_build, which also gives these warnings.
+                if clean_bundle:
+                    lint_res = lint_bundle(clean_bundle, window_days=window_days)
+                    committed["warnings"] = [*committed["warnings"], *lint_res["completeness_warnings"]]
                 return committed
 
             if name == "broadsheet_save_dispatch":
@@ -2973,7 +3008,7 @@ class BroadsheetMCPServer:
                 "Steps:\n"
                 f"1. Call broadsheet_ingest_rss with demo=true and preset='{preset}' to pull recent articles across "
                 "four overlapping AI & Tech feeds.\n"
-                "2. Merge colliding stories across outlets into 3-5 distinct stories, explicitly noting where writers "
+                "2. Merge colliding stories across outlets into up to 5 distinct stories, explicitly noting where writers "
                 "or publications differ.\n"
                 "3. For each story write a plain headline, a 2-sentence factual 'What's the TL;DR', a role-specific "
                 f"'Why It Matters' for a {lens}, unique numbers in 'By the Numbers', non-repeating 'More Details', "
@@ -3032,7 +3067,7 @@ class BroadsheetMCPServer:
                 "2. Gather matching newsletters from Gmail (strictly read-only — never alter labels or read status) "
                 "or the reader's public RSS feeds, each for its own window in source_windows. If Gmail isn't connected in "
                 "this app, use the feeds and don't ask for Gmail. Call broadsheet_filter_digested with candidate message IDs.\n"
-                "3. Synthesize 3-6 distinct stories with plain headlines, merging overlapping coverage and noting where "
+                "3. Synthesize up to 6 distinct stories with plain headlines, merging overlapping coverage and noting where "
                 "writers differ. Tag continuing stories with matching '**Arc**: <Title>' from hot_roster. Do not repeat "
                 "points across TL;DR, Why It Matters, By the Numbers, and More Details. Attach clean original source URLs "
                 "tagged Primary, Paper, Reporting, or Analysis.\n"
@@ -3045,7 +3080,7 @@ class BroadsheetMCPServer:
             instructions = (
                 f"Format today's Broadsheet morning briefing using the '{theme}' reading mode and '{lens}' perspective.\n\n"
                 "Writing rules:\n"
-                "1. Group related coverage into 3-6 distinct stories with plain headlines.\n"
+                "1. Group related coverage into up to 6 distinct stories with plain headlines.\n"
                 "2. Do not repeat points across sections: What's the TL;DR states facts; Why It Matters states role-specific impact; "
                 "By the Numbers lists unique numbers from the sources; More Details adds new details without recapping TL;DR.\n"
                 "3. Attach clean original source URLs tagged as Primary, Paper, Reporting, or Analysis.\n"
