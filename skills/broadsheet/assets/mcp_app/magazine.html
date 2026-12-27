@@ -827,7 +827,7 @@
       font-size: 13.5px;
       color: var(--muted);
     }
-    .bs-save-btn {
+    .bs-save-btn, .bs-read-btn {
       display: inline-flex;
       align-items: center;
       gap: 4px;
@@ -840,7 +840,7 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .bs-save-btn:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+    .bs-save-btn:hover, .bs-read-btn:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
     .bs-save-btn.is-saved { color: var(--accent); }
     .bs-save-btn:disabled { opacity: 0.6; cursor: default; text-decoration: none; }
     .bs-story.is-read .bs-headline { color: var(--muted); }
@@ -851,7 +851,7 @@
     }
     @media (pointer: coarse) {
       .bs-action-rail { align-items: center; margin-top: 4px; }
-      .bs-details-toggle, .bs-deeper-toggle, .bs-arc-trigger, .bs-save-btn, .bs-source-pill {
+      .bs-details-toggle, .bs-deeper-toggle, .bs-arc-trigger, .bs-save-btn, .bs-read-btn, .bs-source-pill {
         min-height: 44px;
         align-items: center;
       }
@@ -1283,7 +1283,7 @@
               ${saveLabel}
             </button>
           `);
-          railBtns.push(`<button class="bs-save-btn" data-read="${esc(key)}" type="button">Mark read</button>`);
+          railBtns.push(`<button class="bs-read-btn" data-read="${esc(key)}" type="button">Mark read</button>`);
         }
         const actionRailHtml = railBtns.length ? `<div class="bs-action-rail">${railBtns.join("")}</div>` : "";
         const arcPanelHtml = (arcObj && isArcOpen) ? `
@@ -1317,7 +1317,7 @@
               <h2 class="bs-headline">${esc(headline)}</h2>
               <div class="bs-action-rail">
                 <span class="bs-read-note" role="status">Marked read</span>
-                <button class="bs-save-btn" data-read="${esc(key)}" type="button">Undo</button>
+                <button class="bs-read-btn" data-read="${esc(key)}" type="button">Undo</button>
               </div>
               ${readErrHtml}
             </article>
