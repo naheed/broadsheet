@@ -81,7 +81,13 @@ Leave this out unless there is a real, word-for-word quote from a source (12–2
 **Go Deeper Hint**: Token limits, break-even & past coverage
 
 **Go Deeper**
-Optional — include only for the top 1–2 lead stories, active Story Arcs, scheduled runs, or when the user asks to dig deeper. Open directly with the strongest finding from primary docs, live web updates, or past Story Arc history (never start with "What the deeper check adds:").
+**Background.** What came before, who is involved, and any term the reader needs, with links.
+
+**What the original shows.** The main finding, with its numbers and limits, linked to the original.
+
+**What's disputed or new.** Other views, and updates since it was published, with links.
+
+**Read the original.** [Original title](https://example.com/paper), and one line on what is worth reading there.
 
 **Sources**
 1. [Official Announcement](https://example.com/announcement) — Primary
@@ -107,7 +113,7 @@ Every section has **one job**—never echo facts across layers right next to eac
 - **`Pull Quote` (optional, 12–22 words)**: Leave this out unless there is a real, word-for-word quote from a source (12–22 words, no links). Never make one up, and never copy from `TL;DR` or `Why It Matters`.
 - **`Keep Reading Hint` & `Go Deeper Hint` (optional, 4–6 plain words each)**: Name the concrete things inside so the reader knows whether to tap. If omitted, the parser pulls short bold paragraph lead-ins or shows plain button text.
 - **`More Details` (strictly NEW facts + writer views)**: Sentence 1 must open directly with a new mechanic, named example, number, or counter-argument—never restate the headline or `What's the TL;DR`. Use short bold micro-paragraph lead-ins (for example, `**Follow one refund.**`) so readers can scan easily.
-- **`Go Deeper` (hybrid live-search rule)**: Do **not** run live web searches for every story during a normal catch-up. Pre-build `**Go Deeper**` only for the **top 1–2 lead stories or active Story Arcs** (or on scheduled overnight runs / explicit deep requests). Every claim must trace to primary docs, recent web updates, or past Story Arc history with zero repetition of earlier layers. When a user triggers `Go deeper` on demand for another story, tell them plainly that it starts a new web search and can take **up to a minute**.
+- **`Go Deeper` (hybrid live-search rule)**: Do **not** run live web searches for every story during a normal catch-up. Pre-build `**Go Deeper**` only for the **top 1–2 lead stories or active Story Arcs** (or on scheduled overnight runs / explicit deep requests). Give the reader the context they need before they open the original, in the order shown above. Use past Story Arc steps as background when they exist. Leave out any part you can't source. Every claim must trace to primary docs, recent web updates, or past Story Arc history with zero repetition of earlier layers. When a user triggers `Go deeper` on demand for another story, tell them plainly that it starts a new web search and can take **up to a minute**.
 - **Sentence Rhythm & Plain English**: Aim for 12–17 words per sentence on average, zero sentences over 32 words, active verbs, and no cliché filler (avoid words like `underscores`, `navigating`, `bifurcating`, `landscape`, `double down`, `delve`, `seamless`, `leverage`, and `robust`).
 - **Ongoing Story Arc Rule**: If a topic matches an active Story Arc from `cli.py catchup-window` (or earlier in the week), include `**Arc**: <Exact Arc Title>`, start with `Update:`, and report only what changed since the last step.
 

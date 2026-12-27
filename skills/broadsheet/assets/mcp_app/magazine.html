@@ -1426,15 +1426,17 @@
         const entry = state.storyByKey.get(key);
         if (!entry || !entry.st) return;
         const st = entry.st;
-        const urls = (Array.isArray(st.links) ? st.links : [])
+        const isOriginal = l => /^(primary|paper)$/i.test((l && l.role) || "");
+        const storyLinks = Array.isArray(st.links) ? st.links : [];
+        const urls = [...storyLinks.filter(isOriginal), ...storyLinks.filter(l => !isOriginal(l))]
           .map(l => (l && safeHref(l.url)) || "")
           .filter(Boolean)
           .slice(0, 5);
-        const summaryParts = [plainText(st.tldr_html || ""), plainText(st.why_html || "")].filter(Boolean);
+        const summaryParts = [plainText(st.tldr_html || ""), plainText(st.why_html || ""), plainText(st.details_html || "")].filter(Boolean);
         const toolArgs = {
           headline: String(st.headline || ""),
           urls,
-          summary: summaryParts.join(" ").slice(0, 600),
+          summary: summaryParts.join(" ").slice(0, 3000),
           question: String(st.go_deeper_hint || ""),
           arc_title: String(st.arc || ""),
           arc_id: String(st.arc_id || "")
