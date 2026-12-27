@@ -259,6 +259,7 @@ def build_editorial_contract(
             "Put sources only in the story's source links, with the publisher's own address. Never write a web address, a [1] marker, or a source list in story text, and never use a search redirect link.",
             "For a paid post, use only the title and the public preview, say that the post is paid, set the source's `access` to `paid` or `preview`, and never guess the rest.",
             "Our server opens public links itself, but not emails. For an email, write `more_details` as 2-4 short paragraphs, 120-220 words, each with a bold lead-in: how it works, the strongest evidence with its figures, one concrete example, and the limits or objections that the source states. Write less when the source has less.",
+            "For a story from an email or a paid post, also send `evidence`: a short exact quote from the source for each figure and main claim, at most 25 words each. Copy it word for word. Leave out the reader's name, email address, and personal links.",
             "If a story continues an active Story Arc from `hot_roster`, set matching `arc` title and `arc_id` plus a 1-sentence `delta`.",
         ],
         "active_arcs": roster_hint,
@@ -775,6 +776,73 @@ def source_warnings(bundle: dict[str, Any], articles: Articles) -> list[str]:
         f"Story {number} has figures that its articles don't contain: {', '.join(figures[:6])}. Check or remove them."
         for number, figures in unsupported_numbers(bundle, articles).items()
     ]
+
+
+MAX_QUOTE_WORDS = 25
+MAX_QUOTES_PER_STORY = 8
+# A quote with an email or web address in it could identify the reader.
+_ADDRESS_RE = re.compile(r"https?://|www\.|\S@\S+\.\w")
+
+
+def _headline_key(story: dict[str, Any]) -> str:
+    return _plain_text(str(story.get("headline") or "")).casefold()
+
+
+def quote_warnings(stories_in: Any, bundle: dict[str, Any], articles: Articles) -> list[str]:
+    """Check stories from emails and paid posts against the exact quotes that the assistant sent as `evidence`.
+
+    `stories_in` is the assistant's own input. The quotes are read only here: they are never copied into the
+    bundle, so they can't be saved, shown, or sent to the Managing Editor.
+    """
+    quotes_by_headline: dict[str, list[str]] = {}
+    rejected: list[str] = []
+    for story in stories_in if isinstance(stories_in, list) else []:
+        if not isinstance(story, dict):
+            continue
+        sent = story.get("evidence")
+        sent = [" ".join(q.split()) for q in sent if isinstance(q, str) and q.strip()] if isinstance(sent, list) else []
+        usable = [q for q in sent if len(q.split()) <= MAX_QUOTE_WORDS and not _ADDRESS_RE.search(q)]
+        if len(usable) < len(sent):
+            rejected.append(_plain_text(str(story.get("headline") or "")))
+        quotes_by_headline.setdefault(_headline_key(story), []).extend(usable[:MAX_QUOTES_PER_STORY])
+
+    warnings: list[str] = []
+    unquoted: list[str] = []
+    for edition in bundle.get("editions") or []:
+        for story in edition.get("stories") or []:
+            links = [lk for lk in story.get("links") or [] if isinstance(lk, dict)]
+            read = [articles.get(article_key(str(lk.get("url") or ""))) for lk in links]
+            if links and all(a is not None and a["status"] == "read" for a in read):
+                continue  # `source_warnings` checks this story against its whole articles.
+            headline = _plain_text(str(story.get("headline") or ""))
+            quotes = quotes_by_headline.get(_headline_key(story)) or []
+            if not quotes:
+                closed = [
+                    is_private_webmail_url(str(lk.get("url") or ""))
+                    or normalize_access(lk.get("access")) in ("paid", "preview")
+                    or bool(a and a["status"] == "paid")
+                    for lk, a in zip(links, read)
+                ]
+                if not links or any(closed):
+                    unquoted.append(headline)
+                continue
+            known = _article_numbers([{"title": "", "text": " ".join(quotes)}, *(a for a in read if a)])
+            known.add(str(edition.get("date_iso") or "")[:4])
+            missing = sorted(_extract_numeric_roots(_story_text(story), significant_only=True) - known)
+            if missing:
+                warnings.append(
+                    f'"{headline}" has figures that its quotes don\'t contain: {", ".join(missing[:6])}. '
+                    "Send the quote for each one, or remove it."
+                )
+    if unquoted:
+        names = ", ".join(f'"{h}"' for h in unquoted)
+        warnings.append(f"The server can't open the source of {names}. Send short exact quotes in `evidence`.")
+    if rejected:
+        names = ", ".join(f'"{h}"' for h in rejected)
+        warnings.append(
+            f"Ignored some quotes for {names}. Keep each one to {MAX_QUOTE_WORDS} words, without email or web addresses."
+        )
+    return warnings
 
 
 def verify_editorial_preservation(

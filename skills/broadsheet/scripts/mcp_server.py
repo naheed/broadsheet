@@ -62,6 +62,7 @@ from core.editor import (  # noqa: E402
     resolve_editor_mode,
     resolve_editor_model,
     resolve_editor_timeout,
+    quote_warnings,
     source_warnings,
 )
 from core.article import describe_reads, read_story_sources  # noqa: E402
@@ -175,6 +176,7 @@ SERVER_V2_INSTRUCTIONS = (
     "Give each story the exact links to its public articles. The server opens them itself, so you don't need to copy their text. "
     "`articles_read` says what it could open. For an email, a paid post, or a link whose status isn't `read`, the server can't "
     "add the substance, so put the evidence, figures, and limits that you can see in `more_details`. "
+    "For an email or a paid post, also send `evidence`: a short exact quote for each figure and main claim. "
     "When you write a story's Go Deeper yourself, give context before the original, in this order: background, "
     "what the original shows, what's disputed or new, then what to read in it. Leave out any part you can't source. "
     "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
@@ -1001,6 +1003,16 @@ class BroadsheetMCPServer:
                                     "why_it_matters": {"type": "string", "description": "Concrete takeaway tailored to the reader's lens."},
                                     "more_details": {"type": "string", "description": "Genuinely new details/caveats (never repeat `tldr`)."},
                                     "pull_quote": {"type": "string"},
+                                    "evidence": {
+                                        "type": "array",
+                                        "maxItems": 8,
+                                        "items": {"type": "string"},
+                                        "description": (
+                                            "For a story from an email or a paid post, which the server can't open: a short exact quote "
+                                            "for each figure and main claim, at most 25 words each. Used only to check the story, then "
+                                            "deleted. Never include the reader's name, email address, or personal links."
+                                        ),
+                                    },
                                     "keep_reading_hint": {"type": "string"},
                                     "stats": {
                                         "type": "array",
@@ -2349,6 +2361,7 @@ class BroadsheetMCPServer:
                         "skipped_read": skipped_read,
                     }
 
+            draft = bundle
             bundle, hot_roster, editor_applied, editor_status, articles = self._apply_editorial_pass(
                 bundle,
                 reader_lens=eff_lens,
@@ -2396,7 +2409,9 @@ class BroadsheetMCPServer:
                 "bundle": safe_bundle,
                 "editorial_quality": {
                     "quality_score": lint_res["quality_score"],
-                    "warnings": lint_res["warnings"] + source_warnings(bundle, articles),
+                    "warnings": lint_res["warnings"]
+                    + source_warnings(bundle, articles)
+                    + (quote_warnings(stories_arg, draft, articles) if stories_arg else []),
                     "editor_applied": editor_applied,
                     "editor_status": editor_status,
                 },
