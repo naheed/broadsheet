@@ -3,7 +3,7 @@
 Standard library only (zero third-party packages, zero sqlite3 imports).
 Combines:
   1. In-memory TTL cache keyed by story fingerprint + UTC date for instant repeats.
-  2. SSRF-safe primary-source fetching via core.net.safe_fetch_text.
+  2. Primary-source text from core.article, which follows robots.txt and blocks private addresses.
   3. Optional Gemini Search Grounding via REST when GEMINI_API_KEY is configured.
   4. Past Story Arc milestones passed from CloudMemory.
 
@@ -27,7 +27,8 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-from .net import safe_fetch_text
+from .article import USER_AGENT as _FETCH_UA
+from .article import read_article
 from .sanitize import is_safe_http_url, sanitize_html_fragment
 from .urls import is_private_webmail_url, is_search_redirect_url, is_unstorable_url
 
@@ -36,7 +37,6 @@ _CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _CACHE_TTL_SECONDS = 6 * 3600
 _CACHE_MAX_ENTRIES = 256
 
-_FETCH_UA = "Broadsheet/2.1 (+https://github.com/naheed/broadsheet)"
 _GEMINI_MODEL = os.environ.get("BROADSHEET_DEEPER_MODEL", "gemini-2.5-flash")
 
 _GEMINI_TIMEOUT_SECONDS = 15.0
@@ -56,18 +56,6 @@ _PARTS: tuple[tuple[str, str], ...] = (
 _PART_LINE_RE = re.compile(r"^[\s*_#>-]*(BACKGROUND|ORIGINAL|DISPUTED|READ)[\s*_]*:[\s*_]*(.*)$")
 _SITE_RE = re.compile(r"(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}")
 _MARKER_RE = re.compile(r"\s*\[((?:[SA]\d+)(?:\s*,\s*[SA]\d+)*)\]")
-
-_STRIP_BLOCKS_RE = re.compile(
-    r"<(script|style|noscript|svg|nav|header|footer|aside|form)[^>]*>.*?</\1>",
-    re.I | re.S,
-)
-_P_TAG_RE = re.compile(r"<p\b[^>]*>(.*?)</p>", re.I | re.S)
-_TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
-_META_DESC_RE = re.compile(
-    r'<meta\b[^>]+(?:name|property)=["\'](?:description|og:description)["\'][^>]+content=["\']([^"\']+)["\']',
-    re.I,
-)
-_TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 
 
@@ -85,59 +73,17 @@ def _domain_of(url: str) -> str:
         return ""
 
 
-def _clean_text(raw: str) -> str:
-    txt = _TAG_RE.sub(" ", raw or "")
-    txt = html.unescape(txt)
-    return _WS_RE.sub(" ", txt).strip()
-
-
-def _extract_readable_excerpt(raw_html: str, *, max_chars: int = 4000) -> tuple[str, str]:
-    """Return (page_title, excerpt_text) from raw HTML using stdlib regexes."""
-    title_match = _TITLE_RE.search(raw_html or "")
-    title = _clean_text(title_match.group(1))[:180] if title_match else ""
-
-    stripped = _STRIP_BLOCKS_RE.sub(" ", raw_html or "")
-    paragraphs: list[str] = []
-    for match in _P_TAG_RE.finditer(stripped):
-        p_txt = _clean_text(match.group(1))
-        if len(p_txt) >= 60:
-            paragraphs.append(p_txt)
-        if sum(len(p) for p in paragraphs) >= max_chars:
-            break
-
-    if not paragraphs:
-        meta_m = _META_DESC_RE.search(raw_html or "")
-        if meta_m:
-            desc = _clean_text(meta_m.group(1))
-            if desc:
-                paragraphs.append(desc)
-
-    excerpt = " ".join(paragraphs)[:max_chars].strip()
-    return title, excerpt
-
-
 def _fetch_primary_source(url: str, *, timeout: float = 3.5) -> dict[str, str] | None:
-    """SSRF-safe fetch of a single primary source URL, returning title + excerpt."""
-    if not is_safe_http_url(url):
+    """Read one public source page, returning its title and an excerpt."""
+    article = read_article(url, deadline=time.monotonic() + timeout)
+    if not article["text"]:
         return None
-    try:
-        body = safe_fetch_text(
-            url,
-            timeout=timeout,
-            max_bytes=250_000,
-            max_redirects=3,
-            headers={"User-Agent": _FETCH_UA, "Accept": "text/html, text/plain;q=0.9"},
-        )
-    except Exception:
-        return None
-    title, excerpt = _extract_readable_excerpt(body)
-    if not excerpt:
-        return None
+    domain = _domain_of(url)
     return {
         "url": url,
-        "domain": _domain_of(url),
-        "title": title or _domain_of(url) or "Primary source",
-        "excerpt": excerpt,
+        "domain": domain,
+        "title": article["title"][:180] or domain or "Primary source",
+        "excerpt": _WS_RE.sub(" ", article["text"])[:4000].strip(),
     }
 
 

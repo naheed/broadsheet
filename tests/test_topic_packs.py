@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -15,6 +16,7 @@ PACKS_DIR = REPO_ROOT / "skills" / "broadsheet" / "assets" / "topic_packs"
 
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
+os.environ.setdefault("BROADSHEET_READ_ARTICLES", "off")  # Never open the made-up links in these tests
 
 from core.sanitize import is_safe_http_url  # noqa: E402
 

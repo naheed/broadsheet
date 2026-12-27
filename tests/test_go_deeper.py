@@ -13,7 +13,7 @@ from unittest.mock import patch
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "skills" / "broadsheet" / "scripts"))
 
-from core import go_deeper  # noqa: E402
+from core import article, go_deeper  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
 
 PAPER = "https://example.org/paper"
@@ -49,6 +49,7 @@ def _gemini_reply(text: str, supports: list[tuple[str, list[int]]], uris: list[s
 class GoDeeperTests(unittest.TestCase):
     def setUp(self) -> None:
         go_deeper.clear_cache()
+        article.clear_cache()
 
     def _run(self, reply=None, *, page=PAGE, **kwargs):
         """Run Go deeper with a canned model reply. Returns (result, request body sent to the model)."""
@@ -62,7 +63,7 @@ class GoDeeperTests(unittest.TestCase):
 
         fetch = {"side_effect": OSError("blocked")} if page is None else {"return_value": page}
         with (
-            patch.object(go_deeper, "safe_fetch_text", **fetch),
+            patch.object(article, "safe_fetch_text", **fetch),
             patch.object(go_deeper.urllib.request, "urlopen", fake_urlopen),
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
         ):

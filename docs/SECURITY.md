@@ -16,8 +16,8 @@ What Broadsheet can reach depends on where it runs.
 | --- | --- | --- |
 | **Your computer:** command line, skill, or local MCP server | Reads and writes your profile and reading memory in `~/.config/broadsheet/`. Writes issues where you choose. | Fetches the public feeds and share links that you request. |
 | **Your AI provider's sandbox:** Claude.ai or Cowork | Uses temporary storage that might not last between sessions. | Follows the sandbox's own network rules. |
-| **Hosted HTTP server (primary):** `https://broadsheet-mcp.cloud.run/mcp/v2` | Can't read or write local files. Stores only the signed-in reader's partitioned reading desk in Firestore (`users/{uid}/...`). | Fetches the public feeds that you request. |
-| **Legacy stateless endpoints:** `/mcp` and `/mcp/v1` | Can't read or write local files. Keeps no content after a response. | Fetches the public feeds that you request. |
+| **Hosted HTTP server (primary):** `https://broadsheet-mcp.cloud.run/mcp/v2` | Can't read or write local files. Stores only the signed-in reader's partitioned reading desk in Firestore (`users/{uid}/...`). | Fetches the public feeds that you request, and the public articles that your stories link to. |
+| **Legacy stateless endpoints:** `/mcp` and `/mcp/v1` | Can't read or write local files. Keeps no content that you send after a response. | Fetches the public feeds that you request, and the public articles that your stories link to. |
 
 The hosted server runs on Google Cloud Run, behind Google's front end, with `mcp_server.py --transport http`.
 
@@ -34,6 +34,19 @@ Every feed or share link that the scripts fetch goes through [`core/net.py`](../
 | Size limits | Stops reading at 5 MiB for feeds and 35 MiB for Gemini share links. |
 | XML safety | The [RSS adapter](../skills/broadsheet/scripts/ingest/rss_adapter.py) rejects any feed that contains `<!DOCTYPE` or `<!ENTITY` before it parses the XML. |
 | Local files | The hosted server never accepts a file path as a feed. |
+
+### Article pages
+
+When it builds an issue, the hosted server opens the public links in each story. [`core/article.py`](../skills/broadsheet/scripts/core/article.py) adds these controls:
+
+| Control | How it works |
+| --- | --- |
+| Links it opens | Up to 2 for each story and 12 for each issue. It skips email links, homepages, and links to sign in, confirm, or unsubscribe. |
+| `robots.txt` | Follows the rules for `Broadsheet`, or else the rules for `*`. It checks each redirect too. If `robots.txt` returns a server error, it doesn't open the page. |
+| Paid posts | When a publisher marks a page as paid, uses only its public description. |
+| Limits | Stops after 6 seconds in total and 3 MiB for each page. |
+| Copied text | Rejects an edit that copies 25 or more words in a row from an article. |
+| Storage | Keeps the article text in memory for up to 15 minutes. Never writes it to a disk, a database, or a log. |
 
 ## Untrusted content
 
@@ -90,6 +103,7 @@ GitHub Actions runs these tests on every pull request. To run them yourself, see
 | DNS pinning | `test_dns_rebinding_pins_validated_ip_without_second_lookup` |
 | Size limits, XML safety, and local files | `test_streaming_byte_cap_aborts_oversized_chunked_payload`, `test_xxe_and_doctype_rejected_in_rss`, `test_rss_allow_local_files_false_blocks_filesystem_paths` |
 | HTML and link safety | `test_html_sanitizer_strips_xss_and_unsafe_urls`, `test_render_bundle_sanitizes_untrusted_json_and_supports_offline_mode`, `test_unwrap_url_rejects_unsafe_schemes_offline` |
+| Article pages | `tests/test_article.py` |
 | Statelessness and session isolation | `test_http_stateless_multi_instance_workflow`, `test_http_cross_user_session_isolation_delete_and_stateless_fallback`, `test_http_stateful_session_ttl_expiry` |
 | OAuth 2.1, PKCE, token rotation, & `/mcp/v2` isolation | `test_discovery_metadata_cors_and_health`, `test_dcr_redirect_allowlist_enforcement`, `test_muse_sign_in_reaches_v2_tools`, `test_muse_client_id_signs_in_and_refreshes_without_registration`, `test_muse_client_id_requires_its_own_callback_and_pkce`, `test_refused_registration_logs_only_the_redirect_host`, `test_oauth_pkce_hash_only_storage_code_replay_and_tx_tamper`, `test_refresh_rotation_reuse_revokes_family_and_rfc7009_revoke`, `test_v2_auth_gate_and_v1_remains_stateless`, `test_end_to_end_continuity_isolation_arc_projection_and_delete` |
 | Rate limits, forged addresses, and overload | `test_http_trusted_proxy_spoofed_xff_cannot_evade_rate_limit`, `test_http_trusted_provider_ip_gets_higher_limit_and_unknown_ip_stays_limited`, `test_trusted_provider_ranges_refresh_and_reject_bad_lists`, `test_http_concurrency_overload_and_malformed_requests` |
