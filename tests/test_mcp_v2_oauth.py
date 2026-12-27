@@ -156,22 +156,25 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         client_name: str = "Claude Test Client",
         scope: str = "broadsheet:read broadsheet:write",
         resource: str = "",
+        client_id: str = "",
+        state: str = "",
     ) -> dict[str, Any]:
-        status, _hdrs, raw = self._http(
-            "POST",
-            "/oauth/register",
-            json_body={
-                "client_name": client_name,
-                "redirect_uris": [redirect_uri],
-                "token_endpoint_auth_method": "none",
-            },
-        )
-        self.assertEqual(status, 201, raw)
-        client_id = json.loads(raw)["client_id"]
+        if not client_id:
+            status, _hdrs, raw = self._http(
+                "POST",
+                "/oauth/register",
+                json_body={
+                    "client_name": client_name,
+                    "redirect_uris": [redirect_uri],
+                    "token_endpoint_auth_method": "none",
+                },
+            )
+            self.assertEqual(status, 201, raw)
+            client_id = json.loads(raw)["client_id"]
 
         verifier = secrets.token_urlsafe(48)
         challenge = compute_pkce_s256(verifier)
-        state_val = f"st-{secrets.token_hex(6)}"
+        state_val = state or f"st-{secrets.token_hex(6)}"
         qs = urllib.parse.urlencode(
             {
                 "response_type": "code",
@@ -296,6 +299,8 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
             {"redirect_uris": ["https://meta.ai/api/hatch/oauth/callback"]},
             {"redirect_uris": ["https://agent.meta.ai.evil.example/api/hatch/oauth/callback"]},
             {"redirect_uris": ["https://[broken/callback"]},
+            {"redirect_uris": ["https://muse.ai/some-other-page"]},
+            {"redirect_uris": ["https://muse.ai/api/hatch/oauth/callback?next=https://evil.example"]},
         ]
         for payload in bad_cases:
             st, _hdrs, raw = self._http("POST", "/oauth/register", json_body=payload)
@@ -306,6 +311,8 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
             "https://chatgpt.com/connector_platform_oauth_redirect",
             "https://oauth-redirect.googleusercontent.com/r/broadsheet",
             "https://agent.meta.ai/api/hatch/oauth/callback",
+            "https://muse.ai/api/hatch/oauth/callback",
+            "https://platform.muse.ai/oauth/credential-test/callback",
             "http://localhost:8999/callback",
         ]
         for uri in good_uris:
@@ -322,6 +329,53 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         st, _hdrs, body = self._mcp_call("/mcp/v2", "tools/list", {}, bearer=tokens["access_token"])
         self.assertEqual(st, 200)
         self.assertIn("broadsheet_catchup_state", [t["name"] for t in body["result"]["tools"]])
+
+    def test_muse_client_id_signs_in_and_refreshes_without_registration(self) -> None:
+        for callback in (
+            "https://agent.meta.ai/api/hatch/oauth/callback",
+            "https://muse.ai/api/hatch/oauth/callback",
+        ):
+            with self.subTest(callback=callback):
+                tokens = self._register_and_authorize(
+                    fb_token="fb-token-alice", client_id="muse", redirect_uri=callback, state="s" * 1500
+                )
+                st, _hdrs, raw = self._http(
+                    "POST",
+                    "/oauth/token",
+                    form_body={
+                        "grant_type": "refresh_token",
+                        "refresh_token": tokens["refresh_token"],
+                        "client_id": "muse",
+                    },
+                )
+                self.assertEqual(st, 200, raw)
+                st, _hdrs, body = self._mcp_call(
+                    "/mcp/v2", "tools/list", {}, bearer=json.loads(raw)["access_token"]
+                )
+                self.assertEqual(st, 200)
+                self.assertTrue(body["result"]["tools"])
+
+    def test_muse_client_id_requires_its_own_callback_and_pkce(self) -> None:
+        good = {
+            "response_type": "code",
+            "client_id": "muse",
+            "redirect_uri": "https://agent.meta.ai/api/hatch/oauth/callback",
+            "code_challenge": compute_pkce_s256(secrets.token_urlsafe(48)),
+            "code_challenge_method": "S256",
+        }
+        self.assertEqual(self._http("GET", f"/oauth/authorize?{urllib.parse.urlencode(good)}")[0], 200)
+        for change in (
+            {"redirect_uri": "https://claude.ai/api/mcp/auth_callback"},
+            {"redirect_uri": "https://agent.meta.ai/another/page"},
+            {"redirect_uri": "http://localhost:8999/callback"},
+            {"code_challenge": ""},
+            {"code_challenge_method": "plain"},
+            {"client_id": "Muse2"},
+            {"state": "s" * 2049},
+        ):
+            with self.subTest(change=change):
+                qs = urllib.parse.urlencode({**good, **change})
+                self.assertEqual(self._http("GET", f"/oauth/authorize?{qs}")[0], 400)
 
     def test_new_reader_gets_first_issue_guide_until_an_issue_is_committed(self) -> None:
         token = self._register_and_authorize(fb_token="fb-token-alice")["access_token"]

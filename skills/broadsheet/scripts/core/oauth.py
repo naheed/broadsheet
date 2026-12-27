@@ -64,6 +64,28 @@ DEFAULT_ALLOWED_REDIRECT_HOSTS = frozenset(
     }
 )
 
+# Muse signs in from either Meta host, and also registers its credential-test page. muse.ai is a consumer site,
+# so allow these exact addresses instead of the whole host.
+MUSE_CALLBACKS = (
+    "https://agent.meta.ai/api/hatch/oauth/callback",
+    "https://muse.ai/api/hatch/oauth/callback",
+)
+ALLOWED_REDIRECT_URIS = frozenset({*MUSE_CALLBACKS, "https://platform.muse.ai/oauth/credential-test/callback"})
+
+# Public clients for apps that ask the reader for a client ID instead of registering. They have no secret:
+# PKCE and the exact callbacks protect sign-in. Changing an ID here disconnects everyone who used it.
+BUILTIN_CLIENTS: dict[str, dict[str, Any]] = {
+    "muse": {
+        "client_id": "muse",
+        "client_name": "Muse",
+        "redirect_uris": list(MUSE_CALLBACKS),
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none",
+    },
+}
+MAX_STATE_CHARS = 2048
+
 _PKCE_CHALLENGE_RE = re.compile(r"^[A-Za-z0-9_-]{43,128}$")
 _PKCE_VERIFIER_RE = re.compile(r"^[A-Za-z0-9._~-]{43,128}$")
 _CLIENT_ID_RE = re.compile(r"^bs_client_[a-f0-9]{16,40}$")
@@ -258,7 +280,7 @@ class BroadsheetOAuthServer:
         else:
             if scheme != "https":
                 raise OAuthError("invalid_redirect_uri", "Non-loopback redirect URI must use https.")
-        if host not in self.allowed_redirect_hosts:
+        if host not in self.allowed_redirect_hosts and raw not in ALLOWED_REDIRECT_URIS:
             raise OAuthError(
                 "invalid_redirect_uri",
                 f"Redirect host '{host}' is not on Broadsheet's allowed OAuth client list.",
@@ -304,6 +326,8 @@ class BroadsheetOAuthServer:
 
     def _get_client(self, client_id: str) -> dict[str, Any]:
         cid = str(client_id or "").strip()
+        if cid in BUILTIN_CLIENTS:
+            return BUILTIN_CLIENTS[cid]
         if not _CLIENT_ID_RE.fullmatch(cid):
             raise OAuthError("invalid_client", "Unknown or invalid client_id.")
         doc = self.db.get_doc(f"oauth_clients/{cid}")
@@ -357,7 +381,9 @@ class BroadsheetOAuthServer:
         if resource and not resource.rstrip("/").startswith(self.issuer_url):
             raise OAuthError("invalid_target", "Requested resource does not match this Broadsheet server.")
 
-        state = str(query_params.get("state") or "")[:256]
+        state = str(query_params.get("state") or "")
+        if len(state) > MAX_STATE_CHARS:
+            raise OAuthError("invalid_request", f"state must be at most {MAX_STATE_CHARS} characters.")
         raw_scope = str(query_params.get("scope") or "").strip()[:120]
         scope = self._normalize_scopes(raw_scope)
         tx_payload = {
