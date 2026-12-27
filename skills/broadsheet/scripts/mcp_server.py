@@ -1404,8 +1404,8 @@ class BroadsheetMCPServer:
                         "name": "broadsheet_filter_digested",
                         "description": (
                             "Filter external source/message IDs (e.g. Gmail message IDs) or article links against the reader's "
-                            "already-digested one-way SHA-256 hashes without modifying Gmail. Article links that the reader "
-                            "marked read count as already digested. Returns only new IDs."
+                            "already-digested one-way SHA-256 hashes without modifying Gmail. An article link counts as already "
+                            "digested only when the reader marked it read. Returns only new IDs."
                         ),
                         "annotations": {
                             "title": "Filter Already-Digested Sources",
@@ -1469,7 +1469,7 @@ class BroadsheetMCPServer:
                                     "type": "array",
                                     "items": {"type": "string"},
                                     "maxItems": 200,
-                                    "description": "Optional external message/source IDs covered by this check-in (stored only as SHA-256 hashes).",
+                                    "description": "Optional message IDs covered by this check-in (stored only as SHA-256 hashes). Leave out article links.",
                                 },
                                 "source_kind": {
                                     "type": "string",

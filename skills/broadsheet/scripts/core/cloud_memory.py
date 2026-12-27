@@ -176,6 +176,12 @@ def _feed_key(url: str) -> str:
     return parts._replace(scheme=parts.scheme.lower(), netloc=parts.netloc.lower()).geturl().rstrip("/")
 
 
+def _article_keys(source_id: Any) -> list[str]:
+    """Return the read-mark keys of an article link, or none for a message ID."""
+    sid = str(source_id or "").strip()
+    return story_read_keys({"links": [{"url": sid}]}) if "://" in sid else []
+
+
 def _share_issues(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
     """Return `new`, held by every issue that has the story. One that never had an issue ID keeps none."""
     merged = {k: v for k, v in new.items() if k != "issues"}
@@ -919,10 +925,8 @@ class FirestoreMemoryStore:
             seen.add(sid)
             sh = canonical_source_hash(sid, source_kind=kind)
             if sh:
-                paths = [f"users/{u}/digested_sources/{sh}"]
-                if "://" in sid:
-                    paths += self._read_paths(u, story_read_keys({"links": [{"url": sid}]}))
-                deduped.append((sid, paths))
+                # An article can come back until the reader marks it read, even if an issue covered it.
+                deduped.append((sid, self._read_paths(u, _article_keys(sid)) or [f"users/{u}/digested_sources/{sh}"]))
 
         if not deduped:
             return {"source_kind": kind, "total": 0, "new": [], "already_digested": []}
@@ -1009,7 +1013,7 @@ class FirestoreMemoryStore:
         seen_hashes: set[str] = set()
         for raw_id in source_ids or []:
             sh = canonical_source_hash(str(raw_id or ""), source_kind=kind)
-            if not sh or sh in seen_hashes:
+            if not sh or sh in seen_hashes or _article_keys(raw_id):
                 continue
             seen_hashes.add(sh)
             self.db.set_doc(
