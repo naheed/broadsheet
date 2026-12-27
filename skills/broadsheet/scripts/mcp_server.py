@@ -62,6 +62,7 @@ from core.editor import (  # noqa: E402
     resolve_editor_mode,
     resolve_editor_model,
     resolve_editor_timeout,
+    thin_story_warning,
 )
 from core.go_deeper import run_go_deeper  # noqa: E402
 from core.net import URLSecurityError, safe_fetch_text, validate_public_url  # noqa: E402
@@ -177,6 +178,11 @@ SERVER_V2_INSTRUCTIONS = (
     "to search past issues and saved stories, migrate local memory.db snapshots, or clear all cloud data. "
     "(7) If the reader wants the issue on a page that stays, such as a Muse space, show the html from "
     "broadsheet_render(offline=true) unchanged. Schedule issues only when they ask, and send at most one short message for each."
+)
+
+FEED_ADDRESS_HINT = (
+    "For a Substack writer, use the publication's own address with /feed at the end, such as "
+    "https://name.substack.com/feed. A profile link (substack.com/@name) has no feed."
 )
 
 LOCAL_STDIO_SESSION_ID = "local-stdio"
@@ -820,7 +826,10 @@ class BroadsheetMCPServer:
                             "items": {"type": "string"},
                             "minItems": 1,
                             "maxItems": 20,
-                            "description": "Public http:// or https:// RSS/Atom feed URLs chosen by the reader. Optional when demo=true or preset is set.",
+                            "description": (
+                                "Public http:// or https:// RSS/Atom feed URLs chosen by the reader. Optional when demo=true or "
+                                f"preset is set. {FEED_ADDRESS_HINT}"
+                            ),
                         },
                         "demo": {
                             "type": "boolean",
@@ -1015,7 +1024,7 @@ class BroadsheetMCPServer:
                             "minItems": 1,
                             "maxItems": 20,
                             "description": (
-                                "Public RSS/Atom feed URLs you choose. Combines them into one issue "
+                                f"Public RSS/Atom feed URLs you choose. {FEED_ADDRESS_HINT} Combines them into one issue "
                                 "with short previews, repeated links dropped, and links to the original "
                                 "sources (used if stories, markdown, and topic_pack are omitted)."
                             ),
@@ -1744,9 +1753,13 @@ class BroadsheetMCPServer:
                                         "rss_feeds": {
                                             "type": "array",
                                             "items": {"type": "string"},
-                                            "description": "Replaces the whole list, including feeds saved from other apps.",
+                                            "description": f"Replaces the whole list, including feeds saved from other apps. {FEED_ADDRESS_HINT}",
                                         },
-                                        "add_rss_feeds": {"type": "array", "items": {"type": "string"}},
+                                        "add_rss_feeds": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                            "description": f"Feeds to add. {FEED_ADDRESS_HINT}",
+                                        },
                                         "remove_rss_feeds": {"type": "array", "items": {"type": "string"}},
                                         "priority_sources": {
                                             "type": "array",
@@ -2627,7 +2640,7 @@ class BroadsheetMCPServer:
                 sources_checked = args.get("sources_checked")
                 if sources_checked is not None and not isinstance(sources_checked, list):
                     raise ValueError("'sources_checked' must be a list of source names.")
-                return self.cloud_memory.commit_issue(
+                committed = self.cloud_memory.commit_issue(
                     auth_uid,
                     clean_bundle,
                     source_ids=source_ids,
@@ -2635,6 +2648,11 @@ class BroadsheetMCPServer:
                     advance_window=advance_window,
                     sources_checked=sources_checked,
                 )
+                # An app that shows its own page may never call broadsheet_build, which also gives this warning.
+                thin = lint_bundle(clean_bundle)["thin_stories"] if clean_bundle else []
+                if thin:
+                    committed["warnings"] = [*committed["warnings"], thin_story_warning(thin)]
+                return committed
 
             if name == "broadsheet_save_dispatch":
                 self._require_scope(auth_scopes, "broadsheet:write", name)
