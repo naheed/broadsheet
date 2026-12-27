@@ -92,6 +92,7 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.1` (or `v1.0`)
 | `key_figures` | string[] | No | Up to 4 numbers without labels. Themes use them when `stats` is empty. |
 | `pull_quote` | string | No | A short quote to display. If the Markdown digest has none, the adapter might choose a quoted passage or a sentence from the story. |
 | `links` | [Source link](#source-link)[] | No | The sources for this story. |
+| `published` | string | No | The date the original was published, as `YYYY-MM-DD`. The page shows it when the story is older than the issue. |
 | `read_minutes` | integer | No | The estimated reading time in minutes. |
 
 ## Arc projection
@@ -123,6 +124,7 @@ Each entry in top-level `arcs` is keyed by `arc_id` and populated automatically 
 | `url` | string | The address, without tracking parameters. |
 | `domain` | string | The publisher's domain, such as `example.org`. |
 | `role` | string | `Primary`, `Paper`, `Reporting`, or `Analysis`. In-Depth mode shows `Primary` and `Paper` links first. RSS stories don't have a role. |
+| `access` | string | `free`, `paid`, or `preview` when only part is public. The page labels the last two. |
 | `is_deeper` | boolean | When `true`, the link was added for `Go deeper` and appears in `More sources` once that layer opens. |
 
 Broadsheet sanitizes every HTML field before it renders an issue. For what it allows, see the [security model](https://github.com/naheed/broadsheet/blob/main/docs/SECURITY.md#untrusted-content).

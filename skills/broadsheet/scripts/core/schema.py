@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 from typing import Any
 
@@ -11,6 +12,44 @@ SUPPORTED_SCHEMA_VERSIONS = ("1.0", "1.1")
 DEFAULT_PUBLICATION = "BROADSHEET"
 DEFAULT_SUBTITLE = "A Morning Chronicle of Technology, Markets, Policy & Craft"
 DEFAULT_READER_LENS = "Strategic Lens"
+
+
+SOURCE_ROLES = ("Primary", "Paper", "Reporting", "Analysis")
+SOURCE_ACCESS = ("free", "paid", "preview")
+KNOWN_ROLES = {
+    "primary": "Primary",
+    "official": "Primary",
+    "announcement": "Primary",
+    "paper": "Paper",
+    "research": "Paper",
+    "study": "Paper",
+    "report": "Paper",
+    "reporting": "Reporting",
+    "news": "Reporting",
+    "analysis": "Analysis",
+    "commentary": "Analysis",
+    "newsletter": "Analysis",
+}
+
+
+def normalize_source_role(raw: Any) -> str:
+    """Return one of `SOURCE_ROLES`, or an empty string for any other label."""
+    cleaned = re.sub(r"[*_`\[\]]", "", str(raw or "")).strip()
+    return KNOWN_ROLES.get(re.split(r"[|/,]", cleaned)[0].strip().lower(), "")
+
+
+def normalize_access(raw: Any) -> str:
+    """Return one of `SOURCE_ACCESS`, or an empty string when it isn't known."""
+    value = str(raw or "").strip().lower()
+    return value if value in SOURCE_ACCESS else ""
+
+
+def normalize_day(raw: Any) -> str:
+    """Return a date as `YYYY-MM-DD`, or an empty string when it isn't one."""
+    try:
+        return dt.date.fromisoformat(str(raw or "").strip()[:10]).isoformat()
+    except ValueError:
+        return ""
 
 
 def slugify_arc_id(title: str | None) -> str:

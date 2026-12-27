@@ -49,7 +49,7 @@ from .profile import (
 )
 from .repeats import story_read_keys
 from .sanitize import is_safe_http_url
-from .schema import slugify_arc_id
+from .schema import normalize_access, slugify_arc_id
 from .urls import article_hash, is_unstorable_url, publisher_from_url, unwrap_url
 
 SEEN_TTL_DAYS = 180
@@ -174,6 +174,14 @@ def _source_checks(doc: dict[str, Any] | None) -> dict[str, str]:
 def _feed_key(url: str) -> str:
     parts = urllib.parse.urlsplit(unwrap_url(str(url or "")))
     return parts._replace(scheme=parts.scheme.lower(), netloc=parts.netloc.lower()).geturl().rstrip("/")
+
+
+def _share_issues(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    """Return `new`, held by every issue that has the story. One that never had an issue ID keeps none."""
+    merged = {k: v for k, v in new.items() if k != "issues"}
+    if old.get("issues") and new.get("issues"):
+        merged["issues"] = list(dict.fromkeys([*old["issues"], *new["issues"]]))
+    return merged
 
 
 def _is_current(doc: dict[str, Any] | None, now_iso: str) -> bool:
@@ -646,7 +654,10 @@ class FirestoreMemoryStore:
             domain = publisher_from_url(url)
             label = _strip_html(str(item.get("label") or domain))[:140] or domain
             role = _strip_html(str(item.get("role") or ""))[:24]
-            out.append({"label": label, "url": url, "domain": domain, "role": role})
+            source = {"label": label, "url": url, "domain": domain, "role": role}
+            if access := normalize_access(item.get("access")):
+                source["access"] = access
+            out.append(source)
             if len(out) >= 12:
                 break
         return out
@@ -854,6 +865,17 @@ class FirestoreMemoryStore:
                 out[name]["gmail_query"] = window["gmail_query"]
         return out
 
+    def window_days(self, uid: str, sources: Any = None) -> int:
+        """Return how far back the next issue may go, for `sources` or for every source used so far."""
+        profile, checks = self._profile_and_checks(uid)
+        windows = self._source_windows(profile, checks)
+        names = tracked_sources(sources) or set(checks)
+        return max([compute_catchup_window(profile)["days"], *(windows[n]["days"] for n in names if n in windows)])
+
+    def _profile_and_checks(self, uid: str) -> tuple[dict[str, Any], dict[str, str]]:
+        stored = self.db.get_doc(f"users/{validate_uid(uid)}")
+        return self._profile_from_doc(stored)[0], _source_checks(stored)
+
     def get_catchup_state(self, uid: str, *, now: dt.datetime | None = None) -> dict[str, Any]:
         u = validate_uid(uid)
         stored = self.db.get_doc(f"users/{u}")
@@ -1031,7 +1053,10 @@ class FirestoreMemoryStore:
         open_questions: str = "",
         supersedes_milestone_id: int | None = None,
         timestamp_iso: str | None = None,
+        saved_issue_id: str = "",
+        replaces: str = "",
     ) -> dict[str, Any]:
+        """Add a step to a Story Arc. A step belongs to the issues listed in its `issues`, or to the reader if it has none."""
         u = validate_uid(uid)
         clean_title = _strip_html(title)[:140]
         if not clean_title:
@@ -1080,12 +1105,27 @@ class FirestoreMemoryStore:
         merged_entities = list(dict.fromkeys(ex_entities + [_strip_html(e)[:60] for e in (entities or []) if str(e).strip()]))[:40]
         clean_srcs = self._clean_sources(sources)
 
+        corrected = False
         if clean_hl:
-            dup = any(
-                str(m.get("event_date") or "") == ev_date and str(m.get("headline") or "").lower() == clean_hl.lower()
-                for m in milestones
+            same = next(
+                (
+                    m
+                    for m in milestones
+                    if str(m.get("event_date") or "") == ev_date
+                    and str(m.get("headline") or "").lower() == clean_hl.lower()
+                ),
+                None,
             )
-            if not dup:
+            dup = same is not None
+            if same is not None:
+                if replaces and same.get("issues") == [replaces]:
+                    same.update({"delta": clean_delta or clean_hl, "sources": clean_srcs})
+                    corrected = same is milestones[-1]
+                if not saved_issue_id:
+                    same.pop("issues", None)
+                elif same.get("issues"):
+                    same["issues"] = list(dict.fromkeys([*same["issues"], saved_issue_id]))
+            else:
                 next_id = max((int(m.get("milestone_id") or 0) for m in milestones), default=0) + 1
                 ms_kind = "origin" if not milestones and norm_kind == "update" else norm_kind
                 milestones.append(
@@ -1098,6 +1138,7 @@ class FirestoreMemoryStore:
                         "delta": clean_delta or clean_hl,
                         "sources": clean_srcs,
                         "supersedes_milestone_id": int(supersedes_milestone_id) if supersedes_milestone_id is not None else None,
+                        **({"issues": [saved_issue_id]} if saved_issue_id else {}),
                     }
                 )
                 milestones.sort(key=lambda m: (str(m.get("event_date") or ""), int(m.get("milestone_id") or 0)))
@@ -1117,7 +1158,7 @@ class FirestoreMemoryStore:
             eff_status = norm_status
             eff_open_q = clean_q or str(existing.get("open_questions") or "")
             eff_rubric = _strip_html(rubric).upper()[:60] or str(existing.get("rubric") or "")
-            if clean_hl and not dup:
+            if clean_hl and (corrected or not dup):
                 current_state = _truncate_words(clean_delta or clean_hl, 30)
             elif not existing.get("current_state") and (clean_delta or clean_hl):
                 current_state = _truncate_words(clean_delta or clean_hl, 30)
@@ -1162,16 +1203,31 @@ class FirestoreMemoryStore:
         source_kind: str = "gmail",
         advance_window: bool = True,
         sources_checked: list[str] | None = None,
+        replaces: str = "",
         timestamp_iso: str | None = None,
     ) -> dict[str, Any]:
         """Record a delivered issue or a quiet check-in.
 
         Only the sources in `sources_checked` move forward. Without it, they are worked out from the
         source IDs and the bundle, and a source that can't be confirmed keeps its place.
+
+        `replaces` is the `saved_issue_id` of an issue to correct. Without it, the new stories are added,
+        because the reader can get an issue from two apps on the same day.
         """
         u = validate_uid(uid)
         ts = _utc_iso(timestamp_iso)
         bundle, warnings = clean_bundle_text(bundle)
+        saved_issue_id = f"issue-{uuid.uuid4().hex[:16]}" if bundle else ""
+        replaces = str(replaces or "").strip()
+        if replaces and not bundle:
+            raise ValueError("Provide the corrected 'bundle' when replacing a saved issue.")
+        # Read the old links now, because saving a story again overwrites them.
+        old_links = self._issue_links(u, replaces) if replaces else None
+        if replaces and old_links is None:
+            warnings.append(f"No saved issue has the ID {replaces[:40]!r}, so this one was added as a new issue.")
+            replaces = ""
+        # The reader's place was set by the first save. Moving it again could skip news from in between.
+        advance_window = advance_window and not replaces
         if sources_checked is not None:
             checked = tracked_sources(sources_checked)
         else:
@@ -1181,6 +1237,7 @@ class FirestoreMemoryStore:
                 checked |= tracked_sources([source_kind])
         exp = _expires_iso(ts, days=SEEN_TTL_DAYS)
         urls_added = 0
+        new_links: set[str] = set()
         arcs_updated: list[str] = []
 
         for ed in (bundle or {}).get("editions") or []:
@@ -1208,6 +1265,7 @@ class FirestoreMemoryStore:
                         },
                     )
                     urls_added += 1
+                    new_links.add(uh)
 
                 arc_title = _strip_html(str(st.get("arc") or ""))[:140]
                 arc_id = str(st.get("arc_id") or "").strip() or (slugify_arc_id(arc_title) if arc_title else "")
@@ -1222,13 +1280,18 @@ class FirestoreMemoryStore:
                         rubric=rubric,
                         date_iso=ed_date,
                         timestamp_iso=ts,
+                        saved_issue_id=saved_issue_id,
+                        replaces=replaces,
                     )
                     if arc_doc["arc_id"] not in arcs_updated:
                         arcs_updated.append(arc_doc["arc_id"])
 
         stories_recorded = 0
         if bundle and self._history_on(u):
-            stories_recorded = self._record_stories(u, stories_from_bundle(bundle, delivered_at=ts), now=ts)
+            stories = [{**s, "issues": [saved_issue_id]} for s in stories_from_bundle(bundle, delivered_at=ts)]
+            stories_recorded = self._record_stories(u, stories, now=ts)
+        # Remove the old issue last, so a failed save never loses it.
+        stories_removed = self._remove_issue(u, replaces, (old_links or set()) - new_links, now=ts) if replaces else 0
 
         digested_added = 0
         if source_ids:
@@ -1244,8 +1307,71 @@ class FirestoreMemoryStore:
             "digested_sources_added": digested_added,
             "arcs_updated": arcs_updated,
             "stories_recorded": stories_recorded,
+            "saved_issue_id": saved_issue_id,
+            "stories_removed": stories_removed,
             "warnings": warnings,
         }
+
+    def _issue_links(self, u: str, issue_id: str) -> set[str] | None:
+        """Return the hashes of an issue's links, or None when no saved issue has this ID."""
+        entries = [
+            entry
+            for collection, field in ((HISTORY_LINES, "stories"), (HISTORY_FULL, "stories"), ("story_arcs", "milestones"))
+            for _, doc in self.db.list_docs(f"users/{u}/{collection}")
+            for entry in doc.get(field) or []
+            if issue_id in (entry.get("issues") or [])
+        ]
+        if not entries:
+            return None
+        return {canonical_url_hash(lk["url"]) for e in entries for lk in e.get("sources") or []} - {""}
+
+    def _remove_issue(self, u: str, issue_id: str, links: set[str], *, now: str) -> int:
+        """Remove the stories, links, and Story Arc steps that only this issue added."""
+        removed: set[str] = set()
+        for collection in (HISTORY_LINES, HISTORY_FULL):
+            for doc_id, doc in self.db.list_docs(f"users/{u}/{collection}", page_size=20):
+                if any(issue_id in (s.get("issues") or []) for s in doc.get("stories") or []):
+                    gone = self._remove_issue_from(f"users/{u}/{collection}/{doc_id}", "stories", issue_id, now=now)
+                    removed.update(str(story.get("id")) for story in gone)
+        for doc_id, doc in self.db.list_docs(f"users/{u}/story_arcs"):
+            if any(issue_id in (m.get("issues") or []) for m in doc.get("milestones") or []):
+                self._remove_issue_from(f"users/{u}/story_arcs/{doc_id}", "milestones", issue_id, now=now)
+
+        if links:
+            links = links - {canonical_url_hash(lk["url"]) for s in self._load_history(u) for lk in s.get("sources") or []}
+        for url_hash in links:
+            self.db.delete_doc(f"users/{u}/seen_urls/{url_hash}")
+        return len(removed)
+
+    @_retry_conflicts
+    def _remove_issue_from(self, path: str, field: str, issue_id: str, *, now: str) -> list[dict[str, Any]]:
+        """Take one issue out of a stored document, and return the entries that no other issue holds."""
+        doc, version = self.db.get_doc_with_meta(path)
+        entries = list((doc or {}).get(field) or [])
+        kept: list[dict[str, Any]] = []
+        removed: list[dict[str, Any]] = []
+        for entry in entries:
+            issues = entry.get("issues") or []
+            if issue_id not in issues:
+                kept.append(entry)
+            elif len(issues) > 1:
+                kept.append({**entry, "issues": [i for i in issues if i != issue_id]})
+            else:
+                removed.append(entry)
+        if doc is None or kept == entries:
+            return removed
+        if field == "milestones" and not kept:
+            self.db.delete_doc(path)
+            return removed
+        updated = {**doc, field: kept, "updated_at": now}
+        if field == "milestones" and kept[-1].get("milestone_id") != entries[-1].get("milestone_id"):
+            last = kept[-1]
+            updated["current_state"] = _truncate_words(str(last.get("delta") or last.get("headline") or ""), 30)
+            updated["last_milestone_at"] = f"{str(last.get('event_date') or now)[:10]}T12:00:00Z"
+        if doc.get("expires_at"):
+            updated["ttl_at"] = FirestoreTimestamp(str(doc["expires_at"]))
+        self.db.update_doc_if_unmodified(path, updated, update_time=version)
+        return removed
 
     def project_arcs_for_render(self, uid: str, arc_refs: list[str] | set[str]) -> dict[str, dict[str, Any]]:
         """Project referenced Story Arcs into v1.1 reader timeline dicts (excluding superseded milestones)."""
@@ -1341,7 +1467,7 @@ class FirestoreMemoryStore:
                     None,
                 )
                 if spot:
-                    parts[spot[0]][1][spot[1]] = item
+                    parts[spot[0]][1][spot[1]] = _share_issues(parts[spot[0]][1][spot[1]], item)
                     changed.add(spot[0])
                     continue
                 size = len(json.dumps(item, ensure_ascii=False).encode("utf-8"))

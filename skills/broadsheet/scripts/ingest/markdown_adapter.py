@@ -31,34 +31,10 @@ from core.schema import (
     DEFAULT_READER_LENS,
     DEFAULT_SUBTITLE,
     build_bundle,
+    normalize_source_role,
     slugify_arc_id,
 )
 from core.urls import publisher_from_url, unwrap_url
-
-KNOWN_ROLES = {
-    "primary": "Primary",
-    "official": "Primary",
-    "announcement": "Primary",
-    "paper": "Paper",
-    "research": "Paper",
-    "study": "Paper",
-    "report": "Paper",
-    "reporting": "Reporting",
-    "news": "Reporting",
-    "analysis": "Analysis",
-    "commentary": "Analysis",
-    "newsletter": "Analysis",
-}
-
-
-def normalize_source_role(raw_role: str) -> str:
-    """Normalize an explicit source role tag (Primary, Paper, Reporting, Analysis)."""
-    cleaned = re.sub(r"[*_`\[\]]", "", raw_role).strip()
-    if not cleaned:
-        return ""
-    first = re.split(r"[|/,]", cleaned)[0].strip()
-    return KNOWN_ROLES.get(first.lower(), first.title()[:18])
-
 
 def parse_by_the_numbers(block: str) -> list[dict[str, str]]:
     """Parse explicit `**By the Numbers**` bullets into [{value, label}] stat cards."""

@@ -8,6 +8,8 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urlparse
 
+from .schema import normalize_access, normalize_day
+
 ALLOWED_TAGS = {
     "p",
     "strong",
@@ -185,6 +187,8 @@ def _sanitize_link_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]
             item["short_name"] = _re.sub(r"<[^>]+>", "", str(item["short_name"])).strip()[:48]
         if "is_deeper" in item:
             item["is_deeper"] = bool(item["is_deeper"])
+        if "access" in item:
+            item["access"] = normalize_access(item["access"])
         cleaned.append(item)
     return cleaned
 
@@ -225,6 +229,8 @@ def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
             if not isinstance(st, dict):
                 continue
             st["number"] = _safe_int(st.get("number"), default=st_idx) or st_idx
+            if "published" in st:
+                st["published"] = normalize_day(st["published"])
             if "read_minutes" in st:
                 st["read_minutes"] = max(1, _safe_int(st["read_minutes"], default=1))
             for html_field in ("tldr_html", "why_html", "details_html", "deeper_html"):
@@ -239,6 +245,10 @@ def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
                     st[hint_field] = _re.sub(r"<[^>]+>", "", str(st[hint_field])).strip()[:90]
             if isinstance(st.get("links"), list):
                 st["links"] = _sanitize_link_entries(st["links"])
+        stories = [st for st in ed.get("stories") or [] if isinstance(st, dict)]
+        if len({st["number"] for st in stories}) != len(stories):
+            for position, st in enumerate(stories, start=1):
+                st["number"] = position
 
     if isinstance(safe.get("arcs"), dict):
         clean_arcs: dict[str, dict[str, Any]] = {}

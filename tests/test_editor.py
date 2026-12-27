@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import subprocess
@@ -19,6 +20,7 @@ os.environ.setdefault("BROADSHEET_READ_ARTICLES", "off")  # Never open the made-
 from core.cloud_memory import FirestoreMemoryStore, InMemoryFirestoreClient  # noqa: E402
 from core.editor import (  # noqa: E402
     build_editorial_contract,
+    call_gemini_editor,
     ingest_stories,
     lint_bundle,
     maybe_edit_bundle,
@@ -163,6 +165,20 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
         self.assertEqual(clean_lint["tagged_arc_count"], 1)
         self.assertEqual(clean_lint["quality_score"], 100)
 
+    def test_editor_pass_keeps_dates_and_paid_labels(self) -> None:
+        raw_stories = copy.deepcopy(MESSY_RAW_STORIES)
+        for st, day in zip(raw_stories, ("2026-12-20", "2026-12-23", "2026-12-01")):
+            st["published"] = day
+            for src in st["sources"]:
+                src["access"] = "paid"
+        raw_bundle = ingest_stories(raw_stories, timestamp_iso="2026-12-25")
+        text = json.dumps(CLEAN_EDITED_PAYLOAD)
+        reply = {"steps": [{"type": "model_output", "content": [{"type": "text", "text": text}]}]}
+        edited, _meta = call_gemini_editor(raw_bundle, transport_fn=lambda *_a, **_k: reply)
+        merged, single = edited["editions"][0]["stories"]
+        self.assertEqual([merged["published"], single["published"]], ["2026-12-23", "2026-12-01"])
+        self.assertEqual({lk["access"] for st in (merged, single) for lk in st["links"]}, {"paid"})
+
     def test_preservation_guardrail_catches_invented_urls_and_numbers(self) -> None:
         raw_bundle = ingest_stories(MESSY_RAW_STORIES, timestamp_iso="2026-12-25")
         clean_bundle = ingest_stories(CLEAN_EDITED_PAYLOAD["stories"], timestamp_iso="2026-12-25")
@@ -305,7 +321,7 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
         )
         cs = cs_resp["result"]["structuredContent"]
         self.assertIn("editorial_contract", cs)
-        self.assertEqual(cs["editorial_contract"]["story_count_range"], [3, 6])
+        self.assertEqual(cs["editorial_contract"]["story_count_range"], [1, 6])
         self.assertTrue(any(a["arc_id"] == "open-weight-inference-economics" for a in cs["editorial_contract"]["active_arcs"]))
 
         # 2) broadsheet_build accepts typed `stories`, applies Gemini Managing Editor, and projects Story Arcs!
