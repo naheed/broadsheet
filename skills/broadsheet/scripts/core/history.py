@@ -14,9 +14,10 @@ import html as html_lib
 import re
 from typing import Any
 
+from .clean import clean_story_text
 from .sanitize import is_safe_http_url
 from .schema import slugify_arc_id
-from .urls import is_private_webmail_url, publisher_from_url, unwrap_url
+from .urls import is_unstorable_url, publisher_from_url, unwrap_url
 
 FULL_STORY_DAYS = 90
 LINE_WORDS = 30
@@ -96,7 +97,7 @@ def _links(raw: Any) -> list[dict[str, str]]:
             len(url) > MAX_URL_CHARS
             or url in seen
             or not is_safe_http_url(url)
-            or is_private_webmail_url(url)
+            or is_unstorable_url(url)
         ):
             continue
         seen.add(url)
@@ -114,6 +115,7 @@ def clean_story(raw: Any, *, issue_date: Any = "", delivered_at: Any = "") -> di
     """Build the full record of one delivered story, or None when it can't be kept."""
     if not isinstance(raw, dict):
         return None
+    raw, _removed = clean_story_text(raw)
     headline = _text(raw.get("headline"), 200)
     tldr = _text(raw.get("tldr_html") or raw.get("tldr"), 600)
     why = _text(raw.get("why_html") or raw.get("why"), 600)

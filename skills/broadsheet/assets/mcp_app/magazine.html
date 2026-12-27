@@ -827,7 +827,7 @@
       font-size: 13.5px;
       color: var(--muted);
     }
-    .bs-save-btn {
+    .bs-save-btn, .bs-read-btn {
       display: inline-flex;
       align-items: center;
       gap: 4px;
@@ -840,9 +840,22 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .bs-save-btn:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+    .bs-save-btn:hover, .bs-read-btn:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
     .bs-save-btn.is-saved { color: var(--accent); }
     .bs-save-btn:disabled { opacity: 0.6; cursor: default; text-decoration: none; }
+    .bs-story.is-read .bs-headline { color: var(--muted); }
+    .bs-read-note {
+      color: var(--muted);
+      font-family: var(--font-sans);
+      font-size: 12px;
+    }
+    @media (pointer: coarse) {
+      .bs-action-rail { align-items: center; margin-top: 4px; }
+      .bs-details-toggle, .bs-deeper-toggle, .bs-arc-trigger, .bs-save-btn, .bs-read-btn, .bs-source-pill {
+        min-height: 44px;
+        align-items: center;
+      }
+    }
     @media (max-width: 560px) {
       .bs-timeline-row { grid-template-columns: 1fr; gap: 2px; }
     }
@@ -923,8 +936,11 @@
         arcExpanded: new Set(),
         savedKeys: new Set(),
         savingKeys: new Set(),
+        readKeys: new Set(),
+        readError: new Map(),
         storyByKey: new Map(),
         pendingSaveRpc: new Map(),
+        pendingReadRpc: new Map(),
         pendingDeeperRpc: new Map(),
         nextRpcId: 100
       };
@@ -1267,6 +1283,7 @@
               ${saveLabel}
             </button>
           `);
+          railBtns.push(`<button class="bs-read-btn" data-read="${esc(key)}" type="button">Mark read</button>`);
         }
         const actionRailHtml = railBtns.length ? `<div class="bs-action-rail">${railBtns.join("")}</div>` : "";
         const arcPanelHtml = (arcObj && isArcOpen) ? `
@@ -1291,6 +1308,21 @@
 
         const rubricLabel = (st && st.rubric) ? String(st.rubric).trim() : "STORY";
         const storyCls = sectionClass ? `bs-story ${sectionClass}` : "bs-story";
+        const readErr = state.readError.get(key) || "";
+        const readErrHtml = readErr ? `<p class="bs-deeper-error" role="status">${esc(readErr)}</p>` : "";
+
+        if (state.readKeys.has(key)) {
+          return `
+            <article class="${storyCls} is-read" id="${esc(domId)}">
+              <h2 class="bs-headline">${esc(headline)}</h2>
+              <div class="bs-action-rail">
+                <span class="bs-read-note" role="status">Marked read</span>
+                <button class="bs-read-btn" data-read="${esc(key)}" type="button">Undo</button>
+              </div>
+              ${readErrHtml}
+            </article>
+          `;
+        }
 
         return `
           <article class="${storyCls}" id="${esc(domId)}">
@@ -1313,6 +1345,7 @@
             ${whyBlock}
             ${quoteBlock}
             ${actionRailHtml}
+            ${readErrHtml}
             ${arcPanelHtml}
             ${detailsPanelHtml}
             ${renderSourcesBar(primaryFirst, issueNum, num, headline)}
@@ -1371,6 +1404,45 @@
           return;
         }
         state.savedKeys.add(key);
+        render();
+      }
+
+      function setStoryRead(key, read) {
+        const entry = state.storyByKey.get(key);
+        if (!state.accountLinked || !entry || !entry.st) return;
+        const links = (Array.isArray(entry.st.links) ? entry.st.links : []).filter(l => l && !l.is_deeper);
+        const toolArgs = {
+          stories: [{ headline: String(entry.st.headline || ""), links: links.map(l => ({ url: String(l.url || "") })) }],
+          read: read
+        };
+        applyStoryRead(key, read);
+        if (window.openai && typeof window.openai.callTool === "function") {
+          Promise.resolve(window.openai.callTool("broadsheet_mark_read", toolArgs))
+            .then(res => { if (res && res.isError) undoStoryRead(key, read); })
+            .catch(() => undoStoryRead(key, read));
+        } else if (window.parent && window.parent !== window) {
+          const rpcId = state.nextRpcId++;
+          state.pendingReadRpc.set(rpcId, { key: key, read: read });
+          window.parent.postMessage({
+            jsonrpc: "2.0",
+            id: rpcId,
+            method: "tools/call",
+            params: { name: "broadsheet_mark_read", arguments: toolArgs }
+          }, "*");
+        }
+        const btn = document.querySelector(`[data-read="${key}"]`);
+        if (btn) btn.focus({ preventScroll: true });
+      }
+
+      function applyStoryRead(key, read) {
+        state.readError.delete(key);
+        if (read) state.readKeys.add(key); else state.readKeys.delete(key);
+        render();
+      }
+
+      function undoStoryRead(key, read) {
+        applyStoryRead(key, !read);
+        state.readError.set(key, "Couldn't save that right now. Try again.");
         render();
       }
 
@@ -1670,6 +1742,11 @@
           });
         });
 
+        root.querySelectorAll("[data-read]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            setStoryRead(btn.dataset.read, !state.readKeys.has(btn.dataset.read));
+          });
+        });
         root.querySelectorAll("[data-save]").forEach(btn => {
           btn.addEventListener("click", () => {
             saveStoryToDesk(btn.dataset.save);
@@ -1786,6 +1863,9 @@
           state.arcExpanded.clear();
           state.savedKeys.clear();
           state.savingKeys.clear();
+          state.readKeys.clear();
+          state.readError.clear();
+          state.pendingReadRpc.clear();
           render();
         } else if (Array.isArray(sc.editions)) {
           state.bundle = sc;
@@ -1798,6 +1878,9 @@
           state.arcExpanded.clear();
           state.savedKeys.clear();
           state.savingKeys.clear();
+          state.readKeys.clear();
+          state.readError.clear();
+          state.pendingReadRpc.clear();
           render();
         } else if (incomingTheme && VALID_THEMES.has(incomingTheme)) {
           render();
@@ -1859,6 +1942,10 @@
               state.savedKeys.add(savedKey);
             }
             render();
+          } else if (data.id != null && state.pendingReadRpc.has(data.id)) {
+            const mark = state.pendingReadRpc.get(data.id);
+            state.pendingReadRpc.delete(data.id);
+            if (data.error || (data.result && data.result.isError)) undoStoryRead(mark.key, mark.read);
           } else if (data.id != null && state.pendingDeeperRpc.has(data.id)) {
             const deeperKey = state.pendingDeeperRpc.get(data.id);
             state.pendingDeeperRpc.delete(data.id);

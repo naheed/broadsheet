@@ -9,6 +9,7 @@ import os
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from .schema import DEFAULT_PUBLICATION, DEFAULT_READER_LENS, DEFAULT_SUBTITLE
 
@@ -253,3 +254,25 @@ def update_last_seen(
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(current, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return target, ts_str
+
+
+def drop_profile_page_feeds(updates: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Leave out Substack profile pages, which have no feed, and say what to add instead."""
+    out = dict(updates)
+    warnings: list[str] = []
+    for field in ("rss_feeds", "add_rss_feeds"):
+        feeds = out.get(field)
+        if not isinstance(feeds, list):
+            continue
+        kept = []
+        for feed in feeds:
+            parts = urlsplit(str(feed).strip())
+            if (parts.hostname or "").lower().removeprefix("www.") == "substack.com" and parts.path.startswith("/@"):
+                warnings.append(
+                    f"Not saved: {str(feed)[:200]} is a profile page with no feed. "
+                    "Open the publication from that page, and add its address with /feed at the end."
+                )
+            else:
+                kept.append(feed)
+        out[field] = kept
+    return out, warnings

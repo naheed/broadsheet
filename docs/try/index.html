@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Try Broadsheet</title>
-<meta name="claude:search" content="An early-preview guide for people testing Broadsheet, an add-on that turns emails, feeds, and links into one clear issue inside an AI app. Readers preview a sample issue, review effort, cost, data handling, and risks, pick Claude, ChatGPT, Gemini, Antigravity, Claude Code or Codex, and see only that app's setup steps, read-only Gmail onboarding, optional morning schedule, prompts to copy, and feedback questions.">
+<meta name="claude:search" content="An early-preview guide for people testing Broadsheet, an add-on that turns emails, feeds, and links into one clear issue inside an AI app. Readers preview a sample issue, review effort, cost, data handling, and risks, pick Claude, ChatGPT, Gemini, Muse, Antigravity, Claude Code or Codex, and see only that app's setup steps, read-only Gmail onboarding, optional morning schedule, prompts to copy, and feedback questions.">
 <meta name="description" content="Broadsheet turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI app. See a sample issue, pick your app, and try it.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
@@ -113,7 +113,7 @@ details.more[open] summary{margin-bottom:14px}
 
 <div data-step="setup"><h2 tabindex="-1">Add Broadsheet to <span class="app"></span></h2>
 <p data-kind="chat">Do this once on a computer with your personal account (work accounts often block custom add-ons).</p>
-<div class="box" data-kind="chat"><p>Copy this Broadsheet address:</p><pre class="cmd" id="addr">https://broadsheet-mcp.cloud.run/mcp/v2</pre><button data-copy="addr">Copy address</button></div>
+<div class="box" data-app="claude chatgpt gemini"><p>Copy this Broadsheet address:</p><pre class="cmd" id="addr">https://broadsheet-mcp.cloud.run/mcp/v2</pre><button data-copy="addr">Copy address</button></div>
 
 <div data-app="claude"><ol class="do"><li><b>Add the connector.</b> Open <a href="https://claude.ai/customize/connectors">Connectors</a> and select <b>Add custom connector</b>. Name it <b>Broadsheet</b>, paste the address, and select <b>Add</b>.</li>
 <li><b>Sign in once.</b> When prompted, select <b>Continue with Google</b> (identity only—no email access).</li></ol>
@@ -129,6 +129,11 @@ details.more[open] summary{margin-bottom:14px}
 <li>Paste the address, choose <b>OAuth</b>, and complete the one-time <b>Continue with Google</b> sign-in (identity only—no email access).</li>
 <li>Accept the preview warning and select <b>Connect</b>.</li></ol>
 <p class="snag"><b>Don't see Custom?</b> Check that Gemini is set to English and Activity/History is on (some free accounts don't have it yet). On Google AI Pro, you can also run <a href="#antigravity">Antigravity</a> locally.</p></div>
+
+<div data-app="muse"><ol class="do"><li>Open <a href="https://muse.ai">Muse</a>, start a conversation, and send this:<div class="box"><pre id="muse-add">Add a custom connector named Broadsheet for this MCP server: https://broadsheet-mcp.cloud.run/mcp/v2
+It uses OAuth. The client ID is muse, and there is no secret.</pre><button data-copy="muse-add">Copy message</button></div></li>
+<li>Select <b>Connect</b>. If Muse asks for a client ID, enter <b>muse</b>. Leave any secret empty.</li>
+<li>Select <b>Continue with Google</b> and sign in once (identity only—no email access).</li></ol></div>
 
 <div data-app="claude-code"><p>Run these in your terminal, then start a new session:</p><div class="box"><pre class="cmd" id="cc">claude plugin marketplace add naheed/broadsheet
 claude plugin install broadsheet@naheed-broadsheet</pre><button data-copy="cc">Copy commands</button></div></div>
@@ -167,9 +172,9 @@ Merge stories covered by multiple outlets, highlight where they differ, note how
 
 <div data-step="yours"><h2 tabindex="-1">Connect your own sources</h2>
 <p>How do you want <span class="app"></span> to read them?</p>
-<div class="pick" id="ways"><button id="way-gmail" data-way="gmail"><span class="label">Email (Gmail)<small>Read-only inbox catch-up</small></span><span class="chev" aria-hidden="true">›</span></button><button id="way-links" data-way="links"><span class="label">Links<small>Feeds and sites, no inbox access</small></span><span class="chev" aria-hidden="true">›</span></button><button id="way-paste" data-way="paste"><span class="label">Paste<small>Any text or email, every app</small></span><span class="chev" aria-hidden="true">›</span></button></div>
+<div class="pick" id="ways"><button id="way-gmail" data-way="gmail" data-gmail><span class="label">Email (Gmail)<small>Read-only inbox catch-up</small></span><span class="chev" aria-hidden="true">›</span></button><button id="way-links" data-way="links"><span class="label">Links<small>Feeds and sites, no inbox access</small></span><span class="chev" aria-hidden="true">›</span></button><button id="way-paste" data-way="paste"><span class="label">Paste<small>Any text or email, every app</small></span><span class="chev" aria-hidden="true">›</span></button></div>
 
-<p class="snag" style="margin-top:16px"><b>Not on Gmail?</b> Choose <b>Links</b> or <b>Paste</b>.</p>
+<p class="snag" style="margin-top:16px" data-gmail><b>Not on Gmail?</b> Choose <b>Links</b> or <b>Paste</b>.</p>
 
 <div data-from="gmail"><h3>Connect read-only Gmail to <span class="app"></span></h3>
 <p class="snag">Read-only: Broadsheet never labels, archives, or marks messages read.</p>
@@ -239,9 +244,10 @@ Anything it got wrong or left out:</pre><button class="main" data-copy="notes">C
 <noscript><p class="band">This guide needs JavaScript to show the steps for your app. You can also use the <a href="https://github.com/naheed/broadsheet#install-broadsheet">install instructions on GitHub</a>.</p></noscript>
 <script>{
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const APPS={claude:['Claude','Free or paid plan'],chatgpt:['ChatGPT','Plus, Pro, or Team'],gemini:['Gemini','Personal account (18+, US)'],
+const APPS={claude:['Claude','Free or paid plan'],chatgpt:['ChatGPT','Plus, Pro, or Team'],gemini:['Gemini','Personal account (18+, US)'],muse:['Muse','Web or mobile app'],
 antigravity:['Antigravity','Desktop app (Free or Google AI Pro)'],'claude-code':['Claude Code','Terminal'],codex:['Codex','Terminal']};
-const CHAT=['claude','chatgpt','gemini'];
+const CHAT=['claude','chatgpt','gemini','muse'];
+const NO_GMAIL=['muse'];
 const WAYS=['gmail','links','paste'];
 const STEPS=[['setup','Set up'],['first','First issue'],['yours','Your sources'],['tell','Feedback']];
 const NEXT=['Continue to Step 2: First issue →','Continue to Step 3: Your sources →','Continue to Step 4: Feedback →'];
@@ -269,13 +275,14 @@ const draw=()=>{
   $('#guide').hidden=!app;
   $$('[data-pick]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pick===app));
   if(!app)return;
-  const kind=CHAT.includes(app)?'chat':'code';
+  const kind=CHAT.includes(app)?'chat':'code',gmail=!NO_GMAIL.includes(app),from=way==='gmail'&&!gmail?'links':way;
+  $$('[data-gmail]').forEach(e=>e.hidden=!gmail);
   $$('.app').forEach(e=>e.textContent=APPS[app][0]);
   $$('[data-app]').forEach(e=>e.hidden=!e.dataset.app.split(' ').includes(app));
   $$('[data-kind]').forEach(e=>e.hidden=e.dataset.kind!==kind);
   $$('[data-step]').forEach(e=>e.hidden=e.dataset.step!==STEPS[step][0]);
-  $$('[data-way]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.way===way));
-  $$('[data-from]').forEach(e=>e.hidden=e.dataset.from!==way);
+  $$('[data-way]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.way===from));
+  $$('[data-from]').forEach(e=>e.hidden=e.dataset.from!==from);
   $$('[data-go]').forEach((b,i)=>{
     if(i===step)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');
     if(i<step)b.setAttribute('data-done','true');else b.removeAttribute('data-done');

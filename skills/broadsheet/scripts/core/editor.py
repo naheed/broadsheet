@@ -29,7 +29,7 @@ from core.schema import (
     slugify_arc_id,
 )
 from core.sanitize import is_safe_http_url
-from core.urls import PRIVATE_WEBMAIL_HOSTS, is_homepage_url, is_private_webmail_url, unwrap_url
+from core.urls import PRIVATE_WEBMAIL_HOSTS, is_homepage_url, is_private_webmail_url, is_search_redirect_url, unwrap_url
 from ingest.markdown_adapter import ingest_markdown
 
 DEFAULT_EDITOR_MODEL = "gemini-helium"
@@ -249,6 +249,9 @@ def build_editorial_contract(
             "Keep `tldr` to 2 crisp factual sentences (<= 45 words); make `why_it_matters` specific to the reader's lens; put ONLY new specifics in `more_details` without repeating `tldr`.",
             "When you write `go_deeper`, use this order, each part a short paragraph with a bold lead-in: **Background.** (what came before, who is involved, terms to know), **What the original shows.** (main finding, numbers, limits), **What's disputed or new.**, **Read the original.** (link, plus what is worth reading there). Link a source for every claim and leave out any part you can't source.",
             "Include at least one verified deep HTTP(S) source URL per story—the exact newsletter web post ('View in browser' / blog permalink) and/or primary article or paper URL—never a bare domain homepage. For a Gmail newsletter with no public web post, link a Gmail search instead (https://mail.google.com/mail/u/0/#search/<subject-keywords>), never a raw message ID.",
+            "Reading modes show different fields: Brief shows `tldr` and `why_it_matters`; Editorial and In-Depth also show `pull_quote`, `more_details`, and `go_deeper`. Fill them from the source, and leave out what it doesn't have.",
+            "Put sources only in the story's source links, with the publisher's own address. Never write a web address, a [1] marker, or a source list in story text, and never use a search redirect link.",
+            "For a paid post, use only the title and the public preview, say that the post is paid, and never guess the rest.",
             "If a story continues an active Story Arc from `hot_roster`, set matching `arc` title and `arc_id` plus a 1-sentence `delta`.",
         ],
         "active_arcs": roster_hint,
@@ -428,6 +431,10 @@ def ingest_stories(
     return bundle
 
 
+def _number_list(numbers: list[int]) -> str:
+    return ", ".join(str(n) for n in numbers)
+
+
 def lint_bundle(
     bundle: dict[str, Any],
     *,
@@ -445,6 +452,8 @@ def lint_bundle(
     missing_source_count = 0
     homepage_only_source_count = 0
     missing_why_count = 0
+    thin_stories: list[int] = []
+    redirect_link_stories: list[int] = []
     tagged_arc_count = 0
     unmatched_arc_opportunities = 0
 
@@ -482,6 +491,10 @@ def lint_bundle(
             long_tldr_count += 1
         if not why:
             missing_why_count += 1
+        if not details:
+            thin_stories.append(num)
+        if any(is_search_redirect_url(str(lk.get("url") or "")) for lk in st.get("links") or [] if isinstance(lk, dict)):
+            redirect_link_stories.append(num)
 
         combined = f"{hl} {tldr} {why} {details}"
         story_text_blobs.append(f"{hl} {tldr}")
@@ -565,6 +578,15 @@ def lint_bundle(
         )
     if missing_why_count:
         warnings.append(f"{missing_why_count} story(s) are missing a Why It Matters takeaway.")
+    if thin_stories:
+        warnings.append(
+            f"Nothing to keep reading in story {_number_list(thin_stories)}, so Editorial and In-Depth look the same. "
+            "Add `more_details` if the source has more. If it doesn't, leave it as is."
+        )
+    if redirect_link_stories:
+        warnings.append(
+            f"Search redirect link in story {_number_list(redirect_link_stories)}. Use the publisher's own address."
+        )
     if long_tldr_count:
         warnings.append(f"{long_tldr_count} story(s) exceed the concise TL;DR budget (>55 words).")
     if unmatched_arc_opportunities:
@@ -584,6 +606,7 @@ def lint_bundle(
         "missing_source_count": missing_source_count,
         "homepage_only_source_count": homepage_only_source_count,
         "missing_why_count": missing_why_count,
+        "thin_stories": thin_stories,
         "tagged_arc_count": tagged_arc_count,
         "unmatched_arc_opportunities": unmatched_arc_opportunities,
         "warnings": warnings,

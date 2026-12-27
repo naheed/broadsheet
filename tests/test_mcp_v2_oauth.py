@@ -577,17 +577,18 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         self.assertNotIn("broadsheet_catchup_state", v1_names)
         self.assertNotIn("broadsheet_save_dispatch", v1_names)
 
-        # Authenticated /mcp/v2 -> 14 tools (5 core + 9 continuity/research)
+        # Authenticated /mcp/v2 -> 15 tools (5 core + 10 continuity/research)
         alice = self._register_and_authorize(fb_token="fb-token-alice")
         st, _h, resp = self._mcp_call("/mcp/v2", "tools/list", bearer=alice["access_token"])
         self.assertEqual(st, 200)
         v2_names = {t["name"] for t in resp["result"]["tools"]}
-        self.assertEqual(len(v2_names), 14)
+        self.assertEqual(len(v2_names), 15)
         for expected in (
             "broadsheet_catchup_state",
             "broadsheet_filter_digested",
             "broadsheet_commit_issue",
             "broadsheet_save_dispatch",
+            "broadsheet_mark_read",
             "broadsheet_go_deeper",
             "broadsheet_recall",
             "broadsheet_import_snapshot",
@@ -1437,7 +1438,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         )
         proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
         out = json.loads(proc.stdout.strip())
-        self.assertEqual(out["count"], 14)
+        self.assertEqual(out["count"], 15)
         self.assertFalse(out["has_sqlite3"])
 
     def test_v2_go_deeper_recalls_story_arcs_and_survives_fetch_timeout(self) -> None:

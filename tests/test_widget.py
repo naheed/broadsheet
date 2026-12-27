@@ -406,6 +406,42 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         finally:
             page.close()
 
+    def test_v2_mark_read_collapses_the_story_and_can_be_undone(self) -> None:
+        page, errors = self._open_widget(
+            {"structuredContent": {"theme": "editorial", "account_linked": True, "bundle": self._rich_bundle()}},
+            width=375,
+            bridge="openai",
+        )
+        try:
+            page.evaluate(
+                """() => {
+                    window.__calls = [];
+                    window.openai.callTool = (name, args) => {
+                        window.__calls.push({ name, args });
+                        return window.__fail ? Promise.reject(new Error("down")) : Promise.resolve({});
+                    };
+                }"""
+            )
+            s1 = page.locator("#story-1")
+            s1.locator("[data-read]").click()
+            self.assertIn("Marked read", s1.inner_text())
+            self.assertEqual(s1.locator(".bs-source-pill").count(), 0)
+            s1.locator("[data-read]").click()
+            self.assertGreater(s1.locator(".bs-source-pill").count(), 0)
+            calls = page.evaluate("() => window.__calls")
+            self.assertEqual([c["name"] for c in calls], ["broadsheet_mark_read"] * 2)
+            self.assertEqual([c["args"]["read"] for c in calls], [True, False])
+            self.assertTrue(calls[0]["args"]["stories"][0]["links"][0]["url"].startswith("https://"))
+
+            # A failed save must not look like it worked.
+            page.evaluate("() => { window.__fail = true; }")
+            s1.locator("[data-read]").click()
+            page.wait_for_selector("#story-1 .bs-deeper-error")
+            self.assertNotIn("Marked read", s1.inner_text())
+            self.assertEqual(errors, [])
+        finally:
+            page.close()
+
     def test_v2_all_three_modes_across_mobile_split_and_fullscreen_viewports(self) -> None:
         bundle = self._rich_bundle()
         modes = ["brief", "editorial", "in-depth"]
@@ -600,12 +636,12 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 page.close()
 
     def test_try_onboarding_page_all_agents_steps_copy_and_mobile(self) -> None:
-        """Verify docs/try/index.html works across all 6 agents, 4 steps, 3 ways, hash routes, and 375px mobile."""
+        """Verify docs/try/index.html works across all 7 agents, 4 steps, 3 ways, hash routes, and 375px mobile."""
         try_html = REPO_ROOT / "docs" / "try" / "index.html"
         self.assertTrue(try_html.is_file(), "docs/try/index.html must exist")
         url = try_html.resolve().as_uri()
-        apps = ("claude", "chatgpt", "gemini", "antigravity", "claude-code", "codex")
-        chat_apps = {"claude", "chatgpt", "gemini"}
+        apps = ("claude", "chatgpt", "gemini", "muse", "antigravity", "claude-code", "codex")
+        chat_apps = {"claude", "chatgpt", "gemini", "muse"}
         steps = ("setup", "first", "yours", "tell")
         ways = ("gmail", "links", "paste")
 
@@ -638,10 +674,11 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                             f"{label}/{app}/{step}: horizontal overflow",
                         )
                         if is_chat and step == "setup":
-                            self.assertEqual(
-                                page.locator("#addr").inner_text().strip(),
+                            address = page.locator("#muse-add" if app == "muse" else "#addr").inner_text()
+                            self.assertIn(
                                 "https://broadsheet-mcp.cloud.run/mcp/v2",
-                                f"{label}/{app}/setup: #addr must advertise /mcp/v2",
+                                address.split(),
+                                f"{label}/{app}/setup: must advertise /mcp/v2",
                             )
                         for btn in page.locator("[data-copy]:visible").all():
                             tid = btn.get_attribute("data-copy")
@@ -651,7 +688,13 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                                 f"{label}/{app}/{step}: empty copy target #{tid}",
                             )
                         if step == "yours":
-                            for way in ways:
+                            app_ways = ways
+                            if app == "muse":
+                                app_ways = ("links", "paste")
+                                self.assertFalse(page.locator("#way-gmail").is_visible())
+                                self.assertTrue(page.locator('[data-from="links"]').is_visible())
+                                self.assertNotIn("Gmail", page.locator('[data-step="yours"]').inner_text())
+                            for way in app_ways:
                                 page.locator(f"#way-{way}").click()
                                 for w in ways:
                                     self.assertEqual(
@@ -672,7 +715,8 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                                     page.evaluate("document.documentElement.scrollWidth > window.innerWidth"),
                                     f"{label}/{app}/yours/{way}: horizontal overflow",
                                 )
-                            page.locator("#way-gmail").click()
+                            if app != "muse":
+                                page.locator("#way-gmail").click()
 
                 for hash_frag, exp_app, exp_step in (
                     ("#antigravity-yours", "antigravity", "yours"),

@@ -30,6 +30,7 @@ import urllib.request
 import uuid
 from typing import Any, Callable
 
+from .clean import clean_bundle_text, clean_story_text
 from .history import (
     HISTORY_KINDS,
     expires_at,
@@ -46,14 +47,18 @@ from .profile import (
     compute_catchup_window,
     validate_priority_sources,
 )
+from .repeats import story_read_keys
 from .sanitize import is_safe_http_url
 from .schema import slugify_arc_id
-from .urls import is_private_webmail_url, publisher_from_url, unwrap_url
+from .urls import article_hash, is_unstorable_url, publisher_from_url, unwrap_url
 
 SEEN_TTL_DAYS = 180
 MAX_RSS_FEEDS = 30
 MAX_PRIORITY_SOURCES = 30
 MAX_WRITE_ATTEMPTS = 8
+MAX_READ_MARKS_PER_CALL = 40
+# Read marks are kept as one-way hashes beside the digested message IDs, under their own kind.
+READ_KIND = "read"
 # Sources that each keep their own place, because a reader's apps don't all have the same ones.
 TRACKED_SOURCES = ("gmail", "outlook", "feeds")
 _SOURCE_NAMES = {"rss": "feeds", "atom": "feeds", "feed": "feeds"}
@@ -171,6 +176,11 @@ def _feed_key(url: str) -> str:
     return parts._replace(scheme=parts.scheme.lower(), netloc=parts.netloc.lower()).geturl().rstrip("/")
 
 
+def _is_current(doc: dict[str, Any] | None, now_iso: str) -> bool:
+    """Return True for a stored document that hasn't expired. Firestore can take a while to remove one."""
+    return bool(doc) and (not doc.get("expires_at") or str(doc["expires_at"]) > now_iso)
+
+
 def _strip_html(raw: str) -> str:
     text = _TAG_RE.sub(" ", str(raw or ""))
     return " ".join(html_lib.unescape(text).split()).strip()
@@ -224,9 +234,9 @@ def _build_arc_label(milestones: list[dict[str, Any]]) -> str:
 
 def canonical_url_hash(url: str) -> str:
     cleaned = unwrap_url(str(url or ""))
-    if not is_safe_http_url(cleaned) or is_private_webmail_url(cleaned):
+    if not is_safe_http_url(cleaned) or is_unstorable_url(cleaned):
         return ""
-    return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:16]
+    return article_hash(cleaned)
 
 
 def canonical_source_hash(source_id: str, source_kind: str = "gmail") -> str:
@@ -630,7 +640,7 @@ class FirestoreMemoryStore:
             if not isinstance(item, dict):
                 continue
             url = unwrap_url(str(item.get("url") or ""))
-            if not is_safe_http_url(url) or is_private_webmail_url(url) or url in seen:
+            if not is_safe_http_url(url) or is_unstorable_url(url) or url in seen:
                 continue
             seen.add(url)
             domain = publisher_from_url(url)
@@ -878,7 +888,7 @@ class FirestoreMemoryStore:
     ) -> dict[str, Any]:
         u = validate_uid(uid)
         kind = re.sub(r"[^a-z0-9_-]+", "", str(source_kind or "gmail").lower()) or "gmail"
-        deduped: list[tuple[str, str, str]] = []
+        deduped: list[tuple[str, list[str]]] = []
         seen: set[str] = set()
         for raw_id in source_ids or []:
             sid = str(raw_id or "").strip()
@@ -887,18 +897,20 @@ class FirestoreMemoryStore:
             seen.add(sid)
             sh = canonical_source_hash(sid, source_kind=kind)
             if sh:
-                deduped.append((sid, sh, f"users/{u}/digested_sources/{sh}"))
+                paths = [f"users/{u}/digested_sources/{sh}"]
+                if "://" in sid:
+                    paths += self._read_paths(u, story_read_keys({"links": [{"url": sid}]}))
+                deduped.append((sid, paths))
 
         if not deduped:
             return {"source_kind": kind, "total": 0, "new": [], "already_digested": []}
 
-        existing = self.db.batch_get_docs([p for _, _, p in deduped])
+        existing = self.db.batch_get_docs([p for _, paths in deduped for p in paths])
         now_iso = _utc_iso()
         new_ids: list[str] = []
         already: list[str] = []
-        for sid, _sh, path in deduped:
-            doc = existing.get(path)
-            if doc and (not doc.get("expires_at") or str(doc["expires_at"]) > now_iso):
+        for sid, paths in deduped:
+            if any(_is_current(existing.get(p), now_iso) for p in paths):
                 already.append(sid)
             else:
                 new_ids.append(sid)
@@ -908,6 +920,55 @@ class FirestoreMemoryStore:
             "new": new_ids,
             "already_digested": already,
         }
+
+    # --- Read Marks ---
+
+    @staticmethod
+    def _read_paths(u: str, keys: list[str]) -> list[str]:
+        return [f"users/{u}/digested_sources/{canonical_source_hash(k, source_kind=READ_KIND)}" for k in keys]
+
+    def mark_read(
+        self,
+        uid: str,
+        stories: list[dict[str, Any]],
+        *,
+        read: bool = True,
+        timestamp_iso: str | None = None,
+    ) -> dict[str, Any]:
+        """Mark stories read in every app, or undo that. Only hashes of their links or headlines are kept."""
+        u = validate_uid(uid)
+        if not stories or len(stories) > MAX_READ_MARKS_PER_CALL:
+            raise ValueError(f"Send 1 to {MAX_READ_MARKS_PER_CALL} stories.")
+        keys: list[str] = []
+        for story in stories:
+            found = story_read_keys(story)
+            if not found:
+                raise ValueError("Each story needs a headline or an article link.")
+            keys += found
+        keys = list(dict.fromkeys(keys))
+        if read:
+            self.mark_digested(u, keys, source_kind=READ_KIND, timestamp_iso=timestamp_iso)
+        else:
+            for path in self._read_paths(u, keys):
+                self.db.delete_doc(path)
+        return {"read": read, "stories": len(stories)}
+
+    def read_flags(self, uid: str, stories: list[dict[str, Any]]) -> list[bool]:
+        """Say which stories the reader marked read. A story with a new article link isn't one of them."""
+        u = validate_uid(uid)
+        paths = [self._read_paths(u, story_read_keys(st)) for st in stories]
+        wanted = list(dict.fromkeys(p for group in paths for p in group))
+        now = _utc_iso()
+        marked: set[str] = set()
+        for start in range(0, len(wanted), 200):
+            docs = self.db.batch_get_docs(wanted[start : start + 200])
+            marked |= {p for p, doc in docs.items() if _is_current(doc, now)}
+        return [bool(group) and all(p in marked for p in group) for group in paths]
+
+    def unread_urls(self, uid: str, urls: list[str]) -> set[str]:
+        """Return the article links that the reader hasn't marked read."""
+        flags = self.read_flags(uid, [{"links": [{"url": url}]} for url in urls])
+        return {url for url, is_read in zip(urls, flags) if not is_read}
 
     def mark_digested(
         self,
@@ -1110,6 +1171,7 @@ class FirestoreMemoryStore:
         """
         u = validate_uid(uid)
         ts = _utc_iso(timestamp_iso)
+        bundle, warnings = clean_bundle_text(bundle)
         if sources_checked is not None:
             checked = tracked_sources(sources_checked)
         else:
@@ -1182,6 +1244,7 @@ class FirestoreMemoryStore:
             "digested_sources_added": digested_added,
             "arcs_updated": arcs_updated,
             "stories_recorded": stories_recorded,
+            "warnings": warnings,
         }
 
     def project_arcs_for_render(self, uid: str, arc_refs: list[str] | set[str]) -> dict[str, dict[str, Any]]:
@@ -1335,7 +1398,7 @@ class FirestoreMemoryStore:
                         found[str(s.get("id") or "")] = s
         return list(found.values())
 
-    def get_recent_headlines(self, uid: str, profile: dict[str, Any]) -> list[dict[str, str]]:
+    def get_recent_headlines(self, uid: str, profile: dict[str, Any]) -> list[dict[str, Any]]:
         """Headlines from the week up to the reader's last visit, so the next issue can build on them."""
         u = validate_uid(uid)
         last = _parse_utc_dt(str(profile.get("last_seen_at") or ""))
@@ -1350,7 +1413,9 @@ class FirestoreMemoryStore:
             while (doc := self.db.get_doc(path if part == 1 else f"{path}.{part}")) is not None:
                 stories.extend(s for s in doc.get("stories") or [] if first <= str(s.get("issue_date") or "") <= end)
                 part += 1
-        return recent_headlines(stories)
+        stories = sorted(stories, key=lambda s: str(s.get("issue_date") or ""), reverse=True)[:40]
+        flags = self.read_flags(u, stories)
+        return [{**line, "read": is_read} for line, is_read in zip(recent_headlines(stories), flags)]
 
     def delete_story_history(self, uid: str) -> dict[str, int]:
         u = validate_uid(uid)
@@ -1376,6 +1441,7 @@ class FirestoreMemoryStore:
         timestamp_iso: str | None = None,
     ) -> dict[str, Any]:
         u = validate_uid(uid)
+        story, _removed = clean_story_text(story)
         hl = _strip_html(str(story.get("headline") or ""))[:200]
         if not hl:
             raise ValueError("Cannot save a dispatch without a headline.")

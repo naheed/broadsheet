@@ -6,7 +6,7 @@ This guide helps you choose how to run Broadsheet, install it in your app, and b
 
 | Option | Choose it if | What you get |
 | --- | --- | --- |
-| **Hosted MCP v2 server** *(fastest setup)* | You use ChatGPT, Claude, or Gemini on the web or mobile (or switch between devices) | Interactive magazine inside the chat, synced catch-up window, Story Arcs, and saved stories across chats and devices after a one-time Google Sign-In (identity only—zero Gmail scopes). |
+| **Hosted MCP v2 server** *(fastest setup)* | You use ChatGPT, Claude, Gemini, or Muse on the web or mobile (or switch between devices) | Interactive magazine inside the chat, synced catch-up window, Story Arcs, and saved stories across chats and devices after a one-time Google Sign-In (identity only—zero Gmail scopes). |
 | **Local plugin or command line** *(100% local)* | You use Antigravity, Claude Code, Codex, or a terminal and want everything strictly on your computer | The same catch-up history, saved stories, and Story Arcs in `~/.config/broadsheet/memory.db`, plus standalone offline HTML exports and local schedules. |
 | **Local MCP server** | You use Claude Desktop, Cursor, Windsurf, or the OpenAI Agents SDK | Local `memory.db` history and saved stories exposed to your app over stdio. |
 
@@ -21,6 +21,7 @@ The local options need Python 3.10 or later. They have no other dependencies.
 | [ChatGPT on the web](#chatgpt-on-the-web) | Hosted MCP v2 server | Inside the chat (with persistent Save) | ChatGPT Gmail app |
 | [Claude.ai and Cowork](#claudeai-and-cowork) | Hosted MCP v2 server *(directory plugin optional)* | Inside the chat (with persistent Save) | Claude Gmail connector |
 | [Gemini on the web & mobile](#gemini-on-the-web-and-mobile) | Hosted MCP v2 server | Inside the chat | Google Workspace connector |
+| [Muse](#muse) | Hosted MCP v2 server | Inside the chat | Not required |
 | [Google Antigravity](#google-antigravity) | Local plugin | Artifact pane | Antigravity Gmail plugin |
 | [Claude Code](#claude-code) | Local plugin | Your browser | Claude Gmail connector |
 | [OpenAI Codex](#openai-codex) | Local plugin or local MCP server | Your browser | Codex or ChatGPT Gmail app |
@@ -32,6 +33,10 @@ The local options need Python 3.10 or later. They have no other dependencies.
 Broadsheet never connects to Gmail itself. If you connect Gmail to your assistant, the assistant reads your mail and passes a digest to Broadsheet. Without Gmail, you can use RSS feeds or paste text.
 
 Gmail is the only inbox we support today. You can also [connect Outlook](#connect-outlook), but it isn't tested with Broadsheet yet.
+
+## Mark stories read
+
+On the hosted server, select **Mark read** on a story, or tell your assistant "I've read that." The story won't come back in any app unless there is an update. To bring it back, select **Undo**.
 
 ## Connect Gmail
 
@@ -182,6 +187,27 @@ The issue opens as an interactive magazine inside the chat with a persistent **S
 
 2. Complete the one-time **Continue with Google** sign-in (identity only—zero Gmail scopes).
 3. Type `@Broadsheet` (alongside `@Gmail` if reading newsletters from Gmail) to catch up, save stories, and follow Story Arcs across web and mobile.
+
+## Muse
+
+1. In [Muse](https://muse.ai), send this message:
+
+   ```text
+   Add a custom connector named Broadsheet for this MCP server: https://broadsheet-mcp.cloud.run/mcp/v2
+   It uses OAuth. The client ID is muse, and there is no secret.
+   ```
+
+2. Select **Connect**. If Muse asks for a client ID, enter `muse`. Leave any secret empty.
+3. Select **Continue with Google** and sign in once. Broadsheet uses the sign-in to identify you and doesn't ask for access to your Gmail.
+4. Ask for an issue from your own feeds, links, or pasted text:
+
+   > Save these feeds to my Broadsheet and build my first issue: ...
+
+The issue opens inside the chat. If you see only text, reply "Show it in Broadsheet."
+
+To keep a daily issue in your sidebar, ask Muse:
+
+> Make a Broadsheet space, and put a new issue in it every morning at 7.
 
 ## Cursor and Windsurf
 

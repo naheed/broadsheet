@@ -31,7 +31,7 @@ These files never contain email bodies, raw Gmail message IDs, personal email ad
 
 ## When you use the hosted server
 
-This section applies when you connect an app, such as ChatGPT, Gemini, or Claude, to a Broadsheet server over the internet.
+This section applies when you connect an app, such as ChatGPT, Gemini, Claude, or Muse, to a Broadsheet server over the internet.
 
 ### Signed-in personal desk (`/mcp/v2` — primary hosted endpoint)
 
@@ -41,6 +41,7 @@ When you connect your assistant to `https://broadsheet-mcp.cloud.run/mcp/v2`, yo
 - **What is stored in Firestore (`users/{uid}/...`):**
   - Your reading preferences (publication title, subtitle, reading lens, preferred mode, priority publication names, RSS feed URLs, read-only Gmail search string, `last_seen_at`, and when Gmail, Outlook, and your feeds were last checked).
   - One-way SHA-256 hashes of digested external source IDs (`digested_sources`, automatically removed after 180 days via native Firestore TTL on `ttl_at`) — raw Gmail message IDs, email subjects, senders, and bodies are never stored.
+  - Which stories you mark read, as one-way SHA-256 hashes of their links, or of the headline when a story has no link. These are also removed after 180 days.
   - Canonical public HTTP(S) URLs already covered (`seen_urls`, automatically removed after 180 days via native Firestore TTL on `ttl_at`).
   - Developing Story Arc titles, concise deltas, and public source links (`story_arcs`, soft-capped at 200 per reader with automatic pruning of oldest non-active arcs).
   - Stories you explicitly save (`saved_dispatches`, soft-capped at 500 per reader).
@@ -149,7 +150,7 @@ Disconnecting Broadsheet in Gemini stops future requests, but Google keeps past 
 2. **Disconnect the Broadsheet app:** Open Gemini, go to **Settings & help > Connected apps**, and turn off or disconnect **Broadsheet**.
 3. **Delete past chats from Gemini history:** Open [Gemini Apps Activity](https://myactivity.google.com/product/gemini) (or **Settings & help > Activity** in Gemini) and delete the conversations where you used Broadsheet.
 
-In ChatGPT or Claude, disconnect the Broadsheet connector in your assistant's app/connector settings and delete any conversations you no longer want kept in that assistant's history.
+In ChatGPT, Claude, or Muse, disconnect the Broadsheet connector in your assistant's app/connector settings and delete any conversations you no longer want kept in that assistant's history.
 
 ## Contact
 

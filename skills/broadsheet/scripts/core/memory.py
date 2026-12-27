@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from .clean import clean_bundle_text, clean_story_text
 from .history import (
     FULL_STORY_DAYS,
     HISTORY_KINDS,
@@ -34,8 +35,9 @@ from .history import (
     stories_from_bundle,
     story_from_snapshot,
 )
+from .repeats import article_urls, drop_stories
 from .sanitize import is_safe_http_url
-from .urls import is_private_webmail_url, publisher_from_url, unwrap_url
+from .urls import article_hash, article_hashes, is_unstorable_url, publisher_from_url, unwrap_url
 
 MEMORY_SCHEMA_VERSION = "2.0"
 DEFAULT_MEMORY_PATH = Path.home() / ".config" / "broadsheet" / "memory.db"
@@ -265,7 +267,7 @@ def _clean_source(raw: dict[str, Any]) -> dict[str, str] | None:
     if not raw_url or raw_url.lower().startswith(("javascript:", "data:", "vbscript:", "file:")):
         return None
     url = unwrap_url(raw_url)
-    if not is_safe_http_url(url) or is_private_webmail_url(url):
+    if not is_safe_http_url(url) or is_unstorable_url(url):
         return None
     label = _strip_html(str(raw.get("label") or ""))[:140]
     domain = _strip_html(str(raw.get("domain") or "")) or publisher_from_url(url)
@@ -292,9 +294,9 @@ def _clean_sources(entries: list[dict[str, Any]] | None) -> list[dict[str, str]]
 def canonical_url_hash(url: str) -> str:
     """Return a 16-hex SHA-256 hash of a canonicalized public URL (empty string if unsafe)."""
     cleaned = unwrap_url(str(url or ""))
-    if not is_safe_http_url(cleaned) or is_private_webmail_url(cleaned):
+    if not is_safe_http_url(cleaned) or is_unstorable_url(cleaned):
         return ""
-    return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:16]
+    return article_hash(cleaned)
 
 
 def canonical_source_hash(source_id: str, source_kind: str = "gmail") -> str:
@@ -911,9 +913,9 @@ class TieredMemoryStore:
         commit: bool = True,
     ) -> bool:
         cleaned = unwrap_url(str(url or ""))
-        if not is_safe_http_url(cleaned) or is_private_webmail_url(cleaned):
+        if not is_safe_http_url(cleaned) or is_unstorable_url(cleaned):
             return False
-        h = hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:16]
+        h = article_hash(cleaned)
         fp = " ".join(sorted(_title_fingerprint(headline)))
         cur = self.conn.execute(
             "INSERT OR IGNORE INTO seen_items (url_hash, canonical_url, domain, headline, title_fp, entities_json, rubric, arc_id, seen_at) "
@@ -1001,10 +1003,10 @@ class TieredMemoryStore:
     ) -> dict[str, Any]:
         cleaned = unwrap_url(str(url or ""))
         if is_safe_http_url(cleaned):
-            h = hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:16]
+            hashes = article_hashes(cleaned)
             row = self.conn.execute(
-                "SELECT url_hash, headline, seen_at FROM seen_items WHERE url_hash = ?",
-                (h,),
+                f"SELECT url_hash, headline, seen_at FROM seen_items WHERE url_hash IN ({','.join('?' * len(hashes))})",
+                hashes,
             ).fetchone()
             if row:
                 return {"seen": True, "reason": "url_hash", "matched_headline": row["headline"]}
@@ -1289,6 +1291,7 @@ class TieredMemoryStore:
         commit: bool = True,
     ) -> dict[str, Any]:
         """Save a dispatch's concise plain-text evidence, stats, and canonical links for later recall."""
+        story, _removed = clean_story_text(story)
         ok, reason, clean = self._passes_firewall(story, require_source=False)
         if not ok:
             self.rejected_writes.append({"id": str(story.get("id") or _strip_html(str(story.get("headline") or ""))), "reason": reason})
@@ -2168,57 +2171,14 @@ def drop_seen_stories(
 ) -> tuple[dict[str, Any], list[str]]:
     """Drop stories whose every article link was already read. Returns (bundle, dropped headlines).
 
-    A story with any new link stays, because that link may be an update. Bare homepages don't
-    count either way: a newsletter can cite the same homepage in every issue.
+    A story with any new link stays, because that link may be an update.
     """
 
-    def _article_urls(item: dict[str, Any]) -> list[str]:
-        cleaned = [unwrap_url(str(lk.get("url") or "")) for lk in item.get("links") or [] if isinstance(lk, dict)]
-        return [u for u in cleaned if canonical_url_hash(u) and urlsplit(u).path.strip("/")]
-
     def _all_seen(item: dict[str, Any]) -> bool:
-        urls = _article_urls(item)
+        urls = article_urls(item)
         return bool(urls) and not filter_unseen_urls(urls, memory_path=memory_path)["unseen"]
 
-    def _renumber(story: dict[str, Any], number: int) -> dict[str, Any]:
-        # Citations in the story's HTML are keyed "issue:story:link", so they must move with it.
-        out = {**story, "number": str(number)}
-        for key, value in story.items():
-            if key.endswith("_html") and isinstance(value, str):
-                out[key] = re.sub(r'(data-cite-ref="[^":]*:)[^":]*(:)', rf"\g<1>{number}\g<2>", value)
-        return out
-
-    dropped: list[str] = []
-    editions: list[dict[str, Any]] = []
-    for ed in bundle.get("editions") or []:
-        kept: list[dict[str, Any]] = []
-        for st in ed.get("stories") or []:
-            if _all_seen(st):
-                dropped.append(_strip_html(str(st.get("headline") or "")))
-                continue
-            kept.append(_renumber(st, len(kept) + 1))
-        # The source list credits each link to the first story that cites it, so rebuild it:
-        # a dropped story may have held the credit for a link that a kept story also uses.
-        story_numbers = {str(st.get("number")) for st in ed.get("stories") or []}
-        by_url: dict[str, dict[str, Any]] = {}
-        for st in kept:
-            for lk in st.get("links") or []:
-                by_url.setdefault(str(lk.get("url")), {**lk, "story_number": st["number"]})
-        for src in ed.get("sources") or []:
-            if str(src.get("story_number")) not in story_numbers:
-                by_url.setdefault(str(src.get("url")), src)
-        sources = list(by_url.values())
-        editions.append(
-            {
-                **ed,
-                "stories": kept,
-                "story_count": len(kept),
-                "sources": sources,
-                "source_count": len(sources),
-                "total_read_minutes": sum(int(st.get("read_minutes") or 1) for st in kept),
-            }
-        )
-    return {**bundle, "editions": editions}, dropped
+    return drop_stories(bundle, _all_seen)
 
 
 def is_seen_or_duplicate(
@@ -2362,6 +2322,7 @@ def mark_edition_seen(
     keep_history: bool = True,
 ) -> dict[str, Any]:
     """Record URLs + headline fingerprints + digested source hashes, update `last_seen_at`, and sync Story Arcs."""
+    bundle = clean_bundle_text(bundle)[0] or {}
     now_iso = _utc_now_iso(timestamp_iso)
     store = _open_store(memory_path, create=True)
     assert store is not None

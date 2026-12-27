@@ -23,7 +23,7 @@ These terms apply when you connect to a Broadsheet MCP server that the maintaine
 
 ## Third-party services
 
-Broadsheet works with AI platforms that you choose, such as Google Antigravity, Anthropic Claude, and OpenAI ChatGPT or Codex. It can also work with optional services, such as Gmail and public RSS feeds. Each service's own terms and privacy policy govern your use of it.
+Broadsheet works with AI platforms that you choose, such as Google Antigravity, Anthropic Claude, OpenAI ChatGPT or Codex, and Meta Muse. It can also work with optional services, such as Gmail and public RSS feeds. Each service's own terms and privacy policy govern your use of it.
 
 ## Contact
 

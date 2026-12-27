@@ -93,9 +93,10 @@ class GoDeeperTests(unittest.TestCase):
         self.assertEqual([lk["url"] for lk in res["links"]], [WEB, NEWS, PAPER])
         self.assertEqual([lk["index"] for lk in res["links"]], [1, 2, 3])
         # Two sentences in a row from one source share a citation, and markers never reach the reader.
-        self.assertIn("14 pathways. It covers only a 20-year horizon. [3]", text)
+        self.assertIn("14 pathways. It covers only a 20-year horizon. (example.org)", text)
         self.assertNotIn("[S1]", text + res["deeper_html"])
-        self.assertIn(f"[3] Crop Fuel Study: {PAPER}", text)
+        self.assertNotIn("://", text)
+        self.assertNotIn("Sources:", text)
         self.assertIn("<strong>Background.</strong>", res["deeper_html"])
         self.assertIn(f'<a href="{WEB}"', res["deeper_html"])
 
@@ -125,7 +126,7 @@ class GoDeeperTests(unittest.TestCase):
         )
         res, _ = self._run(reply, urls=[PAPER])
         self.assertNotIn("net zero", res["deeper_text"])
-        self.assertIn("Congress created the credit in 2022, and airlines lobbied to extend it. [1] [2]", res["deeper_text"])
+        self.assertIn("Congress created the credit in 2022, and airlines lobbied to extend it. (example.com) (example.org)", res["deeper_text"])
 
     def test_answer_with_nothing_sourced_falls_back_to_the_page(self) -> None:
         res, _ = self._run(_gemini_reply("BACKGROUND: Unsourced claim.", [], []), urls=[PAPER])

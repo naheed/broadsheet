@@ -39,14 +39,16 @@ from collections import OrderedDict, deque
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 SKILL_ROOT = SCRIPTS_DIR.parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from core.clean import clean_story_text, removal_warning  # noqa: E402
 from core.cloud_memory import (  # noqa: E402
+    MAX_READ_MARKS_PER_CALL,
     TRACKED_SOURCES,
     FirestoreError,
     FirestoreMemoryStore,
@@ -66,11 +68,13 @@ from core.net import URLSecurityError, safe_fetch_text, validate_public_url  # n
 from core.oauth import BroadsheetOAuthServer, OAuthError  # noqa: E402
 from core.profile import (  # noqa: E402
     compute_catchup_window,
+    drop_profile_page_feeds,
     load_profile,
     profile_exists,
     update_last_seen,
     write_profile_template,
 )
+from core.repeats import drop_stories  # noqa: E402
 from core.sanitize import sanitize_bundle_for_render  # noqa: E402
 from core.schema import DEFAULT_READER_LENS, compact_bundle_for_render, validate_bundle  # noqa: E402
 from core.topic_packs import list_topic_packs, resolve_topic_pack_urls, topic_pack_ids  # noqa: E402
@@ -147,13 +151,16 @@ SERVER_V2_INSTRUCTIONS = (
     "[CATCH-UP LOOP] (1) Call broadsheet_catchup_state first to get the reader's profile, priority sources, "
     "catch-up window (issue_style, days, gmail_query), source_windows, rss_feeds, active Story Arc hot_roster, recent_headlines (what the last "
     "issues covered, so say what changed instead of repeating it), and editorial_contract. "
+    "A headline with read=true was marked read in some app: bring it back only as a Story Arc update whose `delta` says "
+    "what changed. A story that isn't marked read can come back. Never show a count of unread stories. "
     "The reader may use Broadsheet from several apps with different sources, so source_windows gives each source "
     "its own window since any app last checked it. If one is much longer than the others, follow its issue_style "
     "for that source. "
     "(2) Gather matching emails (strictly read-only — never modify Gmail labels or read status) or RSS feeds, "
     "each for its own window. If Gmail isn't connected in this app, use the reader's feeds, links, or a starter "
     "topic pack. Don't ask them to connect Gmail, and don't call the missing inbox a quiet period. "
-    "Then pass candidate message IDs to broadsheet_filter_digested so already-covered emails are skipped. "
+    "Then pass candidate message IDs to broadsheet_filter_digested so already-covered emails are skipped, and article "
+    "links with source_kind='url' so articles marked read are skipped. "
     "(3) Synthesize 3–6 merged, fluff-free stories following editorial_contract (highlighting where sources "
     "differ and tagging continuing stories with matching `arc` / `arc_id` from hot_roster) and display the "
     "issue with broadsheet_build (preferring typed `stories` JSON or `markdown`). "
@@ -163,8 +170,13 @@ SERVER_V2_INSTRUCTIONS = (
     "(passing bundle and/or source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
     "Set sources_checked to the sources you searched for their whole window. Leave out any source that "
     "isn't connected or whose search failed, so that another app can still catch up on it. "
-    "(5) Use broadsheet_save_dispatch, broadsheet_recall, broadsheet_import_snapshot, and broadsheet_delete_my_data "
-    "to save stories, search past issues and saved stories, migrate local memory.db snapshots, or clear all cloud data."
+    "(5) When the reader says 'save that', call broadsheet_save_dispatch. For 'go deeper on story 2', call "
+    "broadsheet_go_deeper with that story. For 'I've read that' or 'don't show me this again', call "
+    "broadsheet_mark_read. "
+    "(6) Use broadsheet_recall, broadsheet_import_snapshot, and broadsheet_delete_my_data "
+    "to search past issues and saved stories, migrate local memory.db snapshots, or clear all cloud data. "
+    "(7) If the reader wants the issue on a page that stays, such as a Muse space, show the html from "
+    "broadsheet_render(offline=true) unchanged. Schedule issues only when they ask, and send at most one short message for each."
 )
 
 LOCAL_STDIO_SESSION_ID = "local-stdio"
@@ -1366,8 +1378,9 @@ class BroadsheetMCPServer:
                     {
                         "name": "broadsheet_filter_digested",
                         "description": (
-                            "Filter external source/message IDs (e.g. Gmail message IDs) against the reader's "
-                            "already-digested one-way SHA-256 hashes without modifying Gmail. Returns only new IDs."
+                            "Filter external source/message IDs (e.g. Gmail message IDs) or article links against the reader's "
+                            "already-digested one-way SHA-256 hashes without modifying Gmail. Article links that the reader "
+                            "marked read count as already digested. Returns only new IDs."
                         ),
                         "annotations": {
                             "title": "Filter Already-Digested Sources",
@@ -1463,6 +1476,7 @@ class BroadsheetMCPServer:
                                 "digested_sources_added": {"type": "integer"},
                                 "arcs_updated": {"type": "array", "items": {"type": "string"}},
                                 "stories_recorded": {"type": "integer"},
+                                "warnings": {"type": "array", "items": {"type": "string"}},
                             },
                             "required": ["last_seen_at", "urls_recorded", "digested_sources_added", "arcs_updated"],
                         },
@@ -1503,8 +1517,61 @@ class BroadsheetMCPServer:
                             "type": "object",
                             "properties": {
                                 "saved": {"type": "object"},
+                                "warnings": {"type": "array", "items": {"type": "string"}},
                             },
                             "required": ["saved"],
+                        },
+                    },
+                    {
+                        "name": "broadsheet_mark_read",
+                        "description": (
+                            "Mark stories read when the reader says they have read one or don't want it again. No app "
+                            "shows them again unless there is an update. Set read=false to undo."
+                        ),
+                        "annotations": {
+                            "title": "Mark Stories Read",
+                            "readOnlyHint": False,
+                            "destructiveHint": False,
+                            "idempotentHint": True,
+                            "openWorldHint": False,
+                        },
+                        "_meta": {
+                            "ui": {
+                                "visibility": ["model", "app"],
+                            }
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "stories": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": MAX_READ_MARKS_PER_CALL,
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "headline": {"type": "string"},
+                                            "links": {
+                                                "type": "array",
+                                                "items": {"type": "object"},
+                                                "description": "The story's links, each with a url.",
+                                            },
+                                        },
+                                        "required": ["headline"],
+                                    },
+                                },
+                                "read": {"type": "boolean", "default": True},
+                            },
+                            "required": ["stories"],
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "read": {"type": "boolean"},
+                                "stories": {"type": "integer"},
+                            },
+                            "required": ["read", "stories"],
                         },
                     },
                     {
@@ -1705,6 +1772,7 @@ class BroadsheetMCPServer:
                             "properties": {
                                 "profile": {"type": "object"},
                                 "profile_configured": {"type": "boolean"},
+                                "warnings": {"type": "array", "items": {"type": "string"}},
                             },
                             "required": ["profile"],
                         },
@@ -1753,6 +1821,7 @@ class BroadsheetMCPServer:
                     "broadsheet_recall",
                 }
                 write_only_tools = {
+                    "broadsheet_mark_read",
                     "broadsheet_commit_issue",
                     "broadsheet_save_dispatch",
                     "broadsheet_import_snapshot",
@@ -1779,6 +1848,26 @@ class BroadsheetMCPServer:
         granted = auth_scopes if auth_scopes is not None else frozenset()
         if required not in granted:
             raise PermissionError(f"Tool '{tool_name}' requires OAuth scope '{required}'.")
+
+    def _unread_filter(
+        self, auth_uid: str | None, auth_scopes: frozenset[str] | None
+    ) -> Callable[[list[str]], set[str]] | None:
+        """Return the check that keeps articles the reader marked read out of a feed issue."""
+        store = self.cloud_memory
+        if not auth_uid or store is None or "broadsheet:read" not in (auth_scopes or frozenset()):
+            return None
+        return lambda urls: store.unread_urls(auth_uid, urls)
+
+    def _drop_read_stories(self, bundle: dict[str, Any], auth_uid: str) -> tuple[dict[str, Any], list[str]]:
+        """Leave out stories the reader marked read, unless a Story Arc update says what changed."""
+        stories = [st for ed in bundle.get("editions") or [] for st in ed.get("stories") or []]
+        flags = self.cloud_memory.read_flags(auth_uid, stories)
+        done = {
+            id(st)
+            for st, is_read in zip(stories, flags)
+            if is_read and not (str(st.get("delta") or "").strip() and (st.get("arc") or st.get("arc_id")))
+        }
+        return drop_stories(bundle, lambda st: id(st) in done) if done else (bundle, [])
 
     def _load_defaults(
         self,
@@ -1975,6 +2064,7 @@ class BroadsheetMCPServer:
                     reader_lens=eff_lens,
                     allow_local_files=False,
                     timezone=args.get("timezone"),
+                    seen_url_filter=None if preset_key else self._unread_filter(auth_uid, auth_scopes),
                 )
             except NothingNewError as quiet:
                 return {
@@ -2114,6 +2204,26 @@ class BroadsheetMCPServer:
 
             eff_lens = args.get("reader_lens") or defaults["reader_lens"]
             resolved_pack_id: str | None = None
+
+            def _quiet_result(message: str) -> dict[str, Any]:
+                quiet_res: dict[str, Any] = {
+                    "issue_id": "",
+                    "cached": False,
+                    "message": message,
+                    "theme": args.get("theme") or defaults.get("theme") or "editorial",
+                    "target": args.get("target") or "browser",
+                    "offline": bool(args.get("offline", False)),
+                    "html_bytes": 0,
+                    "external_font_urls": [],
+                    "external_resource_urls": [],
+                    "summary": {"story_count": 0, "headlines": []},
+                }
+                if resolved_pack_id:
+                    quiet_res["topic_pack"] = resolved_pack_id
+                if auth_uid and self.cloud_memory is not None and "broadsheet:write" in (auth_scopes or frozenset()):
+                    quiet_res["account_linked"] = True
+                return quiet_res
+
             if stories_arg:
                 bundle = ingest_stories(
                     stories_arg,
@@ -2157,31 +2267,25 @@ class BroadsheetMCPServer:
                         reader_lens=eff_lens,
                         allow_local_files=False,
                         timezone=args.get("timezone"),
+                        seen_url_filter=self._unread_filter(auth_uid, auth_scopes),
                     )
                 except NothingNewError as quiet:
-                    quiet_res: dict[str, Any] = {
-                        "issue_id": "",
-                        "cached": False,
-                        "message": str(quiet),
-                        "theme": args.get("theme") or defaults.get("theme") or "editorial",
-                        "target": args.get("target") or "browser",
-                        "offline": bool(args.get("offline", False)),
-                        "html_bytes": 0,
-                        "external_font_urls": [],
-                        "external_resource_urls": [],
-                        "summary": {"story_count": 0, "headlines": []},
-                    }
-                    if resolved_pack_id:
-                        quiet_res["topic_pack"] = resolved_pack_id
-                    if auth_uid and self.cloud_memory is not None and "broadsheet:write" in (auth_scopes or frozenset()):
-                        quiet_res["account_linked"] = True
-                    return quiet_res
+                    return _quiet_result(str(quiet))
 
             granted_scopes = auth_scopes or frozenset()
             can_read_cloud = bool(auth_uid and self.cloud_memory is not None and "broadsheet:read" in granted_scopes)
             can_write_cloud = bool(auth_uid and self.cloud_memory is not None and "broadsheet:write" in granted_scopes)
             cloud_render_store = self.cloud_memory.as_render_store(auth_uid) if can_read_cloud else None
             use_local_memory = (not self.remote_mode) and (cloud_render_store is None)
+
+            skipped_read: list[str] = []
+            if can_read_cloud:
+                bundle, skipped_read = self._drop_read_stories(bundle, auth_uid)
+                if skipped_read and not any(ed.get("stories") for ed in bundle["editions"]):
+                    return {
+                        **_quiet_result("The reader has marked every story in this issue read, so there is no new issue."),
+                        "skipped_read": skipped_read,
+                    }
 
             bundle, hot_roster, editor_applied, editor_status = self._apply_editorial_pass(
                 bundle,
@@ -2231,6 +2335,8 @@ class BroadsheetMCPServer:
                     "editor_status": editor_status,
                 },
             }
+            if skipped_read:
+                res["skipped_read"] = skipped_read
             if resolved_pack_id:
                 res["topic_pack"] = resolved_pack_id
             if can_write_cloud:
@@ -2286,8 +2392,9 @@ class BroadsheetMCPServer:
                     share_url = updates.get("gemini_share_url")
                     if isinstance(share_url, str) and share_url.strip():
                         validate_public_url(share_url, allow_hosts=ALLOWED_SHARE_HOSTS, require_https=True)
+                    updates, warnings = drop_profile_page_feeds(updates)
                     updated = self.cloud_memory.update_profile(auth_uid, updates, reset=reset)
-                    return {"profile": updated, "profile_configured": True}
+                    return {"profile": updated, "profile_configured": True, "warnings": warnings}
                 raise ValueError(f"Unsupported profile action '{action}'.")
             if self.remote_mode:
                 raise ValueError("Local profile management is disabled in remote HTTP mode.")
@@ -2458,6 +2565,7 @@ class BroadsheetMCPServer:
             raise ValueError(f"Unsupported memory action '{action}'.")
 
         if name in (
+            "broadsheet_mark_read",
             "broadsheet_catchup_state",
             "broadsheet_filter_digested",
             "broadsheet_commit_issue",
@@ -2533,6 +2641,7 @@ class BroadsheetMCPServer:
                 story = args.get("story")
                 if not isinstance(story, dict):
                     raise ValueError("'story' must be a story object.")
+                story, removed = clean_story_text(story)
                 raw_tags = args.get("tags")
                 tags = [str(t) for t in raw_tags] if isinstance(raw_tags, list) else None
                 record = self.cloud_memory.save_dispatch(
@@ -2542,7 +2651,15 @@ class BroadsheetMCPServer:
                     tags=tags,
                     arc_title=str(args.get("arc_title") or ""),
                 )
-                return {"saved": record}
+                warnings = [removal_warning(story, removed)] if removed else []
+                return {"saved": record, "warnings": warnings}
+
+            if name == "broadsheet_mark_read":
+                self._require_scope(auth_scopes, "broadsheet:write", name)
+                marked = args.get("stories")
+                if not isinstance(marked, list) or not all(isinstance(s, dict) for s in marked):
+                    raise ValueError("'stories' must be a list of story objects.")
+                return self.cloud_memory.mark_read(auth_uid, marked, read=args.get("read") is not False)
 
             if name == "broadsheet_go_deeper":
                 self._require_scope(auth_scopes, "broadsheet:read", name)

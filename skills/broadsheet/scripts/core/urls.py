@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urlparse, urlunparse
 
 TRACKING_PARAMS = {
@@ -45,6 +46,9 @@ PRIVATE_WEBMAIL_HOSTS = frozenset(
         "mail.icloud.com",
     }
 )
+
+# Google Search grounding returns these instead of the publisher's address.
+SEARCH_REDIRECT_HOSTS = frozenset({"vertexaisearch.cloud.google.com"})
 
 # Mailchimp archive pages put the subscriber's ID in `e`. Other sites use `e` for real content.
 _MAILCHIMP_ARCHIVE_HOSTS = ("mailchi.mp", "campaign-archive.com")
@@ -113,6 +117,61 @@ def is_private_webmail_url(url: str) -> bool:
         return host in PRIVATE_WEBMAIL_HOSTS
     except Exception:
         return False
+
+
+def is_search_redirect_url(url: str) -> bool:
+    """Return True for a search redirect, which hides the publisher's own address."""
+    try:
+        return (urlparse((url or "").strip()).hostname or "").lower() in SEARCH_REDIRECT_HOSTS
+    except Exception:
+        return False
+
+
+def is_unstorable_url(url: str) -> bool:
+    """Return True for links that are never stored or counted as seen."""
+    return is_private_webmail_url(url) or is_search_redirect_url(url)
+
+
+def article_key(url: str) -> str:
+    """Return one address for an article, whether or not a link has `www.`, a final slash, or a #section."""
+    cleaned = unwrap_url(url)
+    try:
+        parsed = urlparse(cleaned)
+        host = parsed.netloc.lower()
+    except Exception:
+        return cleaned
+    if parsed.scheme.lower() not in ("http", "https") or not host:
+        return cleaned
+    # Some sites put the page itself after "#/" or "#!".
+    fragment = parsed.fragment if parsed.fragment.startswith(("/", "!")) else ""
+    return urlunparse(
+        parsed._replace(scheme="https", netloc=host.removeprefix("www."), path=parsed.path.rstrip("/"), fragment=fragment)
+    )
+
+
+def _hash16(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def article_hash(url: str) -> str:
+    """Return the hash that identifies an article link."""
+    return _hash16(article_key(url))
+
+
+def article_hashes(url: str) -> list[str]:
+    """Return every hash an article may be stored under. Older records kept `www.`, slashes, and `http`."""
+    key = article_key(url)
+    found = [key]
+    parsed = urlparse(key)
+    if parsed.netloc:
+        for scheme in ("https", "http"):
+            for www in ("", "www."):
+                for slash in ("", "/"):
+                    found.append(
+                        urlunparse(parsed._replace(scheme=scheme, netloc=www + parsed.netloc, path=parsed.path + slash))
+                    )
+    found.append(unwrap_url(url))
+    return list(dict.fromkeys(_hash16(x) for x in found))
 
 
 def is_homepage_url(url: str) -> bool:

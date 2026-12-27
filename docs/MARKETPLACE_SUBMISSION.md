@@ -190,7 +190,7 @@ Google Connected Apps covers the Gemini app (`@Broadsheet`) and AI Mode in Googl
 - `initialize` on `/mcp/v2` returns the v2 continuity instructions (`SERVER_V2_INSTRUCTIONS` in [`mcp_server.py`](../skills/broadsheet/scripts/mcp_server.py)).
 - The endpoint `https://broadsheet-mcp.cloud.run/mcp/v2` responds with RFC 9728 OAuth 2.1 + PKCE discovery (`/.well-known/oauth-protected-resource/mcp/v2` and `/.well-known/oauth-authorization-server/mcp/v2`). *(Legacy `/mcp/v1` remains online for compatibility only.)*
 - `/.well-known/google-connected-apps` returns the domain verification token as JSON, with status 200 and no redirect. To set the token, see [Verify your domain](DEPLOYMENT.md#google-connected-apps).
-- The [magazine viewer](../skills/broadsheet/assets/mcp_app/magazine.html) works when the host sends only text content. It uses buttons rather than a menu for reading modes, includes an active **Save** button when signed in on `/mcp/v2`, sizes itself to its content, and marks links to publishers with `↗`.
+- The [magazine viewer](../skills/broadsheet/assets/mcp_app/magazine.html) works when the host sends only text content. It uses buttons rather than a menu for reading modes, includes active **Save** and **Mark read** buttons when signed in on `/mcp/v2`, sizes itself to its content, and marks links to publishers with `↗`.
 - The [icon](../assets/icon-512.png) is a 512×512 PNG with a transparent background.
 
 ### Test in Gemini Developer Mode
