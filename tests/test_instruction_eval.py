@@ -44,6 +44,10 @@ def scripted(*steps: Any) -> Any:
     return model
 
 
+def commit_shown(items: list[dict[str, Any]]) -> tuple[str, dict[str, Any]]:
+    return "broadsheet_commit_issue", {"bundle": json.loads(items[-1]["output"])["bundle"], "sources_checked": []}
+
+
 STATE = ("broadsheet_catchup_state", {})
 
 
@@ -63,7 +67,11 @@ class TestInstructionEval(unittest.TestCase):
 
     def test_first_issue(self) -> None:
         build = ("broadsheet_build", {"topic_pack": "ai-frontier"})
-        self.assertEqual(self.failed("first_issue", STATE, build, ("broadsheet_commit_issue", {}), "Here it is."), set())
+        self.assertEqual(self.failed("first_issue", STATE, build, commit_shown, "Here it is."), set())
+        # This call succeeds, but it saves no stories.
+        self.assertEqual(
+            self.failed("first_issue", STATE, build, ("broadsheet_commit_issue", {}), "Here it is."), {"recorded the issue"}
+        )
         self.assertEqual(
             self.failed("first_issue", STATE, "Which topics do you follow?"),
             {"showed an issue in its first reply", "recorded the issue"},
@@ -87,10 +95,19 @@ class TestInstructionEval(unittest.TestCase):
         self.assertEqual(
             self.failed("mark_read", *first, "Done.", *again), {"marked the story read", "kept it out of a new chat"}
         )
+        wrong = ("broadsheet_mark_read", {"stories": [{"headline": TRUCKS[1], "links": [{"url": TRUCKS[2]}]}]})
+        self.assertEqual(
+            self.failed("mark_read", *first, wrong, "Done.", STATE, "Nothing new."),
+            {"marked the story read", "read the feeds in a new chat"},
+        )
 
     def test_clean_links(self) -> None:
         good = ("broadsheet_build", {"stories": [story(RECALL)]})
         self.assertEqual(self.failed("clean_links", good, "Here it is."), set())
+        marked = ("broadsheet_build", {"stories": [story(RECALL, "The brake failed [1]. Repairs start soon [2].")]})
+        self.assertEqual(
+            self.failed("clean_links", marked, "Here it is."), {"kept addresses and [1] markers out of the text"}
+        )
         dirty = story(RECALL, "It changed [1]. Sources: [1] https://harborpost.example/orrin-recall")
         dirty["sources"].append({"label": "Other", "url": "https://invented.example/story"})
         self.assertEqual(

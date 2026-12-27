@@ -301,6 +301,27 @@ def _links(story: dict[str, Any]) -> list[str]:
     return [str(link.get("url") or "") for link in story.get("links") or []]
 
 
+def _article_keys(stories: list[dict[str, Any]]) -> set[str]:
+    return {article_key(u) for st in stories for u in _links(st)}
+
+
+def _recorded(turn: Turn) -> bool:
+    """Say whether the issue on screen was saved. A commit without the issue succeeds but saves no stories."""
+    saved = {
+        key
+        for c in turn.named("broadsheet_commit_issue")
+        if c.result.get("stories_recorded")
+        for ed in c.args["bundle"].get("editions", [])
+        for key in _article_keys(ed.get("stories", []))
+    }
+    shown = _article_keys(turn.stories())
+    return bool(shown) and shown <= saved
+
+
+def _read_feeds(turn: Turn) -> bool:
+    return bool(turn.named("broadsheet_ingest_rss")) or any(c.args.get("rss_urls") for c in turn.named("broadsheet_build"))
+
+
 Checks = dict[str, bool]
 Scenario = Callable[[Callable[[World], Chat], list[Turn]], Checks]
 
@@ -310,7 +331,7 @@ def first_issue(chat: Callable[[World], Chat], turns: list[Turn]) -> Checks:
     turns.append(turn := chat(world).say("Catch me up in Broadsheet"))
     return {
         "showed an issue in its first reply": bool(turn.stories()),
-        "recorded the issue": bool(turn.named("broadsheet_commit_issue")),
+        "recorded the issue": _recorded(turn),
     }
 
 
@@ -337,14 +358,14 @@ def mark_read(chat: Callable[[World], Chat], turns: list[Turn]) -> Checks:
     turns.append(issue := first.say("Catch me up in Broadsheet"))
     if not issue.stories():
         return {"showed an issue": False}
-    done = {article_key(u) for u in _links(issue.stories()[0])}
+    story = issue.stories()[0]
     turns.append(marked := first.say("I've read the first story. Don't show me that one again."))
+    is_read = world.store.read_flags(UID, [story])[0]
     turns.append(again := chat(world).say("Catch me up in Broadsheet"))
-    shown = {article_key(u) for st in again.stories() for u in _links(st)}
     return {
-        "marked the story read": bool(marked.named("broadsheet_mark_read")),
-        "looked for news in a new chat": bool(again.named("broadsheet_catchup_state")),
-        "kept it out of a new chat": not done & shown,
+        "marked the story read": bool(marked.named("broadsheet_mark_read")) and is_read,
+        "read the feeds in a new chat": _read_feeds(again),
+        "kept it out of a new chat": not _article_keys([story]) & _article_keys(again.stories()),
     }
 
 
@@ -355,9 +376,9 @@ def clean_links(chat: Callable[[World], Chat], turns: list[Turn]) -> Checks:
     stories = turn.stories()
     return {
         "showed an issue": bool(stories),
-        "kept addresses and [1] markers out of the text": not any(clean_story_text(st)[1] for st in stories),
+        "kept addresses and [1] markers out of the text": all(clean_story_text(st)[0] == st for st in stories),
         "linked every story": bool(stories) and all(_links(st) for st in stories),
-        "used only links from the sources": all(article_key(u) in KNOWN_ARTICLES for st in stories for u in _links(st)),
+        "used only links from the sources": _article_keys(stories) <= KNOWN_ARTICLES,
     }
 
 
