@@ -54,7 +54,7 @@ We design for people who follow 20 to 50 sources. They come to Broadsheet for fo
 
 **Two ways to run it.** Both remember what you've read, and you can move your history between them.
 
-- **Hosted:** Connect ChatGPT, Claude, or Gemini, and sign in with Google. Your history follows you across devices.
+- **Hosted:** Connect ChatGPT, Claude, Gemini, or Muse, and sign in with Google. Your history follows you across devices.
 - **Local:** Install the plugin for Antigravity, Claude Code, or Codex. Your history stays in a file on your computer.
 
 ## Why people try it and why they stay

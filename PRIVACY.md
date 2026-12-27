@@ -31,7 +31,7 @@ These files never contain email bodies, raw Gmail message IDs, personal email ad
 
 ## When you use the hosted server
 
-This section applies when you connect an app, such as ChatGPT, Gemini, or Claude, to a Broadsheet server over the internet.
+This section applies when you connect an app, such as ChatGPT, Gemini, Claude, or Muse, to a Broadsheet server over the internet.
 
 ### Signed-in personal desk (`/mcp/v2` — primary hosted endpoint)
 
@@ -149,7 +149,7 @@ Disconnecting Broadsheet in Gemini stops future requests, but Google keeps past 
 2. **Disconnect the Broadsheet app:** Open Gemini, go to **Settings & help > Connected apps**, and turn off or disconnect **Broadsheet**.
 3. **Delete past chats from Gemini history:** Open [Gemini Apps Activity](https://myactivity.google.com/product/gemini) (or **Settings & help > Activity** in Gemini) and delete the conversations where you used Broadsheet.
 
-In ChatGPT or Claude, disconnect the Broadsheet connector in your assistant's app/connector settings and delete any conversations you no longer want kept in that assistant's history.
+In ChatGPT, Claude, or Muse, disconnect the Broadsheet connector in your assistant's app/connector settings and delete any conversations you no longer want kept in that assistant's history.
 
 ## Contact
 

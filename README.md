@@ -20,7 +20,7 @@ When you check in, your assistant gathers what arrived since your last visit and
 
 ## Try it without code
 
-**Not a developer, or only curious?** Start with the **[Try Broadsheet guide](https://naheed.github.io/broadsheet/)**. You can read a sample issue first. Then pick Claude, ChatGPT, or Gemini, and follow the steps to connect it. Setup takes about three minutes, and you don't install anything.
+**Not a developer, or only curious?** Start with the **[Try Broadsheet guide](https://naheed.github.io/broadsheet/)**. You can read a sample issue first. Then pick Claude, ChatGPT, Gemini, or Muse, and follow the steps to connect it. Setup takes about three minutes, and you don't install anything.
 
 ## Quickstart for developers
 
@@ -48,7 +48,7 @@ Choose one option. Each one remembers what you've read.
 
 | Where you read | What to install | Where your history is kept |
 | --- | --- | --- |
-| ChatGPT, Claude, or Gemini on the web or your phone | [Hosted server](#connect-to-the-hosted-server) | In your Broadsheet account, on all your devices |
+| ChatGPT, Claude, Gemini, or Muse on the web or your phone | [Hosted server](#connect-to-the-hosted-server) | In your Broadsheet account, on all your devices |
 | Google Antigravity, Claude Code, or Codex | [Plugin](#install-the-plugin) | On your computer |
 | Claude Desktop, Cursor, or the OpenAI Agents SDK | [Broadsheet on your computer](#run-broadsheet-on-your-computer) | On your computer |
 
@@ -61,6 +61,8 @@ Add this address to your assistant as a custom connector, and choose OAuth if it
 ```text
 https://broadsheet-mcp.cloud.run/mcp/v2
 ```
+
+If Muse asks for a client ID, enter `muse`. There is no secret.
 
 Then sign in once with Google. Broadsheet uses the sign-in to identify you and doesn't ask for access to your Gmail.
 
