@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/logo.svg" alt="Broadsheet logo" width="88" height="88" />
   <h1>Broadsheet</h1>
-  <p><strong>Understand what changed without clearing your inbox.</strong></p>
+  <p><strong>Follow everything you care about. Spend time only on what matters.</strong></p>
   <p>
     <a href="https://naheed.github.io/broadsheet/">Try it</a> &middot;
     <a href="#build-an-issue-from-source">Quickstart</a> &middot;
@@ -14,7 +14,7 @@
 
 Broadsheet turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant.
 
-Your assistant gathers what arrived since your last visit. Repeat coverage becomes one story, with links to the original sources.
+Your assistant gathers what arrived since your last visit. Repeat coverage becomes one story, with links to the original sources. When sources disagree, the story says who reported what.
 
 ![A newsletter inbox with nine unread emails, next to the same news as a single-column Broadsheet issue](assets/hero-before-after.png)
 
@@ -48,6 +48,7 @@ Use newsletters in Gmail, public feeds, or pasted text. For Gmail, [connect it t
 | --- | --- |
 | Start with your Gmail newsletters | "Set up Broadsheet with my Gmail." |
 | Catch up | "Catch me up in Broadsheet." |
+| Catch up when you're short on time | "Catch me up in Broadsheet. I have two minutes." |
 | Read feeds as one issue | "Build a Broadsheet issue from these RSS feeds: ..." |
 | Use text you have | "Turn these into a Broadsheet issue: ..." |
 | Stop seeing a story | "Mark the first story read." |
@@ -62,6 +63,8 @@ Each story opens in place:
 3. **Go deeper:** the background, what's disputed or new, and what to read in the original. It can take up to a minute.
 
 When a story continues over weeks, Broadsheet links the updates into a timeline called a **Story Arc**.
+
+The end of the issue says how many feed articles it was made from, and which items it skipped.
 
 ![A Broadsheet story opened to Keep reading, showing the summary, sources, three key numbers, a quote, and the start of the full reporting](assets/hero-zero-overlap.png)
 

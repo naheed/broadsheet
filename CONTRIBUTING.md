@@ -44,12 +44,12 @@ Broadsheet works in two steps. It turns a source into an **Issue Bundle**, which
      --theme editorial --target browser -o /tmp/issue.html
    ```
 
-To see another reading mode, run step 3 again with `--theme brief` or `--theme in-depth`. To do everything at once, use `build`:
+To start with every story open, run step 3 again with `--theme in-depth`. To do everything at once, use `build`:
 
 ```bash
 python3 skills/broadsheet/scripts/cli.py build \
   --from rss examples/sample-feed.xml \
-  --theme brief --target browser -o /tmp/rss.html
+  --theme editorial --target browser -o /tmp/rss.html
 ```
 
 ### Choose a render target
@@ -72,7 +72,7 @@ Run each command as `python3 skills/broadsheet/scripts/cli.py COMMAND`. For its 
 | `render` | Renders an Issue Bundle as HTML |
 | `build` | Runs `ingest` and `render` together |
 | `collate` | Combines several daily issues into one |
-| `themes` | Lists the reading modes |
+| `themes` | Lists the themes |
 | `validate` | Checks an Issue Bundle against the schema |
 
 **Preferences and catch-up**
@@ -148,7 +148,7 @@ These files support the hosted server:
 | Path | Contains |
 | --- | --- |
 | `skills/broadsheet/SKILL.md` | Instructions that AI assistants follow |
-| `skills/broadsheet/assets/themes/` | The page design for all three reading modes |
+| `skills/broadsheet/assets/themes/` | The page design |
 | `skills/broadsheet/assets/topic_packs/` | Starter feed lists |
 | `skills/broadsheet/assets/mcp_app/magazine.html` | The magazine viewer shown in chat. It shares `themes/editorial/styles.css` with the offline reader. |
 | `skills/broadsheet/references/` | Guides for the schema, themes, personalization, and content gathering |
@@ -213,7 +213,7 @@ codex plugin marketplace add .
 
 To build a theme for yourself, follow [Create a theme](skills/broadsheet/references/theme-authoring.md), and load it with `--theme-dir`.
 
-To propose a theme for Broadsheet, first open an issue that explains what the three reading modes can't do. Then:
+To propose a theme for Broadsheet, first open an issue that explains what the current page can't do. Then:
 
 1. Put its folder in `skills/broadsheet/assets/themes/`. Broadsheet finds any folder there that contains a `theme.json` file.
 2. Give it a unique `id` in `theme.json`.
