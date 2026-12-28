@@ -97,6 +97,14 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn("zebra", place)
         self.assertTrue(any("61" in w for w in res["structuredContent"]["editorial_quality"]["warnings"]))
 
+    def test_quotes_still_count_when_a_redirect_link_is_removed(self) -> None:
+        story = _story([QUOTE])
+        story["sources"].append({"label": "Search", "url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/a"})
+        res = BroadsheetMCPServer(remote_mode=True).call_tool("broadsheet_build", {"stories": [story]})
+        warnings = res["structuredContent"]["editorial_quality"]["warnings"]
+        self.assertTrue(any("redirect" in w for w in warnings))
+        self.assertFalse(any("evidence" in w or "quote" in w for w in warnings), warnings)
+
 
 if __name__ == "__main__":
     unittest.main()

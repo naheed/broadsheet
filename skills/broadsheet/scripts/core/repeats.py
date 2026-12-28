@@ -35,20 +35,43 @@ def story_read_keys(item: dict[str, Any]) -> list[str]:
     return list(dict.fromkeys(keys))
 
 
+def _renumber(story: dict[str, Any], number: int) -> dict[str, Any]:
+    # Citations in the story's HTML are keyed "issue:story:link", so they must move with it.
+    out = {**story, "number": str(number)}
+    for key, value in story.items():
+        if key.endswith("_html") and isinstance(value, str):
+            out[key] = re.sub(r'(data-cite-ref="[^":]*:)[^":]*(:)', rf"\g<1>{number}\g<2>", value)
+    return out
+
+
+def with_stories(edition: dict[str, Any], stories: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return an edition that has `stories` instead of its own, with its numbers and source list to match."""
+    kept = [_renumber(st, n) for n, st in enumerate(stories, start=1)]
+    # The source list credits each link to the first story that cites it, so rebuild it:
+    # a dropped story may have held the credit for a link that a kept story also uses.
+    story_numbers = {str(st.get("number")) for st in edition.get("stories") or []}
+    by_url: dict[str, dict[str, Any]] = {}
+    for st in kept:
+        for lk in st.get("links") or []:
+            by_url.setdefault(str(lk.get("url")), {**lk, "story_number": st["number"]})
+    for src in edition.get("sources") or []:
+        if str(src.get("story_number")) not in story_numbers:
+            by_url.setdefault(str(src.get("url")), src)
+    return {
+        **edition,
+        "stories": kept,
+        "story_count": len(kept),
+        "sources": list(by_url.values()),
+        "source_count": len(by_url),
+        "total_read_minutes": sum(int(st.get("read_minutes") or 1) for st in kept),
+    }
+
+
 def drop_stories(
     bundle: dict[str, Any],
     should_drop: Callable[[dict[str, Any]], bool],
 ) -> tuple[dict[str, Any], list[str]]:
     """Return the issue without the stories that `should_drop` picks, and the dropped headlines."""
-
-    def _renumber(story: dict[str, Any], number: int) -> dict[str, Any]:
-        # Citations in the story's HTML are keyed "issue:story:link", so they must move with it.
-        out = {**story, "number": str(number)}
-        for key, value in story.items():
-            if key.endswith("_html") and isinstance(value, str):
-                out[key] = re.sub(r'(data-cite-ref="[^":]*:)[^":]*(:)', rf"\g<1>{number}\g<2>", value)
-        return out
-
     dropped: list[str] = []
     editions: list[dict[str, Any]] = []
     for ed in bundle.get("editions") or []:
@@ -56,27 +79,7 @@ def drop_stories(
         for st in ed.get("stories") or []:
             if should_drop(st):
                 dropped.append(plain_headline(st))
-                continue
-            kept.append(_renumber(st, len(kept) + 1))
-        # The source list credits each link to the first story that cites it, so rebuild it:
-        # a dropped story may have held the credit for a link that a kept story also uses.
-        story_numbers = {str(st.get("number")) for st in ed.get("stories") or []}
-        by_url: dict[str, dict[str, Any]] = {}
-        for st in kept:
-            for lk in st.get("links") or []:
-                by_url.setdefault(str(lk.get("url")), {**lk, "story_number": st["number"]})
-        for src in ed.get("sources") or []:
-            if str(src.get("story_number")) not in story_numbers:
-                by_url.setdefault(str(src.get("url")), src)
-        sources = list(by_url.values())
-        editions.append(
-            {
-                **ed,
-                "stories": kept,
-                "story_count": len(kept),
-                "sources": sources,
-                "source_count": len(sources),
-                "total_read_minutes": sum(int(st.get("read_minutes") or 1) for st in kept),
-            }
-        )
+            else:
+                kept.append(st)
+        editions.append(with_stories(ed, kept))
     return {**bundle, "editions": editions}, dropped

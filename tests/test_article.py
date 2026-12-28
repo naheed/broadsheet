@@ -282,7 +282,7 @@ class IssueTests(unittest.TestCase):
     def test_editor_cannot_invent_a_figure_or_copy_a_passage(self) -> None:
         self.assertEqual(self.edit({"more_details": "It added 9,900 megawatts."})[0], "fallback_guardrail")
         self.assertEqual(self.edit({"more_details": BODY[:260]})[0], "fallback_guardrail")
-        self.assertEqual(self.edit({}, intro=BODY[:260])[0], "fallback_guardrail")
+        self.assertEqual(self.edit({}, intro=BODY[:260])[0], "applied_partly")  # The story passes, the intro doesn't
         self.assertEqual(self.edit({}, intro="Batteries met 38 percent of demand.")[0], "applied")
 
     def test_warns_about_a_figure_the_article_does_not_have(self) -> None:
