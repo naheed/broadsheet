@@ -254,7 +254,7 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
         self.assertEqual(len(out_on["editions"][0]["stories"]), 2)
         self.assertEqual(out_on["editions"][0]["stories"][0]["arc_id"], "open-weight-inference-economics")
 
-        # 4) on mode with hallucinated metric: rejects via guardrail and falls back to raw bundle
+        # 4) on mode with hallucinated metric: rejects that story via guardrail and serves its drafts
         def hallucinating_transport(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
             bad = json.loads(json.dumps(CLEAN_EDITED_PAYLOAD))
             bad["stories"][0]["tldr"] = "Costs dropped 99% after a $450M round."
@@ -267,9 +267,12 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
             transport_fn=hallucinating_transport,
             metrics_sink=logged_metrics.append,
         )
-        self.assertFalse(rep_fb["applied"])
-        self.assertEqual(rep_fb["status"], "fallback_guardrail")
+        # Only the drafts behind the failed story come back. The other story keeps its edit.
+        self.assertEqual(rep_fb["status"], "applied_partly")
+        self.assertFalse(rep_fb["preservation"]["ok"])
         self.assertEqual(len(out_fb["editions"][0]["stories"]), 3)
+        self.assertNotIn("99%", json.dumps(out_fb))
+        self.assertNotIn("450M", json.dumps(out_fb))
 
         # 5) on mode with network timeout/error: graceful fallback to raw bundle
         def failing_transport(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
@@ -463,11 +466,12 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
             mode="on",
             transport_fn=bad_intro_transport,
         )
-        self.assertFalse(rep_intro_fb["applied"])
-        self.assertEqual(rep_intro_fb["status"], "fallback_guardrail")
+        self.assertEqual(rep_intro_fb["status"], "applied_partly")
+        self.assertNotIn("999", out_intro_fb["editions"][0]["intro_html"])
+        self.assertNotIn("invented.example", json.dumps(out_intro_fb))
         self.assertIn("999m", rep_intro_fb["preservation"]["invented_numbers"])
         self.assertIn("https://invented.example/news", rep_intro_fb["preservation"]["invented_urls"])
-        self.assertEqual(len(out_intro_fb["editions"][0]["stories"]), 3)
+        self.assertEqual(len(out_intro_fb["editions"][0]["stories"]), 2)
 
         # Magnitude changes ($5 million -> $5 billion) MUST fail guardrail, while $5 million -> $5M passes
         mag_raw = ingest_stories(
@@ -815,8 +819,9 @@ Default production workloads to the smaller tier and promote only verified hard 
                 stories[0][field] = "Revenue reached $45 billion"
                 return _make_interaction_response({"stories": stories})
 
-            _, report = maybe_edit_bundle(bundle, mode="on", transport_fn=invent)
-            self.assertEqual(report["status"], "fallback_guardrail", field)
+            out, report = maybe_edit_bundle(bundle, mode="on", transport_fn=invent)
+            self.assertEqual(report["status"], "applied_partly", field)
+            self.assertNotIn("45 billion", json.dumps(out), field)
 
     def test_view_in_browser_links_drop_subscriber_tokens(self) -> None:
         from core.urls import unwrap_url

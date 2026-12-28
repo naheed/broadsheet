@@ -80,7 +80,7 @@ On the hosted server (`https://broadsheet-mcp.cloud.run`), story drafts and RSS 
 
 - **What is sent to Gemini:** The drafted stories or fetched RSS items for the current issue, the text of the public articles that they link to, your configured reading lens, and — for signed-in `/mcp/v2` requests with `broadsheet:read` — up to 15 active Story Arcs from your personal desk (each arc's ID, title, aliases, and short current-state summary) so new coverage can be linked to ongoing threads. Raw emails, Gmail search links, OAuth tokens, and digested-source hashes are never sent.
 - **Zero server-side retention (`store: false`):** Every Managing Editor call passes `store: false` so Gemini does not retain the interaction state on its servers.
-- **Deterministic preservation guardrail:** Broadsheet checks that the edited output introduces zero invented URLs, ungrounded numbers, or distorted magnitudes; if a check fails or the API times out, Broadsheet serves your original draft untouched.
+- **Deterministic preservation guardrail:** Broadsheet checks that the edited output introduces zero invented URLs, ungrounded numbers, or distorted magnitudes; if a story fails the check, Broadsheet serves your draft of that story. If the API fails or times out, it serves your whole draft.
 - **Self-hosting control:** Operators hosting their own server can disable this pass completely with `BROADSHEET_EDITOR_MODE=off` (the code default).
 
 ### Go deeper

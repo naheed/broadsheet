@@ -15,6 +15,7 @@ import collections
 import copy
 import datetime as dt
 import html as html_lib
+import http.client
 import json
 import os
 import re
@@ -25,6 +26,7 @@ from typing import Any, Callable
 
 from core.article import limit_words, story_links
 from core.metrics import _content_tokens, text_overlap_ratio
+from core.repeats import with_stories
 from core.schema import (
     DEFAULT_PUBLICATION,
     DEFAULT_READER_LENS,
@@ -930,6 +932,69 @@ def verify_editorial_preservation(
     }
 
 
+def _story_links_and_headline(story: dict[str, Any]) -> tuple[set[str], str]:
+    links = {_norm_url_key(str(lk.get("url") or "")) for lk in story.get("links") or [] if isinstance(lk, dict)}
+    return links - {""}, _plain_text(str(story.get("headline") or "")).casefold()
+
+
+def keep_verified_edits(
+    raw_bundle: dict[str, Any], edited_bundle: dict[str, Any], articles: Articles | None = None
+) -> tuple[dict[str, Any], int] | None:
+    """Put the draft back for each edited story that fails `verify_editorial_preservation`, and keep the rest.
+
+    Returns the mixed bundle and the number of edited stories that it keeps, or None when there is nothing safe
+    to keep. The mixed bundle passes the same check as a full edit.
+    """
+    edition = (edited_bundle.get("editions") or [{}])[0]
+    raw_edition = (raw_bundle.get("editions") or [{}])[0]
+    edited, raw = list(edition.get("stories") or []), list(raw_edition.get("stories") or [])
+
+    def issue_with(stories: list[dict[str, Any]], intro_from: dict[str, Any]) -> dict[str, Any]:
+        intro = {key: str(intro_from.get(key) or "") for key in ("intro_html", "intro_md")}
+        return {**edited_bundle, "editions": [{**with_stories(edition, stories), **intro}]}
+
+    def passes(bundle: dict[str, Any]) -> bool:
+        return bool(verify_editorial_preservation(raw_bundle, bundle, articles)["ok"])
+
+    kept = {i for i, story in enumerate(edited) if passes(issue_with([story], {}))}
+    raw_keys, edited_keys = ([_story_links_and_headline(s) for s in stories] for stories in (raw, edited))
+    # The drafts behind each edited story. One draft can be behind two of them, and a merged story has several.
+    behind = [
+        {r for r, (raw_links, raw_head) in enumerate(raw_keys) if links & raw_links or head == raw_head}
+        for links, head in edited_keys
+    ]
+    # A draft that comes back must not repeat a kept story, so put back every edited story that shares a draft.
+    returning: set[int] = set()
+    while True:
+        returning = set().union(*(behind[i] for i in range(len(edited)) if i not in kept))
+        clash = {i for i in kept if behind[i] & returning}
+        if not clash:
+            break
+        kept -= clash
+    if not kept:
+        return None
+
+    stories: list[dict[str, Any]] = []
+    placed: set[int] = set()
+    for i, story in enumerate(edited):
+        if i in kept:
+            stories.append(story)
+            continue
+        drafts = sorted(behind[i] - placed)
+        placed |= set(drafts)
+        stories.extend(copy.deepcopy(raw[r]) for r in drafts)
+    if len(kept) < len(edited):
+        # A rejected story might have absorbed a draft without keeping its links, so don't lose that draft.
+        lost = [r for r in range(len(raw)) if r not in placed and not any(r in b for b in behind)]
+        stories.extend(copy.deepcopy(raw[r]) for r in lost)
+
+    for intro_from in (edition, raw_edition):
+        mixed = issue_with(stories, intro_from)
+        if passes(mixed):
+            return mixed, len(kept)
+    return None
+
+
 _EDITOR_RESPONSE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -1147,6 +1212,12 @@ def _unmask_webmail_urls(payload: dict[str, Any], originals: list[str]) -> dict[
     return _map_strings(payload, lambda s: _WEBMAIL_PLACEHOLDER_RE.sub(_restore, s))
 
 
+class EditorHTTPError(RuntimeError):
+    def __init__(self, status: int, body: str) -> None:
+        super().__init__(f"Gemini Interactions HTTP {status}: {body}")
+        self.status = status
+
+
 def _default_gemini_transport(
     payload: dict[str, Any],
     *,
@@ -1171,7 +1242,7 @@ def _default_gemini_transport(
             body = exc.read().decode("utf-8", "replace")[:300]
         except Exception:
             pass
-        raise RuntimeError(f"Gemini Interactions HTTP {exc.code}: {body}") from exc
+        raise EditorHTTPError(exc.code, body) from exc
 
 
 def _extract_interaction_json(resp: dict[str, Any]) -> dict[str, Any]:
@@ -1189,6 +1260,44 @@ def _extract_interaction_json(resp: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(parsed, dict):
         raise ValueError("Gemini editor output was not a JSON object.")
     return parsed
+
+
+EDITOR_RETRY_PAUSE_SECONDS = 0.5
+
+
+def _can_retry(exc: Exception) -> bool:
+    """Return whether the same request could work a moment later. A refused request or a timeout wouldn't."""
+    if isinstance(exc, EditorHTTPError):
+        return exc.status == 429 or exc.status >= 500
+    # URLError and dropped connections are OSError. An empty or cut-off answer is ValueError.
+    return isinstance(exc, (OSError, ValueError, http.client.HTTPException)) and not (
+        isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError)
+    )
+
+
+def _request_edit(
+    send: Callable[[float], dict[str, Any]], *, timeout_s: float
+) -> tuple[dict[str, Any], dict[str, Any], int]:
+    """Return the response, the edit in it, and the number of tries.
+
+    Tries once more after a quick error. Both tries share `timeout_s`, so a retry never makes the longest wait longer.
+    """
+    deadline = time.monotonic() + timeout_s
+    for attempt in (1, 2):
+        remaining = timeout_s if attempt == 1 else deadline - time.monotonic()
+        try:
+            resp = send(remaining)
+            edited = _extract_interaction_json(resp)
+            if not isinstance(edited.get("stories"), list) or not edited["stories"]:
+                raise ValueError("Gemini editor returned empty stories list.")
+            return resp, edited, attempt
+        except Exception as exc:
+            # An edit usually takes more than half of the time, so a later retry would only add to the wait.
+            left = deadline - time.monotonic() - EDITOR_RETRY_PAUSE_SECONDS
+            if attempt == 2 or not _can_retry(exc) or left < timeout_s * 0.6:
+                raise
+            time.sleep(EDITOR_RETRY_PAUSE_SECONDS)
+    raise AssertionError("unreachable")
 
 
 def call_gemini_editor(
@@ -1234,13 +1343,13 @@ def call_gemini_editor(
 
     t0 = time.monotonic()
     transport = transport_fn or _default_gemini_transport
-    resp = transport(request_body, api_key=eff_key, timeout_s=eff_timeout)
+    resp, edited_obj, attempts = _request_edit(
+        lambda seconds: transport(request_body, api_key=eff_key, timeout_s=seconds), timeout_s=eff_timeout
+    )
     latency_ms = int(round((time.monotonic() - t0) * 1000))
 
-    edited_obj = _unmask_webmail_urls(_extract_interaction_json(resp), webmail_urls)
-    edited_stories = edited_obj.get("stories")
-    if not isinstance(edited_stories, list) or not edited_stories:
-        raise ValueError("Gemini editor returned empty stories list.")
+    edited_obj = _unmask_webmail_urls(edited_obj, webmail_urls)
+    edited_stories = edited_obj["stories"]
 
     ed0 = (raw_bundle.get("editions") or [{}])[0]
     allowed_arcs: dict[str, str] = {}
@@ -1382,6 +1491,7 @@ def call_gemini_editor(
     return edited_bundle, {
         "model": eff_model,
         "latency_ms": latency_ms,
+        "attempts": attempts,
         "usage": usage,
     }
 
@@ -1404,6 +1514,7 @@ def maybe_edit_bundle(
     Always returns `(bundle_to_serve, report)`. In `shadow` mode, `bundle_to_serve` is always
     `raw_bundle` while `report` carries the anonymized Raw-vs-Edited scorecard comparison.
     In `on` mode, falls back safely to `raw_bundle` on any API error, timeout, or guardrail failure.
+    When only some stories fail the guardrail, serves the draft of those stories and the edit of the rest.
     """
     eff_mode = resolve_editor_mode(mode)
     raw_lint = lint_bundle(raw_bundle, hot_roster=hot_roster)
@@ -1443,6 +1554,7 @@ def maybe_edit_bundle(
             "applied": False,
             "status": "fallback_error",
             "error_type": type(exc).__name__,
+            "http_status": getattr(exc, "status", None),
             "raw_lint": raw_lint,
         }
         if metrics_sink:
@@ -1452,12 +1564,19 @@ def maybe_edit_bundle(
                 pass
         return raw_bundle, err_report
 
-    edited_lint = lint_bundle(edited_bundle, hot_roster=hot_roster)
     preservation = verify_editorial_preservation(raw_bundle, edited_bundle, articles)
+    checked = preservation["ok"]
+    edits_kept = len((edited_bundle.get("editions") or [{}])[0].get("stories") or []) if checked else 0
+    if not checked and eff_mode == "on" and (mixed := keep_verified_edits(raw_bundle, edited_bundle, articles)):
+        edited_bundle, edits_kept = mixed
+        checked = True
+    edited_lint = lint_bundle(edited_bundle, hot_roster=hot_roster)
 
     comparison = {
         "model": call_meta["model"],
         "latency_ms": call_meta["latency_ms"],
+        "attempts": call_meta["attempts"],
+        "edits_kept": edits_kept,
         "raw_score": raw_lint["quality_score"],
         "edited_score": edited_lint["quality_score"],
         "score_delta": edited_lint["quality_score"] - raw_lint["quality_score"],
@@ -1472,15 +1591,15 @@ def maybe_edit_bundle(
     }
 
     regressed = edited_lint["quality_score"] < raw_lint["quality_score"]
-    applied = eff_mode == "on" and preservation["ok"] and not regressed
+    applied = eff_mode == "on" and checked and not regressed
     if eff_mode == "shadow":
         status = "shadow_ok" if preservation["ok"] else "shadow_rejected_guardrail"
-    elif not preservation["ok"]:
+    elif not checked:
         status = "fallback_guardrail"
     elif regressed:
         status = "fallback_quality_regression"
     else:
-        status = "applied"
+        status = "applied" if preservation["ok"] else "applied_partly"
 
     if metrics_sink:
         try:
