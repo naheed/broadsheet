@@ -26,6 +26,7 @@ if str(REPO_ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "tools"))
 os.environ.setdefault("BROADSHEET_READ_ARTICLES", "off")  # Never open the made-up links in these tests
 
+from core.cloud_memory import FirestoreMemoryStore, InMemoryFirestoreClient  # noqa: E402
 from core.net import (  # noqa: E402
     URLSecurityError,
     _SafeRedirectHandler,
@@ -33,6 +34,7 @@ from core.net import (  # noqa: E402
     safe_fetch_bytes,
     validate_public_url,
 )
+from core.originals import KEPT_TOOLS  # noqa: E402
 from core.sanitize import sanitize_bundle_for_render, sanitize_html_fragment  # noqa: E402
 from core.urls import unwrap_url  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
@@ -925,7 +927,54 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
                 httpd.server_close()
 
 
+class TestHostedToolContract(unittest.TestCase):
+    UID = "reader_0001"
+    SCOPES = frozenset({"broadsheet:read", "broadsheet:write"})
+
+    def _server(self) -> BroadsheetMCPServer:
+        return BroadsheetMCPServer(
+            remote_mode=True,
+            cloud_memory=FirestoreMemoryStore(InMemoryFirestoreClient()),
+            editor_mode="off",
+            read_articles=False,
+            keep_originals=True,
+        )
+
+    def test_every_tool_refuses_a_field_it_does_not_have(self) -> None:
+        srv = self._server()
+        for tool in srv.list_tools(auth_uid=self.UID, auth_scopes=self.SCOPES):
+            res = srv.call_tool(tool["name"], {"made_up": 1}, auth_uid=self.UID, auth_scopes=self.SCOPES)
+            self.assertTrue(res["isError"], tool["name"])
+            self.assertIn("doesn't take: made_up", res["content"][0]["text"])
+
+    def test_fields_left_out_of_hosted_schemas_still_work(self) -> None:
+        args = {"markdown": "## 1. A headline\n**What's the TL;DR**\nIt happened.", "source_kind": "gmail", "target": "browser"}
+        res = self._server().call_tool("broadsheet_build", args, auth_uid=self.UID, auth_scopes=self.SCOPES)
+        self.assertFalse(res["isError"], res["content"][0]["text"])
+
+    def test_descriptions_name_the_inputs_and_what_is_saved(self) -> None:
+        srv = self._server()
+        srv.read_articles = True
+        tools = {t["name"]: t for t in srv.list_tools(auth_uid=self.UID, auth_scopes=self.SCOPES)}
+        build = tools["broadsheet_build"]
+        for source in ("stories", "markdown", "rss_urls", "topic_pack"):
+            self.assertIn(f"`{source}`", build["description"])
+            self.assertIn(source, build["inputSchema"]["properties"])
+        for name in ("broadsheet_build", "broadsheet_ingest_markdown", "broadsheet_ingest_rss"):
+            self.assertIn("library that all readers share", tools[name]["description"])
+            self.assertIn("kept in the reader's account for 90 days", tools[name]["description"])
+            self.assertTrue(tools[name]["annotations"]["openWorldHint"])
+
+
 class TestOpenAIAndClaudePackaging(unittest.TestCase):
+    def test_sample_feeds_have_a_page_for_every_story(self) -> None:
+        samples = REPO_ROOT / "docs" / "try" / "samples"
+        for url in build_openai_zip.SAMPLE_FEEDS:
+            items = parse_feed_xml((samples / url.rsplit("/", 1)[1]).read_text(encoding="utf-8"))
+            self.assertEqual(len(items), 2)
+            for item in items:
+                self.assertTrue((samples / item["url"].rsplit("/", 1)[1]).is_file(), item["url"])
+
     def test_codex_manifest_and_both_zip_modes(self) -> None:
         manifest = build_openai_zip.validate_codex_package(REPO_ROOT)
         self.assertTrue(manifest["author"]["name"].strip())
@@ -957,33 +1006,42 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 build_openai_zip.build_zip(
                     Path(tmp) / "missing_demo.zip",
                     repo_root=REPO_ROOT,
-                    mcp_url="https://mcp.broadsheet.example/mcp",
+                    mcp_url="https://mcp.broadsheet.example/mcp/v2",
                 )
 
             # Dry-run escape hatch still works when explicitly opted in
             dry_zip = build_openai_zip.build_zip(
                 Path(tmp) / "dry.zip",
                 repo_root=REPO_ROOT,
-                mcp_url="https://mcp.broadsheet.example/mcp",
+                mcp_url="https://mcp.broadsheet.example/mcp/v2",
                 allow_missing_demo=True,
             )
             self.assertTrue(dry_zip.exists())
 
-            # 3) Complete Remote MCP OpenAI Directory ZIP (legacy /mcp -> auth.type=none)
+            # An address without sign-in lacks the tools that the test cases use
+            with self.assertRaises(RuntimeError):
+                build_openai_zip.build_zip(
+                    Path(tmp) / "no_sign_in.zip",
+                    repo_root=REPO_ROOT,
+                    mcp_url="https://mcp.broadsheet.example/mcp",
+                    demo_url="https://example.com/demo.mp4",
+                )
+
+            # 3) Complete Remote MCP OpenAI Directory ZIP
             remote_zip = build_openai_zip.build_zip(
                 Path(tmp) / "remote.zip",
                 repo_root=REPO_ROOT,
-                mcp_url="https://mcp.broadsheet.example/mcp",
+                mcp_url="https://mcp.broadsheet.example/mcp/v2",
                 demo_url="https://example.com/demo.mp4",
             )
             with zipfile.ZipFile(remote_zip, "r") as zf:
                 names = set(zf.namelist())
                 self.assertIn(".mcp.json", names)
                 mcp_cfg = json.loads(zf.read(".mcp.json").decode("utf-8"))
-                self.assertEqual(mcp_cfg["mcpServers"]["broadsheet"]["url"], "https://mcp.broadsheet.example/mcp")
+                self.assertEqual(mcp_cfg["mcpServers"]["broadsheet"]["url"], "https://mcp.broadsheet.example/mcp/v2")
                 self.assertEqual(
                     mcp_cfg["mcpServers"]["broadsheet"]["extensions"]["com.openai"]["auth"]["type"],
-                    "none",
+                    "oauth",
                 )
                 pkg_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
                 self.assertEqual(pkg_manifest["mcpServers"], "./.mcp.json")
@@ -1012,17 +1070,49 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 )
                 pkg_v2_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
                 notes = pkg_v2_manifest["extensions"]["com.openai"]["publication"]["release_notes"]
-                self.assertIn("OAuth 2.1 + PKCE", notes)
-                self.assertNotIn("stateless", notes.lower())
+                self.assertIn("Sign in with Google", notes)
+                auth = mcp_v2_cfg["mcpServers"]["broadsheet"]["extensions"]["com.openai"]["auth"]
+                self.assertEqual(auth["authorizationUrl"], "https://broadsheet-mcp.cloud.run/oauth/authorize")
+                self.assertEqual(auth["tokenUrl"], "https://broadsheet-mcp.cloud.run/oauth/token")
+                self.assertEqual(auth["registrationUrl"], "https://broadsheet-mcp.cloud.run/oauth/register")
+                self.assertEqual(auth["client"], {"mode": "dcr"})
+                # The hosted submission carries its own skill, and none of the local scripts.
+                self.assertEqual(
+                    set(zf.namelist()),
+                    {
+                        ".codex-plugin/plugin.json",
+                        ".mcp.json",
+                        "skills/broadsheet/SKILL.md",
+                        "assets/logo.svg",
+                        "assets/composer-icon.svg",
+                        "LICENSE",
+                    },
+                )
+                skill = zf.read("skills/broadsheet/SKILL.md").decode("utf-8")
+                self.assertIn("If Gmail isn't connected, continue without it", skill)
 
             with zipfile.ZipFile(remote_zip, "r") as zf:
                 pkg_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
                 review = pkg_manifest["extensions"]["com.openai"]["review"]
 
                 # Exact OpenAI review.test_cases schema checks
-                remote_srv = BroadsheetMCPServer(remote_mode=True)
-                exposed_tool_names = {t["name"] for t in remote_srv.list_tools()}
-                for tool in remote_srv.list_tools():
+                remote_srv = BroadsheetMCPServer(
+                    remote_mode=True,
+                    cloud_memory=FirestoreMemoryStore(InMemoryFirestoreClient()),
+                    keep_originals=True,
+                )
+                remote_tools = remote_srv.list_tools(
+                    auth_uid="reviewer_0001", auth_scopes=frozenset({"broadsheet:read", "broadsheet:write"})
+                )
+                exposed_tool_names = {t["name"] for t in remote_tools}
+                self.assertEqual(len(exposed_tool_names), 17)
+                self.assertTrue(set(re.findall(r"broadsheet_[a-z_]+", skill)) <= exposed_tool_names)
+                hints = {t["name"]: t["annotations"] for t in remote_tools}
+                for name in KEPT_TOOLS:
+                    self.assertFalse(hints[name]["readOnlyHint"], f"{name} keeps a copy, so it isn't read-only")
+                for name in ("broadsheet_commit_issue", "broadsheet_profile"):
+                    self.assertTrue(hints[name]["destructiveHint"], f"{name} can delete stories")
+                for tool in remote_tools:
                     ann = tool["annotations"]
                     for hint in ("readOnlyHint", "destructiveHint", "openWorldHint"):
                         self.assertIsInstance(ann.get(hint), bool, f"{tool['name']} missing boolean {hint}")
@@ -1037,17 +1127,16 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                         set(case.keys()),
                         {"description", "prompt", "tools_triggered", "expected_behavior"},
                     )
-                    self.assertEqual(case["description"], case["prompt"])
                     self.assertIsInstance(case["tools_triggered"], str)
-                    self.assertIn(case["tools_triggered"], exposed_tool_names)
+                    for tool_name in case["tools_triggered"].split(", "):
+                        self.assertIn(tool_name, exposed_tool_names)
                     self.assertTrue(case["expected_behavior"].strip())
                 for case in negatives:
                     self.assertEqual(
                         set(case.keys()),
-                        {"description", "prompt", "expected_behavior"},
+                        {"description", "prompt"},
                     )
-                    self.assertEqual(case["description"], case["prompt"])
-                    self.assertTrue(case["expected_behavior"].strip())
+                    self.assertTrue(case["description"].strip())
 
                 # Codex listing interface must not name rival assistants
                 iface_blob = json.dumps(pkg_manifest["interface"])

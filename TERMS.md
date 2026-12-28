@@ -2,7 +2,7 @@
 
 *Last updated: December 28, 2026*
 
-Broadsheet is open-source software, distributed under the [MIT License](LICENSE) at [github.com/naheed/broadsheet](https://github.com/naheed/broadsheet).
+Broadsheet is open-source software published by vora.dev, distributed under the [MIT License](LICENSE) at [github.com/naheed/broadsheet](https://github.com/naheed/broadsheet).
 
 ## Use Broadsheet on your own device
 

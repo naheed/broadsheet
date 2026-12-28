@@ -230,6 +230,12 @@ LIBRARY_COUNT_SECONDS = 1.0
 # How long a response can wait for the original to be saved.
 KEEP_ORIGINAL_SECONDS = 3.0
 KEPT_DESCRIPTION = f" What you send is kept in the reader's account for {ORIGINAL_DAYS} days."
+ARTICLES_KEPT_DESCRIPTION = (
+    " It opens the public articles that the stories link to, and saves them in a library that all readers share, "
+    "with no record of who read them."
+)
+# Accepted from older apps and local use, but left out of the hosted schemas.
+UNLISTED_FIELDS = frozenset({"issue_id", "output_path", "target", "source_kind"})
 KEPT_NOTICE = (
     "Tell the reader once, in one sentence: Broadsheet now keeps what you send it for each issue, including passages "
     f"from their emails, for {ORIGINAL_DAYS} days, and turning story history off stops this and deletes it."
@@ -888,7 +894,8 @@ class BroadsheetMCPServer:
                     "readOnlyHint": False,
                     "destructiveHint": False,
                     "idempotentHint": True,
-                    "openWorldHint": False,
+                    # The hosted server opens the public articles that the digest links to.
+                    "openWorldHint": self.read_articles,
                 },
                 "inputSchema": {
                     "type": "object",
@@ -1304,12 +1311,19 @@ class BroadsheetMCPServer:
                 ),
             }
             for t in tools:
+                full_description = t["description"]
                 if t["name"] in stateless_descriptions:
                     t["description"] = stateless_descriptions[t["name"]]
                     t["annotations"]["readOnlyHint"] = True
                 if t["name"] in KEPT_TOOLS and self._keeps_originals(auth_uid, auth_scopes):
-                    # The hint stays read-only, because a kept copy changes nothing that the reader set up or sees.
-                    t["description"] = t["description"].replace(" with zero server retention", "") + KEPT_DESCRIPTION
+                    # App directories count a kept copy as a write, so these tools aren't read-only here.
+                    t["annotations"]["readOnlyHint"] = False
+                    t["description"] = t["description"].replace(" with zero server retention", "")
+                    if t["name"] == "broadsheet_build":
+                        t["description"] = full_description
+                    if t["name"] != "broadsheet_render" and self.read_articles:
+                        t["description"] += ARTICLES_KEPT_DESCRIPTION
+                    t["description"] += KEPT_DESCRIPTION
                 if t["name"] == "broadsheet_render":
                     t["inputSchema"]["required"] = ["bundle"]
                     t["inputSchema"]["properties"].pop("issue_id", None)
@@ -1620,12 +1634,13 @@ class BroadsheetMCPServer:
                             "Commit a delivered Broadsheet issue (or a quiet check-in window with 0 new items) "
                             "to the signed-in reader's account: advances last_seen_at, records canonical public "
                             "URL hashes, hashes digested source IDs, appends Story Arc milestones, and adds the stories to the "
-                            "reader's story history."
+                            "reader's story history. With `replaces`, it corrects a saved issue, and removes the stories you left out."
                         ),
                         "annotations": {
                             "title": "Commit Delivered Issue or Quiet Window",
                             "readOnlyHint": False,
-                            "destructiveHint": False,
+                            # With `replaces`, it deletes the issue that it corrects.
+                            "destructiveHint": True,
                             "idempotentHint": False,
                             "openWorldHint": False,
                         },
@@ -1970,12 +1985,14 @@ class BroadsheetMCPServer:
                         "description": (
                             "Read or update the signed-in reader's Broadsheet preferences (publication title, "
                             "reader lens, reading mode, Gmail query string, priority sources, RSS feeds). "
-                            "To add or drop some feeds or priority sources, use the add_ and remove_ fields."
+                            "To add or drop some feeds or priority sources, use the add_ and remove_ fields. "
+                            "Setting story_history to false permanently deletes the reader's past stories."
                         ),
                         "annotations": {
                             "title": "Manage Broadsheet Preferences",
                             "readOnlyHint": False,
-                            "destructiveHint": False,
+                            # Turning story_history off deletes past stories, and a list replaces the saved one.
+                            "destructiveHint": True,
                             "idempotentHint": True,
                             "openWorldHint": False,
                         },
@@ -2327,6 +2344,21 @@ class BroadsheetMCPServer:
                 "isError": True,
             }
 
+    def _reject_unknown_fields(
+        self, name: str, args: dict[str, Any], *, auth_uid: str | None, auth_scopes: frozenset[str] | None
+    ) -> None:
+        """Refuse a field the tool doesn't have, so that a misspelled one isn't ignored without a word."""
+        if not args:
+            return
+        tool = next((t for t in self.list_tools(auth_uid=auth_uid, auth_scopes=auth_scopes) if t["name"] == name), None)
+        if tool is None:
+            return
+        fields = set(tool["inputSchema"].get("properties") or {})
+        unknown = sorted(str(key)[:40] for key in set(args) - fields - UNLISTED_FIELDS)
+        if unknown:
+            allowed = ", ".join(sorted(fields)) or "none"
+            raise ValueError(f"{name} doesn't take: {', '.join(unknown[:5])}. Its fields are: {allowed}.")
+
     def _dispatch_tool(
         self,
         name: str,
@@ -2337,6 +2369,7 @@ class BroadsheetMCPServer:
         auth_scopes: frozenset[str] | None = None,
         stages: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        self._reject_unknown_fields(name, args, auth_uid=auth_uid, auth_scopes=auth_scopes)
         # What the issue looked like along the way, for the original that is kept beside it.
         stages = {} if stages is None else stages
         updates = args.get("updates")

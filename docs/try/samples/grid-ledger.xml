@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up stories for testing Broadsheet. They have no dates, so every catch-up includes them. -->
+<rss version="2.0">
+  <channel>
+    <title>Grid Ledger (sample)</title>
+    <link>https://naheed.github.io/broadsheet/samples/</link>
+    <description>Made-up stories for testing Broadsheet</description>
+    <item>
+      <title>Orrin recall covers 2,900 arms and could cost $14 million</title>
+      <link>https://naheed.github.io/broadsheet/samples/orrin-costs.html</link>
+      <description>Orrin Robotics will repair 2,900 warehouse arms, analysts at Fennick estimate, at a cost of about $14 million.</description>
+    </item>
+    <item>
+      <title>Tallis Energy approves a 400 MWh battery site in Ohio</title>
+      <link>https://naheed.github.io/broadsheet/samples/tallis-battery.html</link>
+      <description>Tallis Energy approved a 400 megawatt-hour battery site near Dayton. It expects to open the site in late 2028.</description>
+    </item>
+  </channel>
+</rss>

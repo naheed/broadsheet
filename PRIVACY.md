@@ -2,7 +2,7 @@
 
 *Last updated: December 28, 2026*
 
-This policy explains what Broadsheet reads, stores, and sends. Broadsheet is open source, at [github.com/naheed/broadsheet](https://github.com/naheed/broadsheet).
+This policy explains what Broadsheet reads, stores, and sends. Broadsheet is published by vora.dev. It is open source, at [github.com/naheed/broadsheet](https://github.com/naheed/broadsheet).
 
 ## Summary
 
