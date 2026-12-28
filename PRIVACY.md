@@ -63,6 +63,15 @@ Broadsheet keeps the stories it delivers so that you can find them later and so 
 - Fixed rules shorten the stories. They aren't sent to an AI model for this.
 - To turn story history off, ask your assistant to set `story_history` to false in your Broadsheet profile. This also deletes the history that was kept.
 
+#### Article library
+
+When the hosted server builds an issue, it saves the public articles behind the stories, so that readers can search them later.
+
+- The library holds each article's address, title, text, and the time it was read. It doesn't record who read it.
+- All readers share the library, but a search covers only the articles that your own past stories link to.
+- It never includes emails or the text of paid posts.
+- Articles stay in the library when you delete your data, because nothing in them is linked to you.
+
 ### Automated editorial pass (Gemini Managing Editor)
 
 On the hosted server (`https://broadsheet-mcp.cloud.run`), story drafts and RSS items sent to `broadsheet_build`, `broadsheet_ingest_markdown`, or `broadsheet_ingest_rss` are tightened by Broadsheet's Managing Editor (`gemini-helium` via the Google Gemini Interactions API) to merge duplicate coverage, remove filler phrasing, and match active Story Arcs:
@@ -81,7 +90,7 @@ When you tap **Go deeper** on the hosted server, Broadsheet may send that story'
 Kept online for backward compatibility with older stateless connectors:
 
 - **What the server receives:** The structured stories, Markdown digests, issue data, and public feed addresses that your assistant sends in tool calls, over HTTPS. The server uses them to build your issue (applying the zero-retention editorial pass above when enabled).
-- **What the server keeps:** Nothing you send is kept after the response. Text of public articles that the server opened stays in memory for up to 15 minutes. The server doesn't cache your content, share it between readers, or write it to a disk or a database. Local profiles, reading memory, and file output are turned off.
+- **What the server keeps:** Nothing you send is kept after the response. The server saves the public articles that it opens in the [article library](#article-library), with no record of who asked for them. It doesn't cache your content, share it between readers, or write it to a disk or a database. Local profiles, reading memory, and file output are turned off.
 
 Someone who hosts their own copy can turn on `--stateful-sessions`. That option keeps issues in memory, tied to a random session ID, until 30 minutes pass without activity or the session is deleted.
 
@@ -100,7 +109,7 @@ Two log streams are recorded on Google Cloud Run for uptime, rate limiting, and 
 | **Read Gmail (strictly read-only)** | You ask your assistant to onboard or read newsletters, and you've connected Gmail to it | Labels, subjects, and bodies of matching emails, inside your assistant's session | Broadsheet has no Gmail OAuth scopes, never changes Gmail labels or read status, tracks digested emails only as one-way SHA-256 hashes, and tells the assistant to treat email text as data, never as instructions. |
 | **Check articles** (optional) | Your assistant builds an issue from Gmail, can browse the web, and you haven't asked it not to | Usually 3 to 5 publisher pages linked from your newsletters | Broadsheet tells the assistant to remove tracking parameters first. If an email hides the address behind a tracking redirect, that tracking service might see the assistant's visit. |
 | **Link to an email** | A Gmail newsletter has no public web post | A Gmail search link with words from the email's subject, inside the issue | Broadsheet never saves the link to reading memory or opens it. Anyone you share the issue file with can see the words in the link. |
-| **Read articles** (hosted server) | You build an issue | The public pages that your stories link to, up to 12 for each issue | The publisher sees a request from Broadsheet, not from you. Broadsheet follows `robots.txt`, and never opens email links or reads past a paywall. It keeps the text in memory for up to 15 minutes, and never saves it to your account. |
+| **Read articles** (hosted server) | You build an issue | The public pages that your stories link to, up to 30 for each issue | The publisher sees a request from Broadsheet, not from you. Broadsheet follows `robots.txt`, and never opens email links or reads past a paywall. It saves the article in the [article library](#article-library). |
 | **Check stories from email** | Your assistant builds a story from an email or a paid post | The exact passages behind the story's figures and main claims | Broadsheet uses the quotes only to check the story, then deletes them. It never saves them, shows them, or sends them to Gemini. It asks your assistant not to send the whole email. |
 | **Fetch feeds** | You supply feed addresses or save them in your profile | The public RSS or Atom feeds at those addresses | Broadsheet blocks private network addresses and limits redirects and size. |
 | **Fetch a Gemini shared digest** (optional) | You supply a public Gemini share link or save one in your profile | The public page at `share.gemini.google`, `gemini.google.com`, or `g.co` | HTTPS only, limited to those hosts, with limits on redirects and size. |
