@@ -15,9 +15,10 @@ import re
 from typing import Any
 
 from .clean import clean_story_text
+from .library import find_passage
 from .sanitize import is_safe_http_url
 from .schema import normalize_access, normalize_source_role, slugify_arc_id
-from .urls import is_unstorable_url, publisher_from_url, unwrap_url
+from .urls import article_key, is_unstorable_url, publisher_from_url, unwrap_url
 
 FULL_STORY_DAYS = 90
 LINE_WORDS = 30
@@ -227,6 +228,18 @@ def is_expired(story: dict[str, Any], *, now: str | None = None) -> bool:
     return end is None or end <= (_parse_time(now) or dt.datetime.now(dt.timezone.utc))
 
 
+def _article_matches(
+    story: dict[str, Any], terms: list[str], articles: dict[str, dict[str, Any]]
+) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    for source in story.get("sources") or []:
+        saved = articles.get(article_key(str(source.get("url") or "")))
+        passage = find_passage(saved, terms) if saved else ""
+        if passage and not _INJECTION_RE.search(passage):
+            out.append({"label": str(source.get("label") or ""), "url": source["url"], "passage": passage})
+    return out
+
+
 def search_stories(
     stories: list[dict[str, Any]],
     query: str = "",
@@ -234,8 +247,13 @@ def search_stories(
     date_from: str = "",
     date_to: str = "",
     limit: int = 10,
+    articles: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Find delivered stories by topic and issue date, best match first, then newest."""
+    """Find delivered stories by topic and issue date, best match first, then newest.
+
+    With `articles` (see `ArticleLibrary.load`), a story also matches when an article that it links to contains
+    every search word. The story then has `article_matches`, with the passage from each article.
+    """
     words = re.findall(r"[a-z0-9.%$-]+", str(query or "").lower())
     words = list(dict.fromkeys(w for w in (w.strip(".-") for w in words) if len(w) >= 2))
     terms = [w for w in words if w not in _QUERY_STOPWORDS]
@@ -259,10 +277,14 @@ def search_stories(
         ).lower()
         in_title = sum(1 for t in terms if t in title)
         in_body = sum(1 for t in terms if t not in title and t in body)
+        matches = _article_matches(story, terms, articles or {})
         # Half of the words must match, so one common word doesn't pull in unrelated stories.
-        if terms and (in_title + in_body) * 2 < len(terms):
+        if terms and (in_title + in_body) * 2 < len(terms) and not matches:
             continue
-        scored.append((in_title * 3.0 + in_body * 1.5, day, story))
+        if matches:
+            story = {**story, "article_matches": matches}
+        score = in_title * 3.0 + in_body * 1.5 + (len(terms) - in_title - in_body if matches else 0)
+        scored.append((score, day, story))
     scored.sort(key=lambda row: (row[0], row[1]), reverse=True)
     return [story for _score, _day, story in scored[: max(1, min(50, int(limit or 10)))]]
 

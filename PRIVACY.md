@@ -63,6 +63,15 @@ Broadsheet keeps the stories it delivers so that you can find them later and so 
 - Fixed rules shorten the stories. They aren't sent to an AI model for this.
 - To turn story history off, ask your assistant to set `story_history` to false in your Broadsheet profile. This also deletes the history that was kept.
 
+#### Article library
+
+When you build an issue on `/mcp/v2` with story history on, Broadsheet saves the public articles behind its stories, so that you can search them later.
+
+- The library holds each article's address, title, text, and the time it was read. It doesn't record who read it.
+- All readers share the library, but a search covers only the articles that your own past stories link to.
+- It never includes emails or paid posts.
+- Articles stay in the library when you delete your data, because nothing in them is linked to you.
+
 ### Automated editorial pass (Gemini Managing Editor)
 
 On the hosted server (`https://broadsheet-mcp.cloud.run`), story drafts and RSS items sent to `broadsheet_build`, `broadsheet_ingest_markdown`, or `broadsheet_ingest_rss` are tightened by Broadsheet's Managing Editor (`gemini-helium` via the Google Gemini Interactions API) to merge duplicate coverage, remove filler phrasing, and match active Story Arcs:
@@ -100,7 +109,7 @@ Two log streams are recorded on Google Cloud Run for uptime, rate limiting, and 
 | **Read Gmail (strictly read-only)** | You ask your assistant to onboard or read newsletters, and you've connected Gmail to it | Labels, subjects, and bodies of matching emails, inside your assistant's session | Broadsheet has no Gmail OAuth scopes, never changes Gmail labels or read status, tracks digested emails only as one-way SHA-256 hashes, and tells the assistant to treat email text as data, never as instructions. |
 | **Check articles** (optional) | Your assistant builds an issue from Gmail, can browse the web, and you haven't asked it not to | Usually 3 to 5 publisher pages linked from your newsletters | Broadsheet tells the assistant to remove tracking parameters first. If an email hides the address behind a tracking redirect, that tracking service might see the assistant's visit. |
 | **Link to an email** | A Gmail newsletter has no public web post | A Gmail search link with words from the email's subject, inside the issue | Broadsheet never saves the link to reading memory or opens it. Anyone you share the issue file with can see the words in the link. |
-| **Read articles** (hosted server) | You build an issue | The public pages that your stories link to, up to 12 for each issue | The publisher sees a request from Broadsheet, not from you. Broadsheet follows `robots.txt`, and never opens email links or reads past a paywall. It keeps the text in memory for up to 15 minutes, and never saves it to your account. |
+| **Read articles** (hosted server) | You build an issue | The public pages that your stories link to, up to 30 for each issue | The publisher sees a request from Broadsheet, not from you. Broadsheet follows `robots.txt`, and never opens email links or reads past a paywall. It keeps the text in memory for up to 15 minutes. If you sign in, it also saves the article in the [article library](#article-library). |
 | **Fetch feeds** | You supply feed addresses or save them in your profile | The public RSS or Atom feeds at those addresses | Broadsheet blocks private network addresses and limits redirects and size. |
 | **Fetch a Gemini shared digest** (optional) | You supply a public Gemini share link or save one in your profile | The public page at `share.gemini.google`, `gemini.google.com`, or `g.co` | HTTPS only, limited to those hosts, with limits on redirects and size. |
 | **Clean links** | Broadsheet processes a story's sources | The text of each link | Broadsheet removes tracking parameters without contacting the tracking service. |

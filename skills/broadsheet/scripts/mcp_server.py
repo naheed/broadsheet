@@ -525,6 +525,11 @@ class BroadsheetMCPServer:
         articles: dict[str, dict[str, Any]] = {}
         if self.read_articles:
             articles = read_story_sources(((bundle.get("editions") or [{}])[0]).get("stories") or [])
+        saving: threading.Thread | None = None
+        if articles and auth_uid and self.cloud_memory is not None and "broadsheet:write" in granted_scopes:
+            # Save while the editor works, so the reader doesn't wait for it.
+            saving = threading.Thread(target=self._save_articles, args=(auth_uid, list(articles.values())), daemon=True)
+            saving.start()
 
         editor_applied = False
         editor_status = "disabled"
@@ -549,7 +554,17 @@ class BroadsheetMCPServer:
                 hot_roster=hot_roster,
                 articles=articles,
             )
+        if saving is not None:
+            # Cloud Run can pause the server after a response, so finish first.
+            saving.join(timeout=5.0)
         return bundle, hot_roster, editor_applied, editor_status, articles
+
+    def _save_articles(self, auth_uid: str, articles: list[dict[str, Any]]) -> None:
+        try:
+            self.cloud_memory.save_articles(auth_uid, articles)
+        except Exception as exc:
+            # The issue is fine without the saved copy. Log the kind of error only, never a link or a reader.
+            print(f"[broadsheet-library] articles not saved: {type(exc).__name__}", file=sys.stderr)
 
     # ------------------------------------------------------------------
     # Isolated per-session cache lifecycle
@@ -1690,7 +1705,8 @@ class BroadsheetMCPServer:
                     {
                         "name": "broadsheet_recall",
                         "description": (
-                            "Search the signed-in reader's past issues (delivered_stories, by topic and date_from/date_to), "
+                            "Search the signed-in reader's past issues (delivered_stories, by topic and date_from/date_to) "
+                            "and the public articles behind them (each match has its passage and link in article_matches), "
                             "saved stories, and Story Arcs, or export a portable "
                             "v2.0 JSON snapshot compatible with local `cli.py memory-import`."
                         ),

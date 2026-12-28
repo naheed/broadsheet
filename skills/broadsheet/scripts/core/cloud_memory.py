@@ -42,6 +42,7 @@ from .history import (
     stories_from_bundle,
     story_from_snapshot,
 )
+from .library import ArticleLibrary
 from .profile import (
     DEFAULT_PROFILE,
     compute_catchup_window,
@@ -632,6 +633,7 @@ class FirestoreMemoryStore:
 
     def __init__(self, db: RestFirestoreClient | InMemoryFirestoreClient) -> None:
         self.db = db
+        self.library = ArticleLibrary(db)
 
     def _write_if_unchanged(self, path: str, data: dict[str, Any], *, version: str) -> None:
         """Save a document only if it is still the one read as `version` (empty if it didn't exist)."""
@@ -1444,6 +1446,22 @@ class FirestoreMemoryStore:
 
     # --- Story History ---
 
+    def save_articles(self, uid: str, articles: list[dict[str, Any]]) -> int:
+        """Keep the public articles behind an issue, unless the reader turned story history off."""
+        return self.library.save(articles) if self._history_on(validate_uid(uid)) else 0
+
+    def _articles_behind(
+        self, stories: list[dict[str, Any]], *, date_from: str = "", date_to: str = ""
+    ) -> dict[str, dict[str, Any]]:
+        """Return the saved articles that these stories link to. A search still works without them."""
+        days = [(str(s.get("issue_date") or ""), s) for s in stories]
+        in_range = [(d, s) for d, s in days if (not date_from or d >= date_from) and (not date_to or d <= date_to)]
+        in_range.sort(key=lambda row: row[0], reverse=True)
+        try:
+            return self.library.load([lk["url"] for _, s in in_range for lk in s.get("sources") or [] if lk.get("url")])
+        except FirestoreError:
+            return {}
+
     def _history_on(self, uid: str) -> bool:
         return self.get_profile(uid)[0].get("story_history") is not False
 
@@ -1658,11 +1676,13 @@ class FirestoreMemoryStore:
 
             saved_docs = [d for d in saved_docs if _in_range(d.get("issue_date"))]
             arc_docs = [a for a in arc_docs if any(_in_range(m.get("event_date")) for m in a.get("milestones") or [])]
-        delivered = (
-            search_stories(self._load_history(u), query, date_from=day_from, date_to=day_to, limit=cap)
-            if want in ("all", "delivered")
-            else []
-        )
+        delivered: list[dict[str, Any]] = []
+        if want in ("all", "delivered"):
+            history = self._load_history(u)
+            articles = self._articles_behind(history, date_from=day_from, date_to=day_to) if tokens else {}
+            delivered = search_stories(
+                history, query, date_from=day_from, date_to=day_to, limit=cap, articles=articles
+            )
 
         if not tokens:
             saved_docs.sort(key=lambda d: str(d.get("saved_at") or ""), reverse=True)

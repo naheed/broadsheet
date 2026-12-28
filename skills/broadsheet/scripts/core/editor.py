@@ -922,6 +922,8 @@ _EDITOR_SYSTEM_INSTRUCTION = (
 
 # Enough for nearly every article. The rest of a longer one would slow the edit down.
 MAX_EDITOR_ARTICLE_WORDS = 3000
+# The editor gets slower with more text, and past its time limit the reader gets the unedited draft.
+MAX_EDITOR_TOTAL_WORDS = 36_000
 
 _EDITOR_ARTICLES_INSTRUCTION = (
     "\n7. ARTICLES: Some draft stories have `articles`, the text that our server read from the story's own links. "
@@ -948,6 +950,7 @@ def _bundle_to_editor_payload(
     articles: Articles | None = None,
 ) -> dict[str, Any]:
     ed = (raw_bundle.get("editions") or [{}])[0]
+    words_each = min(MAX_EDITOR_ARTICLE_WORDS, MAX_EDITOR_TOTAL_WORDS // max(1, len(articles or {})))
     stories_in = []
     for st in ed.get("stories") or []:
         if not isinstance(st, dict):
@@ -988,8 +991,8 @@ def _bundle_to_editor_payload(
                 {
                     "url": a["url"],
                     "title": a["title"],
-                    "complete": a["status"] == "read",
-                    "text": limit_words(a["text"], MAX_EDITOR_ARTICLE_WORDS),
+                    "complete": a["status"] == "read" and a["words"] <= words_each,
+                    "text": limit_words(a["text"], words_each),
                 }
                 for a in own
             ]

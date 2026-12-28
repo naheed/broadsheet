@@ -23,9 +23,9 @@ from .urls import article_key, is_homepage_url, is_unstorable_url, unwrap_url
 ROBOTS_AGENT = "broadsheet"
 USER_AGENT = "Broadsheet/2.1 (+https://github.com/naheed/broadsheet)"
 
-MAX_ARTICLES = 12
-MAX_ARTICLES_PER_STORY = 2
-MAX_ARTICLE_WORDS = 6000
+# Anyone can call the hosted server, so one call can't make it open any number of pages.
+MAX_ARTICLES = 30
+MAX_ARTICLES_PER_STORY = 3
 MAX_PAGE_BYTES = 3 * 1024 * 1024
 MAX_ROBOTS_BYTES = 512 * 1024
 DEFAULT_TOTAL_SECONDS = 6.0
@@ -407,7 +407,7 @@ def read_article(url: str, *, deadline: float | None = None) -> dict[str, Any]:
             if found["paid"]:
                 result = _result(clean, "paid", title=found["title"], text=found["description"])
             else:
-                text = limit_words(found["text"], MAX_ARTICLE_WORDS)
+                text = found["text"]
                 status = "read" if len(text.split()) >= MIN_ARTICLE_WORDS else "short"
                 result = _result(clean, status, title=found["title"], text=text or found["description"])
     except RobotsDisallowed:
@@ -430,7 +430,7 @@ def read_articles(urls: list[str], *, total_seconds: float = DEFAULT_TOTAL_SECON
     if not wanted:
         return {}
     deadline = time.monotonic() + total_seconds
-    executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(wanted)))
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(16, len(wanted)))
     try:
         futures = {key: executor.submit(read_article, url, deadline=deadline) for key, url in wanted.items()}
         concurrent.futures.wait(futures.values(), timeout=total_seconds)

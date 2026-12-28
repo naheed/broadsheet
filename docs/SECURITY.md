@@ -16,7 +16,7 @@ What Broadsheet can reach depends on where it runs.
 | --- | --- | --- |
 | **Your computer:** command line, skill, or local MCP server | Reads and writes your profile and reading memory in `~/.config/broadsheet/`. Writes issues where you choose. | Fetches the public feeds and share links that you request. |
 | **Your AI provider's sandbox:** Claude.ai or Cowork | Uses temporary storage that might not last between sessions. | Follows the sandbox's own network rules. |
-| **Hosted HTTP server (primary):** `https://broadsheet-mcp.cloud.run/mcp/v2` | Can't read or write local files. Stores only the signed-in reader's partitioned reading desk in Firestore (`users/{uid}/...`). | Fetches the public feeds that you request, and the public articles that your stories link to. |
+| **Hosted HTTP server (primary):** `https://broadsheet-mcp.cloud.run/mcp/v2` | Can't read or write local files. Stores the signed-in reader's partitioned reading desk (`users/{uid}/...`) and a shared library of public articles (`articles/`) in Firestore. | Fetches the public feeds that you request, and the public articles that your stories link to. |
 | **Legacy stateless endpoints:** `/mcp` and `/mcp/v1` | Can't read or write local files. Keeps no content that you send after a response. | Fetches the public feeds that you request, and the public articles that your stories link to. |
 
 The hosted server runs on Google Cloud Run, behind Google's front end, with `mcp_server.py --transport http`.
@@ -41,12 +41,13 @@ When it builds an issue, the hosted server opens the public links in each story.
 
 | Control | How it works |
 | --- | --- |
-| Links it opens | Up to 2 for each story and 12 for each issue. It skips email links, homepages, and links to sign in, confirm, or unsubscribe. |
+| Links it opens | Up to 3 for each story and 30 for each issue. It skips email links, homepages, and links to sign in, confirm, or unsubscribe. |
 | `robots.txt` | Follows the rules for `Broadsheet`, or else the rules for `*`. It checks each redirect too. If `robots.txt` returns a server error, it doesn't open the page. |
 | Paid posts | When a publisher marks a page as paid, uses only its public description. |
 | Limits | Stops after 6 seconds in total and 3 MiB for each page. |
 | Copied text | Rejects an edit that copies 25 or more words in a row from an article. |
-| Storage | Keeps the article text in memory for up to 15 minutes. Never writes it to a disk, a database, or a log. |
+| Storage | Keeps the article text in memory for up to 15 minutes, and never logs it. For a signed-in reader with story history on, saves each article that it read in full to `articles/` in Firestore, with no link to the reader ([`core/library.py`](../skills/broadsheet/scripts/core/library.py)). |
+| Search | Returns passages only from articles that the reader's own past stories link to. |
 
 ## Untrusted content
 
