@@ -52,6 +52,8 @@
         "P", "STRONG", "B", "EM", "I", "CODE", "A", "SUP", "UL", "OL", "LI", "BR", "BLOCKQUOTE", "SPAN"
       ]);
 
+{{ISSUE_END_JS}}
+
       const SAVE_ERROR = "Couldn't save that right now. Try again.";
       const DRAFT_NOTES = {
         writing: "Writing more stories\u2026",
@@ -69,6 +71,7 @@
         aaOpen: false,
         accountLinked: false,
         inBriefExpanded: false,
+        skippedOpen: false,
         expanded: new Set(),
         collapsed: new Set(),
         deeperExpanded: new Set(),
@@ -79,6 +82,9 @@
         savedKeys: new Set(),
         savingKeys: new Set(),
         readKeys: new Set(),
+        // The stories that "Mark all read" marked, so Undo leaves the ones marked one by one.
+        markedAll: [],
+        readAllError: "",
         actionError: new Map(),
         storyByKey: new Map(),
         pendingSaveRpc: new Map(),
@@ -511,22 +517,38 @@
         render();
       }
 
-      function setStoryRead(key, read) {
-        const entry = state.storyByKey.get(key);
-        if (!state.accountLinked || !entry || !entry.st) return;
-        const links = (Array.isArray(entry.st.links) ? entry.st.links : []).filter(l => l && !l.is_deeper);
+      const READ_MARKS_PER_CALL = 40;
+
+      function setStoriesRead(keys, read) {
+        const known = keys.filter(key => state.storyByKey.has(key));
+        if (!state.accountLinked || !known.length) return;
+        const all = keys.length > 1;
+        applyStoriesRead(known, read);
+        state.markedAll = all && read ? known : state.markedAll.filter(key => state.readKeys.has(key));
+        render();
+        for (let i = 0; i < known.length; i += READ_MARKS_PER_CALL) {
+          sendReadMarks(known.slice(i, i + READ_MARKS_PER_CALL), read);
+        }
+        const btn = document.querySelector(all ? "[data-read-all]" : `[data-read="${known[0]}"]`);
+        if (btn) btn.focus({ preventScroll: !all });
+      }
+
+      function sendReadMarks(keys, read) {
         const toolArgs = {
-          stories: [{ headline: String(entry.st.headline || ""), links: links.map(l => ({ url: String(l.url || "") })) }],
+          stories: keys.map(key => {
+            const { st } = state.storyByKey.get(key);
+            const links = (Array.isArray(st.links) ? st.links : []).filter(l => l && !l.is_deeper);
+            return { headline: String(st.headline || ""), links: links.map(l => ({ url: String(l.url || "") })) };
+          }),
           read: read
         };
-        applyStoryRead(key, read);
         if (window.openai && typeof window.openai.callTool === "function") {
           Promise.resolve(window.openai.callTool("broadsheet_mark_read", toolArgs))
-            .then(res => { if (res && res.isError) undoStoryRead(key, read); })
-            .catch(() => undoStoryRead(key, read));
+            .then(res => { if (res && res.isError) undoStoriesRead(keys, read); })
+            .catch(() => undoStoriesRead(keys, read));
         } else if (window.parent && window.parent !== window) {
           const rpcId = state.nextRpcId++;
-          state.pendingReadRpc.set(rpcId, { key: key, read: read });
+          state.pendingReadRpc.set(rpcId, { keys: keys, read: read });
           window.parent.postMessage({
             jsonrpc: "2.0",
             id: rpcId,
@@ -534,20 +556,35 @@
             params: { name: "broadsheet_mark_read", arguments: toolArgs }
           }, "*");
         }
-        const btn = document.querySelector(`[data-read="${key}"]`);
-        if (btn) btn.focus({ preventScroll: true });
       }
 
-      function applyStoryRead(key, read) {
-        state.actionError.delete(key);
-        if (read) state.readKeys.add(key); else state.readKeys.delete(key);
+      function applyStoriesRead(keys, read) {
+        state.readAllError = "";
+        keys.forEach(key => {
+          state.actionError.delete(key);
+          if (read) state.readKeys.add(key); else state.readKeys.delete(key);
+        });
+      }
+
+      function undoStoriesRead(keys, read) {
+        applyStoriesRead(keys, !read);
+        state.markedAll = state.markedAll.filter(key => state.readKeys.has(key));
+        if (keys.length > 1) state.readAllError = SAVE_ERROR;
+        else state.actionError.set(keys[0], SAVE_ERROR);
         render();
       }
 
-      function undoStoryRead(key, read) {
-        applyStoryRead(key, !read);
-        state.actionError.set(key, SAVE_ERROR);
-        render();
+      function markAllHtml() {
+        if (!state.accountLinked) return "";
+        const unread = [...state.storyByKey.keys()].filter(key => !state.readKeys.has(key));
+        const error = state.readAllError ? `<p class="status-note" role="status">${esc(state.readAllError)}</p>` : "";
+        if (unread.length) {
+          return `<button type="button" class="primary-btn" data-read-all="${esc(unread.join(" "))}" data-read-to="true">Mark all read</button>${error}`;
+        }
+        const undo = state.markedAll.length
+          ? ` <button type="button" class="less-btn" data-read-all="${esc(state.markedAll.join(" "))}" data-read-to="false">Undo</button>`
+          : "";
+        return `<p><span role="status">All stories are marked read.</span>${undo}</p>${error}`;
       }
 
       function extractDeeperResult(payload) {
@@ -721,9 +758,9 @@
 
         document.getElementById("masthead").hidden = false;
         document.getElementById("pubWordmark").textContent = pub;
-        document.getElementById("pubDateline").textContent = issueDates(editions);
+        document.getElementById("pubDateline").textContent = (!isMultiDay && periodLabel(ed)) || issueDates(editions);
 
-        const safeIntro = sanitizeHtml(ed.intro_html);
+        const safeIntro = showsIntro(ed) ? sanitizeHtml(ed.intro_html) : "";
         const safeHousekeeping = sanitizeHtml(ed.housekeeping_html);
         const briefItems = Array.isArray(ed.in_brief)
           ? ed.in_brief
@@ -770,7 +807,13 @@
           <section>${bodyHtml}</section>
           ${state.draft ? `<p class="status-note" id="draftStatus" role="status">${esc(DRAFT_NOTES[state.draft])}</p>` : ""}
           ${inBriefHtml}
-          ${safeHousekeeping ? `<div class="notes-section"><span class="notes-label">Notes:</span>${safeHousekeeping}</div>` : ""}
+          ${state.draft || !rolledEntries.length ? "" : renderIssueEnd({
+            edition: ed,
+            dateRange: isMultiDay ? issueDates(editions) : "",
+            notesHtml: safeHousekeeping,
+            skippedOpen: state.skippedOpen,
+            actionHtml: markAllHtml()
+          })}
         `;
 
         root.querySelectorAll("[data-show-more-brief]").forEach(btn => {
@@ -778,6 +821,18 @@
             state.inBriefExpanded = !state.inBriefExpanded;
             render();
           });
+        });
+
+        root.querySelectorAll("[data-skipped-toggle]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            state.skippedOpen = !state.skippedOpen;
+            render();
+            root.querySelector("[data-skipped-toggle]").focus({ preventScroll: true });
+          });
+        });
+
+        root.querySelectorAll("[data-read-all]").forEach(btn => {
+          btn.addEventListener("click", () => setStoriesRead(btn.dataset.readAll.split(" "), btn.dataset.readTo === "true"));
         });
 
         root.querySelectorAll("[data-toggle]").forEach(btn => {
@@ -802,7 +857,7 @@
 
         root.querySelectorAll("[data-read]").forEach(btn => {
           btn.addEventListener("click", () => {
-            setStoryRead(btn.dataset.read, !state.readKeys.has(btn.dataset.read));
+            setStoriesRead([btn.dataset.read], !state.readKeys.has(btn.dataset.read));
           });
         });
         root.querySelectorAll("[data-save]").forEach(btn => {
@@ -914,6 +969,9 @@
           state.draft = "";
           state.bundle = bundle;
           state.inBriefExpanded = false;
+          state.skippedOpen = false;
+          state.markedAll = [];
+          state.readAllError = "";
           state.expanded.clear();
           state.collapsed.clear();
           state.deeperExpanded.clear();
@@ -1015,6 +1073,7 @@
           editions: [{
             issue_number: Number(args.issue_number) || 1,
             date_iso: new Date().toISOString().slice(0, 10),
+            since: String(args.since || ""),
             intro_html: complete ? draftHtml(args.intro) : "",
             stories: ready.map(draftStory)
           }]
@@ -1077,7 +1136,7 @@
           } else if (data.id != null && state.pendingReadRpc.has(data.id)) {
             const mark = state.pendingReadRpc.get(data.id);
             state.pendingReadRpc.delete(data.id);
-            if (data.error || (data.result && data.result.isError)) undoStoryRead(mark.key, mark.read);
+            if (data.error || (data.result && data.result.isError)) undoStoriesRead(mark.keys, mark.read);
           } else if (data.id != null && state.pendingDeeperRpc.has(data.id)) {
             const deeperKey = state.pendingDeeperRpc.get(data.id);
             state.pendingDeeperRpc.delete(data.id);

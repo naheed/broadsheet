@@ -26,6 +26,7 @@ const prefs = loadPrefs();
 const state = {
   aaOpen: false,
   inBriefExpanded: false,
+  skippedOpen: false,
   size: SIZES.includes(prefs.size) ? prefs.size : "md",
   depth: {}, // storyKey -> 0 (summary) | 1 (keep reading) | 2 (go deeper)
   arcOpen: {} // storyKey -> boolean
@@ -378,13 +379,13 @@ function render() {
   const entries = rolled.all;
 
   document.getElementById("pubWordmark").textContent = MAGAZINE_DATA.publication || "BROADSHEET";
-  document.getElementById("pubDateline").textContent = formatEditionRange(editions);
+  document.getElementById("pubDateline").textContent =
+    (!rolled.isMultiDay && periodLabel(latestEdition)) || formatEditionRange(editions);
 
   const introHost = document.getElementById("introHost");
   const inBriefHost = document.getElementById("inBriefHost");
-  const notesHost = document.getElementById("notesHost");
 
-  introHost.innerHTML = (latestEdition && latestEdition.intro_html)
+  introHost.innerHTML = showsIntro(latestEdition)
     ? `<div class="editors-note"><div class="note-text">${latestEdition.intro_html}</div></div>`
     : "";
   const briefItems = (latestEdition && Array.isArray(latestEdition.in_brief))
@@ -408,9 +409,12 @@ function render() {
                : "")}
        </section>`
     : "";
-  notesHost.innerHTML = (latestEdition && latestEdition.housekeeping_html)
-    ? `<div class="notes-section"><span class="notes-label">Notes:</span>${latestEdition.housekeeping_html}</div>`
-    : "";
+  document.getElementById("endHost").innerHTML = latestEdition && entries.length ? renderIssueEnd({
+    edition: latestEdition,
+    dateRange: rolled.isMultiDay ? formatEditionRange(editions) : "",
+    notesHtml: latestEdition.housekeeping_html,
+    skippedOpen: state.skippedOpen
+  }) : "";
 
   const storiesHost = document.getElementById("storiesHost");
   if (!entries.length) {
@@ -439,6 +443,15 @@ function bindDynamicEvents() {
     showMoreBriefBtn.addEventListener("click", () => {
       state.inBriefExpanded = !state.inBriefExpanded;
       render();
+    });
+  }
+
+  const skippedBtn = document.querySelector("[data-skipped-toggle]");
+  if (skippedBtn) {
+    skippedBtn.addEventListener("click", () => {
+      state.skippedOpen = !state.skippedOpen;
+      render();
+      document.querySelector("[data-skipped-toggle]").focus({ preventScroll: true });
     });
   }
 

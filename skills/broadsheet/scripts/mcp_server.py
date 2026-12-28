@@ -80,7 +80,7 @@ from core.profile import (  # noqa: E402
     write_profile_template,
 )
 from core.repeats import drop_stories  # noqa: E402
-from core.sanitize import sanitize_bundle_for_render  # noqa: E402
+from core.sanitize import MAX_SKIPPED, SKIP_REASONS, sanitize_bundle_for_render  # noqa: E402
 from core.schema import (  # noqa: E402
     DEFAULT_READER_LENS,
     SOURCE_ACCESS,
@@ -260,6 +260,7 @@ LEGACY_MCP_APP_URI = "ui://broadsheet/magazine"
 MCP_APP_MIME = "text/html;profile=mcp-app"
 MCP_APP_HTML_PATH = SKILL_ROOT / "assets" / "mcp_app" / "magazine.html"
 READER_STYLES_PATH = SKILL_ROOT / "assets" / "themes" / "editorial" / "styles.css"
+ISSUE_END_JS_PATH = SKILL_ROOT / "assets" / "themes" / "editorial" / "issue_end.js"
 
 ALLOWED_PROFILE_KEYS = {
     "publication",
@@ -1114,8 +1115,33 @@ class BroadsheetMCPServer:
                                 "required": ["headline", "tldr", "sources"],
                             },
                         },
-                        "intro": {"type": "string", "description": "Optional 1–2 sentence Editor's Note for the issue."},
-                        "housekeeping": {"type": "string", "description": "Optional brief housekeeping note."},
+                        "intro": {"type": "string", "description": "Optional opening note of 1–2 sentences. The page shows it only when `since` is over 14 days ago."},
+                        "housekeeping": {"type": "string", "description": "Optional short note for the end of the issue, such as a source that failed."},
+                        "since": {
+                            "type": "string",
+                            "description": (
+                                "The start of the period you checked, in UTC: the last_seen_at from broadsheet_catchup_state, or for "
+                                "a first issue the time you searched from. The page shows the period and ends with \"That's everything "
+                                "since Tuesday\". Leave it out if a source failed or you didn't check everything since then."
+                            ),
+                        },
+                        "skipped": {
+                            "type": "array",
+                            "maxItems": MAX_SKIPPED,
+                            "description": "What you read and left out. Readers can open this list at the end of the issue. Write it after the stories.",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "title": {"type": "string"},
+                                    "reason": {
+                                        "type": "string",
+                                        "enum": list(SKIP_REASONS),
+                                        "description": "repeat: already covered. promotion: an ad or sales email. minor: less important.",
+                                    },
+                                },
+                                "required": ["title", "reason"],
+                            },
+                        },
                         "markdown": {
                             "type": "string",
                             "description": (
@@ -2281,7 +2307,7 @@ class BroadsheetMCPServer:
                     "Synthesize these into up to 5 distinct Broadsheet stories: merge articles covering the same event or theme "
                     "across outlets, explicitly note where writers differ, write a 2-sentence factual TL;DR, a role-specific "
                     "Why It Matters, and non-repeating More Details with clean original links. Include the compression ratio "
-                    f"(e.g. '{scanned} articles across {len(urls)} feeds -> 4 stories') in the subtitle or intro, then display "
+                    f"(e.g. '{scanned} articles across {len(urls)} feeds -> 4 stories') in `housekeeping`, then display "
                     "the finished issue in Broadsheet. Do not commit this demo run to the reader's personal history unless asked."
                 )
             if articles:
@@ -2481,6 +2507,9 @@ class BroadsheetMCPServer:
                 auth_scopes=auth_scopes,
             )
 
+            # Added after the editor's pass, because titles of skipped emails are private and never leave this server.
+            if bundle.get("editions"):
+                bundle["editions"][0].update(since=args.get("since"), skipped=args.get("skipped"))
             safe_bundle = sanitize_bundle_for_render(
                 _project_bundle_arcs(
                     compact_bundle_for_render(bundle),
@@ -2989,7 +3018,8 @@ class BroadsheetMCPServer:
         if MCP_APP_HTML_PATH.exists():
             # The chat reader and the offline reader share one stylesheet.
             page = MCP_APP_HTML_PATH.read_text(encoding="utf-8")
-            return page.replace("{{READER_STYLES}}", READER_STYLES_PATH.read_text(encoding="utf-8"))
+            page = page.replace("{{READER_STYLES}}", READER_STYLES_PATH.read_text(encoding="utf-8"))
+            return page.replace("{{ISSUE_END_JS}}", ISSUE_END_JS_PATH.read_text(encoding="utf-8"))
         raise FileNotFoundError(f"MCP Apps UI template missing: {MCP_APP_HTML_PATH}")
 
     def list_resources(self, *, session_id: str | None = None) -> list[dict[str, Any]]:
@@ -3179,8 +3209,8 @@ class BroadsheetMCPServer:
                 "3. For each story write a plain headline, a 2-sentence factual 'What's the TL;DR', a role-specific "
                 f"'Why It Matters' for a {lens}, unique numbers in 'By the Numbers', non-repeating 'More Details', "
                 "and clean links to the original articles.\n"
-                "4. Include the compression ratio (e.g., '20 articles across 4 feeds -> 4 stories') in the subtitle or "
-                "intro, then render the finished issue in Broadsheet. Do not commit this demo run to personal history."
+                "4. Include the compression ratio (e.g., '20 articles across 4 feeds -> 4 stories') in "
+                "`housekeeping`, then render the finished issue in Broadsheet. Do not commit this demo run to personal history."
             )
             return {
                 "description": "Broadsheet zero-setup overlapping demo issue guide",
