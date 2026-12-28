@@ -474,6 +474,31 @@ def main(argv: list[str] | None = None) -> int:
     p_hc.add_argument("--history", help="Override history JSONL path.")
     p_hc.set_defaults(func=_cmd_hc)
 
+    # instructions
+    def _cmd_instructions(a: argparse.Namespace) -> int:
+        from evals.instruction_eval import format_report, openai_model, run_instruction_eval
+
+        results = run_instruction_eval(
+            openai_model(a.model),
+            scenarios=a.scenarios.split(",") if a.scenarios else None,
+            variants=a.variants.split(",") if a.variants else None,
+            runs=a.runs,
+        )
+        print(format_report(results))
+        if a.out:
+            out = Path(a.out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+        return 1 if any(r["error"] for r in results) else 0
+
+    p_ins = sub.add_parser("instructions", help="Check whether a model follows the hosted server's instructions.")
+    p_ins.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model ID.")
+    p_ins.add_argument("--scenarios", help="Comma-separated: first_issue, separate_sources, mark_read, clean_links.")
+    p_ins.add_argument("--variants", help="Comma-separated: full, short, none.")
+    p_ins.add_argument("--runs", type=int, default=5, help="Runs of each scenario with each variant.")
+    p_ins.add_argument("--out", help="Optional JSON path for every reply and tool call.")
+    p_ins.set_defaults(func=_cmd_instructions)
+
     # leaderboard
     def _cmd_lb(a: argparse.Namespace) -> int:
         from evals.hill_climb import load_leaderboard
