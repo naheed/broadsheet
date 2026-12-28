@@ -57,6 +57,16 @@ class GoDeeperTests(unittest.TestCase):
         for n in range(12):
             self.assertIn(f"Finding number {n} covers", res["deeper_text"])
 
+    def test_unmarked_line_about_the_original_needs_its_figures(self) -> None:
+        page = "<html><body><article><p>" + "The study compared 14 fuel pathways across several regions. " * 12 + "</p></article></body></html>"
+        reply = _gemini_reply(
+            "ORIGINAL: The study compared 14 fuel pathways.\nORIGINAL: It found 99 failures.\nBACKGROUND: An unsourced claim about history.", [], []
+        )
+        res, _ = self._run(reply, page=page, urls=[PAPER])
+        self.assertIn("14 fuel pathways", res["deeper_text"])
+        self.assertNotIn("99", res["deeper_text"])
+        self.assertNotIn("unsourced", res["deeper_text"])
+
     def _run(self, reply=None, *, page=PAGE, **kwargs):
         """Run Go deeper with a canned model reply. Returns (result, request body sent to the model)."""
         sent: list[dict] = []

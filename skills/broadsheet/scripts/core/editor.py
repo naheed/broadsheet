@@ -1137,8 +1137,8 @@ _EDITOR_SYSTEM_INSTRUCTION = (
 )
 
 
-# Enough for nearly every article. The rest of a longer one would slow the edit down.
-MAX_EDITOR_ARTICLE_WORDS = 3000
+# Enough for nearly every article. A longer one is cut, and the editor is told so.
+MAX_EDITOR_ARTICLE_WORDS = 12_000
 # The editor gets slower with more text, and past its time limit the reader gets the unedited draft.
 MAX_EDITOR_TOTAL_WORDS = 36_000
 
@@ -1146,13 +1146,15 @@ _EDITOR_ARTICLES_INSTRUCTION = (
     "\n7. ARTICLES: Some draft stories have `articles`, the text that our server read from the story's own links. "
     "For those stories, the articles are part of the input, and they outrank the draft: correct a draft that they contradict, "
     "and take facts, figures, and names from them.\n"
-    "   - Write `more_details` for every story that has an article with `complete: true`: short paragraphs, "
+    "   - Write `more_details` for every story that has an article with `paid: false`: short paragraphs, "
     "each with a `**Bold lead-in.**`. Let the article set the length: a brief announcement may need one paragraph, and a study, "
     "an investigation, or a long analysis may need six or more. Give the substance that the reader would miss without opening the article: how it works, "
     "the strongest evidence with its figures, a concrete example, and the limits or objections that the article states. "
     "Stop when the substance runs out, and never pad.\n"
     "   - Choose what matters for `reader_lens`, not what comes first in the article.\n"
-    "   - `complete: false` means a paid post. Use only its description, and say that the post is paid.\n"
+    "   - `paid: true` means that we have only the public preview. Use only that, and say that the post is paid. "
+    "Never call any other post paid.\n"
+    "   - `cut: true` means that a long article goes on past the text you have. Write from the text as usual, without mentioning it.\n"
     "   - Write in your own words. Never copy 12 or more words in a row, except a `pull_quote`, which must be word for word "
     "and at most 22 words.\n"
     "   - Keep the draft's facts from emails and other sources that you can't see. Don't remove a fact only because an article omits it.\n"
@@ -1209,7 +1211,8 @@ def _bundle_to_editor_payload(
                 {
                     "url": a["url"],
                     "title": a["title"],
-                    "complete": a["status"] == "read" and a["words"] <= words_each,
+                    "paid": a["status"] == "paid",
+                    "cut": a["words"] > words_each,
                     "text": limit_words(a["text"], words_each),
                 }
                 for a in own
