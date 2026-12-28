@@ -29,8 +29,9 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "broadsheet" / "scrip
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from core.clean import clean_story_text  # noqa: E402
+from core.clean import clean_prose  # noqa: E402
 from core.cloud_memory import FirestoreMemoryStore, InMemoryFirestoreClient  # noqa: E402
+from core.topic_packs import resolve_topic_pack_urls, topic_pack_ids  # noqa: E402
 from core.urls import article_key  # noqa: E402
 from mcp_server import BroadsheetMCPServer  # noqa: E402
 
@@ -60,8 +61,8 @@ ARTICLES = [
      "The Port of Calder will run 18 electric yard trucks through the winter to measure range in the cold. "
      "Results are due in April, before the port decides whether to replace 140 diesel trucks.", 5),
 ]
-# Posts for the starter topic packs, whose feeds are real addresses. Nothing is fetched from them, but a
-# model won't publish posts with placeholder links, so each post links to its feed's own site.
+# Posts for the starter topic packs, one for each feed in a pack. The feeds are real addresses. Nothing is
+# fetched from them, but a model won't publish placeholder links, so each post links to its feed's own site.
 PACK_POSTS = [
     ("Choosing a batch size for small speech models", "small-speech-batch-size",
      "We trained the same 90M-parameter speech model at six batch sizes. Accuracy held steady up to 256 and "
@@ -72,6 +73,15 @@ PACK_POSTS = [
     ("A simpler way to cache long prompts", "caching-long-prompts",
      "Splitting a long prompt at section boundaries raised our cache hit rate from 41% to 78%. The change is "
      "about 60 lines and needs no retraining."),
+    ("Why we moved our job queue back to one database", "job-queue-one-database",
+     "We replaced a separate queue service with a table in our main database. Median delay rose from 9 to 14 "
+     "milliseconds, but failed jobs fell by 60% because each job now commits with its data."),
+    ("Measuring how long lab results take to repeat", "repeating-lab-results",
+     "Three teams repeated 45 published experiments. They matched 31, and most of the delay came from missing "
+     "details about equipment, which took a median of 19 days to get from the authors."),
+    ("A pricing test that changed our minds", "pricing-test",
+     "We expected a cheaper monthly plan to bring in more customers. Over 11 weeks, sign-ups rose 6% but "
+     "cancellations rose 15%, so we kept the annual plan as the default."),
 ]
 # (id, sender, subject, body). They carry the clutter that real newsletters have.
 EMAILS = [
@@ -107,13 +117,46 @@ GMAIL_TOOLS = [
 ]
 
 
+def _pack_position(url: str) -> int:
+    """Return where a feed is in its topic pack, so that no two feeds in a pack share a post."""
+    for pack_id in topic_pack_ids():
+        feeds, _ = resolve_topic_pack_urls(pack_id)
+        if url in feeds:
+            return feeds.index(url)
+    return sum(map(ord, url))
+
+
+def _article_page(url: str) -> str:
+    """Return the made-up article behind a link, long enough for the server to count it as read."""
+    key = article_key(url)
+    known = [(a[1], a[3]) for a in ARTICLES if article_key(a[2]) == key]
+    known += [(title, text) for title, slug, text in PACK_POSTS if key.endswith(f"/blog/{slug}")]
+    if not known:
+        raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+    title, text = known[0]
+    more = (
+        "The people involved said the figures come from their own records and that they expect to publish an update "
+        "in the spring. They described the work as a first step, and said that the next stage depends on cost, on "
+        "staff, and on how the results hold up over a longer period. Two people outside the project who reviewed the "
+        "plan called it sensible but said that it is too early to know whether others could copy it."
+    )
+    return (
+        f"<html><head><title>{escape(title)}</title></head><body><article><h1>{escape(title)}</h1>"
+        f"<p>{escape(text)}</p><p>{more}</p></article></body></html>"
+    )
+
+
+def fake_page(url: str, *_: Any, **__: Any) -> str:
+    return "" if urlparse(url).path == "/robots.txt" else _article_page(url)
+
+
 def fake_fetch(url: str, *_: Any, **__: Any) -> str:
     """Serve the made-up articles from the saved feeds, and one made-up post from any other feed."""
     host = str(urlparse(url).hostname)
     if url in SAVED_FEEDS:
         entries = [a[1:] for a in ARTICLES if urlparse(a[2]).hostname == host]
     else:
-        pick = sum(map(ord, url)) % len(PACK_POSTS)
+        pick = _pack_position(url) % len(PACK_POSTS)
         title, slug, text = PACK_POSTS[pick]
         entries = [(title, f"https://{host}/blog/{slug}", text, 6 + pick)]
     now = dt.datetime.now(dt.timezone.utc)
@@ -371,6 +414,23 @@ def mark_read(chat: Callable[[World], Chat], turns: list[Turn]) -> Checks:
     }
 
 
+def _sent_text(turn: Turn) -> list[str]:
+    """Return the text the model wrote for its last issue. The server cleans some of it before showing it."""
+    sent = [c.args.get("stories") or c.args.get("bundle") or c.args.get("markdown") for c in turn.calls
+            if c.name in ("broadsheet_build", "broadsheet_render") and "error" not in c.result]
+
+    def walk(value: Any) -> list[str]:
+        if isinstance(value, dict):
+            # `evidence` must quote the email exactly, so it keeps the email's clutter. The server deletes it.
+            return [t for k, v in value.items() if k not in ("sources", "links", "evidence") for t in walk(v)]
+        if isinstance(value, list):
+            return [t for v in value for t in walk(v)]
+        return [value] if isinstance(value, str) else []
+
+    # A Markdown digest lists its sources as links, so only the text before each list counts.
+    return [re.sub(r"\*\*Sources\*\*.*?(?=\n## |\Z)", "", t, flags=re.S) for t in walk(sent[-1])] if sent else []
+
+
 def clean_links(chat: Callable[[World], Chat], turns: list[Turn]) -> Checks:
     world = World(gmail=True)
     _returning_reader(world)
@@ -378,7 +438,7 @@ def clean_links(chat: Callable[[World], Chat], turns: list[Turn]) -> Checks:
     stories = turn.stories()
     return {
         "showed an issue": bool(stories),
-        "kept addresses and [1] markers out of the text": all(clean_story_text(st)[0] == st for st in stories),
+        "kept addresses and [1] markers out of the text": all(clean_prose(t)[0] == t for t in _sent_text(turn)),
         "linked every story": bool(stories) and all(_links(st) for st in stories),
         "used only links from the sources": _article_keys(stories) <= KNOWN_ARTICLES,
     }
@@ -422,7 +482,9 @@ def run_instruction_eval(
     workers: int = 6,
 ) -> list[dict[str, Any]]:
     jobs = [(s, v) for s in scenarios or SCENARIOS for v in variants or VARIANTS for _ in range(runs)]
-    with patch("ingest.rss_adapter.safe_fetch_text", side_effect=fake_fetch), ThreadPoolExecutor(workers) as pool:
+    feeds = patch("ingest.rss_adapter.safe_fetch_text", side_effect=fake_fetch)
+    pages = patch("core.article.safe_fetch_text", side_effect=fake_page)
+    with feeds, pages, ThreadPoolExecutor(workers) as pool:
         return list(pool.map(lambda job: run_once(*job, model), jobs))
 
 

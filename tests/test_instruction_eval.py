@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -17,9 +19,14 @@ from evals.instruction_eval import (  # noqa: E402
     SAVED_FEEDS,
     SHORT_CHARS,
     World,
+    fake_fetch,
+    fake_page,
     format_report,
     run_instruction_eval,
 )
+
+from core.article import read_article  # noqa: E402  (evals.instruction_eval adds this path)
+from core.topic_packs import resolve_topic_pack_urls, topic_pack_ids  # noqa: E402
 
 RECALL, TRUCKS = (a for a in ARTICLES if a[0] == "Harbor Post")
 
@@ -64,6 +71,14 @@ class TestInstructionEval(unittest.TestCase):
         world = World()
         self.assertEqual(world.instructions("short"), world.instructions("full")[:SHORT_CHARS])
         self.assertEqual(world.instructions("none"), "")
+
+    def test_starter_packs_have_distinct_posts_that_can_be_read(self) -> None:
+        for pack_id in topic_pack_ids():
+            feeds, _ = resolve_topic_pack_urls(pack_id)
+            links = [re.findall(r"<link>(.+?)</link>", fake_fetch(url))[0] for url in feeds]
+            self.assertEqual(len({link.rsplit("/", 1)[1] for link in links}), len(feeds))
+            with patch("core.article.safe_fetch_text", side_effect=fake_page):
+                self.assertEqual({read_article(link)["status"] for link in links}, {"read"})
 
     def test_first_issue(self) -> None:
         build = ("broadsheet_build", {"topic_pack": "ai-frontier"})
