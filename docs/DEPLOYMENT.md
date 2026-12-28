@@ -1,8 +1,6 @@
 # Deploy the Broadsheet MCP server
 
-This guide shows you how to host the Broadsheet MCP server on Google Cloud Run, verify your domain, and test the result.
-
-You need your own server only if you want to control the endpoint, for example to publish it in a plugin directory. To use Broadsheet, you can [run it locally](PLATFORM_EXPERIENCE.md) or connect to the public server at `https://broadsheet-mcp.cloud.run/mcp/v2` *(legacy stateless `/mcp` and `/mcp/v1` remain online for backward compatibility)*.
+This guide shows you how to host your own Broadsheet server on Google Cloud Run. To use Broadsheet without hosting it, see [Set up Broadsheet](PLATFORM_EXPERIENCE.md).
 
 ## Before you begin
 
@@ -11,8 +9,6 @@ You need your own server only if you want to control the endpoint, for example t
 - Clone this repository, and run the commands in this guide from its root directory.
 
 ## Deploy to Cloud Run
-
-The server uses only the Python standard library, so you can deploy the source without building a container:
 
 ```bash
 CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy broadsheet-mcp \
@@ -32,32 +28,38 @@ CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy broadsheet-mcp \
   --set-env-vars "BROADSHEET_TRUST_PROXY=1,BROADSHEET_TRUSTED_PROXY_HOPS=1,BROADSHEET_RATE_LIMIT_RPM=30,BROADSHEET_TRUSTED_RATE_LIMIT_RPM=600,BROADSHEET_MAX_CONCURRENT_REQUESTS=20"
 ```
 
-This service accepts requests from anyone. With `--min-instances 0`, Cloud Run stops every instance when there is no traffic.
+This service accepts requests from anyone. To use another container platform, build the included [`Dockerfile`](../Dockerfile).
 
-To enable `/mcp/v2` (OAuth 2.1 + PKCE and personal cloud reading desks), also set `BROADSHEET_FIRESTORE_PROJECT`, `BROADSHEET_FIRESTORE_DB`, `BROADSHEET_OAUTH_ISSUER`, `BROADSHEET_FIREBASE_API_KEY`, `BROADSHEET_FIREBASE_AUTH_DOMAIN`, mount `BROADSHEET_OAUTH_CSRF_SECRET` from Secret Manager, release [`firestore.rules`](../firestore.rules), and enable native Firestore TTL on the `ttl_at` field:
+## Turn on accounts
 
-```bash
-for cg in digested_sources seen_urls delivered_stories issue_originals oauth_codes oauth_tokens; do
-  gcloud firestore fields ttls update ttl_at \
-    --collection-group="$cg" \
-    --database="broadsheet-db" \
-    --enable-ttl --async --quiet
-done
-```
+Readers sign in and keep their history on `/mcp/v2`. To turn it on:
 
-To use another container platform, build the included [`Dockerfile`](../Dockerfile).
+1. Create a Firestore database named `broadsheet-db`, and publish [`firestore.rules`](../firestore.rules) to it.
+2. Turn on expiry for old records:
+
+   ```bash
+   for cg in digested_sources seen_urls delivered_stories issue_originals oauth_codes oauth_tokens; do
+     gcloud firestore fields ttls update ttl_at \
+       --collection-group="$cg" \
+       --database="broadsheet-db" \
+       --enable-ttl --async --quiet
+   done
+   ```
+
+3. Set `BROADSHEET_FIRESTORE_PROJECT`, `BROADSHEET_FIRESTORE_DB`, `BROADSHEET_OAUTH_ISSUER`, `BROADSHEET_FIREBASE_API_KEY`, and `BROADSHEET_FIREBASE_AUTH_DOMAIN` on the service.
+4. Mount `BROADSHEET_OAUTH_CSRF_SECRET` from Secret Manager.
 
 ## Test the server
 
-1. Check that the server is running and `/mcp/v2` is active:
+1. Check that the server is running:
 
    ```bash
    curl -sS https://YOUR-DOMAIN/health
    ```
 
-   The response includes `"status": "ok"`, `"v2_enabled": true`, and the version number. `keep_originals` shows whether `BROADSHEET_KEEP_ORIGINALS` is on. Use `/health` or `/`, because Google reserves `/healthz` on `*.run.app` domains.
+   The response includes `"status": "ok"`, the version number, and `"v2_enabled": true` if accounts are on. `keep_originals` shows whether `BROADSHEET_KEEP_ORIGINALS` is on. Don't use `/healthz`, which Google reserves on `*.run.app` domains.
 
-2. Verify OAuth 2.1 + PKCE discovery and the `/mcp/v2` auth challenge:
+2. Check sign-in:
 
    ```bash
    curl -sS https://YOUR-DOMAIN/.well-known/oauth-authorization-server/mcp/v2
@@ -66,9 +68,9 @@ To use another container platform, build the included [`Dockerfile`](../Dockerfi
      -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
    ```
 
-   Discovery returns `200` JSON metadata; unauthenticated `POST /mcp/v2` returns `401` with `WWW-Authenticate` pointing to `/.well-known/oauth-protected-resource/mcp/v2` and `scope="broadsheet:read broadsheet:write"`.
+   The first command returns JSON. The second returns `401` with a `WWW-Authenticate` header.
 
-3. To try all 17 `/mcp/v2` tools (including OAuth sign-in and the magazine viewer), open MCP Inspector and connect to `https://YOUR-DOMAIN/mcp/v2`:
+3. To sign in and try all 17 tools, open MCP Inspector, and connect to `https://YOUR-DOMAIN/mcp/v2`:
 
    ```bash
    npx @modelcontextprotocol/inspector
@@ -76,69 +78,81 @@ To use another container platform, build the included [`Dockerfile`](../Dockerfi
 
 ## How HTTP mode differs from local mode
 
-When you start the server with `--transport http`, it changes these defaults:
+With `--transport http`, the server:
 
-- **Personal continuity lives in Firestore (`/mcp/v2`).** Signed-in readers get full profile, catch-up window, digested-source deduplication, Story Arcs, saved stories, and snapshot import/export under `users/{uid}` without touching local disk. Legacy `/mcp` and `/mcp/v1` remain 100% stateless.
-- **It doesn't write local files.** The `output_path` option is disabled in HTTP mode.
-- **It doesn't read local files.** RSS tools accept only public `http://` and `https://` addresses.
-- **It limits traffic.** The server caps request size, request time, requests per minute, and concurrent requests.
+- Keeps each reader's history in Firestore on `/mcp/v2`, and keeps no reader history on `/mcp` and `/mcp/v1`.
+- Doesn't read or write local files. The `output_path` option is off, and feeds must be public `http://` or `https://` addresses.
+- Limits request size, request time, requests per minute, and concurrent requests.
 
-If you run a single instance for development on the legacy stateless endpoint, you can keep issues in memory between requests with `--stateful-sessions`.
+For development on a single instance, `--stateful-sessions` keeps issues in memory between requests on `/mcp` and `/mcp/v1`.
 
-For the full list of controls, see the [security model](SECURITY.md).
+For every control, see the [security model](SECURITY.md).
 
 ## Environment variables
+
+### Server
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `PORT` | `8787` | The port that the server listens on. Cloud Run sets this value. The `Dockerfile` uses `8080`. |
-| `BROADSHEET_TRUST_PROXY` | `0` | Set to `1` when the server runs behind Cloud Run or another proxy that you trust. The server then reads the client IP address from `X-Forwarded-For`. |
-| `BROADSHEET_TRUSTED_PROXY_HOPS` | `1` | The number of trusted proxies that add an entry to `X-Forwarded-For`. The server counts from the right, so clients can't avoid the rate limit by adding their own entries. |
+| `BROADSHEET_TRUST_PROXY` | `0` | Set to `1` behind Cloud Run or another proxy that you trust. The server then reads the client IP address from `X-Forwarded-For`. |
+| `BROADSHEET_TRUSTED_PROXY_HOPS` | `1` | The number of trusted proxies that add an entry to `X-Forwarded-For`. |
 | `BROADSHEET_RATE_LIMIT_RPM` | `30` | Requests allowed per minute from each IP address. Above the limit, the server returns `429` with a `Retry-After` header. |
-| `BROADSHEET_TRUSTED_RATE_LIMIT_RPM` | `600` | Requests allowed per minute from each IP address that an assistant provider publishes. This limit is never lower than `BROADSHEET_RATE_LIMIT_RPM`. |
+| `BROADSHEET_TRUSTED_RATE_LIMIT_RPM` | `600` | Requests allowed per minute from each IP address that an assistant provider publishes. Never lower than `BROADSHEET_RATE_LIMIT_RPM`. |
 | `BROADSHEET_TRUSTED_RATE_LIMIT_CIDRS` | Not set | More IP ranges that get the higher limit, separated by commas. If a range is invalid, or broader than `/12` (IPv4) or `/32` (IPv6), the server doesn't start. |
 | `BROADSHEET_MAX_CONCURRENT_REQUESTS` | `20` | `POST` requests that one container handles at the same time. Above the limit, the server returns `503` with `Retry-After: 2`. |
 | `BROADSHEET_REQUEST_TIMEOUT` | `15` | Seconds to wait for a client to send its request before the server returns `408`. |
+| `BROADSHEET_READ_ARTICLES` | `on` with `--transport http`, otherwise `off` | Whether the server opens the public articles that stories link to. |
+
+### Accounts
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `BROADSHEET_FIRESTORE_PROJECT` | Not set | The Google Cloud project ID. Turns on `/mcp/v2`, together with `BROADSHEET_OAUTH_CSRF_SECRET`. |
+| `BROADSHEET_FIRESTORE_DB` | `broadsheet-db` | The Firestore database ID. |
+| `BROADSHEET_OAUTH_ISSUER` | `https://broadsheet-mcp.cloud.run` | Your server's public HTTPS address, used in the sign-in metadata. |
+| `BROADSHEET_OAUTH_CSRF_SECRET` | Not set | A random secret of 32 or more characters that signs the consent page. Mount it from Secret Manager. |
+| `BROADSHEET_FIREBASE_API_KEY` | Not set | The Firebase web API key for Google Sign-In. |
+| `BROADSHEET_FIREBASE_AUTH_DOMAIN` | `<project>.firebaseapp.com` | The Firebase Auth domain for Google Sign-In. |
+| `BROADSHEET_OAUTH_ALLOWED_REDIRECT_HOSTS` | Not set | More redirect hosts that apps can register, separated by commas. No wildcards. To find a host that the server refused, search its logs for `refused redirect host`. |
+| `BROADSHEET_KEEP_ORIGINALS` | `off` | Whether `/mcp/v2` keeps what assistants send for each issue, for 90 days. Turn on expiry for `issue_originals` first. |
+
+### Editing with Gemini
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Not set | Needed for editing, and for Google searches in **Go deeper**. Mount it from Secret Manager. |
+| `BROADSHEET_EDITOR_MODE` | `off` | `on` edits each issue, and keeps the draft of any story that fails the number and link checks. `shadow` only logs quality scores, in the background. Use `--no-cpu-throttling` with it. |
+| `BROADSHEET_EDITOR_MODEL` | `gemini-helium` | The Gemini model that edits issues. |
+| `BROADSHEET_EDITOR_TIMEOUT` | `10` | Seconds to wait for the edit before the server uses the draft. The wait doubles, up to 30 seconds, when the call includes articles. |
+| `BROADSHEET_DEEPER_MODEL` | `gemini-2.5-flash` | The Gemini model for **Go deeper**. |
+
+### Domain verification
+
+| Variable | Default | Description |
+| --- | --- | --- |
 | `BROADSHEET_VERIFY_PATH` | Not set | A path that returns a verification token as plain text, such as `/.well-known/openai-apps-challenge`. |
 | `BROADSHEET_VERIFY_TOKEN` | Not set | The token to return at `BROADSHEET_VERIFY_PATH`. |
-| `BROADSHEET_GOOGLE_CONNECTED_APPS_TOKENS` | Not set | Google domain verification tokens, separated by commas. The server returns them as JSON at `/.well-known/google-connected-apps`. |
-| `BROADSHEET_FIRESTORE_PROJECT` | Not set | Optional GCP project ID to enable `/mcp/v2` authenticated cloud memory (requires `BROADSHEET_OAUTH_CSRF_SECRET`). |
-| `BROADSHEET_FIRESTORE_DB` | `broadsheet-db` | Named Firestore database ID used by `/mcp/v2`. |
-| `BROADSHEET_OAUTH_ISSUER` | `https://broadsheet-mcp.cloud.run` | Public HTTPS issuer URL advertised in RFC 9728 / RFC 8414 OAuth metadata for `/mcp/v2`. |
-| `BROADSHEET_OAUTH_CSRF_SECRET` | Not set | Secret Manager–mounted random secret (32+ chars) used to HMAC-sign `/oauth/authorize` consent transactions. Never store in plaintext. |
-| `BROADSHEET_FIREBASE_API_KEY` | Not set | Firebase Web App API key used by the `/oauth/authorize` Google Sign-In page and server-side `accounts:lookup` token verification. |
-| `BROADSHEET_FIREBASE_AUTH_DOMAIN` | `<project>.firebaseapp.com` | Firebase Auth domain for Google Sign-In popup/redirect flows on `/oauth/authorize`. |
-| `BROADSHEET_OAUTH_ALLOWED_REDIRECT_HOSTS` | Not set | Optional comma-separated extra redirect hosts allowed during RFC 7591 client registration (no wildcards). To find a host that the server refused, search its logs for `refused redirect host`. |
-| `BROADSHEET_READ_ARTICLES` | `on` with `--transport http`, otherwise `off` | Whether the server opens the public articles that stories link to. |
-| `BROADSHEET_KEEP_ORIGINALS` | `off` | Whether `/mcp/v2` keeps what assistants send for each issue, for 90 days. Turn on expiry for `issue_originals` first. |
-| `BROADSHEET_EDITOR_MODE` | `off` | Optional server-side Gemini Managing Editor mode: `off` (default, deterministic build + linter only), `shadow` (runs out-of-band in a bounded background worker without blocking build latency and logs anonymized Raw-vs-Edited scorecards; use `--no-cpu-throttling` on Cloud Run), or `on` (applies verified edits passing number & URL preservation guardrails, with automatic fallback). |
-| `BROADSHEET_EDITOR_MODEL` | `gemini-helium` | Gemini model used when `BROADSHEET_EDITOR_MODE` is `shadow` or `on` (called via Interactions v1 with `store: false`). |
-| `BROADSHEET_EDITOR_TIMEOUT` | `10` | Maximum seconds to wait for the Managing Editor call before falling back to the raw issue. The wait doubles, up to 30 seconds, when the call includes articles. A second try after a quick error shares the same limit. |
-| `GEMINI_API_KEY` | Not set | Optional Secret Manager–mounted Gemini API key required only when `BROADSHEET_EDITOR_MODE` is `shadow` or `on`. |
+| `BROADSHEET_GOOGLE_CONNECTED_APPS_TOKENS` | Not set | Google verification tokens, separated by commas. The server returns them as JSON at `/.well-known/google-connected-apps`. |
 
 ## Rate limits for shared assistant addresses
 
-ChatGPT, Gemini, and Claude call the server from their own networks, so many readers share one IP address. That is why published assistant addresses get a higher limit.
+Many readers share an assistant provider's IP addresses, so those addresses get the higher limit. At 600 requests a minute, about 75 readers can catch up in the same minute. This is an estimate, based on 5 to 8 requests for each catch-up.
 
-One catch-up makes an estimated 5 to 8 requests: `initialize`, `notifications/initialized`, `tools/list`, one to three tool calls, and one or two resource reads. At 30 requests a minute, four to six readers could use up a shared address. At 600, about 75 can catch up in the same minute. These figures come from reading the MCP flow, not from measuring the live service.
+| Ranges | Source |
+| --- | --- |
+| [Anthropic](https://platform.claude.com/docs/en/api/ip-addresses) and [Google](https://developers.google.com/connected-apps/gpc/prerequisites) | Built in |
+| [OpenAI](https://openai.com/chatgpt-connectors.json), and Google's [fetchers](https://developers.google.com/static/crawling/ipranges/user-triggered-fetchers-google.json) and [agents](https://developers.google.com/static/crawling/ipranges/user-triggered-agents.json) | Fetched at startup, then daily, when `BROADSHEET_TRUST_PROXY=1` |
 
-The server gets the address ranges from two places:
+If a fetch fails, the server keeps its last good copy, logs `Could not refresh IP ranges`, and tries again after five minutes. ChatGPT gets the lower limit until the first fetch succeeds.
 
-- **Built in:** The fixed ranges that [Anthropic](https://platform.claude.com/docs/en/api/ip-addresses) and [Google](https://developers.google.com/connected-apps/gpc/prerequisites) document.
-- **Fetched at startup, then daily:** [OpenAI's list](https://openai.com/chatgpt-connectors.json), and Google's [fetcher](https://developers.google.com/static/crawling/ipranges/user-triggered-fetchers-google.json) and [agent](https://developers.google.com/static/crawling/ipranges/user-triggered-agents.json) lists. The server fetches them only when `BROADSHEET_TRUST_PROXY=1`. If a fetch fails, the server keeps its last good copy, logs `Could not refresh IP ranges`, and tries again after five minutes.
+If your logs show `429` for an address that a provider hasn't published, add its range to `BROADSHEET_TRUSTED_RATE_LIMIT_CIDRS`.
 
-Two cases still get the lower limit:
-
-- ChatGPT has no built-in ranges, so its requests get the lower limit until the first fetch succeeds.
-- Requests from an address that the provider hasn't published get the lower limit. If your logs show `429` for one of these, add its range to `BROADSHEET_TRUSTED_RATE_LIMIT_CIDRS`.
-
-Each container counts requests separately. When several instances run, the total allowed is higher than either limit.
+Each container counts requests separately, so several instances together allow more than either limit.
 
 ## Verify your domain
 
-OpenAI and Google both require you to prove that you own the server's domain before you publish. One Cloud Run service can hold both tokens.
-
-First, map your domain to the `broadsheet-mcp` service in `us-east1` with a Google-managed TLS certificate.
+First, map your domain to the `broadsheet-mcp` service with a Google-managed TLS certificate. One service can hold both tokens.
 
 ### OpenAI
 
@@ -172,8 +186,6 @@ First, map your domain to the `broadsheet-mcp` service in `us-east1` with a Goog
    curl -sS https://YOUR-DOMAIN/.well-known/google-connected-apps
    ```
 
-3. Register `https://YOUR-DOMAIN/mcp/v2` in the console with OAuth 2.1 + PKCE enabled. *(Legacy `/mcp/v1` remains online for backward compatibility only.)*
-
-## Next steps
+3. In the console, register `https://YOUR-DOMAIN/mcp/v2` with OAuth.
 
 To submit your server to each platform, see [Submit Broadsheet](MARKETPLACE_SUBMISSION.md).

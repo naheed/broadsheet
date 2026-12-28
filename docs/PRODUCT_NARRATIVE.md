@@ -2,13 +2,11 @@
 
 **Status:** Draft of the external launch story.
 
----
-
-# Meet Broadsheet: understand what changed without clearing your inbox
+## Understand what changed without clearing your inbox
 
 **Broadsheet turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant. It links to the original sources and remembers what you've read.**
 
-Some people follow 20 to 50 newsletters, blogs, and research feeds. By Wednesday, half of them sit unread. Many of the unread ones cover the same few announcements.
+Some people follow 20 to 50 newsletters, blogs, and research feeds. By Wednesday, half sit unread, and many cover the same few announcements.
 
 Check in after one day or five. You see what changed, where each fact came from, and how today's news fits the longer story.
 
@@ -27,7 +25,7 @@ Check in after one day or five. You see what changed, where each fact came from,
 
 ## Four ways to use Broadsheet
 
-These people are made up. The needs come from [what heavy readers say](PRODUCT_BACKLOG.md#what-heavy-readers-say).
+These people are made up. Their needs come from [what heavy readers say](PRODUCT_BACKLOG.md#what-heavy-readers-say).
 
 **Catch up after four days away**
 
@@ -61,7 +59,7 @@ They start empty. On day one you get a short issue with original links. Story Ar
 
 ### Which inboxes work?
 
-Gmail. You connect it to your assistant, not to Broadsheet. For any other inbox, share feed links or paste text.
+Gmail. You connect it to your assistant, not to Broadsheet. You can also share feed links or paste text.
 
 ### How does Broadsheet treat writers and publishers?
 
@@ -73,9 +71,7 @@ You can change the text size and choose light or dark mode. There is one layout.
 
 ### Where is my reading history kept?
 
-It depends on how you run Broadsheet:
+- **Hosted version:** In your account, so it follows you across devices.
+- **Local plugin:** In a file on your computer.
 
-- **On your computer:** The local plugin keeps your history, saved stories, and Story Arcs in a file on your computer.
-- **In your account:** The hosted version keeps them in your account, so they follow you across devices.
-
-You can export or delete your history at any time. Your AI assistant processes what you share with it under its own privacy policy. For details, see the [Broadsheet privacy policy](../PRIVACY.md).
+You can export or delete it at any time. For details, see the [privacy policy](../PRIVACY.md).

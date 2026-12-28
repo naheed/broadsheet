@@ -3,15 +3,15 @@
 **Status:** Internal strategy draft
 **Audience:** Core team, advisors, and platform partners
 
-This page says what Broadsheet is for, how we make decisions, and what we won't build. For the launch story, see the [product narrative](PRODUCT_NARRATIVE.md). For how it works, see the [contributor guide](../CONTRIBUTING.md).
+This page says what Broadsheet is for, how we decide, and what we won't build.
 
 ## Goal
 
 **Help people understand what changed in the topics they care about, fast enough to use it.**
 
-We accept two constraints:
+We accept three constraints:
 
-- We don't publish news. We start from the emails, feeds, and links that people already follow.
+- We start from the emails, feeds, and links that people already follow. We don't publish news.
 - We respect paywalls and link to the original source.
 - We read the public article itself, not only what an assistant says about it.
 
@@ -24,7 +24,7 @@ Founders, engineers, researchers, and analysts often follow 20 to 50 newsletters
 
 ## Product principles
 
-Each principle is a choice between two reasonable options. If a feature doesn't follow from one of them, we cut it.
+If a feature doesn't follow from one of these, we cut it.
 
 | We choose | Over | What that means |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ Each principle is a choice between two reasonable options. If a feature doesn't 
 
 ## Who it's for
 
-We design for people who follow 20 to 50 sources. They come to Broadsheet for four needs:
+We design for people who follow 20 to 50 sources.
 
 | Need | Problem today | With Broadsheet |
 | --- | --- | --- |
@@ -48,15 +48,15 @@ We design for people who follow 20 to 50 sources. They come to Broadsheet for fo
 
 ## The product today
 
-**One issue.** Each story opens in place, so you never read the same thing twice:
+Each story opens in place:
 
 1. **Summary:** a headline, a one-sentence summary, a "Why it matters" note, and the sources.
 2. **Keep reading:** the full reporting, with key numbers and a quote when the sources have them.
-3. **Go deeper:** original documents, later updates, and past steps in the Story Arc. Broadsheet prepares this for the top one or two stories. For the others, it runs when you ask and can take up to a minute.
+3. **Go deeper:** original documents, later updates, and past steps in the Story Arc.
 
-**Two ways to run it.** Both remember what you've read, and you can move your history between them.
+There are two ways to run it. You can move your history between them.
 
-- **Hosted:** Connect ChatGPT, Claude, Gemini, or Muse, and sign in with Google. Your history follows you across devices.
+- **Hosted:** Connect Claude, ChatGPT, Gemini, or Muse, and sign in with Google. Your history follows you across devices.
 - **Local:** Install the plugin for Antigravity, Claude Code, or Codex. Your history stays in a file on your computer.
 
 ## Why people try it and why they stay
@@ -65,7 +65,7 @@ People try Broadsheet for a short catch-up. That alone won't keep them, because 
 
 They stay for memory. After a month, Broadsheet knows what you've read, what you've saved, and how each story developed. A new chat doesn't.
 
-When we decide what to build, memory comes before better daily summaries.
+So memory comes before better daily summaries.
 
 ## What we won't build
 

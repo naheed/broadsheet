@@ -1,19 +1,24 @@
 # Broadsheet writing principles
 
-Use this guide to write and edit Broadsheet's docs, store listings, and skill instructions. It adapts the [Google developer documentation style guide](https://developers.google.com/style/highlights) to this project. When this guide doesn't answer a question, follow Google's.
+Use this guide for Broadsheet's docs, store listings, and skill instructions. For anything it doesn't cover, follow the [Google developer documentation style guide](https://developers.google.com/style/highlights).
 
-## Start with the reader's task
+## Keep it short
 
-Before you write, finish this sentence: "After reading this page, the reader can ___." If a section doesn't help with that, move it or cut it.
+- **Write only what helps the reader finish the task.** Cut everything else.
+- **Cover only what we support.** Leave out apps and services that don't work with Broadsheet.
+- **Don't justify choices to the reader.**
+- **Give each platform its own page.** Never mix steps for different apps.
+- **Say each thing once,** and link to it from other pages.
 
-- **Lead with the result.** Say what the page or section helps the reader do. Put background after it, or link to it.
-- **Get the reader to a working result early.** Put the shortest complete example before the options.
-- **Cover one job per page.** Setup steps, reference tables, and product strategy belong on separate pages that link to each other.
-- **Explain a term the first time you use it.** For example: "A Story Arc links related updates over weeks."
+## Start with the task
+
+- Say what the page helps the reader do in the first two sentences.
+- Put the shortest working example before the options.
+- Explain a term the first time you use it.
 
 ## Write plainly
 
-People read these docs quickly, and many don't have English as a first language. Use short sentences and common words. Product pages should make sense to a 12-year-old on the first read.
+Use short sentences and common words. A 12-year-old should understand a product page on the first read.
 
 | Guideline | Instead of | Write |
 | --- | --- | --- |
@@ -24,11 +29,9 @@ People read these docs quickly, and many don't have English as a first language.
 | Give the number | Fast catch-ups | Catch-ups of three to five minutes |
 | State the action | Handle missing Gmail gracefully | If Gmail isn't connected, offer RSS |
 
-Keep each paragraph to one idea. If a sentence needs two dashes or a pair of parentheses to hold together, split it.
+If a sentence needs two dashes or a pair of parentheses to hold together, split it.
 
 ## Cut filler and hype
-
-If a sentence could appear unchanged in another company's pitch deck, cut it.
 
 | Avoid | Do this instead |
 | --- | --- |
@@ -40,105 +43,72 @@ If a sentence could appear unchanged in another company's pitch deck, cut it.
 | `simply`, `just`, `easily`, `instantly` | Delete the word. |
 | `100%`, `zero`, `strictly`, `fully` used for emphasis | Delete the word, unless it is a tested fact. |
 
-For example:
-
-> **Before:** In today's fast-paced information landscape, Broadsheet empowers knowledge workers to seamlessly unlock signal from noise.
->
-> **After:** Heavy readers often open 25 newsletters that cover the same five stories. Broadsheet merges the repeats into one short issue.
-
 ## Replace jargon
 
 | Avoid | Write |
 | --- | --- |
-| `lean-in`, `Catch Up on Lean-In` | Catch up on your own schedule |
+| `lean-in` | Catch up on your own schedule |
 | `MECE` | No duplicate stories |
-| `amnesiac snapshots` | Starting from zero every day |
-| `opaque synthesis` | Answers without sources |
 | `provenance` | Where a fact came from |
 | `triangulate` | Compare what different writers say |
 | `progressive disclosure` | Hide details until you select them |
 | `comprehension modes`, `cognitive jobs` | Reading modes |
 | `longitudinal` | Over weeks and months |
-| `zeitgeist` | Today's headlines |
-| `commoditization` | Daily summaries will soon be built into every app |
-| `anti-repetition guardrails` | Rules against repeating a point |
 | `dispatches` (for readers) | Stories |
 | `wedge`, `moat` (for readers) | Why people try it, why they stay |
 
-Keep a technical term when it names a real standard or control, such as `OAuth 2.1`, `SSRF`, or `RSS`. Spell out an abbreviation the first time you use it on a page.
+Keep a technical term when it names a real standard or control, such as `OAuth 2.1`, `SSRF`, or `RSS`.
 
-## Make true, testable claims
+## Make true claims
 
-A wrong claim costs more trust than a missing one.
-
-- **Check each claim against the code.** Confirm limits, defaults, file paths, and network behavior before you publish them.
-- **Run every command.** Copy it from the page into a clean shell. If you can't run it, tell the reviewer.
+- **Check each claim against the code,** including limits, defaults, and file paths.
+- **Run every command.** If you can't run one, tell the reviewer.
 - **Say who does the work.** Your assistant checks numbers and merges stories. The Python scripts don't.
-- **State limits next to the feature.** If something doesn't work on the hosted server, say so where the reader chooses the hosted server.
-- **Describe what exists today.** Keep plans in the one-pager, the backlog, or GitHub issues.
+- **Put a limit next to the feature it affects.**
+- **Describe what exists today.** Plans belong in the one-pager, the backlog, or GitHub issues.
+- **Say what we keep.** Write "We keep the content you share with us to serve you", then list it. Don't lead with what we don't keep.
 - **Never invent a quote, a number, or a customer.**
 
 ## Format for scanning
 
-- **Headings:** Use sentence case. Start task headings with a verb ("Deploy the server") and reference headings with a noun ("Environment variables"). Don't number headings.
-- **Lists:** Use numbered lists for steps that happen in order, and bullets for everything else. Start each step with a verb.
-- **Tables:** Use a table to compare items that share attributes. Keep each cell to a sentence or two.
-- **Code:** Use code font for commands, file names, fields, and values. Say what the reader sees when a command works.
-- **Bold:** Use bold for UI labels and for the first words of a list item. Don't bold whole sentences.
-- **Links:** Use link text that names the destination, never "here" or "this page".
+- **Headings:** Use sentence case. Start a task heading with a verb.
+- **Lists:** Use numbers for steps, and bullets for everything else.
+- **Tables:** Compare items that share attributes. Keep each cell to a sentence or two.
+- **Code:** Use code font for commands, file names, fields, and values.
+- **Bold:** Use it for UI labels and the first words of a list item.
+- **Links:** Name the destination, never "here" or "this page".
 - **Images:** Write alt text that says what the image shows.
 - **Dates:** Write the month as a word, such as December 22, 2026.
 
-## Write for people and for agents
+## Write for agents
 
-| Audience | Files | Standard |
-| --- | --- | --- |
-| Readers | `README.md`, setup and personalization guides, store listings | Everyday words and short steps. |
-| Developers | `CONTRIBUTING.md`, `SECURITY.md`, `DEPLOYMENT.md`, `schema.md` | Plain sentences with exact names, limits, and defaults. |
-| AI agents | `SKILL.md`, `aggregation-guide.md`, tool descriptions | Plain sentences that leave nothing to guess. |
-
-When you write instructions for an agent:
+`SKILL.md`, `aggregation-guide.md`, and tool descriptions are instructions that an assistant follows.
 
 1. **State the trigger.** Write "If Gmail isn't connected, offer RSS or pasted text."
-2. **Keep exact names and limits.** Write `catchup-window`, `last_seen_at`, "25 words or fewer", and "up to 6 stories".
-3. **Say what the agent must never do.** Write "Never invent a number" or "Never change Gmail labels without asking first."
-4. **State the effect of a behavior.** Write "Safe to run twice without creating duplicates."
+2. **Keep exact names and limits,** such as `last_seen_at` and "up to 6 stories".
+3. **Say what the agent must never do.** Write "Never invent a number."
+4. **State the effect.** Write "Safe to run twice without creating duplicates."
 
-Treat an edit to agent instructions as a change in behavior. Test it before you merge it.
+An edit to these instructions changes how Broadsheet behaves. Test it before you merge it.
 
 ## Keep product documents separate
 
-Business decisions, launch copy, and system design have different readers. Keep them in separate documents.
+| Document | Answers | Leave out |
+| --- | --- | --- |
+| Product one-pager | What are we trying to achieve, how do we decide, and what won't we build? | Press quotes, architecture, protocol names |
+| Product narrative | What changes for a real person? | Roadmap dates, internal goals, implementation details |
+| Technical docs | How does it work, and what are its limits? | Slogans and testimonials |
 
-| Document | Reader | Answers | Leave out |
-| --- | --- | --- | --- |
-| Product one-pager | Team, advisors, partners | What are we trying to achieve, how do we decide, and what won't we build? | Press quotes, architecture, protocol names |
-| Product narrative | Readers, press, reviewers | What changes for a real person? | Roadmap dates, internal goals, implementation details |
-| Technical docs | Developers and security reviewers | How does it work, and what are its limits? | Slogans and testimonials |
+Use these terms exactly:
 
-### Goals, constraints, and principles
+- **Goal:** The result that people want.
+- **Constraint:** A limit that we accept, such as respecting paywalls.
+- **Principle:** A choice between two reasonable options, written as "X over Y". Every feature must follow from a principle in the [product one-pager](PRODUCT_ONE_PAGER.md).
+- **Use case:** Who the person is, what triggers the need, what goes wrong today, and what they get from Broadsheet.
 
-Product documents use three terms. Don't mix them.
+## Before you publish
 
-- **Goal:** The result that people want. Ours is to understand what changed in the topics you care about, fast enough to use it.
-- **Constraint:** A limit that we accept, such as respecting publisher paywalls.
-- **Principle:** A choice between two reasonable options, written as "X over Y". If no real product chooses Y, it isn't a principle.
-
-Every proposed feature must follow from a principle in the [product one-pager](PRODUCT_ONE_PAGER.md). If it doesn't, cut it.
-
-### Use cases
-
-Write use cases for people who follow 20 to 50 sources. Say who the person is, what triggers the need, what goes wrong today, and what they get from Broadsheet. Each use case must cover a different need.
-
-## Edit before you publish
-
-Read the page aloud once, then check each item:
-
-- [ ] The first two sentences say what the page is for.
 - [ ] Every command runs, and every link works.
 - [ ] Every limit and default matches the code.
-- [ ] Each sentence has a clear subject that does the action.
-- [ ] No sentence repeats another one on the page.
-- [ ] Headings make sense when you read them on their own.
-- [ ] Counts such as "three modes" matter to the reader.
-- [ ] Strategy documents say what we won't build.
+- [ ] No sentence repeats another.
+- [ ] Headings make sense on their own.

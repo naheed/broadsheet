@@ -1,4 +1,4 @@
-"""Minimal OpenAI Agents SDK example wiring Broadsheet via local stdio MCP.
+"""Use Broadsheet with the OpenAI Agents SDK, through the local MCP server.
 
 Requirements:
     pip install openai-agents
@@ -25,14 +25,14 @@ async def main() -> None:
         editor = Agent(
             name="Morning Editor",
             instructions=(
-                "Use Broadsheet MCP tools to turn RSS feeds or newsletter notes into a "
-                "zero-overlap morning magazine issue and save it as standalone HTML."
+                "Use the Broadsheet tools to turn feeds or newsletter notes into one short issue, "
+                "and save it as an HTML file."
             ),
             mcp_servers=[broadsheet_mcp],
         )
         result = await Runner.run(
             editor,
-            "List available Broadsheet reading modes, then build an issue from my notes in in-depth.",
+            "List the Broadsheet reading modes, then build an in-depth issue from https://blog.python.org/feeds/posts/default",
         )
         print(result.final_output)
 

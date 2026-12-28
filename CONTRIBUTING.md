@@ -1,14 +1,12 @@
 # Contribute to Broadsheet
 
-This guide shows you how to run Broadsheet from source, find your way around the code, add a theme or a content source, and prepare a pull request.
-
-If you want to use Broadsheet rather than change it, see [Set up Broadsheet](docs/PLATFORM_EXPERIENCE.md).
+This guide shows you how to run Broadsheet from source, change it, and open a pull request. To use Broadsheet, see [Set up Broadsheet](docs/PLATFORM_EXPERIENCE.md).
 
 ## Set up your environment
 
 You need:
 
-- **Python 3.10 or later.** Broadsheet uses only the standard library, so you don't need a virtual environment to run it.
+- **Python 3.10 or later.** Broadsheet uses only the standard library.
 - **Node.js 18 or later.** The tests use Node to check the syntax of generated JavaScript.
 - **Playwright with Chromium**, for the browser tests:
 
@@ -17,7 +15,7 @@ You need:
   python3 -m playwright install --with-deps chromium
   ```
 
-Without Playwright, the browser tests are skipped on your computer. Continuous integration (CI) fails if any test is skipped.
+Without Playwright, your computer skips the browser tests. Continuous integration (CI) fails if any test is skipped.
 
 ## Build your first issue
 
@@ -37,7 +35,7 @@ Broadsheet works in two steps. It turns a source into an **Issue Bundle**, which
    python3 skills/broadsheet/scripts/cli.py validate /tmp/issue.json
    ```
 
-   The command prints `Valid Issue Bundle v1.0 (1 edition(s)).`
+   The command prints `Valid Issue Bundle v1.1 (1 edition(s)).`
 
 3. Render the bundle, then open the file in your browser:
 
@@ -46,7 +44,7 @@ Broadsheet works in two steps. It turns a source into an **Issue Bundle**, which
      --theme editorial --target browser -o /tmp/issue.html
    ```
 
-To see the same issue in another mode, run step 3 again with `--theme brief` or `--theme in-depth`. To do both steps at once, use `build`:
+To see another reading mode, run step 3 again with `--theme brief` or `--theme in-depth`. To do everything at once, use `build`:
 
 ```bash
 python3 skills/broadsheet/scripts/cli.py build \
@@ -66,31 +64,49 @@ python3 skills/broadsheet/scripts/cli.py build \
 
 Run each command as `python3 skills/broadsheet/scripts/cli.py COMMAND`. For its options, add `--help`.
 
+**Build issues**
+
 | Command | What it does |
 | --- | --- |
 | `ingest` | Turns Markdown, RSS or Atom feeds, or a Gemini share link into an Issue Bundle |
 | `render` | Renders an Issue Bundle as HTML |
 | `build` | Runs `ingest` and `render` together |
+| `collate` | Combines several daily issues into one |
 | `themes` | Lists the reading modes |
 | `validate` | Checks an Issue Bundle against the schema |
+
+**Preferences and catch-up**
+
+| Command | What it does |
+| --- | --- |
 | `init-profile` | Creates your profile, or changes the settings you pass |
+| `profile show` | Shows your profile |
 | `catchup-window` | Shows the time since your last visit, and the matching Gmail search |
+| `filter-digested` | Shows which emails Broadsheet hasn't covered yet |
+| `mark-digested` | Records emails as covered |
 | `mark-seen` | Records an issue as read, and updates its Story Arcs |
+
+**History**
+
+| Command | What it does |
+| --- | --- |
 | `save` | Saves a story |
 | `recall` | Searches past stories, saved stories, and Story Arcs |
-| `arcs` | Lists Story Arcs or adds an update to one |
-| `memory-clear` | Deletes your reading memory |
+| `arcs` | Lists, matches, renames, or updates Story Arcs |
+| `memory-context` | Shows the history that helps an assistant write a story |
+| `memory-export`, `memory-import` | Moves your history between computers, or to the hosted server |
+| `memory-clear` | Deletes your history |
 
 ## How the code is organized
 
 ```text
 Source                 Issue Bundle              Output
-Markdown, RSS, or  ->  JSON, schema v1.0     ->  HTML page (render/engine.py)
+Markdown, RSS, or  ->  JSON, schema v1.1     ->  HTML page (render/engine.py)
 Gemini share link      validated, sanitized      MCP tools (mcp_server.py)
 (ingest/)              (core/)
 ```
 
-Sources and themes never call each other. Both depend only on the [Issue Bundle schema](skills/broadsheet/references/schema.md), so you can change one without touching the other.
+Sources and themes never call each other. Both depend only on the [Issue Bundle schema](skills/broadsheet/references/schema.md).
 
 ### Python code
 
@@ -108,16 +124,32 @@ These paths are relative to `skills/broadsheet/scripts/`.
 | `core/urls.py` | Redirect unwrapping and tracking-parameter removal |
 | `core/metrics.py` | Key numbers, pull quotes, and overlap checks |
 | `core/rubrics.py` | Section labels and illustrations |
+| `core/clean.py` | Removal of raw links and citation marks from stories |
 | `core/profile.py` | Preferences and the catch-up window |
+| `core/topic_packs.py` | Starter feed lists |
+| `core/repeats.py` | Removal of stories that the reader has finished |
 | `core/history.py` | What is kept of each delivered story, and for how long |
-| `core/memory.py` | Seen links, saved stories, and Story Arcs |
+| `core/memory.py` | History on your computer |
+
+These files support the hosted server:
+
+| Path | Contains |
+| --- | --- |
+| `core/oauth.py` | Sign-in |
+| `core/cloud_memory.py` | History in Firestore |
+| `core/originals.py` | What assistants send for each issue |
+| `core/article.py` | Reading public articles |
+| `core/library.py` | The shared library of public articles |
+| `core/editor.py` | Checks on stories, and the Gemini edit |
+| `core/go_deeper.py` | Background for **Go deeper** |
 
 ### Other files
 
 | Path | Contains |
 | --- | --- |
 | `skills/broadsheet/SKILL.md` | Instructions that AI assistants follow |
-| `skills/broadsheet/assets/themes/` | The three reading modes |
+| `skills/broadsheet/assets/themes/` | The page design for all three reading modes |
+| `skills/broadsheet/assets/topic_packs/` | Starter feed lists |
 | `skills/broadsheet/assets/mcp_app/magazine.html` | The magazine viewer shown in chat. It shares `themes/editorial/styles.css` with the offline reader. |
 | `skills/broadsheet/references/` | Guides for the schema, themes, personalization, and content gathering |
 | `plugin.json` | The Antigravity plugin manifest |
@@ -125,6 +157,8 @@ These paths are relative to `skills/broadsheet/scripts/`.
 | `.codex-plugin/`, `.agents/plugins/` | The Codex manifest and marketplace listing |
 | `claude-directory-plugin/` | The version published in the Claude directory. [Each change starts a new review](docs/submit/claude-directory.md#publish-a-new-version). |
 | `tools/build_openai_zip.py` | Builds and checks the OpenAI submission package |
+| `docs/try/` | The [Try Broadsheet](https://naheed.github.io/broadsheet/) page |
+| `evals/` | [Content quality checks](evals/README.md) |
 | `examples/` | Made-up sample content for tests and demos |
 | `tests/` | The test suite |
 
@@ -176,16 +210,14 @@ codex plugin marketplace add .
 
 ## Add a theme
 
-You can create a theme with HTML, CSS, and JavaScript, without changing any Python. To build one, follow [Create a theme](skills/broadsheet/references/theme-authoring.md).
+To build a theme for yourself, follow [Create a theme](skills/broadsheet/references/theme-authoring.md), and load it with `--theme-dir`.
 
-To include your theme in Broadsheet:
+To propose a theme for Broadsheet, first open an issue that explains what the three reading modes can't do. Then:
 
 1. Put its folder in `skills/broadsheet/assets/themes/`. Broadsheet finds any folder there that contains a `theme.json` file.
 2. Give it a unique `id` in `theme.json`.
 3. Add the theme to `tests/test_pipeline.py` and to the build loop in `.github/workflows/ci.yml`.
 4. Add a screenshot at `assets/preview-THEME_ID.png`.
-
-Broadsheet ships three reading modes because each serves a different way of reading. Before you propose a fourth, open an issue that explains what the existing three can't do. A theme that you keep for yourself doesn't need approval. Load it with `--theme-dir`.
 
 ## Add a content source
 
@@ -202,7 +234,7 @@ Broadsheet ships three reading modes because each serves a different way of read
 python3 -m unittest discover -s tests -v
 ```
 
-The suite covers the content pipeline, the MCP server, security controls, the magazine viewer, and plugin packaging. To run one file, name it:
+To run one file, name it:
 
 ```bash
 python3 -m unittest tests/test_pipeline.py

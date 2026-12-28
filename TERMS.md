@@ -1,12 +1,12 @@
 # Broadsheet terms of service
 
-*Last updated: December 23, 2026*
+*Last updated: December 28, 2026*
 
-Broadsheet is an open-source software project distributed under the [MIT License](LICENSE) at [github.com/naheed/broadsheet](https://github.com/naheed/broadsheet).
+Broadsheet is open-source software, distributed under the [MIT License](LICENSE) at [github.com/naheed/broadsheet](https://github.com/naheed/broadsheet).
 
 ## Use Broadsheet on your own device
 
-When you download, install, or run Broadsheet locally, the [MIT License](LICENSE) governs your use. This includes use through Google Antigravity, Claude Code, Claude Desktop, OpenAI Codex, the OpenAI Agents SDK, Cursor, or your own terminal.
+When you download, install, or run Broadsheet on your own device, the [MIT License](LICENSE) governs your use.
 
 You are responsible for making sure that you have the right to access and summarize the newsletters, feeds, and documents that you process.
 
@@ -23,7 +23,7 @@ These terms apply when you connect to a Broadsheet MCP server that the maintaine
 
 ## Third-party services
 
-Broadsheet works with AI platforms that you choose, such as Google Antigravity, Anthropic Claude, OpenAI ChatGPT or Codex, and Meta Muse. It can also work with optional services, such as Gmail and public RSS feeds. Each service's own terms and privacy policy govern your use of it.
+Broadsheet works with AI assistants, Gmail, and public feeds that you choose. Each service's own terms and privacy policy govern your use of it.
 
 ## Contact
 

@@ -1,6 +1,6 @@
 # Create a theme
 
-A theme controls how a Broadsheet issue looks and behaves. You write it in HTML, CSS, and JavaScript, and you don't need to change any Python.
+A theme controls how a Broadsheet issue looks and behaves. You write it in HTML, CSS, and JavaScript.
 
 Run the commands in this guide from the root of the Broadsheet repository.
 
@@ -38,7 +38,8 @@ Repeat steps 4 and 5 until you're happy with the result. You don't need to creat
 | `template.html` | The page structure, with placeholders for content |
 | `styles.css` | Typography, columns, and colors |
 | `reader.js` | The code that draws the stories and handles controls |
-| `spots.json` | Small SVG illustrations, each stored under a motif name |
+| `issue_end.js` | Optional. The code that draws the end of the issue |
+| `spots.json` | Optional. Small SVG illustrations, each stored under a motif name |
 
 ## Template placeholders
 
@@ -74,4 +75,4 @@ To test for Antigravity, render with `--target antigravity`. A regular browser d
 - [ ] It handles stories that have no numbers, pull quote, or "Why it matters" note. RSS stories have none of these.
 - [ ] It builds with `--offline`. The build fails if the page still loads an external file.
 
-To add your theme to Broadsheet, see [Add a theme](https://github.com/naheed/broadsheet/blob/main/CONTRIBUTING.md#add-a-theme) in the contributor guide.
+To propose your theme for Broadsheet, see [Add a theme](https://github.com/naheed/broadsheet/blob/main/CONTRIBUTING.md#add-a-theme).
