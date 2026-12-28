@@ -12,6 +12,7 @@ Covers:
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -70,6 +71,28 @@ class TestWidgetStaticOfflineAndRSSContract(unittest.TestCase):
             self.assertEqual(res.returncode, 0, f"Widget JS syntax error: {res.stderr}")
         finally:
             os.unlink(tmp_path)
+
+    def test_embedded_page_has_no_browser_storage_or_url_state(self) -> None:
+        """Some chat apps refuse a page that mentions browser storage at all."""
+        md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
+        bundle = ingest_markdown(md, issue_number=7, timestamp_iso="2026-12-22")
+        pages = [render_bundle(bundle, target="browser", offline=True, embedded=True) for _ in range(2)]
+        self.assertEqual(pages[0], pages[1])
+        self.assertLess(len(pages[0].encode("utf-8")), 150_000)
+        self.assertRegex(pages[0], r'<meta name="generator" content="Broadsheet [\d.]+" />')
+        for text in (pages[0], WIDGET_HTML.read_text(encoding="utf-8")):
+            for banned in ("localStorage", "sessionStorage", "history.", "window.open(", "navigator.clipboard", "location."):
+                self.assertNotIn(banned, text)
+        self.assertIn("localStorage", render_bundle(bundle, target="browser", offline=True))
+
+    def test_mcp_build_returns_an_embeddable_page_when_offline(self) -> None:
+        from mcp_server import BroadsheetMCPServer
+
+        md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
+        out = BroadsheetMCPServer(remote_mode=True)._dispatch_tool(
+            "broadsheet_build", {"markdown": md, "offline": True, "include_html": True}
+        )
+        self.assertNotIn("localStorage", out["html"])
 
     def test_all_three_standalone_modes_offline_have_zero_external_resources(self) -> None:
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
@@ -884,6 +907,74 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 self.assertEqual(errors, [], f"{label}: JS page errors: {errors}")
             finally:
                 page.close()
+
+    def test_embedded_page_works_in_a_locked_down_frame(self) -> None:
+        """Every control works in a sandboxed frame with storage blocked, on small screens, in light and dark."""
+        md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
+        bundle = ingest_markdown(md, issue_number=7, timestamp_iso="2026-12-22")
+        first = bundle["editions"][0]["stories"][0]
+        first["details_html"] = (first.get("details_html") or "") + "<p>" + "unbroken" * 14 + "</p>"
+        html_out = render_bundle(bundle, target="browser", offline=True, embedded=True)
+        host = (
+            '<meta name="viewport" content="width=device-width"><style>body{margin:0}'
+            "iframe{border:0;width:100%;height:800px;display:block}</style>"
+            f'<iframe sandbox="allow-scripts allow-popups" srcdoc="{html.escape(html_out)}"></iframe>'
+        )
+        # Chrome crashes when a blank page holds the sandboxed frame, so the host page is a file.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        host_path = Path(tmp.name) / "host.html"
+        host_path.write_text("<!DOCTYPE html>" + host, encoding="utf-8")
+        overflow = "() => document.documentElement.scrollWidth - innerWidth"
+        for width in (320, 360):
+            backgrounds = set()
+            for scheme in ("light", "dark"):
+                with self.subTest(width=width, scheme=scheme):
+                    ctx = self._browser.new_context(
+                        viewport={"width": width, "height": 800}, has_touch=True, is_mobile=True, color_scheme=scheme
+                    )
+                    try:
+                        page = ctx.new_page()
+                        errors: list[str] = []
+                        page.on("pageerror", lambda err: errors.append(str(err)))
+                        page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+                        page.goto(host_path.resolve().as_uri(), wait_until="load")
+                        frame = page.frame_locator("iframe")
+                        frame.locator("article.story").first.wait_for()
+                        inner = page.frames[1]
+                        self.assertTrue(inner.evaluate("() => { try { localStorage; return false; } catch { return true; } }"))
+                        backgrounds.add(inner.evaluate("() => getComputedStyle(document.body).backgroundColor"))
+                        self.assertEqual(frame.locator("h1").count(), 1)
+
+                        frame.locator("#expandAllBtn").click()
+                        self.assertGreater(frame.locator(".unpacked").count(), 0)
+                        frame.locator("#searchToggleBtn").click()
+                        frame.locator("#aaToggleBtn").click()
+                        self.assertLessEqual(inner.evaluate(overflow), 0)
+                        small = inner.evaluate(
+                            """() => [...document.querySelectorAll('button, input, .source-line a')]
+                                .map(e => [e.className || e.textContent, e.getBoundingClientRect()])
+                                .filter(([, r]) => r.width && (r.width < 44 || r.height < 44))
+                                .map(([n, r]) => `${n} ${r.width}x${r.height}`)"""
+                        )
+                        self.assertEqual(small, [])
+
+                        frame.locator("#themeSeg [data-theme=dark]").click()
+                        self.assertEqual(frame.locator("body").get_attribute("data-theme"), "dark")
+                        frame.locator("#aaToggleBtn").click()
+                        frame.locator("#searchInput").fill("no such story")
+                        self.assertEqual(frame.locator(".empty-state").count(), 1)
+                        frame.locator("#searchClearBtn").click()
+
+                        frame.locator("[data-save-key]").first.click()
+                        self.assertEqual(frame.locator("[data-save-key]").first.get_attribute("aria-pressed"), "true")
+                        frame.locator("#savedViewBtn").click()
+                        self.assertEqual(frame.locator("article.story").count(), 1)
+                        self.assertLessEqual(inner.evaluate(overflow), 0)
+                        self.assertEqual(errors, [])
+                    finally:
+                        ctx.close()
+            self.assertEqual(len(backgrounds), 2)
 
     def test_v21_minimalist_level0_left_rail_arc_timeline_and_multiday_rollup(self) -> None:
         """Verify v2.1 UX contract in Chromium: Level-0 minimalism, left-aligned action-rail, inline timeline, multi-day rollup, search, and sandboxed localStorage."""

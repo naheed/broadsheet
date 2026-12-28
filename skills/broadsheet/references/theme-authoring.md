@@ -50,6 +50,7 @@ Broadsheet replaces these placeholders in `template.html`:
 | `{{STYLES}}` | The contents of `styles.css` |
 | `{{MAGAZINE_DATA_JSON}}` | The [Issue Bundle](schema.md), sanitized and safe to embed in a script |
 | `{{SPOT_SVGS_JSON}}` | The contents of `spots.json`, safe to embed in a script |
+| `{{THEME_VERSION}}` | The version in `theme.json` |
 | `{{READER_JS}}` | The contents of `reader.js` |
 
 ## Support Antigravity

@@ -412,6 +412,14 @@ STANDALONE_BROWSER_TOKENS_SNIPPET = """  <script>
 STANDALONE_BROWSER_HEAD_SNIPPET = f"{STANDALONE_BROWSER_FONTS_SNIPPET}\n{STANDALONE_BROWSER_TOKENS_SNIPPET}"
 
 
+# Some chat apps refuse any page that mentions browser storage, even when the call is guarded.
+_BROWSER_STATE_RE = re.compile(r"/\* browser-state:start.*?browser-state:end \*/", re.S)
+_EMBEDDED_STATE_JS = """function loadPrefs() { return {}; }
+function savePrefs() {}
+function loadUrlState() { return { view: "issue", query: "" }; }
+function syncUrlState() {}"""
+
+
 def render_bundle(
     bundle: dict[str, Any],
     *,
@@ -419,6 +427,7 @@ def render_bundle(
     theme_dir: str | None = None,
     target: str = "antigravity",
     offline: bool = False,
+    embedded: bool = False,
     publication_override: str | None = None,
     subtitle_override: str | None = None,
     lens_override: str | None = None,
@@ -436,6 +445,8 @@ def render_bundle(
         offline: When True, strips all external CDN scripts (including Tailwind runtime)
             and Google Fonts links, inlines precompiled static utility CSS, and enforces
             zero remaining external resource dependencies.
+        embedded: When True, leaves out browser storage and URL state, so a chat app can
+            show the page in a locked-down frame. Choices last until the page closes.
         memory_store: Optional open ``TieredMemoryStore`` used to project Story Arc
             timelines into ``bundle["arcs"]``.
         memory_path: Optional explicit path to a local SQLite memory DB when
@@ -451,6 +462,8 @@ def render_bundle(
     template = (tdir / "template.html").read_text(encoding="utf-8")
     styles = (tdir / "styles.css").read_text(encoding="utf-8")
     reader_js = (tdir / "reader.js").read_text(encoding="utf-8")
+    if embedded:
+        reader_js = _BROWSER_STATE_RE.sub(lambda _m: _EMBEDDED_STATE_JS, reader_js)
     spots_path = tdir / "spots.json"
     spots = json.loads(spots_path.read_text(encoding="utf-8")) if spots_path.exists() else {}
 
@@ -485,6 +498,9 @@ def render_bundle(
         out = _TAILWIND_CDN_SCRIPT_RE.sub(lambda _m: offline_style_tag, out)
 
     out = out.replace("{{PAGE_TITLE}}", html.escape(page_title))
+    theme_meta_path = tdir / "theme.json"
+    theme_meta = json.loads(theme_meta_path.read_text(encoding="utf-8")) if theme_meta_path.exists() else {}
+    out = out.replace("{{THEME_VERSION}}", html.escape(str(theme_meta.get("version", ""))))
     out = out.replace("{{STYLES}}", styles)
     out = out.replace("{{MAGAZINE_DATA_JSON}}", safe_data_json)
     out = out.replace("{{SPOT_SVGS_JSON}}", safe_spots_json)

@@ -971,7 +971,7 @@ class BroadsheetMCPServer:
                         "offline": {
                             "type": "boolean",
                             "default": False,
-                            "description": "Produce 100% self-contained HTML with zero external scripts, fonts, or stylesheets.",
+                            "description": "Produce self-contained HTML with no external scripts, fonts, stylesheets, or browser storage, ready to embed in a chat app.",
                         },
                         "publication": {"type": "string"},
                         "subtitle": {"type": "string"},
@@ -1134,7 +1134,7 @@ class BroadsheetMCPServer:
                         "offline": {
                             "type": "boolean",
                             "default": False,
-                            "description": "Produce 100% self-contained HTML with zero external scripts, fonts, or stylesheets.",
+                            "description": "Produce self-contained HTML with no external scripts, fonts, stylesheets, or browser storage, ready to embed in a chat app.",
                         },
                         "max_stories": {"type": "integer", "minimum": 1, "maximum": 25, "default": 8},
                         "since_hours": {"type": "integer", "minimum": 1, "maximum": 720},
@@ -2300,6 +2300,7 @@ class BroadsheetMCPServer:
                 theme_name=theme,
                 target=target,
                 offline=offline,
+                embedded=offline and not args.get("output_path"),
                 publication_override=args.get("publication"),
                 subtitle_override=args.get("subtitle"),
                 lens_override=args.get("reader_lens"),
@@ -2471,6 +2472,7 @@ class BroadsheetMCPServer:
                 theme_name=theme,
                 target=target,
                 offline=offline,
+                embedded=offline and not args.get("output_path"),
                 auto_memory=False,
             )
             issue_id, cached = self._store_issue(
@@ -2538,6 +2540,7 @@ class BroadsheetMCPServer:
                     theme_name=theme,
                     target=target,
                     offline=offline,
+                    embedded=offline and not args.get("output_path"),
                 )
             return out
 
