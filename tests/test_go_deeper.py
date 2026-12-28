@@ -51,6 +51,12 @@ class GoDeeperTests(unittest.TestCase):
         go_deeper.clear_cache()
         article.clear_cache()
 
+    def test_long_answers_are_kept_whole(self) -> None:
+        lines = [f"ORIGINAL: Finding number {n} covers a separate measured result here. [S1]" for n in range(12)]
+        res, _ = self._run(_gemini_reply("\n".join(lines), [], []), urls=[PAPER])
+        for n in range(12):
+            self.assertIn(f"Finding number {n} covers", res["deeper_text"])
+
     def _run(self, reply=None, *, page=PAGE, **kwargs):
         """Run Go deeper with a canned model reply. Returns (result, request body sent to the model)."""
         sent: list[dict] = []

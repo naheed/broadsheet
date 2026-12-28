@@ -1084,7 +1084,7 @@ class BroadsheetMCPServer:
                 "description": (
                     "Build and display a Broadsheet issue in the MCP Apps viewer. Pass exactly ONE of: "
                     "(1) structured `stories` array (preferred — up to 6 merged, fluff-free stories tailored to the reader's lens, "
-                    "with concise <=45-word `tldr`, non-repeating `more_details`, matching `arc_id` from hot_roster, and verified original `sources` URLs), "
+                    "with one-sentence `tldr` (<=25 words), non-repeating `more_details`, matching `arc_id` from hot_roster, and verified original `sources` URLs), "
                     "(2) structured `markdown` digest, "
                     "(3) public `rss_urls` to combine feeds with repeated links dropped and links to originals, OR "
                     "(4) a curated starter `topic_pack` ('ai-frontier', 'systems-engineering', 'markets-macro', 'founders', or 'biotech'). "
@@ -1109,7 +1109,7 @@ class BroadsheetMCPServer:
                             "maxItems": 12,
                             "description": (
                                 "Preferred structured input: up to 6 merged, distinct stories, most important first, with zero hype filler, "
-                                "concise <=45-word `tldr`, concrete role-specific `why_it_matters`, non-repeating `more_details`, "
+                                "one-sentence `tldr` (<=25 words), concrete role-specific `why_it_matters`, non-repeating `more_details`, "
                                 "optional `arc`/`arc_id` matching `hot_roster`, and verified original HTTP(S) `sources`."
                             ),
                             "items": {
@@ -1127,7 +1127,7 @@ class BroadsheetMCPServer:
                                     },
                                     "tldr": {"type": "string", "description": "One factual sentence (<=25 words), zero hype. Put other facts in `more_details`."},
                                     "why_it_matters": {"type": "string", "description": "One or two short sentences (<=25 words) on what this changes for the reader."},
-                                    "more_details": {"type": "string", "description": "Genuinely new details/caveats (never repeat `tldr`)."},
+                                    "more_details": {"type": "string", "description": "The substance behind the summary, as long as the story needs, in short paragraphs. Never repeat `tldr`."},
                                     "pull_quote": {"type": "string"},
                                     "evidence": {
                                         "type": "array",
@@ -1177,7 +1177,7 @@ class BroadsheetMCPServer:
                             },
                         },
                         "intro": {"type": "string", "description": "Optional opening note of 1–2 sentences. The page shows it only when `since` is over 14 days ago."},
-                        "housekeeping": {"type": "string", "description": "Optional short note for the end of the issue, such as a source that failed."},
+                        "housekeeping": {"type": "string", "description": "Optional short note for the end of the issue, only for what the reader needs to know, such as a source that failed."},
                         "since": {
                             "type": "string",
                             "description": (

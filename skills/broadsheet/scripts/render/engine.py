@@ -412,6 +412,58 @@ STANDALONE_BROWSER_TOKENS_SNIPPET = """  <script>
 STANDALONE_BROWSER_HEAD_SNIPPET = f"{STANDALONE_BROWSER_FONTS_SNIPPET}\n{STANDALONE_BROWSER_TOKENS_SNIPPET}"
 
 
+_LEADING_UPDATE_RE = re.compile(
+    r"^(\s*(?:<p[^>]*>\s*)?)(?:<strong>\s*Update:\s*</strong>\s*|(<strong>)?\s*Update:\s*)", re.I
+)
+
+
+def _static_story(story: dict[str, Any]) -> str:
+    esc = html.escape
+    lead = str(story.get("tldr_html") or "")
+    if story.get("arc") or story.get("arc_id"):
+        lead = _LEADING_UPDATE_RE.sub(r"\1\2", lead)
+    parts = [f'<h2 class="headline">{esc(str(story.get("headline") or ""))}</h2>']
+    if story.get("correction"):
+        parts.append(f'<p class="correction"><strong>Corrected:</strong> {esc(str(story["correction"]))}</p>')
+    parts.append(f'<div class="lead">{lead}</div>')
+    if story.get("why_html"):
+        parts.append(f'<div class="takeaway"><span class="why-label">Why it matters:</span> {story["why_html"]}</div>')
+    parts += [f'<div class="prose">{story[key]}</div>' for key in ("details_html", "deeper_html") if story.get(key)]
+    links = " ".join(
+        f'<a href="{esc(str(lk["url"]))}" target="_blank" rel="noopener noreferrer">'
+        f'{esc(str(lk.get("short_name") or lk.get("domain") or lk.get("label") or "Source"))}</a>'
+        for lk in story.get("links") or []
+        if isinstance(lk, dict) and lk.get("url")
+    )
+    if links:
+        parts.append(f'<p class="source-line">{links}</p>')
+    return f'<article class="story">{"".join(parts)}</article>'
+
+
+def _static_page(payload: dict[str, Any]) -> dict[str, str]:
+    """The whole issue as plain HTML, for readers and tools without JavaScript. The script replaces it.
+
+    `payload` must be sanitized already.
+    """
+    editions = sorted(payload.get("editions") or [], key=lambda ed: str(ed.get("date_iso") or ""), reverse=True)
+    latest = editions[0] if editions else {}
+    dates = [str(ed.get("date_short") or "") for ed in editions]
+    brief = "".join(f'<li>{it["text_html"]}</li>' for it in latest.get("in_brief") or [] if it.get("text_html"))
+    return {
+        "STATIC_NAME": html.escape(str(payload.get("publication") or "BROADSHEET")),
+        "STATIC_DATE": html.escape(dates[0] if len(dates) == 1 else f"{dates[-1]} \u2013 {dates[0]}" if dates else ""),
+        "STATIC_STORIES": "".join(_static_story(st) for ed in editions for st in ed.get("stories") or []),
+        "STATIC_BRIEF": (
+            f'<section class="in-brief-section"><span class="in-brief-label">In brief</span>'
+            f'<ul class="in-brief-list">{brief}</ul></section>' if brief else ""
+        ),
+        "STATIC_NOTES": (
+            f'<section class="issue-end"><div class="issue-notes">{latest["housekeeping_html"]}</div></section>'
+            if latest.get("housekeeping_html") else ""
+        ),
+    }
+
+
 def render_bundle(
     bundle: dict[str, Any],
     *,
@@ -486,15 +538,20 @@ def render_bundle(
         offline_style_tag = f'\n  <style data-broadsheet-offline-css="true">\n{offline_css}\n  </style>'
         out = _TAILWIND_CDN_SCRIPT_RE.sub(lambda _m: offline_style_tag, out)
 
-    out = out.replace("{{PAGE_TITLE}}", html.escape(page_title))
     theme_meta_path = tdir / "theme.json"
     theme_meta = json.loads(theme_meta_path.read_text(encoding="utf-8")) if theme_meta_path.exists() else {}
-    out = out.replace("{{THEME_VERSION}}", html.escape(str(theme_meta.get("version", ""))))
-    out = out.replace("{{STYLES}}", styles)
-    out = out.replace("{{MAGAZINE_DATA_JSON}}", safe_data_json)
-    out = out.replace("{{SPOT_SVGS_JSON}}", safe_spots_json)
-    out = out.replace("{{ISSUE_END_JS}}", issue_end_js)
-    out = out.replace("{{READER_JS}}", reader_js)
+    values = {
+        "PAGE_TITLE": html.escape(page_title),
+        "THEME_VERSION": html.escape(str(theme_meta.get("version", ""))),
+        "STYLES": styles,
+        "MAGAZINE_DATA_JSON": safe_data_json,
+        "SPOT_SVGS_JSON": safe_spots_json,
+        "ISSUE_END_JS": issue_end_js,
+        "READER_JS": reader_js,
+        **_static_page(payload),
+    }
+    # One pass, so a story that mentions a placeholder can't pull page code into its text.
+    out = re.sub(r"\{\{([A-Z_]+)\}\}", lambda m: values.get(m.group(1), m.group()), out)
     if target == "browser":
         snippet = STANDALONE_BROWSER_TOKENS_SNIPPET if offline else STANDALONE_BROWSER_HEAD_SNIPPET
         out = out.replace("</head>", f"{snippet}\n</head>", 1)

@@ -141,7 +141,7 @@ For every control, see the [security model](SECURITY.md).
 | `GEMINI_API_KEY` | Not set | Needed for editing, and for Google searches in **Go deeper**. Mount it from Secret Manager. |
 | `BROADSHEET_EDITOR_MODE` | `off` | `on` edits each issue, and keeps the draft of any story that fails the number and link checks. `shadow` only logs quality scores, in the background. Use `--no-cpu-throttling` with it. |
 | `BROADSHEET_EDITOR_MODEL` | `gemini-helium` | The Gemini model that edits issues. |
-| `BROADSHEET_EDITOR_TIMEOUT` | `10` | Seconds to wait for the edit before the server uses the draft. The wait doubles, up to 30 seconds, when the call includes articles. |
+| `BROADSHEET_EDITOR_TIMEOUT` | `10` | Seconds to wait for the edit before the server uses the draft. The wait triples, up to 30 seconds, when the call includes articles. |
 | `BROADSHEET_DEEPER_MODEL` | `gemini-2.5-flash` | The Gemini model for **Go deeper**. |
 
 ### Domain verification
