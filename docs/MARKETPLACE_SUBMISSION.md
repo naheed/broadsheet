@@ -128,8 +128,8 @@ Record a 60-second video, and upload it where reviewers can open it.
 | Time | Show |
 | --- | --- |
 | 0:00–0:15 | Sign in once with Google (identity only, zero Gmail scopes), then ask to catch up on overlapping newsletters via `broadsheet_catchup_window` + `broadsheet_build` |
-| 0:15–0:35 | The Editorial issue inside ChatGPT: the title, "Why it matters", "By the numbers", a Story Arc timeline badge, numbered sources, and clicking **Save** (`broadsheet_save_story`) |
-| 0:35–0:50 | Switching between Brief, Editorial, and In-Depth modes, then asking to recall a saved story in a new chat |
+| 0:15–0:35 | The Editorial issue inside ChatGPT: the title, "Why it matters", the sources, opening **Keep reading** for the key numbers, a Story Arc timeline, and clicking **Save** (`broadsheet_save_story`) |
+| 0:35–0:50 | Asking for the same issue in In-Depth mode, then asking to recall a saved story in a new chat |
 | 0:50–1:00 | The privacy policy, strictly read-only Gmail, and 1-click export/delete (`broadsheet_delete_my_data`) |
 
 ### Step 3: Build the ZIP file
@@ -169,7 +169,7 @@ The full prompts are in [`build_openai_zip.py`](../tools/build_openai_zip.py). E
 
 #### Cases that call Broadsheet
 
-1. **`broadsheet_build` — Digest to magazine:** *"Build a Broadsheet magazine in the editorial theme from this newsletter digest:"* followed by `SAMPLE_DIGEST` (two stories). Shows both stories with key figures, `Why It Matters`, and numbered source links.
+1. **`broadsheet_build` — Digest to magazine:** *"Build a Broadsheet magazine in the editorial theme from this newsletter digest:"* followed by `SAMPLE_DIGEST` (two stories). Shows both stories with `Why It Matters` and source links, and key numbers under **Keep reading**.
 2. **`broadsheet_render` — Two reading modes:** *"Render this Broadsheet Issue Bundle twice, first in in-depth mode and then in brief mode:"* followed by `SAMPLE_BUNDLE_JSON` (one story). Calls the tool twice. `in-depth` lists the NASA link (`Primary`) before the NPR link (`Reporting`). `brief` shows the reading time and a **Go deeper** button.
 3. **`broadsheet_build` — Public RSS/Atom feed:** *"Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the in-depth mode."* Shows recent Python blog posts with links to the originals. Headlines change as the blog publishes.
 4. **`broadsheet_render` — Offline mode:** *"Render this Broadsheet Issue Bundle for browser viewing with offline mode enabled:"* followed by `SAMPLE_BUNDLE_JSON`. Returns `offline: true` with empty `external_font_urls` and `external_resource_urls` lists.
@@ -190,7 +190,7 @@ Google Connected Apps covers the Gemini app (`@Broadsheet`) and AI Mode in Googl
 - `initialize` on `/mcp/v2` returns the v2 continuity instructions (`SERVER_V2_INSTRUCTIONS` in [`mcp_server.py`](../skills/broadsheet/scripts/mcp_server.py)).
 - The endpoint `https://broadsheet-mcp.cloud.run/mcp/v2` responds with RFC 9728 OAuth 2.1 + PKCE discovery (`/.well-known/oauth-protected-resource/mcp/v2` and `/.well-known/oauth-authorization-server/mcp/v2`). *(Legacy `/mcp/v1` remains online for compatibility only.)*
 - `/.well-known/google-connected-apps` returns the domain verification token as JSON, with status 200 and no redirect. To set the token, see [Verify your domain](DEPLOYMENT.md#google-connected-apps).
-- The [magazine viewer](../skills/broadsheet/assets/mcp_app/magazine.html) works when the host sends only text content. It uses buttons rather than a menu for reading modes, includes active **Save** and **Mark read** buttons when signed in on `/mcp/v2`, sizes itself to its content, and marks links to publishers with `↗`.
+- The [magazine viewer](../skills/broadsheet/assets/mcp_app/magazine.html) works when the host sends only text content. It includes active **Save** and **Mark read** buttons when signed in on `/mcp/v2`, sizes itself to its content, and marks links to publishers with `↗`.
 - The [icon](../assets/icon-512.png) is a 512×512 PNG with a transparent background.
 
 ### Test in Gemini Developer Mode

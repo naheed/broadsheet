@@ -26,7 +26,6 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = REPO_ROOT / "skills" / "broadsheet" / "scripts"
-WIDGET_HTML = REPO_ROOT / "skills" / "broadsheet" / "assets" / "mcp_app" / "magazine.html"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from core.cloud_memory import InMemoryFirestoreClient  # noqa: E402
@@ -35,7 +34,13 @@ from core.oauth import BroadsheetOAuthServer, compute_pkce_s256  # noqa: E402
 from core.schema import validate_bundle  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
 from ingest.rss_adapter import ingest_rss  # noqa: E402
+from mcp_server import BroadsheetMCPServer  # noqa: E402
 from render.engine import list_themes, render_bundle, scan_external_resource_urls  # noqa: E402
+
+
+def _widget_html() -> str:
+    """The page as the server sends it, with the shared stylesheet filled in."""
+    return BroadsheetMCPServer(remote_mode=True, stateless=True)._load_mcp_app_html()
 
 
 def _find_chromium_executable() -> str | None:
@@ -56,7 +61,7 @@ def _has_playwright() -> bool:
 
 class TestWidgetStaticOfflineAndRSSContract(unittest.TestCase):
     def test_widget_js_syntax_and_zero_external_network_urls(self) -> None:
-        html_text = WIDGET_HTML.read_text(encoding="utf-8")
+        html_text = _widget_html()
         self.assertIn("<!DOCTYPE html>", html_text)
         self.assertEqual(scan_external_resource_urls(html_text), [])
         self.assertNotIn("fonts.googleapis.com", html_text)
@@ -74,6 +79,12 @@ class TestWidgetStaticOfflineAndRSSContract(unittest.TestCase):
         finally:
             os.unlink(tmp_path)
 
+    def test_chat_reader_and_offline_reader_share_one_design(self) -> None:
+        styles = (REPO_ROOT / "skills/broadsheet/assets/themes/editorial/styles.css").read_text(encoding="utf-8")
+        page = _widget_html()
+        self.assertIn(styles, page)
+        self.assertNotIn("{{", page)
+
     def test_embedded_page_has_no_browser_storage_or_url_state(self) -> None:
         """Some chat apps refuse a page that mentions browser storage at all."""
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
@@ -82,7 +93,7 @@ class TestWidgetStaticOfflineAndRSSContract(unittest.TestCase):
         self.assertEqual(pages[0], pages[1])
         self.assertLess(len(pages[0].encode("utf-8")), 150_000)
         self.assertRegex(pages[0], r'<meta name="generator" content="Broadsheet [\d.]+" />')
-        for text in (pages[0], WIDGET_HTML.read_text(encoding="utf-8")):
+        for text in (pages[0], _widget_html()):
             for banned in ("localStorage", "sessionStorage", "history.", "window.open(", "navigator.clipboard", "location."):
                 self.assertNotIn(banned, text)
         self.assertIn("localStorage", render_bundle(bundle, target="browser", offline=True))
@@ -201,7 +212,10 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         if exe:
             launch_kwargs["executable_path"] = exe
         cls._browser = cls._pw.chromium.launch(**launch_kwargs)
-        cls._widget_uri = WIDGET_HTML.resolve().as_uri()
+        cls._tmp = tempfile.TemporaryDirectory()
+        widget = Path(cls._tmp.name) / "magazine.html"
+        widget.write_text(_widget_html(), encoding="utf-8")
+        cls._widget_uri = widget.as_uri()
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -209,6 +223,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             cls._browser.close()
         finally:
             cls._pw.stop()
+            cls._tmp.cleanup()
 
     def _open_widget(
         self,
@@ -245,9 +260,15 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         page.wait_for_timeout(80)
         return page, errors
 
-    def _pick_theme(self, page, theme_id: str) -> None:
-        page.locator("#themeMenuBtn").click()
-        page.locator(f'[data-theme-pick="{theme_id}"]').click()
+    def _set_mode(self, page, theme_id: str) -> None:
+        """Switch the reading mode the way ChatGPT does after the reader asks for another one."""
+        page.evaluate(
+            """(theme) => {
+                window.openai.toolOutput = { structuredContent: { theme } };
+                window.dispatchEvent(new Event("openai:set_globals"));
+            }""",
+            theme_id,
+        )
         page.wait_for_timeout(35)
 
     def _rich_bundle(self) -> dict[str, Any]:
@@ -349,36 +370,31 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         try:
             self.assertEqual(errors, [])
             self.assertEqual(page.evaluate("document.documentElement.getAttribute('data-theme')"), "brief")
-            self.assertEqual(page.locator("#themeCurrentLabel").inner_text().strip(), "Brief")
-
-            # Single-column architecture: ZERO right-hand .bs-rail anywhere, slim 2-control header
-            self.assertEqual(page.locator(".bs-rail").count(), 0)
-            self.assertEqual(page.locator(".bs-tab").count(), 0)
-            self.assertEqual(page.locator("#headerIssue").inner_text().strip(), "The Python Dispatch")
+            self.assertEqual(page.locator("h1").inner_text().strip().upper(), "THE PYTHON DISPATCH")
 
             # Story 1: single RSS source pill shows clean domain without repeating headline; no duplicate details
             s1 = page.locator("#story-1")
-            self.assertEqual(s1.locator(".bs-details-toggle").count(), 0)
-            self.assertEqual(s1.locator(".bs-source-pill").count(), 1)
-            self.assertIn("blog.python.org", s1.locator(".bs-source-pill").inner_text())
+            self.assertEqual(s1.locator("[data-toggle]").count(), 0)
+            self.assertEqual(s1.locator(".source-line a").count(), 1)
+            self.assertIn("blog.python.org", s1.locator(".source-line a").inner_text())
             self.assertEqual(s1.inner_text().count("Python 3.16.0 alpha 3 is now available"), 1)
 
             # Story 2: feed-only stub shows explicit honest fallback and single compact domain pill
             s2 = page.locator("#story-2")
-            self.assertIn("Feed-only entry", s2.locator(".bs-stub-note").inner_text())
+            self.assertIn("only the headline", s2.locator(".lead").inner_text())
             self.assertEqual(s2.inner_text().count("Stable ABI for Free-Threaded Builds"), 1)
-            self.assertIn("blog.python.org", s2.locator(".bs-source-pill").inner_text())
+            self.assertIn("blog.python.org", s2.locator(".source-line a").inner_text())
 
             # Story 3: collapsed by default for fast in-chat scanning; tapping Go deeper expands & collapses cleanly
             s3 = page.locator("#story-3")
-            toggle = s3.locator(".bs-details-toggle")
+            toggle = s3.locator("[data-toggle]")
             self.assertEqual(toggle.get_attribute("aria-expanded"), "false")
-            self.assertEqual(s3.locator(".bs-details").count(), 0)
+            self.assertEqual(s3.locator(".unpacked").count(), 0)
             toggle.click()
-            self.assertEqual(s3.locator(".bs-details-toggle").get_attribute("aria-expanded"), "true")
-            self.assertEqual(s3.locator(".bs-details").count(), 1)
-            s3.locator(".bs-details-toggle").click()
-            self.assertEqual(s3.locator(".bs-details").count(), 0)
+            self.assertEqual(s3.locator("[data-toggle]").get_attribute("aria-expanded"), "true")
+            self.assertEqual(s3.locator(".unpacked").count(), 1)
+            s3.locator("[data-toggle]").click()
+            self.assertEqual(s3.locator(".unpacked").count(), 0)
 
             # Live mode sync via openai:set_globals updates mode immediately
             page.evaluate(
@@ -402,20 +418,21 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             self.assertEqual(errors, [])
 
             s1 = page.locator("#story-1")
-            self.assertEqual(s1.locator(".bs-stat-card").count(), 3)
-            self.assertEqual(s1.locator(".bs-source-pill").count(), 2)
-            self.assertEqual(page.locator(".bs-rail").count(), 0)
+            # Numbers and the quote wait for Keep reading
+            self.assertEqual(s1.locator(".num-item, .pullquote").count(), 0)
+            self.assertEqual(s1.locator(".source-line a").count(), 2)
 
             # Hosted v1 viewer omits non-persistent Save and Saved filter controls (#46)
             self.assertEqual(page.locator("[data-save]").count(), 0)
-            self.assertEqual(page.locator(".bs-save-btn").count(), 0)
-            self.assertEqual(page.locator(".bs-filter-bar").count(), 0)
+            self.assertEqual(page.locator(".save-btn").count(), 0)
 
             # Expand Story 1 details and click inline citation superscript -> highlights source pill
-            s1.locator(".bs-details-toggle").click()
+            s1.locator("[data-toggle]").click()
+            self.assertEqual(s1.locator(".num-item").count(), 3)
+            self.assertEqual(s1.locator(".pullquote").count(), 1)
             self.assertGreater(s1.locator(".bs-cite").count(), 0)
             s1.locator(".bs-cite").first.click()
-            self.assertGreaterEqual(s1.locator(".bs-source-pill.is-highlighted").count(), 1)
+            self.assertGreaterEqual(s1.locator(".source-line a.is-highlighted").count(), 1)
         finally:
             page.close()
 
@@ -434,7 +451,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         try:
             self.assertEqual(errors, [])
             s1 = page.locator("#story-1")
-            save_btn = s1.locator(".bs-save-btn")
+            save_btn = s1.locator(".save-btn")
             self.assertEqual(save_btn.count(), 1)
             self.assertEqual(save_btn.get_attribute("aria-pressed"), "false")
 
@@ -453,9 +470,16 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             calls = page.evaluate("() => window.__savedCalls")
             self.assertEqual(calls[0]["name"], "broadsheet_save_dispatch")
             self.assertTrue(bool(calls[0]["args"]["story"]["headline"]))
-            self.assertEqual(s1.locator(".bs-save-btn.is-saved").count(), 1)
-            self.assertEqual(s1.locator(".bs-save-btn").get_attribute("aria-pressed"), "true")
-            self.assertIn("SAVED", s1.locator(".bs-save-btn").inner_text().upper())
+            self.assertEqual(s1.locator(".save-btn.saved").count(), 1)
+            self.assertEqual(s1.locator(".save-btn").get_attribute("aria-pressed"), "true")
+            self.assertIn("SAVED", s1.locator(".save-btn").inner_text().upper())
+
+            # A refused save must not look like it worked.
+            page.evaluate("() => { window.openai.callTool = () => Promise.resolve({ isError: true }); }")
+            s2 = page.locator("#story-2")
+            s2.locator(".save-btn").click()
+            s2.locator(".status-note").wait_for()
+            self.assertEqual(s2.locator(".save-btn").get_attribute("aria-pressed"), "false")
         finally:
             page.close()
 
@@ -485,20 +509,20 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             drafts = self._draft_stories()
             # The last story may be cut off, so it waits until the next one starts.
             self._notify(page, "tool-input-partial", {"arguments": {"stories": [{"headline": "Draft head"}]}})
-            self.assertEqual(page.locator(".bs-story").count(), 0)
+            self.assertEqual(page.locator("article.story").count(), 0)
             self._notify(page, "tool-input-partial", {"arguments": {"stories": [drafts[0], {"headline": "Dra"}]}})
-            self.assertEqual(page.locator(".bs-story").count(), 1)
-            self.assertIn("Writing more stories", page.locator(".bs-draft-status").inner_text())
+            self.assertEqual(page.locator("article.story").count(), 1)
+            self.assertIn("Writing more stories", page.locator("#draftStatus").inner_text())
             self.assertEqual(page.locator("#story-1 strong").inner_text(), "bold")
             self.assertEqual(page.locator("#appRoot img").count(), 0)
 
             page.locator("#story-1 [data-toggle]").click()
             self._notify(page, "tool-input-partial", {"arguments": {"stories": [*drafts[:2], {"headline": "Dra"}]}})
-            self.assertEqual(page.locator(".bs-story").count(), 2)
+            self.assertEqual(page.locator("article.story").count(), 2)
             self.assertIn("Extra reporting 1", page.locator("#story-1").inner_text())
             self._notify(page, "tool-input", {"arguments": {"stories": drafts}})
-            self.assertEqual(page.locator(".bs-story").count(), 3)
-            self.assertIn("Finishing your issue", page.locator(".bs-draft-status").inner_text())
+            self.assertEqual(page.locator("article.story").count(), 3)
+            self.assertIn("Finishing your issue", page.locator("#draftStatus").inner_text())
             self.assertEqual(page.locator("[data-save], [data-read], [data-deeper-fetch]").count(), 0)
             self.assertNotIn("PRIVATE QUOTE", page.content())
 
@@ -510,14 +534,14 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                  "sources": [{"label": "A", "url": "https://example.com/story-1"}]},
             ])
             self._notify(page, "tool-result", {"structuredContent": {"account_linked": True, "bundle": final}})
-            self.assertEqual(page.locator(".bs-draft-status").count(), 0)
+            self.assertEqual(page.locator("#draftStatus").count(), 0)
             self.assertIn("Final reporting A", page.locator("#story-2").inner_text())
             self.assertNotIn("Final reporting B", page.locator("#story-1").inner_text())
             self.assertEqual(page.locator("[data-save]").count(), 2)
 
             # Late input must not replace the checked issue.
             self._notify(page, "tool-input", {"arguments": {"stories": drafts}})
-            self.assertEqual(page.locator(".bs-story").count(), 2)
+            self.assertEqual(page.locator("article.story").count(), 2)
             self.assertEqual(errors, [])
         finally:
             page.close()
@@ -552,12 +576,12 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         try:
             page.add_init_script(f"window.openai = {{ toolInput: {json.dumps({'stories': self._draft_stories()})} }};")
             page.goto(self._widget_uri, wait_until="load")
-            self.assertEqual(page.locator(".bs-story").count(), 3)
+            self.assertEqual(page.locator("article.story").count(), 3)
             page.evaluate(
                 """(out) => { window.openai.toolOutput = out; window.dispatchEvent(new Event("openai:set_globals")); }""",
                 {"theme": "editorial", "bundle": self._rich_bundle()},
             )
-            self.assertEqual(page.locator(".bs-draft-status").count(), 0)
+            self.assertEqual(page.locator("#draftStatus").count(), 0)
             self.assertNotIn("Draft headline", page.locator("#appRoot").inner_text())
         finally:
             page.close()
@@ -570,13 +594,13 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 try:
                     page.add_init_script(f"window.openai = {{ toolInput: {json.dumps({'stories': self._draft_stories()})} }};")
                     page.goto(self._widget_uri, wait_until="load")
-                    self.assertIn("Finishing", page.locator(".bs-draft-status").inner_text())
+                    self.assertIn("Finishing", page.locator("#draftStatus").inner_text())
                     page.evaluate(
                         '(out) => { window.openai.toolOutput = out; window.dispatchEvent(new Event("openai:set_globals")); }',
                         output,
                     )
-                    self.assertIn("wasn't finished", page.locator(".bs-draft-status").inner_text())
-                    self.assertEqual(page.locator(".bs-story").count(), 3)
+                    self.assertIn("wasn't finished", page.locator("#draftStatus").inner_text())
+                    self.assertEqual(page.locator("article.story").count(), 3)
                 finally:
                     page.close()
 
@@ -599,9 +623,9 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             s1 = page.locator("#story-1")
             s1.locator("[data-read]").click()
             self.assertIn("Marked read", s1.inner_text())
-            self.assertEqual(s1.locator(".bs-source-pill").count(), 0)
+            self.assertEqual(s1.locator(".source-line a").count(), 0)
             s1.locator("[data-read]").click()
-            self.assertGreater(s1.locator(".bs-source-pill").count(), 0)
+            self.assertGreater(s1.locator(".source-line a").count(), 0)
             calls = page.evaluate("() => window.__calls")
             self.assertEqual([c["name"] for c in calls], ["broadsheet_mark_read"] * 2)
             self.assertEqual([c["args"]["read"] for c in calls], [True, False])
@@ -610,7 +634,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             # A failed save must not look like it worked.
             page.evaluate("() => { window.__fail = true; }")
             s1.locator("[data-read]").click()
-            page.wait_for_selector("#story-1 .bs-deeper-error")
+            page.wait_for_selector("#story-1 .status-note")
             self.assertNotIn("Marked read", s1.inner_text())
             self.assertEqual(errors, [])
         finally:
@@ -620,42 +644,62 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         bundle = self._rich_bundle()
         modes = ["brief", "editorial", "in-depth"]
 
-        for width in (375, 700, 1100):
+        for width in (320, 375, 700, 1100):
             page, errors = self._open_widget(
-                {"structuredContent": {"theme": "editorial", "bundle": bundle}},
+                {"structuredContent": {"theme": "editorial", "account_linked": True, "bundle": bundle}},
                 width=width,
                 height=850,
                 bridge="openai",
             )
             try:
-                # Story 1 carries an Arc label from sample-digest.md (rendered uppercase via CSS)
-                self.assertIn("OPEN-WEIGHT INFERENCE ECONOMICS", page.locator("#story-1 .bs-arc-badge").inner_text().upper())
-
                 for mode in modes:
-                    self._pick_theme(page, mode)
+                    self._set_mode(page, mode)
                     self.assertEqual(page.evaluate("document.documentElement.getAttribute('data-theme')"), mode)
-
+                    # Every mode has the same layout. In-Depth starts with the stories open.
+                    opened = page.locator("article.story > .unpacked").count()
+                    self.assertEqual(opened, 3 if mode == "in-depth" else 0, mode)
+                    self.assertIn("Why it matters:", page.locator("#story-1").inner_text())
                     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                     self.assertLessEqual(overflow, 1, f"Horizontal overflow {overflow}px in mode={mode} width={width}")
 
-                    if mode == "brief":
-                        self.assertIn("The big picture:", page.locator("#story-1").inner_text())
-                        self.assertIn("Why it matters:", page.locator("#story-1").inner_text())
-                        self.assertEqual(page.locator(".bs-quote").count(), 0)
-                    elif mode == "in-depth":
-                        self.assertEqual(page.locator(".bs-index").count(), 1)
-                        self.assertEqual(page.locator(".bs-index-row").count(), 3)
-                        first_role = page.locator("#story-1 .bs-role-tag").first.inner_text().strip().lower()
-                        self.assertIn(first_role, ("primary", "paper"))
-                    elif mode == "editorial":
-                        self.assertGreaterEqual(page.locator("#story-1 .bs-quote").count(), 1)
+                self.assertEqual(page.locator("#expandAllBtn").inner_text(), "Collapse all")
+                page.locator("#expandAllBtn").click()
+                self.assertEqual(page.locator(".unpacked").count(), 0)
+                page.locator("#expandAllBtn").click()
+                self.assertEqual(page.locator("article.story > .unpacked").count(), 3)
 
-                before_mode = page.evaluate("document.documentElement.getAttribute('data-mode')")
-                page.locator("#modeBtn").click()
-                self.assertNotEqual(before_mode, page.evaluate("document.documentElement.getAttribute('data-mode')"))
+                # The reader's own choice of light or dark wins over the app's, until they pick Auto again.
+                shown = "document.body.getAttribute('data-theme')"
+                host = """(theme) => { window.openai.theme = theme; window.dispatchEvent(new Event("openai:set_globals")); }"""
+                page.evaluate(host, "dark")
+                self.assertEqual(page.evaluate(shown), "dark")
+                page.locator("#aaToggleBtn").click()
+                page.locator('[data-size-pick="lg"]').click()
+                self.assertEqual(page.evaluate("document.body.dataset.size"), "lg")
+                page.locator('[data-mode-pick="light"]').click()
+                page.evaluate(host, "dark")
+                self.assertEqual(page.evaluate(shown), "light")
+                page.locator('[data-mode-pick="auto"]').click()
+                self.assertEqual(page.evaluate(shown), "dark")
+                page.keyboard.press("Escape")
+                self.assertFalse(page.locator("#aaPopover").is_visible())
                 self.assertEqual(errors, [])
             finally:
                 page.close()
+
+    def test_chat_reader_keyboard_focus_follows_the_opened_story(self) -> None:
+        page, errors = self._open_widget({"structuredContent": {"bundle": self._rich_bundle()}})
+        try:
+            focused = "document.activeElement.closest('article.story')?.id + ':' + document.activeElement.className"
+            page.locator("#story-2 [data-toggle]").focus()
+            page.keyboard.press("Enter")
+            self.assertEqual(page.evaluate(focused), "story-2:unpacked")
+            page.locator("#story-2 [data-toggle]").focus()
+            page.keyboard.press("Enter")
+            self.assertEqual(page.evaluate(focused), "story-2:unpack-btn")
+            self.assertEqual(errors, [])
+        finally:
+            page.close()
 
     def test_v2_hostile_xss_unbroken_urls_unicode_and_empty_inputs(self) -> None:
         long_token = "https://very-long-sub.example.org/" + ("segment/" * 18) + "a" * 60
@@ -707,7 +751,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 self.assertIsNone(page.evaluate("window.__xss ?? null"))
                 self.assertEqual(page.locator("#appRoot script, #appRoot iframe, #appRoot img, #appRoot style").count(), 0)
                 self.assertEqual(page.locator('#appRoot a[href^="javascript:"]').count(), 0)
-                self.assertEqual(page.locator(".bs-source-pill").count(), 1)
+                self.assertEqual(page.locator(".source-line a").count(), 1)
                 overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                 self.assertLessEqual(overflow, 1, f"Overflow {overflow}px on hostile input at width={width}")
             finally:
@@ -722,7 +766,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         page, errors = self._open_widget({"structuredContent": {"bundle": empty_bundle}}, bridge="openai")
         try:
             self.assertEqual(errors, [])
-            self.assertIn("No stories in this issue", page.locator(".bs-empty").inner_text())
+            self.assertIn("No stories in this issue", page.locator(".empty-state").inner_text())
         finally:
             page.close()
 
@@ -790,7 +834,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 finally:
                     page.close()
 
-        # 2) Hosted MCP viewer (.bs-masthead-meta)
+        # 2) Hosted MCP viewer (.dateline)
         for bnd, expect_shown in ((custom_bundle, True), (default_bundle, False)):
             page, errors = self._open_widget(
                 {"structuredContent": {"theme": "editorial", "bundle": bnd}},
@@ -799,8 +843,8 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             )
             try:
                 self.assertEqual(errors, [])
-                meta = page.locator(".bs-masthead-meta").inner_text().upper()
-                body = page.locator(".bs-story").first.inner_text().upper()
+                meta = page.locator(".dateline").inner_text().upper()
+                body = page.locator("article.story").first.inner_text().upper()
                 if expect_shown:
                     self.assertIn("PRODUCT LEADER LENS", meta)
                     self.assertNotIn("PRODUCT LEADER LENS", body)
@@ -1213,13 +1257,13 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         )
         try:
             self.assertEqual(errors, [])
-            self.assertEqual(page.locator(".bs-story").count(), 2)
+            self.assertEqual(page.locator("article.story").count(), 2)
             self.assertEqual(
-                [el.inner_text().strip().upper() for el in page.locator(".bs-section-rule").all()],
+                [el.inner_text().strip().upper() for el in page.locator(".section-rule").all()],
                 ["DEVELOPING THIS WEEK", "ALSO THIS WEEK"],
             )
-            page.locator(".bs-arc-trigger").first.click()
-            self.assertEqual(page.locator(".bs-arc-panel .bs-timeline-row").count(), 3)
+            page.locator("[data-arc-toggle]").first.click()
+            self.assertEqual(page.locator(".arc-panel .timeline-row").count(), 3)
         finally:
             page.close()
 
@@ -1240,17 +1284,15 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         )
         try:
             self.assertEqual(errors, [])
-            self.assertNotIn("·", page.locator(".bs-masthead-meta").inner_text())
-            self.assertNotIn("·", page.locator("#story-1 .bs-story-top").inner_text())
-            self.assertEqual(page.locator(".bs-index-num").first.inner_text().strip(), "1")
-            self.assertEqual(page.locator(".bs-index-chev").count(), 3)
+            self.assertNotIn("·", page.locator(".dateline").inner_text())
+            self.assertNotIn("·", page.locator("#story-1 .story-meta").inner_text())
             self.assertEqual(
-                page.locator("#story-1 .bs-why").evaluate("el => getComputedStyle(el).borderLeftWidth"),
+                page.locator("#story-1 .takeaway").evaluate("el => getComputedStyle(el).borderLeftWidth"),
                 "0px",
             )
-            self.assertEqual(page.locator(".bs-in-brief-list li").count(), 5)
+            self.assertEqual(page.locator(".in-brief-list li").count(), 5)
             page.locator("[data-show-more-brief]").click()
-            self.assertEqual(page.locator(".bs-in-brief-list li").count(), 7)
+            self.assertEqual(page.locator(".in-brief-list li").count(), 7)
         finally:
             page.close()
 
@@ -1353,7 +1395,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         try:
             self.assertEqual(errors, [])
             s1 = page.locator("#story-1")
-            s1.locator(".bs-details-toggle").click()
+            s1.locator("[data-toggle]").click()
             deeper_btn = s1.locator("[data-deeper-fetch]")
             self.assertEqual(deeper_btn.count(), 1)
             self.assertEqual(page.locator("textarea.prompt-box").count(), 0)
@@ -1383,10 +1425,10 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             self.assertEqual(calls[0]["name"], "broadsheet_go_deeper")
             self.assertTrue(bool(calls[0]["args"]["headline"]))
             # The server is told what Keep reading already showed, so it doesn't repeat it.
-            details = s1.locator(".bs-details > p").first.inner_text()
+            details = s1.locator(".unpacked .prose p").first.inner_text()
             self.assertIn(details[:40], calls[0]["args"]["summary"])
-            self.assertIn("3.2x throughput gain", s1.locator(".bs-deeper-wrap").inner_text())
-            self.assertIn("Benchmark Paper", s1.locator(".bs-deeper-wrap").inner_text())
+            self.assertIn("3.2x throughput gain", s1.locator(".unpacked .unpacked").inner_text())
+            self.assertIn("Benchmark Paper", s1.locator(".unpacked .unpacked").inner_text())
         finally:
             page.close()
 
