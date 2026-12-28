@@ -7,13 +7,13 @@ Claude has two listings: a connector (the hosted server) and a plugin (the skill
 | Field | Enter |
 | --- | --- |
 | Server URL | `https://broadsheet-mcp.cloud.run/mcp/v2` |
-| Sign-in | Required, with OAuth |
+| Authentication requirement | **Always required**, using OAuth with dynamic client registration |
 | Reads or writes data | Both. It writes only to the reader's own Broadsheet account. |
 | Whose API it uses | Our own |
 | Personal health data | No |
 | Sponsored content | No |
 
-To edit the listing, open it, save your changes, and submit them for review. If the portal doesn't let you change the server URL, email `mcp-review@anthropic.com`.
+To edit the listing, open it, save your changes, and submit them for review.
 
 ## Plugin
 

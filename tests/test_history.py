@@ -164,6 +164,33 @@ class CloudHistoryTests(unittest.TestCase):
         self.store.update_profile(UID, {"story_history": True})
         self.assertEqual(self.commit(0, story("Kept again"))["stories_recorded"], 1)
 
+    def test_gmail_choice_is_remembered(self) -> None:
+        def choice() -> bool | None:
+            return self.store.get_catchup_state(UID)["use_gmail"]
+
+        self.assertIsNone(choice())
+        self.store.commit_issue(UID, None, sources_checked=["feeds"])
+        self.assertIsNone(choice())
+        with self.assertRaises(ValueError):
+            self.store.update_profile(UID, {"use_gmail": "no"})
+        self.store.update_profile(UID, {"use_gmail": False})
+        # Neither a later visit nor a reset may turn a "no" into a question or a "yes".
+        self.store.commit_issue(UID, None, sources_checked=["gmail", "feeds"])
+        self.store.reset_reading_history(UID)
+        self.store.update_profile(UID, {}, reset=True)
+        self.assertIs(choice(), False)
+        self.assertIs(self.store.get_profile(UID)[0]["use_gmail"], False)
+
+    def test_past_gmail_checks_are_not_an_answer(self) -> None:
+        # The first profile is from before sources were tracked, so saving it fills in a time for Gmail.
+        for doc in ({"last_seen_at": ago(1)}, {"last_seen_at": ago(1), "source_checks": {"gmail": ago(1)}}):
+            self.db.set_doc(f"users/{UID}", doc)
+            self.store.commit_issue(UID, None, sources_checked=["feeds"])
+            self.store.update_profile(UID, {"theme": "brief"})
+            state = self.store.get_catchup_state(UID)
+            self.assertTrue(state["source_windows"]["gmail"]["last_checked_at"])
+            self.assertIsNone(state["use_gmail"])
+
     def test_delete_my_data_removes_every_record(self) -> None:
         self.commit(100, story("Old"))
         self.commit(1, story("New"))

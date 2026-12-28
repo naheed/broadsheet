@@ -1,6 +1,6 @@
 {
   "id": "editorial",
   "displayName": "Editorial (Layered Reader)",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Calm single-column layered reader that opens cleanly to headline, summary, and Why it matters, unpacking into Keep reading and Go deeper (or a live-search prompt) without shifting what you already read."
 }

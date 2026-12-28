@@ -293,12 +293,12 @@ INITIAL_DEPTH_BY_MODE = {
 
 _ALIAS_METADATA = {
     "brief": {
-        "displayName": "Brief (Starts Compact)",
-        "description": "Starts stories at headline, summary, and Why it matters on the unified layered reader.",
+        "displayName": "Brief (Stories Closed)",
+        "description": "The same page as Editorial. The stories start closed.",
     },
     "in-depth": {
-        "displayName": "In-Depth (Starts Expanded)",
-        "description": "Starts stories open to Keep reading with Go deeper ready on the unified layered reader.",
+        "displayName": "In-Depth (Stories Open)",
+        "description": "The same page as Editorial. The stories start open.",
     },
 }
 
@@ -417,7 +417,43 @@ _LEADING_UPDATE_RE = re.compile(
 )
 
 
-def _static_story(story: dict[str, Any]) -> str:
+def _static_whats_new(story: dict[str, Any], arcs: dict[str, Any], issued: str) -> str:
+    """The same rule as renderWhatsNew in issue_end.js: only for a story with an earlier update."""
+    text = re.sub(r"^\s*Update:\s*", "", str(story.get("delta") or ""), flags=re.I).strip()
+    past = [
+        m for m in (arcs.get(str(story.get("arc_id") or "")) or {}).get("milestones") or []
+        if str(m.get("event_date") or "") < issued
+    ]
+    shown = _words(f"{story.get('headline') or ''} {story.get('tldr_html') or ''}")
+    words = _words(text)
+    if not text or not past or sum(w in shown for w in words) >= len(words) * 0.8:
+        return ""
+    since = f" since {past[-1]['date']}" if past[-1].get("date") else ""
+    return f'<p class="whats-new"><strong>{html.escape(f"New{since}:")}</strong> {html.escape(text)}</p>'
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", re.sub(r"<[^>]*>", " ", text).lower())
+
+
+def _static_coverage(edition: dict[str, Any]) -> str:
+    """How many articles the issue was made from, as coverageText in issue_end.js says it."""
+    cov = edition.get("coverage") or {}
+    articles, unchecked, failed = (cov.get(key) or 0 for key in ("articles", "unchecked", "failed"))
+    if not articles or (articles <= len(edition.get("stories") or []) and not failed and not unchecked):
+        return ""
+
+    def plural(count: int, word: str) -> str:
+        return f"{count:,} {word}{'' if count == 1 else 's'}"
+
+    made = f"{plural(articles, 'article')} in {plural(cov.get('feeds') or 0, 'feed')}"
+    text = f"Made from {articles - unchecked:,} of {made}. Ask in chat for the rest." if unchecked else f"Made from {made}."
+    if failed:
+        text += f" {plural(failed, 'feed')} didn\u2019t open."
+    return f"<p>{text}</p>"
+
+
+def _static_story(story: dict[str, Any], arcs: dict[str, Any], issued: str) -> str:
     esc = html.escape
     lead = str(story.get("tldr_html") or "")
     if story.get("arc") or story.get("arc_id"):
@@ -425,9 +461,13 @@ def _static_story(story: dict[str, Any]) -> str:
     parts = [f'<h2 class="headline">{esc(str(story.get("headline") or ""))}</h2>']
     if story.get("correction"):
         parts.append(f'<p class="correction"><strong>Corrected:</strong> {esc(str(story["correction"]))}</p>')
+    parts.append(_static_whats_new(story, arcs, issued))
     parts.append(f'<div class="lead">{lead}</div>')
     if story.get("why_html"):
         parts.append(f'<div class="takeaway"><span class="why-label">Why it matters:</span> {story["why_html"]}</div>')
+    if story.get("differences"):
+        items = "".join(f'<li><strong>{esc(d["source"])}:</strong> {esc(d["claim"])}</li>' for d in story["differences"])
+        parts.append(f'<div class="differences"><p><strong>Where sources differ</strong></p><ul>{items}</ul></div>')
     parts += [f'<div class="prose">{story[key]}</div>' for key in ("details_html", "deeper_html") if story.get(key)]
     links = " ".join(
         f'<a href="{esc(str(lk["url"]))}" target="_blank" rel="noopener noreferrer">'
@@ -447,19 +487,22 @@ def _static_page(payload: dict[str, Any]) -> dict[str, str]:
     """
     editions = sorted(payload.get("editions") or [], key=lambda ed: str(ed.get("date_iso") or ""), reverse=True)
     latest = editions[0] if editions else {}
+    coverage = _static_coverage(latest) if len(editions) == 1 else ""
+    notes = f'<div class="issue-notes">{latest["housekeeping_html"]}</div>' if latest.get("housekeeping_html") else ""
     dates = [str(ed.get("date_short") or "") for ed in editions]
     brief = "".join(f'<li>{it["text_html"]}</li>' for it in latest.get("in_brief") or [] if it.get("text_html"))
     return {
         "STATIC_NAME": html.escape(str(payload.get("publication") or "BROADSHEET")),
         "STATIC_DATE": html.escape(dates[0] if len(dates) == 1 else f"{dates[-1]} \u2013 {dates[0]}" if dates else ""),
-        "STATIC_STORIES": "".join(_static_story(st) for ed in editions for st in ed.get("stories") or []),
+        "STATIC_STORIES": "".join(
+            _static_story(st, payload.get("arcs") or {}, str(ed.get("date_iso") or "")[:10]) for ed in editions for st in ed.get("stories") or []
+        ),
         "STATIC_BRIEF": (
             f'<section class="in-brief-section"><span class="in-brief-label">In brief</span>'
             f'<ul class="in-brief-list">{brief}</ul></section>' if brief else ""
         ),
         "STATIC_NOTES": (
-            f'<section class="issue-end"><div class="issue-notes">{latest["housekeeping_html"]}</div></section>'
-            if latest.get("housekeeping_html") else ""
+            f'<section class="issue-end">{coverage}{notes}</section>' if coverage or notes else ""
         ),
     }
 

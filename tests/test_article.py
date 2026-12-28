@@ -271,7 +271,7 @@ class IssueTests(unittest.TestCase):
         payload = editor._bundle_to_editor_payload(bundle, reader_lens="", hot_roster=None, articles=read)
         (sent,) = payload["draft_stories"][0]["articles"]
         self.assertEqual(len(sent["text"].split()), editor.MAX_EDITOR_TOTAL_WORDS // 30)
-        self.assertFalse(sent["complete"])
+        self.assertEqual((sent["paid"], sent["cut"]), (False, True))
 
     def test_editor_cannot_use_the_article_when_it_was_not_read(self) -> None:
         status, sent = self.edit({"more_details": "The operator added 4,200 megawatts."}, articles={})

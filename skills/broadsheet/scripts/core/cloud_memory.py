@@ -57,7 +57,7 @@ from .schema import normalize_access, slugify_arc_id
 from .urls import article_hash, is_unstorable_url, publisher_from_url, unwrap_url
 
 SEEN_TTL_DAYS = 180
-MAX_RSS_FEEDS = 30
+MAX_RSS_FEEDS = 100
 MAX_PRIORITY_SOURCES = 30
 MAX_WRITE_ATTEMPTS = 8
 MAX_READ_MARKS_PER_CALL = 40
@@ -173,6 +173,16 @@ def _source_checks(doc: dict[str, Any] | None) -> dict[str, str]:
     # Profiles saved before sources were tracked have one time for everything.
     last = str(doc.get("last_seen_at") or "")
     return {k: last for k in TRACKED_SOURCES} if last else {}
+
+
+def _gmail_choice(doc: dict[str, Any] | None) -> bool | None:
+    """Return the reader's answer on whether a catch-up may search their connected Gmail, or None if they haven't said.
+
+    Past Gmail checks don't count as an answer, because profiles from before sources were tracked have one time for
+    every source.
+    """
+    choice = (doc or {}).get("use_gmail")
+    return choice if isinstance(choice, bool) else None
 
 
 def _feed_key(url: str) -> str:
@@ -668,6 +678,7 @@ class FirestoreMemoryStore:
             "reader_lens",
             "theme",
             "gmail_query",
+            "use_gmail",
             "priority_sources",
             "rss_feeds",
             "gemini_share_url",
@@ -722,7 +733,9 @@ class FirestoreMemoryStore:
 
     def get_profile(self, uid: str) -> tuple[dict[str, Any], bool]:
         u = validate_uid(uid)
-        return self._profile_from_doc(self.db.get_doc(f"users/{u}"))
+        stored = self.db.get_doc(f"users/{u}")
+        profile, configured = self._profile_from_doc(stored)
+        return {**profile, "use_gmail": _gmail_choice(stored)}, configured
 
     @staticmethod
     def _profile_from_doc(doc: dict[str, Any] | None) -> tuple[dict[str, Any], bool]:
@@ -786,6 +799,7 @@ class FirestoreMemoryStore:
         base = dict(DEFAULT_PROFILE) if (reset or not existed) else dict(existing)
         # Resetting other preferences must not quietly turn story history back on.
         base["story_history"] = existing.get("story_history") is not False
+        base["use_gmail"] = _gmail_choice(stored)
         now = _utc_iso(timestamp_iso)
 
         self._apply_list_changes(base, updates)
@@ -800,7 +814,9 @@ class FirestoreMemoryStore:
                 if not isinstance(val, list):
                     raise ValueError("'rss_feeds' must be a list of URLs.")
                 cleaned_feeds = [unwrap_url(str(x)) for x in val if is_safe_http_url(unwrap_url(str(x)))]
-                base[key] = cleaned_feeds[:MAX_RSS_FEEDS]
+                if len(cleaned_feeds) > MAX_RSS_FEEDS:
+                    raise ValueError(f"'rss_feeds' can hold at most {MAX_RSS_FEEDS} entries.")
+                base[key] = cleaned_feeds
             elif key == "theme":
                 t = str(val).strip().lower()
                 if t not in ("brief", "editorial", "in-depth"):
@@ -808,9 +824,9 @@ class FirestoreMemoryStore:
                 base[key] = t
             elif key == "issue_count":
                 base[key] = max(1, min(20, int(val)))
-            elif key == "story_history":
+            elif key in ("story_history", "use_gmail"):
                 if not isinstance(val, bool):
-                    raise ValueError("'story_history' must be true or false.")
+                    raise ValueError(f"'{key}' must be true or false.")
                 base[key] = val
             else:
                 text = _strip_html(str(val))[:240]
@@ -830,6 +846,7 @@ class FirestoreMemoryStore:
             "gemini_share_url": str(base.get("gemini_share_url") or "")[:300],
             "issue_count": int(base.get("issue_count") or 5),
             "story_history": base["story_history"],
+            "use_gmail": base["use_gmail"],
             "last_seen_at": "" if reset else str(base.get("last_seen_at") or ""),
             "source_checks": {} if reset else _source_checks(stored),
             "created_at": str(existing_doc.get("created_at") or now),
@@ -871,6 +888,7 @@ class FirestoreMemoryStore:
             "gemini_share_url": str(prof.get("gemini_share_url") or "")[:300],
             "issue_count": int(prof.get("issue_count") or 5),
             "story_history": prof.get("story_history") is not False,
+            "use_gmail": _gmail_choice(stored),
             "last_seen_at": _ts_max(last_seen, now) if visited else last_seen,
             "source_checks": merged,
             "created_at": str(existing_doc.get("created_at") or now),
@@ -940,6 +958,7 @@ class FirestoreMemoryStore:
             # Old and new apps both read this one, so it must follow Gmail's own place.
             "gmail_query": source_windows["gmail"]["gmail_query"],
             "source_windows": source_windows,
+            "use_gmail": _gmail_choice(stored),
             "profile_configured": configured,
             "publication": profile.get("publication") or DEFAULT_PROFILE["publication"],
             "reader_lens": profile.get("reader_lens") or DEFAULT_PROFILE["reader_lens"],
@@ -1851,6 +1870,30 @@ class FirestoreMemoryStore:
             # False when older articles were left out. A narrower date range reaches them.
             "searched_all_articles": searched_all,
         }
+
+    def search(self, uid: str, query: str = "", *, kind: str = "all", **filters: Any) -> dict[str, Any]:
+        """Search like `recall`, and add a `message` when nothing matches, with past stories to offer instead."""
+
+        def any_found(result: dict[str, Any]) -> bool:
+            return bool(result["saved_dispatches"] or result["story_arcs"] or result["delivered_stories"])
+
+        found = self.recall(uid, query, kind=kind, **filters)
+        if any_found(found):
+            return found
+        what = {"saved": "saved story", "arcs": "Story Arc"}.get(str(kind or "all").lower())
+        past = self.recall(uid, query, kind="delivered", **filters)["delivered_stories"] if what else []
+        if past:
+            message = (
+                f"No {what} matches. Say so, then offer `delivered_stories`: "
+                "they match, and they come from past issues that the reader didn't save."
+            )
+        elif not any_found(self.recall(uid, kind="all", limit=1)):
+            message = "This reader has no saved stories or past issues yet. Say so, and offer to build an issue."
+        else:
+            message = "Nothing in the reader's saved stories or past issues matches. Say so, and don't answer from anything else."
+        if not found["searched_all_articles"]:
+            message += " Older articles weren't searched, so say that too, and offer to search a narrower date range."
+        return {**found, "delivered_stories": past, "message": message}
 
     def export_snapshot(self, uid: str) -> dict[str, Any]:
         """Export user's cloud memory in portable v2.0 JSON format compatible with `cli.py memory-import`."""

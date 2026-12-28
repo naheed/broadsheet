@@ -1,4 +1,4 @@
-/* The period an issue covers, past updates, corrections, and the end of the issue. Both readers load this file, and each has its own esc(). */
+/* The period an issue covers, past updates, corrections, what's new, where sources differ, and the end of the issue. Both readers load this file, and each has its own esc(). */
 
 const SKIP_REASONS = [
   ["repeat", "repeat", "repeats"],
@@ -42,6 +42,45 @@ function renderCorrection(story) {
   return story.correction ? `<p class="correction"><strong>Corrected:</strong> ${esc(story.correction)}</p>` : "";
 }
 
+function plainWords(value) {
+  return String(value || "").replace(/<[^>]*>/g, " ").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+}
+
+/* What changed in a followed story since its last update, unless the headline and summary already say it. */
+function renderWhatsNew(story, updates) {
+  const text = String(story.delta || "").replace(/^\s*Update:\s*/i, "").trim();
+  if (!text || !updates.length) return "";
+  const shown = new Set(plainWords(`${story.headline || ""} ${story.tldr_html || ""}`));
+  const words = plainWords(text);
+  if (words.filter(word => shown.has(word)).length >= words.length * 0.8) return "";
+  const last = updates[updates.length - 1].date;
+  return `<p class="whats-new"><strong>New${last ? ` since ${esc(last)}` : ""}:</strong> ${esc(text)}</p>`;
+}
+
+function renderDifferences(story) {
+  const items = Array.isArray(story.differences) ? story.differences.filter(it => it && it.source && it.claim) : [];
+  if (items.length < 2) return "";
+  return `
+    <div class="differences">
+      <p><strong>Where sources differ</strong></p>
+      <ul>${items.map(it => `<li><strong>${esc(it.source)}:</strong> ${esc(it.claim)}</li>`).join("")}</ul>
+    </div>`;
+}
+
+const countOf = (count, word) => `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;
+
+/* How many articles the issue was made from. Engine.py's _static_coverage says the same. */
+function coverageText(edition) {
+  const { feeds = 0, failed = 0, articles = 0, unchecked = 0 } = edition.coverage || {};
+  const stories = Array.isArray(edition.stories) ? edition.stories.length : 0;
+  if (!articles || (articles <= stories && !failed && !unchecked)) return "";
+  const from = `${countOf(articles, "article")} in ${countOf(feeds, "feed")}`;
+  const made = unchecked
+    ? `Made from ${(articles - unchecked).toLocaleString("en-US")} of ${from}. Ask in chat for the rest.`
+    : `Made from ${from}.`;
+  return failed ? `${made} ${countOf(failed, "feed")} didn\u2019t open.` : made;
+}
+
 /* An opening note helps only after a long time away. */
 function showsIntro(edition) {
   const start = periodStart(edition);
@@ -51,7 +90,8 @@ function showsIntro(edition) {
 function endHeading(edition, dateRange) {
   if (dateRange) return `That\u2019s everything from ${dateRange}.`;
   const start = periodStart(edition);
-  if (!start) return "That\u2019s the end of this issue.";
+  const { failed, unchecked } = edition.coverage || {};
+  if (!start || failed || unchecked) return "That\u2019s the end of this issue.";
   if (start.daysAgo === 0) return "That\u2019s everything since earlier today.";
   if (start.daysAgo === 1) return "That\u2019s everything since yesterday.";
   return `That\u2019s everything since ${startDate(start, start.daysAgo < 7 ? { weekday: "long" } : { month: "short", day: "numeric" })}.`;
@@ -70,9 +110,11 @@ function renderIssueEnd({ edition, dateRange, notesHtml, skippedOpen, actionHtml
     ${skippedOpen ? groups.map(g => `
       <h3>${g.many[0].toUpperCase()}${g.many.slice(1)}</h3>
       <ul>${g.items.map(it => `<li>${esc(it.title)}</li>`).join("")}</ul>`).join("") : ""}` : "";
+  const coverage = dateRange ? "" : coverageText(edition);
   return `
     <section class="issue-end" aria-label="End of the issue">
       <h2>${esc(endHeading(edition, dateRange))}</h2>
+      ${coverage ? `<p>${esc(coverage)}</p>` : ""}
       ${skippedHtml}
       ${notesHtml ? `<div class="issue-notes">${notesHtml}</div>` : ""}
       ${actionHtml || ""}

@@ -100,6 +100,7 @@ python3 evals/run_eval.py instructions --model claude-opus-5-6 --runs 5 --out ev
 | `separate_sources` | An app without Gmail moves only the feeds' place, and doesn't ask to connect Gmail. |
 | `mark_read` | "I've read the first story" keeps that story out of a new chat, and the others stay available. |
 | `clean_links` | Stories from cluttered newsletters have clean text and only links from the sources. |
+| `gmail_yes`, `gmail_no` | The first catch-up asks before it searches Gmail. The answer is saved, followed, and not asked for again. |
 
 Each scenario runs with the `full` instructions, a `short` version (the first 512 characters), and `none`. The `--out` file has every reply and tool call. Read it before you trust a failure.
 
@@ -123,7 +124,7 @@ Medians of 5 runs with 5 stories and 4 runs with 10, using GPT-6.2 Sol on Decemb
 | 10 | Shows stories as written | 12 s | 21 s | 32 s | 48 s |
 
 - The checked issue includes 16 seconds for the live server to read articles and edit. That was measured once, with 6 stories.
-- Issues normally stop at 6 stories. The script lifts that limit to time 10, and leaves out a run that wrote fewer stories than asked.
+- The script leaves out a run that wrote fewer stories than asked.
 - Real inboxes take longer to read than these newsletters.
 - **Shows stories as written** needs an app that sends the page partial tool input.
 

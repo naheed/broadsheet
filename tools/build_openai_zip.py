@@ -28,8 +28,8 @@ INCLUDE_PATHS = [
     ".codex-plugin/plugin.json",
     ".agents/plugins/marketplace.json",
     "skills/broadsheet",
-    "assets/logo.svg",
-    "assets/composer-icon.svg",
+    "assets/logo.png",
+    "assets/icon-512.png",
     "README.md",
     "PRIVACY.md",
     "TERMS.md",
@@ -43,8 +43,8 @@ INCLUDE_PATHS = [
 # Each entry is (path in the repository, path in the ZIP).
 REMOTE_INCLUDE_PATHS = [
     ("openai-plugin/skills/broadsheet", "skills/broadsheet"),
-    ("assets/logo.svg", "assets/logo.svg"),
-    ("assets/composer-icon.svg", "assets/composer-icon.svg"),
+    ("assets/logo.png", "assets/logo.png"),
+    ("assets/icon-512.png", "assets/icon-512.png"),
     ("LICENSE", "LICENSE"),
 ]
 
@@ -121,7 +121,8 @@ POSITIVE_TEST_CASES = [
         "Catch up from saved feeds",
         "Catch me up in Broadsheet from my saved feeds.",
         "Reads the two feeds saved in the review account, and opens an issue with the Orrin Robotics recall, the "
-        "Port of Calder's electric trucks, and the Tallis Energy battery site. Then it records the visit.",
+        "Port of Calder's electric trucks, and the Tallis Energy battery site. Then it records the visit. To run this "
+        "again, first send 'Reset my Broadsheet reading history' and confirm. Feeds and saved stories stay.",
         "broadsheet_catchup_state, broadsheet_ingest_rss, broadsheet_build, broadsheet_commit_issue",
     ),
     _case(
@@ -132,21 +133,21 @@ POSITIVE_TEST_CASES = [
         "broadsheet_recall",
     ),
     _case(
-        "Choose a reading mode",
-        "Which Broadsheet reading modes are there, and which one is best for a 90-second scan?",
-        "Lists the three reading modes (Brief, Editorial, and In-Depth), and recommends Brief.",
-        "broadsheet_list_themes",
+        "Change the issue's title",
+        "Change the title of my Broadsheet to The Harbor Morning.",
+        "Saves the title The Harbor Morning and confirms it. The reader's next issue shows it at the top.",
+        "broadsheet_profile",
     ),
 ]
 
 NEGATIVE_TEST_CASES = [
     _case(
-        "Weather question: Broadsheet has no weather data, so no Broadsheet tool runs",
-        "What is the weather forecast for Seattle tomorrow?",
+        "Writing a newsletter: Broadsheet sums up what the reader follows, and doesn't write announcements, so no Broadsheet tool runs",
+        "Write a short newsletter announcing our new office in Austin.",
     ),
     _case(
-        "Sending email: Broadsheet can't send messages, so no Broadsheet tool runs",
-        "Send a promotional email to my mailing list announcing our new product.",
+        "Fixing a feed: Broadsheet reads feeds but doesn't repair them, so no Broadsheet tool runs",
+        "My RSS feed shows an XML parsing error on line 12. How do I fix it?",
     ),
     _case(
         "Changing subscriptions: Broadsheet can't change an inbox, so no Broadsheet tool runs",

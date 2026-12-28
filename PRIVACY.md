@@ -25,7 +25,7 @@ Broadsheet stores this in Google Firestore and Google Firebase.
 
 | What | Kept for |
 | --- | --- |
-| **Preferences:** title, subtitle, reader lens, reading mode, priority publications, feed addresses, and Gmail search text | Until you delete it |
+| **Preferences:** title, subtitle, reader lens, reading mode, priority publications, feed addresses, Gmail search text, and whether a catch-up may use your Gmail | Until you delete it |
 | **Visits:** the time of your last visit, and when Gmail, Outlook, and your feeds were last checked | Until you delete it |
 | **Emails already covered:** a one-way SHA-256 hash of each email's ID | 180 days |
 | **Links already covered:** each article's public address, website, headline, and date | 180 days |

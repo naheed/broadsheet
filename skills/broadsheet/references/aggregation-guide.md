@@ -17,13 +17,13 @@ Use this reference when turning raw emails, feeds, or web links into a structure
 
 ### Issue styles
 
-`catchup-window` returns an `issue_style` that fits how long the reader has been away. Every style is one short issue. Never show a backlog or a list of missed days.
+`catchup-window` returns an `issue_style` that fits how long the reader has been away. Every style is one issue. Never show a backlog or a list of missed days.
 
 | `issue_style` | When | What to write |
 | --- | --- | --- |
-| `first-issue` | First visit | The last 48 hours, with up to 6 stories. |
-| `catch-up` | Up to 14 days away | Up to 6 stories from the whole gap. |
-| `what-still-matters` | 15–60 days away | 5–6 stories that lasted, each written as where it stands now. Scan subject lines across the whole gap first, then open only the messages you need. Leave out launches and claims that nobody followed up. In the Editor's Note, say how long the gap was and roughly how many stories you left out. |
+| `first-issue` | First visit | Everything that matters from the last 48 hours. |
+| `catch-up` | Up to 14 days away | Everything that matters from the whole gap. |
+| `what-still-matters` | 15–60 days away | The stories that lasted, each written as where it stands now. Scan subject lines across the whole gap first, then open only the messages you need. Leave out launches and claims that nobody followed up. In the Editor's Note, say how long the gap was and roughly how many stories you left out. |
 | `where-things-stand` | More than 60 days away | One short update for each active Story Arc in `hot_roster`, checked against new sources, then the main stories from the last 7 days. Say in the Editor's Note that the issue doesn't cover the whole gap. Offer to trim the newsletter list. |
 
 A story the reader has read comes back only when something important changed. Start it with `Update:`, say what changed, and cite the new source.
@@ -40,7 +40,7 @@ A story the reader has read comes back only when something important changed. St
 
 ## 3. Merge Repeat Stories & Compare Writers
 
-- Merge repeat coverage of the same event from multiple newsletters into **up to 6 distinct stories**. On a quiet day, two new stories are better than five padded ones.
+- Merge repeat coverage of the same event from multiple newsletters into **distinct stories**, one for everything that matters to the reader, most important first. An issue has no target length. On a quiet day, two new stories are better than five padded ones.
 - **Single-Event Rule**: Keep one distinct event per numbered story. Never bundle two unrelated events into one story (even without words like "Meanwhile" or "Separately"). Move minor side items into `**In Brief**`.
 - **Headline Rule**: Write each headline as one claim, in 12 words or fewer.
 - Put the most important story first as **Story 1**.

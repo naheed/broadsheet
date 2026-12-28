@@ -965,6 +965,14 @@ class TestHostedToolContract(unittest.TestCase):
             self.assertIn("kept in the reader's account for 90 days", tools[name]["description"])
             self.assertTrue(tools[name]["annotations"]["openWorldHint"])
 
+    def test_gmail_question_says_passages_are_kept_only_when_they_are(self) -> None:
+        srv = self._server()
+        for keep in (False, True):
+            srv.keep_originals = keep
+            guide = srv.call_tool("broadsheet_catchup_state", {}, auth_uid=self.UID, auth_scopes=self.SCOPES)["structuredContent"]["gmail_choice"]
+            self.assertEqual("Broadsheet keeps the passages it uses for 90 days." in guide, keep)
+            self.assertIn("updates={'use_gmail': true or false}", guide)
+
 
 class TestOpenAIAndClaudePackaging(unittest.TestCase):
     def test_sample_feeds_have_a_page_for_every_story(self) -> None:
@@ -983,9 +991,10 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         self.assertTrue((REPO_ROOT / "PRIVACY.md").exists())
         self.assertTrue((REPO_ROOT / "TERMS.md").exists())
         self.assertTrue((REPO_ROOT / "docs" / "SECURITY.md").exists())
-        logo_svg = (REPO_ROOT / manifest["interface"]["logo"]).read_text(encoding="utf-8")
-        self.assertIn('width="256"', logo_svg)
-        self.assertIn('height="256"', logo_svg)
+        for field, size in (("logo", 1024), ("composerIcon", 512)):
+            header = (REPO_ROOT / manifest["interface"][field]).read_bytes()[:24]
+            self.assertTrue(header.startswith(b"\x89PNG"), field)
+            self.assertEqual((int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")), (size, size))
 
         with tempfile.TemporaryDirectory() as tmp:
             # 1) Local ZIP
@@ -993,7 +1002,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
             with zipfile.ZipFile(local_zip, "r") as zf:
                 names = set(zf.namelist())
                 self.assertIn(".codex-plugin/plugin.json", names)
-                self.assertIn("assets/composer-icon.svg", names)
+                self.assertIn("assets/icon-512.png", names)
                 self.assertIn("PRIVACY.md", names)
                 self.assertIn("TERMS.md", names)
                 self.assertIn("docs/SECURITY.md", names)
@@ -1083,8 +1092,8 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                         ".codex-plugin/plugin.json",
                         ".mcp.json",
                         "skills/broadsheet/SKILL.md",
-                        "assets/logo.svg",
-                        "assets/composer-icon.svg",
+                        "assets/logo.png",
+                        "assets/icon-512.png",
                         "LICENSE",
                     },
                 )
@@ -1400,13 +1409,13 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
             "html = res[0]['text']; "
             "assert len(tools) == 5, tools; "
             "assert 'data-deeper-toggle' in html and 'in-brief-list' in html; "
-            "assert '2.0.0' in html; "
+            "assert '2.1.0' in html; "
             "print(json.dumps({'ok': True, 'version': mcp_server.SERVER_VERSION, 'tools': tools}))"
         )
         proc = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
         out = json.loads(proc.stdout.strip())
         self.assertTrue(out["ok"])
-        self.assertEqual(out["version"], "2.0.0")
+        self.assertEqual(out["version"], "2.1.0")
         self.assertEqual(len(out["tools"]), 5)
 
     def test_local_mcp_readonly_gmail_profile_and_digested_tracking(self) -> None:
@@ -1537,7 +1546,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         self.assertEqual(len(expected_urls), 4)
 
         # SERVER_V2_INSTRUCTIONS covers 1-line demo, guided read-only Gmail setup, and overlap synthesis
-        for token in ("broadsheet_ingest_rss(demo=True)", "strictly read-only", "compression ratio", "where sources"):
+        for token in ("broadsheet_ingest_rss(demo=True)", "strictly read-only", "`coverage`", "`differences`"):
             self.assertIn(token, SERVER_V2_INSTRUCTIONS)
 
         srv = BroadsheetMCPServer(stateless=True, remote_mode=True)
@@ -1582,7 +1591,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         self.assertEqual(captured["kwargs"]["max_stories"], 20)
         self.assertEqual(captured["kwargs"]["since_hours"], 168)
         self.assertIn("synthesis_guidance", sc)
-        self.assertIn("2 articles across 4 feeds", sc["synthesis_guidance"])
+        self.assertIn("2 articles across 4 overlapping feeds", sc["synthesis_guidance"])
 
         # Unknown preset returns a clean tool error
         bad = srv.call_tool("broadsheet_ingest_rss", {"preset": "nonexistent-pack"})
@@ -1601,7 +1610,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         demo_prompt = srv.get_prompt("demo-issue", {"reader_lens": "Staff Engineer"})["messages"][0]["content"]["text"]
         self.assertIn("demo=true", demo_prompt)
         self.assertIn("Staff Engineer", demo_prompt)
-        self.assertIn("compression ratio", demo_prompt)
+        self.assertIn("`coverage`", demo_prompt)
 
         # Local stdio: setup-gmail is advertised and uses broadsheet_memory(action='mark_seen')
         local_srv = BroadsheetMCPServer(stateless=False, remote_mode=False)

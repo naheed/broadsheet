@@ -50,12 +50,14 @@ if str(SCRIPTS_DIR) not in sys.path:
 from core.clean import clean_story_text, drop_redirect_links, removal_warning  # noqa: E402
 from core.cloud_memory import (  # noqa: E402
     MAX_READ_MARKS_PER_CALL,
+    MAX_RSS_FEEDS,
     TRACKED_SOURCES,
     FirestoreError,
     FirestoreMemoryStore,
     RestFirestoreClient,
 )
 from core.editor import (  # noqa: E402
+    MAX_STORIES,
     build_editorial_contract,
     ingest_stories,
     lint_bundle,
@@ -83,7 +85,7 @@ from core.profile import (  # noqa: E402
     write_profile_template,
 )
 from core.repeats import drop_stories  # noqa: E402
-from core.sanitize import MAX_SKIPPED, SKIP_REASONS, sanitize_bundle_for_render  # noqa: E402
+from core.sanitize import MAX_DIFFERENCES, MAX_SKIPPED, SKIP_REASONS, sanitize_bundle_for_render  # noqa: E402
 from core.schema import (  # noqa: E402
     DEFAULT_READER_LENS,
     SOURCE_ACCESS,
@@ -94,7 +96,7 @@ from core.schema import (  # noqa: E402
 from core.topic_packs import list_topic_packs, resolve_topic_pack_urls, topic_pack_ids  # noqa: E402
 from ingest.gemini_share_adapter import ALLOWED_SHARE_HOSTS  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
-from ingest.rss_adapter import NothingNewError, ingest_rss, issue_timestamp  # noqa: E402
+from ingest.rss_adapter import LONG_LIST_FEEDS, MAX_FEEDS, NothingNewError, ingest_rss, issue_timestamp  # noqa: E402
 from render.engine import (  # noqa: E402
     _project_bundle_arcs,
     list_themes,
@@ -103,7 +105,7 @@ from render.engine import (  # noqa: E402
 )
 
 SERVER_NAME = "broadsheet"
-SERVER_VERSION = "2.0.0"
+SERVER_VERSION = "2.1.0"
 SUPPORTED_PROTOCOL_VERSIONS = {
     "2025-11-25",
     "2025-06-18",
@@ -132,20 +134,27 @@ DEMO_FEED_PRESETS: dict[str, dict[str, Any]] = {
 SERVER_INSTRUCTIONS = (
     "Broadsheet turns structured stories, Markdown digests, and public RSS or Atom feeds "
     "you choose into a single calm reading issue with clean links to original "
-    "sources and three reading modes (Brief, Editorial, and In-Depth). Use it "
-    "when the reader wants to format notes or digests into an issue, combine "
-    "public feeds they choose, or switch between Brief, Editorial, and In-Depth. "
+    "sources. Use it when the reader wants to format notes or digests into an "
+    "issue, or combine public feeds they choose. "
     "Once the reader can see the page, don't summarize it in chat. Add only what it can't show."
 )
 NO_RECAP_GUIDE = (
     "Once the reader can see the page, don't repeat or summarize its stories in chat. Add only what it can't show, "
     "such as a source you couldn't check. If this app can't show the page, give the issue as text."
 )
+KEPT_PASSAGES_NOTE = f" Broadsheet keeps the passages it uses for {ORIGINAL_DAYS} days."
+GMAIL_CHOICE_GUIDE = (
+    "The reader hasn't said whether Broadsheet may use their Gmail. If Gmail isn't connected in this app, or they named "
+    "other sources, don't ask, and don't search it. If they asked for their email, that is a yes. Otherwise, before you "
+    "search Gmail or build the issue, ask only this and wait: 'Should I include newsletters from your Gmail? I'll only "
+    "read them.{kept}' Save the answer with broadsheet_profile(action='set', updates={{'use_gmail': true or false}}), so that no "
+    "app asks again. In a scheduled run, where nobody can answer, leave Gmail out."
+)
 FIRST_ISSUE_GUIDE = (
-    "This reader is new. Unless they asked for guided setup, deliver an issue before you ask any setup question. "
+    "This reader is new. Unless they asked for guided setup, deliver an issue before you ask any setup question. The Gmail question in `gmail_choice` comes first. "
     "Use the first source you have, and try the next one if it has nothing usable: "
     "(1) text, links, or feeds that the reader gave; (2) their Gmail, read-only, for the last 48 hours, but only if "
-    "it is already connected in this app; "
+    "it is already connected in this app and they agreed; "
     "(3) the starter topic pack closest to what they told you, or 'ai-frontier' if you can't tell, with "
     "broadsheet_build(topic_pack=...). Tell the reader which source you used. Commit the issue, then ask only "
     "this: 'Which newsletters or blogs should your next issue cover?' Save what they name with "
@@ -157,9 +166,9 @@ SERVER_V2_INSTRUCTIONS = (
     "Broadsheet from short natural prompts (no separate plugin or long prompt required): "
     "[DEMO FLOW] If the reader asks for a demo or sample issue (e.g. 'Give me a Broadsheet demo' or "
     "'Try Broadsheet'), call broadsheet_ingest_rss(demo=True) to fetch the built-in overlapping AI & Tech "
-    "feeds, merge colliding coverage across outlets into up to 5 distinct stories (highlighting where sources "
-    "differ), note the compression ratio (e.g. '20 articles across 4 feeds -> 4 stories'), and display the "
-    "synthesized issue with broadsheet_build. Do not commit demo runs to the reader's personal history unless asked. "
+    "feeds, merge colliding coverage across outlets into distinct stories (highlighting where sources "
+    "differ, in `differences`), and display the "
+    "synthesized issue with broadsheet_build, passing on the `coverage` you got. Do not commit demo runs to the reader's personal history unless asked. "
     f"[FIRST ISSUE] If broadsheet_catchup_state returns profile_configured=false: {FIRST_ISSUE_GUIDE} "
     "[GUIDED SETUP] Only if the reader asks to set up Broadsheet with Gmail, keep Gmail strictly read-only "
     "(never modify labels, archive, or mark read), "
@@ -174,13 +183,19 @@ SERVER_V2_INSTRUCTIONS = (
     "The reader may use Broadsheet from several apps with different sources, so source_windows gives each source "
     "its own window since any app last checked it. If one is much longer than the others, follow its issue_style "
     "for that source. "
-    "(2) Gather matching emails (strictly read-only — never modify Gmail labels or read status) or RSS feeds, "
-    "each for its own window. If Gmail isn't connected in this app, use the reader's feeds, links, or a starter "
+    "(2) If the reader names the sources to use, such as 'from my saved feeds', use only those. Otherwise, gather RSS feeds and matching emails (strictly read-only — never modify Gmail labels or read status), "
+    "each for its own window. Search Gmail only when use_gmail is true. If it is null, follow `gmail_choice` first. If it is false, "
+    "leave Gmail out unless the reader asks for it. If Gmail isn't connected in this app, use the reader's feeds, links, or a starter "
     "topic pack. Don't ask them to connect Gmail, and don't call the missing inbox a quiet period. "
     "Then pass candidate message IDs to broadsheet_filter_digested so already-covered emails are skipped, and article "
     "links with source_kind='url' so articles marked read are skipped. "
-    "(3) Synthesize up to 6 merged, fluff-free stories from the window following editorial_contract, without padding a quiet day (highlighting where sources "
-    "differ and tagging continuing stories with matching `arc` / `arc_id` from hot_roster) and display the "
+    "For feeds, send all of `rss_feeds` to broadsheet_ingest_rss in one call, with the feeds of priority_sources first, "
+    "since_hours for their window, and max_stories=25. The first articles come with a preview, and `waiting` lists the "
+    "rest by title. Read every title, and choose by what matters to the reader, not by position. To get previews of "
+    "more, call again with `offset`. Pass the `coverage` you got to broadsheet_build unchanged. "
+    "(3) Write a merged, fluff-free story for everything in the window that matters to the reader, following editorial_contract. "
+    "An issue has no target length: don't pad a quiet day, don't cut a busy one, and write fewer stories only "
+    "when the reader is short on time (putting what each source says in `differences` where they disagree, and tagging continuing stories with matching `arc` / `arc_id` from hot_roster) and display the "
     "issue with broadsheet_build (preferring typed `stories` JSON or `markdown`). "
     "Put the story that matters most to the reader first, because some apps show each story as soon as you write it. "
     "Give each story the exact links to its public articles. The server opens them itself, so you don't need to copy their text. "
@@ -190,11 +205,12 @@ SERVER_V2_INSTRUCTIONS = (
     "When you write a story's Go Deeper yourself, give context before the original, in this order: background, "
     "what the original shows, what's disputed or new, then what to read in it. Leave out any part you can't source. "
     "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
-    "(passing bundle and/or source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
+    "(passing the bundle that broadsheet_build returned, and the IDs of any emails you used as source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
     "To correct an issue you already saved, set `correction` on each story you changed, build it, and commit it again "
     "with `replaces` set to its saved_issue_id. "
     "Set sources_checked to the sources you searched for their whole window. Leave out any source that "
-    "isn't connected or whose search failed, so that another app can still catch up on it. "
+    "isn't connected or whose search failed, so that another app can still catch up on it. If only some feeds failed, "
+    "name them in `housekeeping` and still include feeds. "
     "(5) When the reader says 'save that', call broadsheet_save_dispatch. For 'remove that from my saved stories', call broadsheet_remove_saved. For 'go deeper on story 2', call "
     "broadsheet_go_deeper with that story. For 'I've read that' or 'don't show me this again', call "
     "broadsheet_mark_read. For 'reset my reading history' or 'start over', say what broadsheet_reset_history clears, "
@@ -213,6 +229,10 @@ HOW_TO_SAVE = (
 FEED_ADDRESS_HINT = (
     "For a Substack writer, use the publication's own address with /feed at the end, such as "
     "https://name.substack.com/feed. A profile link (substack.com/@name) has no feed."
+)
+
+THEME_DESCRIPTION = (
+    "How the page opens. 'in-depth' starts with every story open. 'editorial' and 'brief' start with them closed."
 )
 
 READER_TIMEZONE_HINT = (
@@ -848,8 +868,8 @@ class BroadsheetMCPServer:
             {
                 "name": "broadsheet_list_themes",
                 "description": (
-                    "List all 3 built-in Broadsheet reading modes (brief, editorial, in-depth) "
-                    "with descriptions, comprehension fit, and layout features."
+                    "List the ways an issue can open. Every issue uses the same page: 'editorial' and 'brief' start "
+                    "with the stories closed, and 'in-depth' starts with them open."
                 ),
                 "annotations": {
                     "title": "List Broadsheet Themes",
@@ -943,6 +963,8 @@ class BroadsheetMCPServer:
                     "into one Issue Bundle JSON v1.0 in the caller's isolated session, with repeated links "
                     "dropped, short previews (up to 100 words), and links to the original sources. Fetches "
                     "feeds in parallel under a single time limit and skips feeds that fail when others succeed. "
+                    f"Takes up to {MAX_FEEDS} feeds. `coverage` counts the feeds that opened and failed and the new articles, and "
+                    "`waiting` lists the articles that didn't fit, by title. "
                     "Enforces DNS-pinned SSRF protection, redirect caps, byte caps, and XXE filtering."
                 ),
                 "annotations": {
@@ -959,7 +981,7 @@ class BroadsheetMCPServer:
                             "type": "array",
                             "items": {"type": "string"},
                             "minItems": 1,
-                            "maxItems": 20,
+                            "maxItems": MAX_FEEDS,
                             "description": (
                                 "Public http:// or https:// RSS/Atom feed URLs chosen by the reader. Optional when demo=true or "
                                 f"preset is set. {FEED_ADDRESS_HINT}"
@@ -981,7 +1003,18 @@ class BroadsheetMCPServer:
                             "description": "Optional curated primary-source starter topic pack ('ai-frontier', 'systems-engineering', 'markets-macro', 'founders', 'biotech') used when urls/demo/preset are omitted.",
                         },
                         "max_stories": {"type": "integer", "minimum": 1, "maximum": 25, "default": 8},
-                        "since_hours": {"type": "integer", "minimum": 1, "maximum": 720},
+                        "offset": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0,
+                            "description": "Articles to skip, to get the ones that didn't fit in an earlier call with the same feeds and since_hours.",
+                        },
+                        "since_hours": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 720,
+                            "description": f"How far back to look. With more than {LONG_LIST_FEEDS} feeds, the default is a week.",
+                        },
                         "timezone": {
                             "type": "string",
                             "description": READER_TIMEZONE_HINT,
@@ -1006,6 +1039,8 @@ class BroadsheetMCPServer:
                         "topic_pack": {"type": "string"},
                         "feed_urls": {"type": "array", "items": {"type": "string"}},
                         "synthesis_guidance": {"type": "string"},
+                        "coverage": {"type": "object"},
+                        "waiting": {"type": "array", "items": {"type": "object"}},
                     },
                     "required": ["issue_id", "cached", "summary"],
                 },
@@ -1014,8 +1049,7 @@ class BroadsheetMCPServer:
                 "name": "broadsheet_render",
                 "description": (
                     "Render an Issue Bundle JSON (supplied directly or referenced by session issue_id) "
-                    "into a sanitized interactive magazine in Brief, Editorial, or In-Depth reading mode "
-                    "and display it in the MCP Apps viewer."
+                    "into a sanitized interactive magazine and display it in the MCP Apps viewer."
                 ),
                 "annotations": {
                     "title": "Render Issue to Interactive Magazine",
@@ -1030,7 +1064,7 @@ class BroadsheetMCPServer:
                     "properties": {
                         "issue_id": {"type": "string", "description": "Session issue_id (or 'latest')."},
                         "bundle": {"type": "object", "description": "Direct Issue Bundle JSON v1.0 object."},
-                        "theme": {"type": "string", "enum": theme_ids, "default": "editorial"},
+                        "theme": {"type": "string", "enum": theme_ids, "default": "editorial", "description": THEME_DESCRIPTION},
                         "target": {"type": "string", "enum": ["browser", "antigravity"], "default": "browser"},
                         "offline": {
                             "type": "boolean",
@@ -1075,7 +1109,7 @@ class BroadsheetMCPServer:
                 "name": "broadsheet_build",
                 "description": (
                     "Build and display a Broadsheet issue in the MCP Apps viewer. Pass exactly ONE of: "
-                    "(1) structured `stories` array (preferred — up to 6 merged, fluff-free stories tailored to the reader's lens, "
+                    "(1) structured `stories` array (preferred — merged, fluff-free stories tailored to the reader's lens, "
                     "with one-sentence `tldr` (<=25 words), non-repeating `more_details`, matching `arc_id` from hot_roster, and verified original `sources` URLs), "
                     "(2) structured `markdown` digest, "
                     "(3) public `rss_urls` to combine feeds with repeated links dropped and links to originals, OR "
@@ -1098,9 +1132,9 @@ class BroadsheetMCPServer:
                         "stories": {
                             "type": "array",
                             "minItems": 1,
-                            "maxItems": 12,
+                            "maxItems": MAX_STORIES,
                             "description": (
-                                "Preferred structured input: up to 6 merged, distinct stories, most important first, with zero hype filler, "
+                                "Preferred structured input: a merged, distinct story for everything that matters to the reader, most important first, with zero hype filler, "
                                 "one-sentence `tldr` (<=25 words), concrete role-specific `why_it_matters`, non-repeating `more_details`, "
                                 "optional `arc`/`arc_id` matching `hot_roster`, and verified original HTTP(S) `sources`."
                             ),
@@ -1111,11 +1145,28 @@ class BroadsheetMCPServer:
                                     "rubric": {"type": "string", "description": "Short section label (e.g. 'AI INFRASTRUCTURE', 'MARKETS')."},
                                     "arc": {"type": "string", "description": "Optional matching Story Arc title from hot_roster."},
                                     "arc_id": {"type": "string", "description": "Optional matching Story Arc slug ID from hot_roster."},
-                                    "delta": {"type": "string", "description": "Optional 1-sentence summary of what changed in this Story Arc."},
+                                    "delta": {"type": "string", "description": "What changed in this Story Arc since the last issue, in one sentence. The page shows it above the summary, so don't repeat `tldr`."},
                                     "published": {"type": "string", "description": "Date the original was published, as YYYY-MM-DD. The page shows it on older stories."},
                                     "correction": {
                                         "type": "string",
                                         "description": "Only when you correct a story in an issue you already delivered: one sentence on what was wrong and what is right. The page shows it on the story.",
+                                    },
+                                    "differences": {
+                                        "type": "array",
+                                        "minItems": 2,
+                                        "maxItems": MAX_DIFFERENCES,
+                                        "description": (
+                                            "Only when sources disagree and it changes the story: what each one says. "
+                                            "The page shows them as \"Where sources differ\"."
+                                        ),
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "source": {"type": "string", "description": "Who says it, such as a publication."},
+                                                "claim": {"type": "string", "description": "What it says in one short sentence. For a figure, say what it counts."},
+                                            },
+                                            "required": ["source", "claim"],
+                                        },
                                     },
                                     "tldr": {"type": "string", "description": "One factual sentence (<=25 words), zero hype. Put other facts in `more_details`."},
                                     "why_it_matters": {"type": "string", "description": "One or two short sentences (<=25 words) on what this changes for the reader."},
@@ -1175,8 +1226,24 @@ class BroadsheetMCPServer:
                             "description": (
                                 "The start of the period you checked, in UTC: the last_seen_at from broadsheet_catchup_state, or for "
                                 "a first issue the time you searched from. The page shows the period and ends with \"That's everything "
-                                "since Tuesday\". Leave it out if a source failed or you didn't check everything since then."
+                                "since Tuesday\". For feeds, also send `coverage`, and the page leaves that line out when something is missing. "
+                                "For email, leave `since` out if the search failed or you didn't check everything since then."
                             ),
+                        },
+                        "coverage": {
+                            "type": "object",
+                            "description": (
+                                "Only for feeds: the `coverage` object from the result that listed their articles, unchanged. If you "
+                                "asked for more with `offset`, send the last one. The page ends with how many articles the issue was "
+                                "made from, and says \"That's everything\" only when no feed failed and no article went unchecked."
+                            ),
+                            "properties": {
+                                "feeds": {"type": "integer", "minimum": 0, "description": "Feeds that opened."},
+                                "failed": {"type": "integer", "minimum": 0, "description": "Feeds that didn't open."},
+                                "articles": {"type": "integer", "minimum": 0, "description": "New articles in those feeds."},
+                                "unchecked": {"type": "integer", "minimum": 0, "description": "Articles that weren't listed for you, even by title."},
+                            },
+                            "additionalProperties": False,
                         },
                         "skipped": {
                             "type": "array",
@@ -1211,7 +1278,7 @@ class BroadsheetMCPServer:
                             "type": "array",
                             "items": {"type": "string"},
                             "minItems": 1,
-                            "maxItems": 20,
+                            "maxItems": MAX_FEEDS,
                             "description": (
                                 f"Public RSS/Atom feed URLs you choose. {FEED_ADDRESS_HINT} Combines them into one issue "
                                 "with short previews, repeated links dropped, and links to the original "
@@ -1227,7 +1294,7 @@ class BroadsheetMCPServer:
                                 "connecting email or pasting feed URLs."
                             ),
                         },
-                        "theme": {"type": "string", "enum": theme_ids, "default": "editorial"},
+                        "theme": {"type": "string", "enum": theme_ids, "default": "editorial", "description": THEME_DESCRIPTION},
                         "target": {"type": "string", "enum": ["browser", "antigravity"], "default": "browser"},
                         "offline": {
                             "type": "boolean",
@@ -1235,7 +1302,12 @@ class BroadsheetMCPServer:
                             "description": "Produce self-contained HTML with no external scripts, fonts, stylesheets, or browser storage, ready to embed in a chat app. The page has no Save button.",
                         },
                         "max_stories": {"type": "integer", "minimum": 1, "maximum": 25, "default": 8},
-                        "since_hours": {"type": "integer", "minimum": 1, "maximum": 720},
+                        "since_hours": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 720,
+                            "description": f"How far back to look. With more than {LONG_LIST_FEEDS} feeds, the default is a week.",
+                        },
                         "timezone": {
                             "type": "string",
                             "description": READER_TIMEZONE_HINT,
@@ -1298,7 +1370,7 @@ class BroadsheetMCPServer:
                 ),
                 "broadsheet_render": (
                     "Render a supplied Issue Bundle JSON into a sanitized interactive magazine "
-                    "in Brief, Editorial, or In-Depth reading mode and display it in the MCP Apps "
+                    "and display it in the MCP Apps "
                     "viewer with zero server retention. Pass include_html=true to also inspect HTML."
                 ),
                 "broadsheet_build": (
@@ -1360,7 +1432,7 @@ class BroadsheetMCPServer:
                             "properties": {
                                 "issue_id": {"type": "string", "default": "latest"},
                                 "format": {"type": "string", "enum": ["summary", "json", "html"], "default": "summary"},
-                                "theme": {"type": "string", "enum": theme_ids},
+                                "theme": {"type": "string", "enum": theme_ids, "description": THEME_DESCRIPTION},
                                 "target": {"type": "string", "enum": ["browser", "antigravity"], "default": "browser"},
                                 "offline": {"type": "boolean", "default": False},
                             },
@@ -1446,7 +1518,7 @@ class BroadsheetMCPServer:
                                     "publication": {"type": "string"},
                                     "subtitle": {"type": "string"},
                                     "reader_lens": {"type": "string"},
-                                    "theme": {"type": "string", "enum": theme_ids},
+                                    "theme": {"type": "string", "enum": theme_ids, "description": THEME_DESCRIPTION},
                                     "rss_feeds": {"type": "array", "items": {"type": "string"}},
                                     "priority_sources": {"type": "array", "items": {"type": "string"}},
                                     "gmail_query": {"type": "string"},
@@ -1567,7 +1639,7 @@ class BroadsheetMCPServer:
                         "description": (
                             "Read the signed-in reader's catch-up window since last visit (48h on first run), a window for "
                             "each source since any app last checked it (source_windows), "
-                            "reading profile defaults, priority sources, active Story Arc hot roster, and recent_headlines from "
+                            "reading profile defaults, whether a catch-up may use Gmail (use_gmail), priority sources, active Story Arc hot roster, and recent_headlines from "
                             "the last issues. For a new reader, also returns "
                             "`first_issue`: how to deliver their first issue before any setup questions."
                         ),
@@ -1631,6 +1703,7 @@ class BroadsheetMCPServer:
                     {
                         "name": "broadsheet_commit_issue",
                         "description": (
+                            "Call this right after you deliver an issue, without being asked, unless it's a demo. "
                             "Commit a delivered Broadsheet issue (or a quiet check-in window with 0 new items) "
                             "to the signed-in reader's account: advances last_seen_at, records canonical public "
                             "URL hashes, hashes digested source IDs, appends Story Arc milestones, and adds the stories to the "
@@ -1986,7 +2059,7 @@ class BroadsheetMCPServer:
                         "name": "broadsheet_profile",
                         "description": (
                             "Read or update the signed-in reader's Broadsheet preferences (publication title, "
-                            "reader lens, reading mode, Gmail query string, priority sources, RSS feeds). "
+                            "reader lens, whether stories start open, Gmail query string, whether a catch-up may use Gmail, priority sources, RSS feeds). "
                             "To add or drop some feeds or priority sources, use the add_ and remove_ fields. "
                             "Setting story_history to false permanently deletes the reader's past stories."
                         ),
@@ -2010,7 +2083,7 @@ class BroadsheetMCPServer:
                                         "publication": {"type": "string"},
                                         "subtitle": {"type": "string"},
                                         "reader_lens": {"type": "string"},
-                                        "theme": {"type": "string", "enum": theme_ids},
+                                        "theme": {"type": "string", "enum": theme_ids, "description": THEME_DESCRIPTION},
                                         "rss_feeds": {
                                             "type": "array",
                                             "items": {"type": "string"},
@@ -2019,7 +2092,10 @@ class BroadsheetMCPServer:
                                         "add_rss_feeds": {
                                             "type": "array",
                                             "items": {"type": "string"},
-                                            "description": f"Feeds to add. {FEED_ADDRESS_HINT}",
+                                            "description": (
+                                                f"Feeds to add, up to {MAX_RSS_FEEDS} in all. When the reader pastes a feed list (OPML) or "
+                                                f"several links, send every feed address in one call. {FEED_ADDRESS_HINT}"
+                                            ),
                                         },
                                         "remove_rss_feeds": {"type": "array", "items": {"type": "string"}},
                                         "priority_sources": {
@@ -2030,6 +2106,10 @@ class BroadsheetMCPServer:
                                         "add_priority_sources": {"type": "array", "items": {"type": "string"}},
                                         "remove_priority_sources": {"type": "array", "items": {"type": "string"}},
                                         "gmail_query": {"type": "string"},
+                                        "use_gmail": {
+                                            "type": "boolean",
+                                            "description": "Whether a catch-up may search the reader's connected Gmail. Set it only from their own answer.",
+                                        },
                                         "gemini_share_url": {"type": "string"},
                                         "issue_count": {"type": "integer", "minimum": 1, "maximum": 20},
                                         "story_history": {
@@ -2480,6 +2560,7 @@ class BroadsheetMCPServer:
                     urls,
                     max_stories=max_stories,
                     since_hours=since_hours,
+                    offset=int(args.get("offset") or 0),
                     issue_number=int(args.get("issue_number") or 1),
                     publication=args.get("publication") or defaults["publication"],
                     subtitle=args.get("subtitle") or defaults["subtitle"],
@@ -2487,6 +2568,7 @@ class BroadsheetMCPServer:
                     allow_local_files=False,
                     timezone=args.get("timezone"),
                     seen_url_filter=None if preset_key else self._unread_filter(auth_uid, auth_scopes),
+                    list_waiting=True,
                 )
             except NothingNewError as quiet:
                 return {
@@ -2495,6 +2577,11 @@ class BroadsheetMCPServer:
                     "message": str(quiet),
                     "summary": {"story_count": 0, "headlines": []},
                 }
+            # The assistant gets these titles, so they count as checked.
+            fetched = (bundle.get("editions") or [{}])[0]
+            waiting = fetched.pop("waiting", [])
+            if waiting:
+                fetched["coverage"]["unchecked"] -= len(waiting)
             stages["fetched"] = originals_json(bundle)
             bundle, hot_roster, editor_applied, editor_status, articles = self._apply_editorial_pass(
                 bundle,
@@ -2517,19 +2604,25 @@ class BroadsheetMCPServer:
                     "editor_status": editor_status,
                 },
             }
+            if waiting:
+                out["waiting"] = waiting
+            if fetched.get("coverage"):
+                out["coverage"] = fetched["coverage"]
             if topic_pack_id:
                 out["topic_pack"] = topic_pack_id
                 out["feed_urls"] = list(urls)
             if preset_key and preset_meta:
-                scanned = len(bundle.get("stories") or [])
+                scanned = (fetched.get("coverage") or {}).get("articles") or sum(
+                    len(ed.get("stories") or []) for ed in bundle.get("editions") or [bundle]
+                )
                 out["demo_preset"] = preset_key
                 out["feed_urls"] = list(urls)
                 out["synthesis_guidance"] = (
                     f"Demo preset '{preset_meta['label']}' scanned {scanned} articles across {len(urls)} overlapping feeds. "
-                    "Synthesize these into up to 5 distinct Broadsheet stories: merge articles covering the same event or theme "
-                    "across outlets, explicitly note where writers differ, write a one-sentence factual TL;DR, a role-specific "
-                    "Why It Matters, and non-repeating More Details with clean original links. Include the compression ratio "
-                    f"(e.g. '{scanned} articles across {len(urls)} feeds -> 4 stories') in `housekeeping`, then display "
+                    "Synthesize these into distinct Broadsheet stories: merge articles covering the same event or theme "
+                    "across outlets, put what each source says in `differences` where they disagree, write a one-sentence factual TL;DR, a role-specific "
+                    "Why It Matters, and non-repeating More Details with clean original links. Pass "
+                    "`coverage` from this result to broadsheet_build, so the page says what went in, then display "
                     "the finished issue in Broadsheet. Do not commit this demo run to the reader's personal history unless asked."
                 )
             if articles:
@@ -2732,7 +2825,10 @@ class BroadsheetMCPServer:
 
             # Added after the editor's pass, because titles of skipped emails are private and never leave this server.
             if bundle.get("editions"):
-                bundle["editions"][0].update(since=args.get("since"), skipped=args.get("skipped"))
+                edition = bundle["editions"][0]
+                edition.update(since=args.get("since"), skipped=args.get("skipped"))
+                # When the server read the feeds, its own counts win.
+                edition["coverage"] = edition.get("coverage") or args.get("coverage")
             safe_bundle = sanitize_bundle_for_render(
                 _project_bundle_arcs(
                     compact_bundle_for_render(bundle),
@@ -3040,6 +3136,8 @@ class BroadsheetMCPServer:
                     issue_style=str(state.get("issue_style") or "catch-up"),
                 )
                 state["starter_topic_packs"] = list_topic_packs()
+                if state["use_gmail"] is None:
+                    state["gmail_choice"] = GMAIL_CHOICE_GUIDE.format(kept=KEPT_PASSAGES_NOTE if self.keep_originals else "")
                 if not state.get("profile_configured"):
                     state["first_issue"] = FIRST_ISSUE_GUIDE
                 return state
@@ -3219,7 +3317,7 @@ class BroadsheetMCPServer:
                             date_to=str(args.get("date_to") or ""),
                         )
                     }
-                return self.cloud_memory.recall(
+                return self.cloud_memory.search(
                     auth_uid,
                     query=str(args.get("query") or ""),
                     kind=str(args.get("kind") or "all"),
@@ -3287,8 +3385,8 @@ class BroadsheetMCPServer:
             },
             {
                 "uri": "broadsheet://themes",
-                "name": "Broadsheet Reading Modes",
-                "description": "Catalog of all built-in Broadsheet reading modes (brief, editorial, in-depth).",
+                "name": "How a Broadsheet Issue Opens",
+                "description": "The ways an issue can open: with the stories closed or open.",
                 "mimeType": "application/json",
             },
             {
@@ -3377,7 +3475,7 @@ class BroadsheetMCPServer:
                 "arguments": [
                     {
                         "name": "theme",
-                        "description": "Preferred reading mode (brief, editorial, or in-depth).",
+                        "description": THEME_DESCRIPTION,
                         "required": False,
                     },
                     {
@@ -3391,7 +3489,7 @@ class BroadsheetMCPServer:
                 "name": "demo-issue",
                 "description": (
                     "Build a zero-setup demo Broadsheet issue from four overlapping AI & Tech feeds "
-                    "showing story deduplication, source disagreement, and compression ratio."
+                    "showing merged stories, where sources differ, and how many articles went in."
                 ),
                 "arguments": [
                     {
@@ -3445,13 +3543,13 @@ class BroadsheetMCPServer:
                 "Steps:\n"
                 f"1. Call broadsheet_ingest_rss with demo=true and preset='{preset}' to pull recent articles across "
                 "four overlapping AI & Tech feeds.\n"
-                "2. Merge colliding stories across outlets into up to 5 distinct stories, explicitly noting where writers "
-                "or publications differ.\n"
+                "2. Merge colliding stories across outlets into distinct stories, with what each source says in `differences` "
+                "where they disagree.\n"
                 "3. For each story write a plain headline, a one-sentence factual 'What's the TL;DR', a role-specific "
                 f"'Why It Matters' for a {lens}, unique numbers in 'By the Numbers', non-repeating 'More Details', "
                 "and clean links to the original articles.\n"
-                "4. Include the compression ratio (e.g., '20 articles across 4 feeds -> 4 stories') in "
-                "`housekeeping`, then render the finished issue in Broadsheet. Do not commit this demo run to personal history."
+                "4. Pass the `coverage` from step 1 to broadsheet_build, so the page says what went in, "
+                "then render the finished issue in Broadsheet. Do not commit this demo run to personal history."
             )
             return {
                 "description": "Broadsheet zero-setup overlapping demo issue guide",
@@ -3496,7 +3594,7 @@ class BroadsheetMCPServer:
         lens = args.get("reader_lens") or "Strategic Lens"
         if auth_uid and self.cloud_memory is not None:
             instructions = (
-                f"Run today's Broadsheet catch-up using the '{theme}' reading mode and '{lens}' perspective.\n\n"
+                f"Run today's Broadsheet catch-up using theme '{theme}' and the '{lens}' perspective.\n\n"
                 "Continuity workflow (/mcp/v2):\n"
                 "1. Call broadsheet_catchup_state to fetch the reader's profile, catch-up window, gmail_query, "
                 "source_windows, priority sources, and active Story Arc hot_roster. If it returns `first_issue`, follow "
@@ -3504,8 +3602,8 @@ class BroadsheetMCPServer:
                 "2. Gather matching newsletters from Gmail (strictly read-only — never alter labels or read status) "
                 "or the reader's public RSS feeds, each for its own window in source_windows. If Gmail isn't connected in "
                 "this app, use the feeds and don't ask for Gmail. Call broadsheet_filter_digested with candidate message IDs.\n"
-                "3. Synthesize up to 6 distinct stories with plain headlines, merging overlapping coverage and noting where "
-                "writers differ. Tag continuing stories with matching '**Arc**: <Title>' from hot_roster. Do not repeat "
+                "3. Write a distinct story for everything that matters to the reader, most important first, with plain headlines, "
+                "merging overlapping coverage and noting where writers differ. Tag continuing stories with matching '**Arc**: <Title>' from hot_roster. Do not repeat "
                 "points across TL;DR, Why It Matters, By the Numbers, and More Details. Attach clean original source URLs "
                 "tagged Primary, Paper, Reporting, or Analysis.\n"
                 "4. Render the issue with broadsheet_build (or broadsheet_render) in the MCP Apps viewer.\n"
@@ -3515,9 +3613,9 @@ class BroadsheetMCPServer:
             )
         else:
             instructions = (
-                f"Format today's Broadsheet morning briefing using the '{theme}' reading mode and '{lens}' perspective.\n\n"
+                f"Format today's Broadsheet morning briefing using theme '{theme}' and the '{lens}' perspective.\n\n"
                 "Writing rules:\n"
-                "1. Group related coverage into up to 6 distinct stories with plain headlines.\n"
+                "1. Group related coverage into distinct stories with plain headlines, most important first.\n"
                 "2. Do not repeat points across sections: What's the TL;DR states facts; Why It Matters states role-specific impact; "
                 "By the Numbers lists unique numbers from the sources; More Details adds new details without recapping TL;DR.\n"
                 "3. Attach clean original source URLs tagged as Primary, Paper, Reporting, or Analysis.\n"

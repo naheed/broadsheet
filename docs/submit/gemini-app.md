@@ -35,14 +35,14 @@ Turns the newsletters, blogs, and feeds you follow into one short issue, inside 
 Catch up on newsletters and public RSS or Atom feeds since your last visit without duplicates
 Track developing Story Arcs across days and recall saved stories from your reading desk
 Turn a pasted news digest or reading notes into a calm magazine issue with original sources
-Switch any issue between Brief, Editorial, and In-Depth reading modes
+Open any story in place for the full reporting, then go deeper into original documents
 ```
 
 **Example prompts**, one per entry
 
 ```text
-@Broadsheet catch me up on my newsletters since my last visit in editorial mode
-@Broadsheet build an in-depth issue from https://blog.python.org/feeds/posts/default
+@Broadsheet catch me up on my newsletters since my last visit
+@Broadsheet build an issue from https://blog.python.org/feeds/posts/default
 What Story Arcs am I following in Broadsheet, and what changed since last week?
 ```
 
