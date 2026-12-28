@@ -406,6 +406,29 @@ class FailedFeedTests(unittest.TestCase):
         self.commit()
         self.assertEqual(self.feeds_in(self.ingest(1)), {"feed1.example.com"})
 
+    def test_an_abandoned_request_does_not_settle_a_feed(self) -> None:
+        self.ingest(72, failing=(1,))
+        self.commit()
+        self.assertEqual(self.feeds_in(self.ingest(1)), {"feed1.example.com"})
+        # That issue is never saved. The reader then gets an issue from another feed.
+        with fake_feeds():
+            self.srv._dispatch_tool(
+                "broadsheet_ingest_rss", {"urls": feed_urls(1), "since_hours": 72}, auth_uid=UID, auth_scopes=SCOPES
+            )
+        self.commit()
+        self.assertEqual(self.feeds_in(self.ingest(1)), {"feed1.example.com"})
+        # A feed that opened long before the save isn't settled either.
+        later = (NOW + dt.timedelta(hours=9)).isoformat()
+        self.store.commit_issue(UID, None, sources_checked=["feeds"], timestamp_iso=later)
+        self.assertIn("https://feed1.example.com/rss", self.store.feeds_behind(UID))
+
+    def test_a_long_list_without_a_period_is_tracked(self) -> None:
+        with fake_feeds(failing=(1,)):
+            self.srv._dispatch_tool(
+                "broadsheet_ingest_rss", {"urls": feed_urls(21), "max_stories": 25}, auth_uid=UID, auth_scopes=SCOPES
+            )
+        self.assertEqual(list(self.store.feeds_behind(UID)), ["https://feed1.example.com/rss"])
+
     def test_a_feed_build_keeps_the_place_too(self) -> None:
         self.ingest(72, failing=(1,), tool="broadsheet_build")
         self.commit()

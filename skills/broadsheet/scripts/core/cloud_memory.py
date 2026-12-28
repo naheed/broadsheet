@@ -672,6 +672,7 @@ class InMemoryFirestoreClient:
 READING_COLLECTIONS = ("digested_sources", "seen_urls", "story_arcs", "feeds_behind")
 # A feed that failed keeps its place this long. After that it starts from the feeds' common place.
 FEED_BEHIND_DAYS = 30
+FEED_SETTLE_WINDOW = dt.timedelta(hours=6)
 
 
 class FirestoreMemoryStore:
@@ -1002,11 +1003,18 @@ class FirestoreMemoryStore:
         for url in opened:
             if url in known and not known[url].get("opened_at"):
                 self.db.set_doc(f"users/{u}/feeds_behind/{_feed_id(url)}", {**known[url], "opened_at": now})
+        # A feed that opened in an earlier request, and wasn't in this one, isn't part of the issue being made.
+        for url, doc in known.items():
+            if doc.get("opened_at") and url not in failed and url not in opened:
+                self.db.set_doc(f"users/{u}/feeds_behind/{_feed_id(url)}", {**doc, "opened_at": ""})
 
-    def _settle_feeds(self, u: str) -> None:
-        """Forget the feeds that opened again, once an issue with their articles is saved."""
+    def _settle_feeds(self, u: str, ts: str) -> None:
+        """Forget the feeds that opened again in the last request, once the issue made from it is saved."""
+        saved = _utc_now(ts)
         for doc_id, doc in self.db.list_docs(f"users/{u}/feeds_behind", page_size=200):
-            if doc.get("opened_at"):
+            opened = _parse_utc_dt(str(doc.get("opened_at") or ""))
+            # An issue is saved soon after its feeds are read. An older request was abandoned.
+            if opened and dt.timedelta(0) <= saved - opened <= FEED_SETTLE_WINDOW:
                 self.db.delete_doc(f"users/{u}/feeds_behind/{doc_id}")
 
     # --- Strictly Read-Only Gmail Digested Source Hashing ---
@@ -1409,7 +1417,7 @@ class FirestoreMemoryStore:
         if advance_window:
             self._record_visit(u, ts, checks=dict.fromkeys(checked, ts))
             if "feeds" in checked:
-                self._settle_feeds(u)
+                self._settle_feeds(u, ts)
         return {
             "last_seen_at": ts if advance_window else "",
             "sources_checked": sorted(checked) if advance_window else [],

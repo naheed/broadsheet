@@ -98,7 +98,7 @@ from core.topic_packs import list_topic_packs, resolve_topic_pack_urls, topic_pa
 from core.metrics import scan_seconds  # noqa: E402
 from ingest.gemini_share_adapter import ALLOWED_SHARE_HOSTS  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
-from ingest.rss_adapter import LONG_LIST_FEEDS, MAX_FEEDS, FeedError, NothingNewError, ingest_rss, issue_timestamp  # noqa: E402
+from ingest.rss_adapter import LONG_LIST_FEEDS, LONG_LIST_HOURS, MAX_FEEDS, FeedError, NothingNewError, ingest_rss, issue_timestamp  # noqa: E402
 from render.engine import (  # noqa: E402
     _project_bundle_arcs,
     list_themes,
@@ -2589,6 +2589,8 @@ class BroadsheetMCPServer:
                 if args.get("since_hours") is not None
                 else default_since
             )
+            if since_hours is None and len(urls) > LONG_LIST_FEEDS:
+                since_hours = LONG_LIST_HOURS
             # A feed that failed last time is read from where it stopped. Samples and starter packs aren't tracked.
             tracker = None if preset_key or topic_pack_id else self._feed_tracker(auth_uid, auth_scopes)
             asked_at = dt.datetime.now(dt.timezone.utc)
@@ -2827,6 +2829,8 @@ class BroadsheetMCPServer:
                 tracker = None if topic_pack_arg else self._feed_tracker(auth_uid, auth_scopes)
                 asked_at = dt.datetime.now(dt.timezone.utc)
                 since_hours = int(args["since_hours"]) if args.get("since_hours") is not None else None
+                if since_hours is None and len(feed_urls) > LONG_LIST_FEEDS:
+                    since_hours = LONG_LIST_HOURS
                 try:
                     bundle = ingest_rss(
                         feed_urls,
