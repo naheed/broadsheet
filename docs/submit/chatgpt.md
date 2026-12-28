@@ -10,13 +10,7 @@ Follow the steps in order. The ZIP file and the video must match the live server
 2. Create a Google account for the reviewers, with two-factor authentication off. Connect it to Broadsheet once.
 3. Sign in to that account from a private window on another network. If Google asks for a code, reviewers can't get in.
 
-## 2. Freeze the server
-
-1. Merge every change that the plugin needs, and wait for the deploy to finish.
-2. Add a file named `.github/deploy-freeze` to `main`, with the reason on its first line. While it is there, merges don't deploy.
-3. Check that the last deploy passed, and that `https://broadsheet-mcp.cloud.run/health` returns `"status": "ok"`.
-
-## 3. Test
+## 2. Test
 
 1. Fill the review account with sample data:
 
@@ -26,6 +20,12 @@ Follow the steps in order. The ZIP file and the video must match the live server
 
 2. Run the eight test prompts in [`build_openai_zip.py`](../../tools/build_openai_zip.py), each in a new chat. They use the [sample feeds](https://naheed.github.io/broadsheet/samples/), so the answers don't change.
 3. Fill the account with sample data again.
+
+## 3. Freeze the server
+
+1. Merge every fix that the tests led to, and wait for the deploy to finish.
+2. Add a file named `.github/deploy-freeze` to `main`, with the reason on its first line. While it is there, merges don't deploy.
+3. Check that the last deploy passed, and that `https://broadsheet-mcp.cloud.run/health` returns `"status": "ok"`.
 
 ## 4. Upload and scan
 

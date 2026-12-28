@@ -1834,6 +1834,8 @@ class BroadsheetMCPServer:
                     {
                         "name": "broadsheet_go_deeper",
                         "description": (
+                            "Only for a story in a Broadsheet issue or in the reader's saved stories. Don't use it to "
+                            "answer other questions or search the web. "
                             "Give the reader the context they need before they open a story's original article: "
                             "background, what the original shows, what's disputed or new, and what to read in it. "
                             "Uses the source URLs, past Story Arc steps, and (when configured) grounded web search. "
