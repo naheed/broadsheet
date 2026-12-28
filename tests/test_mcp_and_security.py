@@ -959,33 +959,42 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 build_openai_zip.build_zip(
                     Path(tmp) / "missing_demo.zip",
                     repo_root=REPO_ROOT,
-                    mcp_url="https://mcp.broadsheet.example/mcp",
+                    mcp_url="https://mcp.broadsheet.example/mcp/v2",
                 )
 
             # Dry-run escape hatch still works when explicitly opted in
             dry_zip = build_openai_zip.build_zip(
                 Path(tmp) / "dry.zip",
                 repo_root=REPO_ROOT,
-                mcp_url="https://mcp.broadsheet.example/mcp",
+                mcp_url="https://mcp.broadsheet.example/mcp/v2",
                 allow_missing_demo=True,
             )
             self.assertTrue(dry_zip.exists())
 
-            # 3) Complete Remote MCP OpenAI Directory ZIP (legacy /mcp -> auth.type=none)
+            # An address without sign-in lacks the tools that the test cases use
+            with self.assertRaises(RuntimeError):
+                build_openai_zip.build_zip(
+                    Path(tmp) / "no_sign_in.zip",
+                    repo_root=REPO_ROOT,
+                    mcp_url="https://mcp.broadsheet.example/mcp",
+                    demo_url="https://example.com/demo.mp4",
+                )
+
+            # 3) Complete Remote MCP OpenAI Directory ZIP
             remote_zip = build_openai_zip.build_zip(
                 Path(tmp) / "remote.zip",
                 repo_root=REPO_ROOT,
-                mcp_url="https://mcp.broadsheet.example/mcp",
+                mcp_url="https://mcp.broadsheet.example/mcp/v2",
                 demo_url="https://example.com/demo.mp4",
             )
             with zipfile.ZipFile(remote_zip, "r") as zf:
                 names = set(zf.namelist())
                 self.assertIn(".mcp.json", names)
                 mcp_cfg = json.loads(zf.read(".mcp.json").decode("utf-8"))
-                self.assertEqual(mcp_cfg["mcpServers"]["broadsheet"]["url"], "https://mcp.broadsheet.example/mcp")
+                self.assertEqual(mcp_cfg["mcpServers"]["broadsheet"]["url"], "https://mcp.broadsheet.example/mcp/v2")
                 self.assertEqual(
                     mcp_cfg["mcpServers"]["broadsheet"]["extensions"]["com.openai"]["auth"]["type"],
-                    "none",
+                    "oauth",
                 )
                 pkg_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
                 self.assertEqual(pkg_manifest["mcpServers"], "./.mcp.json")

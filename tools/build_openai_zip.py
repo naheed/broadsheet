@@ -7,8 +7,7 @@ Supports two packaging modes:
      - Holds only what the directory needs: the manifest, `.mcp.json`, icons, license, and the
        hosted-server skill from `openai-plugin/`
      - Requires a valid HTTPS `--demo-url` (pass `--allow-missing-demo` only for dry runs)
-     - Writes the server address and its sign-in endpoints to `.mcp.json` (OAuth for `/mcp/v2`,
-       `none` for other addresses, or as set by `--auth-type`)
+     - Writes the server address and its OAuth endpoints to `.mcp.json`
      - Embeds `extensions.com.openai.review` (5 positive and 3 negative test cases, commerce
        declaration, demo recording URL) and `extensions.com.openai.publication.release_notes`
 """
@@ -192,10 +191,8 @@ def _validate_listing(iface: dict) -> None:
             raise RuntimeError(f"Each default prompt must be one line of 1..128 chars with no @mention: {prompt!r}")
 
 
-def _auth_config(mcp_url: str, auth_type: str) -> dict:
+def _auth_config(mcp_url: str) -> dict:
     """Return the sign-in settings that OpenAI requires for a remote server."""
-    if auth_type != "oauth":
-        return {"type": auth_type}
     parsed = urlparse(mcp_url)
     origin = f"{parsed.scheme}://{parsed.netloc}"
     return {
@@ -238,16 +235,6 @@ def _validate_review_test_cases(positive: list[dict], negative: list[dict]) -> N
                 raise RuntimeError(f"Negative test case #{idx} field '{key}' must be a non-empty string.")
 
 
-def _resolve_auth_type(mcp_url: str, auth_type: str = "auto") -> str:
-    mode = (auth_type or "auto").strip().lower()
-    if mode not in {"auto", "oauth", "none"}:
-        raise RuntimeError(f"--auth-type must be one of auto, oauth, none (got {auth_type!r})")
-    if mode != "auto":
-        return mode
-    path = urlparse(mcp_url).path.rstrip("/").lower()
-    return "oauth" if path.endswith("/mcp/v2") else "none"
-
-
 def build_zip(
     output_path: Path | None = None,
     *,
@@ -255,7 +242,6 @@ def build_zip(
     mcp_url: str | None = None,
     demo_url: str | None = None,
     allow_missing_demo: bool = False,
-    auth_type: str = "auto",
 ) -> Path:
     manifest = validate_codex_package(repo_root)
     version = manifest.get("version", "2.0.0")
@@ -274,7 +260,8 @@ def build_zip(
                 "(pass --allow-missing-demo only for local dry runs)."
             )
         clean_demo_url = _validate_https_url(demo_url, "--demo-url") if demo_url else None
-        resolved_auth = _resolve_auth_type(clean_mcp_url, auth_type)
+        if not urlparse(clean_mcp_url).path.rstrip("/").endswith("/mcp/v2"):
+            raise RuntimeError("--mcp-url must end in /mcp/v2. The test cases need tools that only a signed-in reader has.")
         _validate_review_test_cases(POSITIVE_TEST_CASES, NEGATIVE_TEST_CASES)
         _validate_listing(packaged_manifest["interface"])
 
@@ -284,7 +271,7 @@ def build_zip(
                     "url": clean_mcp_url,
                     "extensions": {
                         "com.openai": {
-                            "auth": _auth_config(clean_mcp_url, resolved_auth),
+                            "auth": _auth_config(clean_mcp_url),
                         }
                     },
                 }
@@ -304,13 +291,10 @@ def build_zip(
             review_block["demo_recording_url"] = clean_demo_url
         release_notes = (
             f"First release of Broadsheet (version {version}). Build one short issue from public feeds, links, or "
-            "pasted text, with repeat stories merged and links to the original sources."
+            "pasted text, with repeat stories merged and links to the original sources. "
+            "Sign in with Google to catch up since your last visit, save stories, and find them later. "
+            "You can export or delete your data at any time."
         )
-        if resolved_auth == "oauth":
-            release_notes += (
-                " Sign in with Google to catch up since your last visit, save stories, and find them later. "
-                "You can export or delete your data at any time."
-            )
         packaged_manifest["extensions"] = {
             "com.openai": {
                 "review": review_block,
@@ -354,12 +338,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--demo-url", help="Public HTTPS walkthrough demo video URL (required with --mcp-url).")
     parser.add_argument(
-        "--auth-type",
-        choices=("auto", "oauth", "none"),
-        default="auto",
-        help="Auth type written to .mcp.json (default: auto -> 'oauth' for /mcp/v2, 'none' for legacy /mcp or /mcp/v1).",
-    )
-    parser.add_argument(
         "--allow-missing-demo",
         action="store_true",
         help="Allow building a non-submission dry-run remote ZIP without --demo-url.",
@@ -370,7 +348,6 @@ def main(argv: list[str] | None = None) -> int:
         mcp_url=args.mcp_url,
         demo_url=args.demo_url,
         allow_missing_demo=args.allow_missing_demo,
-        auth_type=args.auth_type,
     )
     return 0
 
