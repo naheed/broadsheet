@@ -359,7 +359,7 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
         )
         cs = cs_resp["result"]["structuredContent"]
         self.assertIn("editorial_contract", cs)
-        self.assertEqual(cs["editorial_contract"]["story_count_range"], [1, 6])
+        self.assertEqual(cs["editorial_contract"]["story_count_range"], [1, 30])
         self.assertTrue(any(a["arc_id"] == "open-weight-inference-economics" for a in cs["editorial_contract"]["active_arcs"]))
 
         # 2) broadsheet_build accepts typed `stories`, applies Gemini Managing Editor, and projects Story Arcs!

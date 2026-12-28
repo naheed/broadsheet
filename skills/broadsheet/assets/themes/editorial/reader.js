@@ -340,8 +340,10 @@ function renderStory(edition, st, sectionClass) {
       <h2 class="headline">${esc(st.headline)}</h2>
       ${renderArc(k, arc, pastUpdates(arc, edition))}
       ${renderCorrection(st)}
+      ${renderWhatsNew(st, pastUpdates(arc, edition))}
       <div class="lead">${leadHtml}</div>
       ${st.why_html ? `<div class="takeaway"><span class="why-label">Why it matters:</span>${st.why_html}</div>` : ""}
+      ${renderDifferences(st)}
       ${renderSourceStrip(baseLinks)}
       ${controlsHtml}
       ${expandedHtml}

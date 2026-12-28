@@ -197,6 +197,7 @@ def _sanitize_link_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]
 
 SKIP_REASONS = ("repeat", "promotion", "minor")
 MAX_SKIPPED = 60
+MAX_DIFFERENCES = 4
 
 
 def clean_since(raw: Any) -> str:
@@ -223,6 +224,32 @@ def clean_skipped(raw: Any) -> list[dict[str, str]]:
     return out[:MAX_SKIPPED]
 
 
+def clean_coverage(raw: Any) -> dict[str, int]:
+    """Return how many feeds and articles an issue was made from, or {} when that isn't known."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {key: min(100_000, _safe_int(raw.get(key))) for key in ("feeds", "failed", "articles", "unchecked")}
+    if not (out["feeds"] and out["articles"]):
+        return {}
+    out["unchecked"] = min(out["unchecked"], out["articles"])
+    return out
+
+
+def _plain_line(raw: Any, limit: int) -> str:
+    return " ".join(re.sub(r"<[^>]+>", "", str(raw or "")).split())[:limit]
+
+
+def clean_differences(raw: Any) -> list[dict[str, str]]:
+    """Return what each source says where sources disagree, or [] unless at least two do."""
+    out = [
+        {"source": _plain_line(item.get("source"), 80), "claim": _plain_line(item.get("claim"), 200)}
+        for item in (raw if isinstance(raw, list) else [])
+        if isinstance(item, dict)
+    ]
+    out = [item for item in out if item["source"] and item["claim"]][:MAX_DIFFERENCES]
+    return out if len(out) > 1 else []
+
+
 def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
     """Return a copy of `bundle` with all HTML fragments, URLs, and numeric fields sanitized."""
     import re as _re
@@ -245,6 +272,8 @@ def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
             ed["since"] = clean_since(ed["since"])
         if "skipped" in ed:
             ed["skipped"] = clean_skipped(ed["skipped"])
+        if "coverage" in ed:
+            ed["coverage"] = clean_coverage(ed["coverage"])
         if isinstance(ed.get("in_brief"), list):
             clean_brief: list[dict[str, Any]] = []
             for entry in ed["in_brief"]:
@@ -265,6 +294,10 @@ def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
             st["number"] = _safe_int(st.get("number"), default=st_idx) or st_idx
             if "correction" in st:
                 st["correction"] = _re.sub(r"<[^>]+>", "", str(st["correction"] or "")).strip()[:300]
+            if "delta" in st:
+                st["delta"] = _plain_line(st["delta"], 400)
+            if "differences" in st:
+                st["differences"] = clean_differences(st["differences"])
             if "published" in st:
                 st["published"] = normalize_day(st["published"])
             if "read_minutes" in st:

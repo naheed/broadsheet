@@ -303,16 +303,7 @@ def eval_stage1_aggregation(
             {
                 "story": 0,
                 "message": "No numbered stories found (expected '## 1. Headline') (-10 pts).",
-                "fix": "Emit 1–6 focused numbered stories.",
-            }
-        )
-    elif len(stories) > 6:
-        score -= 3
-        findings.append(
-            {
-                "story": 0,
-                "message": f"{len(stories)} stories exceeds the 3–6 story focus cap (-3 pts).",
-                "fix": "Move smaller one-liners to In Brief / Housekeeping.",
+                "fix": "Emit one numbered story for everything that matters.",
             }
         )
 

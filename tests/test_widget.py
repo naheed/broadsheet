@@ -1013,6 +1013,96 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 finally:
                     page.close()
 
+    def _followed_story_bundle(self, coverage: dict[str, int] | None) -> dict[str, Any]:
+        """A story with an earlier update, one whose update only repeats it, and one with neither."""
+        from core.sanitize import sanitize_bundle_for_render
+        from core.schema import compact_bundle_for_render
+
+        def story(headline: str, **extra: Any) -> dict[str, Any]:
+            link = f"https://example.org/{headline.lower().replace(' ', '-')}"
+            return {"headline": headline, "tldr": f"{headline} today.", "sources": [{"label": "Wire", "url": link}], **extra}
+
+        bundle = ingest_stories(
+            [
+                story(
+                    "Orrin widens its arm recall",
+                    arc="Orrin recall",
+                    arc_id="orrin-recall",
+                    delta="Repairs now take <4 hours.",
+                    differences=[
+                        {"source": "Orrin", "claim": "3,100 arms, counting every unit shipped."},
+                        {"source": "Dock Notes", "claim": "2,900 arms, counting only units in use for <1 year."},
+                    ],
+                ),
+                story("Halden opens its model", arc="Halden", arc_id="halden", delta="Halden opens its model."),
+                story("Port fees rise", delta="Fees rise four percent in March."),
+            ],
+            timestamp_iso="2026-12-22",
+        )
+        past = [{"date": "Dec 18", "event_date": "2026-12-18", "text": "Orrin recalled the arms."}]
+        bundle["arcs"] = {
+            arc_id: {"arc_id": arc_id, "title": arc_id, "milestones": past} for arc_id in ("orrin-recall", "halden")
+        }
+        bundle["editions"][0].update(since="2026-12-18T18:00:00Z", coverage=coverage)
+        return sanitize_bundle_for_render(compact_bundle_for_render(bundle))
+
+    def test_a_story_shows_what_is_new_and_where_sources_differ(self) -> None:
+        for width in (375, 1100):
+            for name, page in self._both_readers(self._followed_story_bundle(None), width):
+                with self.subTest(reader=name, width=width):
+                    # Only a story with an earlier update says what's new, and never by repeating itself.
+                    self.assertEqual(page.locator(".whats-new").all_inner_texts(), ["New since Dec 18: Repairs now take <4 hours."])
+                    first = page.locator("article.story").first
+                    self.assertLess(
+                        first.locator(".whats-new").bounding_box()["y"], first.locator(".lead").bounding_box()["y"]
+                    )
+                    self.assertEqual(
+                        page.locator(".differences li").all_inner_texts(),
+                        ["Orrin: 3,100 arms, counting every unit shipped.", "Dock Notes: 2,900 arms, counting only units in use for <1 year."],
+                    )
+                    self.assertEqual(page.locator(".differences").count(), 1)
+                    self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth - window.innerWidth"), 0)
+
+    def test_the_end_says_what_the_issue_was_made_from(self) -> None:
+        cases = (
+            (
+                {"feeds": 99, "failed": 0, "articles": 297, "unchecked": 0},
+                "That\u2019s everything since Friday.",
+                "Made from 297 articles in 99 feeds.",
+            ),
+            (
+                {"feeds": 99, "failed": 1, "articles": 400, "unchecked": 75},
+                "That\u2019s the end of this issue.",
+                "Made from 325 of 400 articles in 99 feeds. Ask in chat for the rest. 1 feed didn\u2019t open.",
+            ),
+            # As many articles as stories is nothing to report.
+            ({"feeds": 2, "failed": 0, "articles": 3, "unchecked": 0}, "That\u2019s everything since Friday.", ""),
+            (None, "That\u2019s everything since Friday.", ""),
+        )
+        for coverage, heading, line in cases:
+            for name, page in self._both_readers(self._followed_story_bundle(coverage), 375):
+                with self.subTest(reader=name, coverage=coverage):
+                    self.assertEqual(page.locator(".issue-end h2").inner_text(), heading)
+                    self.assertEqual(page.locator(".issue-end p").all_inner_texts(), [line] if line else [])
+
+    def _both_readers(self, bundle: dict[str, Any], width: int):
+        """Yield the chat reader and the offline reader showing `bundle`, and fail on any page error."""
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "issue.html"
+            path.write_text(render_bundle(bundle, target="browser", offline=True, auto_memory=False), encoding="utf-8")
+            offline = self._browser.new_page(viewport={"width": width, "height": 800})
+            offline_errors: list[str] = []
+            offline.on("pageerror", lambda err: offline_errors.append(str(err)))
+            offline.goto(path.resolve().as_uri(), wait_until="load")
+            chat, chat_errors = self._open_widget({"structuredContent": {"bundle": bundle}}, width=width)
+            try:
+                yield "offline", offline
+                yield "chat", chat
+                self.assertEqual(offline_errors + chat_errors, [])
+            finally:
+                offline.close()
+                chat.close()
+
     def test_top_of_the_page_shows_the_title_and_date_once(self) -> None:
         bundle = dict(self._rich_bundle(), reader_lens="Product Leader Lens")
         with tempfile.TemporaryDirectory() as td:
