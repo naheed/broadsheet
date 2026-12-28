@@ -13,7 +13,6 @@ body {
   --bs-ink: var(--foreground, #181715);
   --bs-ink-soft: color-mix(in srgb, var(--bs-ink) 88%, var(--bs-bg));
   --bs-muted: var(--muted-foreground, #666159);
-  --bs-muted-soft: color-mix(in srgb, var(--bs-muted) 82%, var(--bs-bg));
   --bs-border: var(--border, #e6e1d7);
   --bs-border-strong: color-mix(in srgb, var(--bs-ink) 24%, var(--bs-bg));
   --bs-accent: #8f2d24;
@@ -48,7 +47,6 @@ body[data-theme="light"] {
   --bs-ink: #181715;
   --bs-ink-soft: #2e2c28;
   --bs-muted: #666159;
-  --bs-muted-soft: #857f75;
   --bs-border: #e6e1d7;
   --bs-border-strong: #cfc8ba;
   --bs-accent: #8f2d24;
@@ -63,7 +61,6 @@ body[data-theme="dark"] {
   --bs-ink: #ebe8e1;
   --bs-ink-soft: #d6d2c9;
   --bs-muted: #9b9890;
-  --bs-muted-soft: #7f7c75;
   --bs-border: #282a30;
   --bs-border-strong: #3b3e47;
   --bs-accent: #df7a6f;
@@ -218,7 +215,7 @@ body[data-size="lg"] { --bs-body-size: 1.16rem; --bs-lead-size: 1.21rem; }
   padding: 4px 0;
   outline: none;
 }
-.search-input::placeholder { color: var(--bs-muted-soft); }
+.search-input::placeholder { color: var(--bs-muted); }
 .search-meta {
   font-size: 0.76rem;
   color: var(--bs-muted);
@@ -295,6 +292,7 @@ body[data-size="lg"] { --bs-body-size: 1.16rem; --bs-lead-size: 1.21rem; }
   max-width: 680px;
   margin: 0 auto;
   padding: 0 22px 88px;
+  overflow-wrap: break-word;
 }
 
 .masthead {
@@ -407,7 +405,7 @@ article.story:last-child { border-bottom: 0; }
   font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: none;
-  color: var(--bs-muted-soft);
+  color: var(--bs-muted);
 }
 
 .save-btn {
@@ -829,4 +827,22 @@ blockquote.pullquote cite {
   .masthead { padding: 30px 0 20px; }
   article.story { padding: 28px 0; }
   .timeline-row { grid-template-columns: 1fr; gap: 2px; }
+}
+
+@media (pointer: coarse) {
+  .util-btn, .seg button, .search-input, .search-clear, .save-btn, .unpack-btn, .less-btn, .show-more-btn, .view-heading button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .util-btn, .save-btn { justify-content: center; }
+  .action-rail { align-items: center; }
+  .source-line { gap: 0 14px; }
+  .source-line a {
+    min-width: 44px;
+    padding: 13px 0;
+    border-bottom: 0;
+    text-decoration: underline;
+    text-decoration-color: var(--bs-border-strong);
+    text-underline-offset: 3px;
+  }
 }

@@ -4,10 +4,12 @@
  * and automatic multi-day rollup (Developing this week / Also this week).
  */
 
-const STORE_KEY = "broadsheet_reader_v2";
 const SIZES = ["sm", "md", "lg"];
 const THEMES = ["auto", "light", "dark"];
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/* browser-state:start (render/engine.py replaces this block in embedded pages) */
+const STORE_KEY = "broadsheet_reader_v2";
 
 function loadPrefs() {
   try { return JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); }
@@ -37,6 +39,17 @@ function syncUrlState() {
   } catch {}
 }
 
+function savePrefs() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify({
+      size: state.size,
+      theme: state.theme,
+      saved: [...state.saved]
+    }));
+  } catch {}
+}
+/* browser-state:end */
+
 const prefs = loadPrefs();
 const urlState = loadUrlState();
 const state = {
@@ -51,16 +64,6 @@ const state = {
   depth: {}, // storyKey -> 0 (summary) | 1 (keep reading) | 2 (go deeper)
   arcOpen: {} // storyKey -> boolean
 };
-
-function savePrefs() {
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({
-      size: state.size,
-      theme: state.theme,
-      saved: [...state.saved]
-    }));
-  } catch {}
-}
 
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({
