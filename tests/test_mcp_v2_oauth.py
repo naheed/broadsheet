@@ -308,6 +308,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
             {"redirect_uris": ["https://[broken/callback"]},
             {"redirect_uris": ["https://muse.ai/some-other-page"]},
             {"redirect_uris": ["https://muse.ai/api/hatch/oauth/callback?next=https://evil.example"]},
+            {"redirect_uris": ["https://antigravity.google/some-other-page"]},
         ]
         for payload in bad_cases:
             st, _hdrs, raw = self._http("POST", "/oauth/register", json_body=payload)
@@ -320,6 +321,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
             "https://agent.meta.ai/api/hatch/oauth/callback",
             "https://muse.ai/api/hatch/oauth/callback",
             "https://platform.muse.ai/oauth/credential-test/callback",
+            "https://antigravity.google/oauth-callback",
             "http://localhost:8999/callback",
         ]
         for uri in good_uris:
