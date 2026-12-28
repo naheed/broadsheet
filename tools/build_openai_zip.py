@@ -132,10 +132,10 @@ POSITIVE_TEST_CASES = [
         "broadsheet_recall",
     ),
     _case(
-        "Choose a reading mode",
-        "Which Broadsheet reading modes are there, and which one is best for a 90-second scan?",
-        "Lists the three reading modes (Brief, Editorial, and In-Depth), and recommends Brief.",
-        "broadsheet_list_themes",
+        "Change the issue's title",
+        "Change the title of my Broadsheet to The Harbor Morning.",
+        "Saves the title The Harbor Morning and confirms it. The reader's next issue shows it at the top.",
+        "broadsheet_profile",
     ),
 ]
 
