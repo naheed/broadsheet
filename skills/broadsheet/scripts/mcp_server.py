@@ -197,6 +197,11 @@ SERVER_V2_INSTRUCTIONS = (
     "broadsheet_render(offline=true) unchanged. Schedule issues only when they ask, and send at most one short message for each."
 )
 
+HOW_TO_SAVE = (
+    "The page in `html` has no Save button. When the reader asks to save a story, such as 'save the second story', "
+    "call broadsheet_save_dispatch with that story from `bundle` and its issue date. Say it's saved only after the call succeeds."
+)
+
 FEED_ADDRESS_HINT = (
     "For a Substack writer, use the publication's own address with /feed at the end, such as "
     "https://name.substack.com/feed. A profile link (substack.com/@name) has no feed."
@@ -1005,6 +1010,7 @@ class BroadsheetMCPServer:
                         "summary": {"type": "object"},
                         "bundle": {"type": "object"},
                         "html": {"type": "string"},
+                        "how_to_save": {"type": "string"},
                     },
                     "required": ["issue_id", "theme", "target", "offline", "html_bytes", "external_font_urls", "external_resource_urls", "summary"],
                 },
@@ -1184,6 +1190,7 @@ class BroadsheetMCPServer:
                         "summary": {"type": "object"},
                         "bundle": {"type": "object"},
                         "html": {"type": "string"},
+                        "how_to_save": {"type": "string"},
                     },
                     "required": ["issue_id", "cached", "theme", "target", "offline", "html_bytes", "external_font_urls", "external_resource_urls", "summary"],
                 },
@@ -1601,7 +1608,8 @@ class BroadsheetMCPServer:
                         "name": "broadsheet_save_dispatch",
                         "description": (
                             "Save a story to the signed-in reader's permanent reading desk (with optional tags "
-                            "and Story Arc linkage) so it can be recalled later."
+                            "and Story Arc linkage) so it can be recalled later. Use it when the reader asks to save a "
+                            "story, such as 'save that' or 'save the second story'. Pass the story as it is in the issue."
                         ),
                         "annotations": {
                             "title": "Save Story to Reading Desk",
@@ -2355,6 +2363,8 @@ class BroadsheetMCPServer:
                 res["output_path"] = written_path
             if args.get("include_html", True):
                 res["html"] = html_out
+                if can_write_cloud and offline and not written_path:
+                    res["how_to_save"] = HOW_TO_SAVE
             return res
 
         if name == "broadsheet_build":
@@ -2527,6 +2537,8 @@ class BroadsheetMCPServer:
                 res["output_path"] = written_path
             if args.get("include_html", True):
                 res["html"] = html_out
+                if can_write_cloud and offline and not written_path:
+                    res["how_to_save"] = HOW_TO_SAVE
             return res
 
         if name == "broadsheet_get_issue":
