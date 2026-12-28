@@ -17,7 +17,7 @@ Each platform has its own page, with the steps and the text to paste.
    python3 -m unittest discover -s tests -v
    ```
 
-2. Check that `version` matches in `plugin.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, and `claude-directory-plugin/.claude-plugin/plugin.json`.
+2. Check that `version` matches in `plugin.json`, `.claude-plugin/plugin.json`, and `.codex-plugin/plugin.json`.
 3. Check that the hosted server shows the same version and `"v2_enabled": true`:
 
    ```bash

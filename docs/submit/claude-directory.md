@@ -44,7 +44,7 @@ These describe the `/mcp/v2` server.
 
 Every commit to `claude-directory-plugin/` starts a new scan, so change that folder only for a release. Don't add web addresses or file names such as `README.md` to its text, because the scan can refuse them.
 
-1. Raise `version` in `claude-directory-plugin/.claude-plugin/plugin.json` to match the root `plugin.json`.
+1. Raise `version` in `claude-directory-plugin/.claude-plugin/plugin.json`.
 2. Validate the folder:
 
    ```bash
