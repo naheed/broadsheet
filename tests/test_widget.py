@@ -29,7 +29,9 @@ SCRIPTS_DIR = REPO_ROOT / "skills" / "broadsheet" / "scripts"
 WIDGET_HTML = REPO_ROOT / "skills" / "broadsheet" / "assets" / "mcp_app" / "magazine.html"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from core.cloud_memory import InMemoryFirestoreClient  # noqa: E402
 from core.editor import ingest_stories  # noqa: E402
+from core.oauth import BroadsheetOAuthServer, compute_pkce_s256  # noqa: E402
 from core.schema import validate_bundle  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
 from ingest.rss_adapter import ingest_rss  # noqa: E402
@@ -1337,6 +1339,53 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             self.assertIn("Benchmark Paper", s1.locator(".bs-deeper-wrap").inner_text())
         finally:
             page.close()
+
+    def test_sign_in_page_is_readable_in_light_and_dark_mode(self) -> None:
+        oauth = BroadsheetOAuthServer(
+            InMemoryFirestoreClient(),
+            issuer_url="https://broadsheet-test.cloud.run",
+            csrf_secret="test-csrf-secret-value-at-least-32-chars",
+        )
+        redirect_uri = "https://claude.ai/api/mcp/auth_callback"
+        client = oauth.register_client({"client_name": "Claude", "redirect_uris": [redirect_uri]})
+        html_text, _tx = oauth.build_authorize_page(
+            {
+                "response_type": "code",
+                "client_id": client["client_id"],
+                "redirect_uri": redirect_uri,
+                "code_challenge": compute_pkce_s256("v" * 64),
+                "code_challenge_method": "S256",
+            }
+        )
+        for scheme, card in (("light", "rgb(255, 255, 255)"), ("dark", "rgb(24, 26, 30)")):
+            page = self._browser.new_page(viewport={"width": 700, "height": 700}, color_scheme=scheme)
+            try:
+                page.route("**/*", lambda route: route.abort())  # Never load the Firebase scripts
+                page.set_content(html_text)
+                # With no Firebase settings, the page shows its error message, so that is checked too.
+                page.locator("#errBox").wait_for(state="visible")
+                self.assertEqual(page.locator(".card").evaluate("el => getComputedStyle(el).backgroundColor"), card)
+                ratios = page.evaluate(
+                    """() => {
+                        const rgb = c => c.match(/[\\d.]+/g).map(Number);
+                        const lum = c => rgb(c).slice(0, 3).map(v => v / 255)
+                            .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+                            .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+                        const backdrop = el => {
+                            const bg = getComputedStyle(el).backgroundColor;
+                            return rgb(bg)[3] === 0 ? backdrop(el.parentElement) : bg;
+                        };
+                        return ["h1", ".sub", ".list li", ".btn", ".muted", ".err"].map(sel => {
+                            const el = document.querySelector(sel);
+                            const [a, b] = [lum(getComputedStyle(el).color), lum(backdrop(el))];
+                            return [sel, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)];
+                        });
+                    }"""
+                )
+                for selector, ratio in ratios:
+                    self.assertGreaterEqual(ratio, 4.5, f"{selector} is hard to read in {scheme} mode")
+            finally:
+                page.close()
 
 
 if __name__ == "__main__":
