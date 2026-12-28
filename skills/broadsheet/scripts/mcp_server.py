@@ -3901,7 +3901,9 @@ def build_http_server(
                     q_multi = urllib.parse.parse_qs(parsed_url.query, keep_blank_values=True)
                     q_flat = {k: (v[0] if v else "") for k, v in q_multi.items()}
                     try:
-                        html_page, _tx = server.oauth_server.build_authorize_page(q_flat)
+                        html_page, _tx = server.oauth_server.build_authorize_page(
+                            q_flat, keep_originals=server.keep_originals
+                        )
                     except OAuthError as exc:
                         self._send_json(exc.status, exc.to_dict())
                         return

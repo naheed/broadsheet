@@ -40,6 +40,7 @@ from .cloud_memory import (
     RestFirestoreClient,
     validate_uid,
 )
+from .originals import KEEP_DAYS as ORIGINAL_DAYS
 
 ACCESS_TOKEN_TTL_SECONDS = 3600  # 1 hour
 REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 3600  # 30 days
@@ -368,8 +369,11 @@ class BroadsheetOAuthServer:
 
     # --- Authorization Endpoint (`GET /oauth/authorize`) ---
 
-    def build_authorize_page(self, query_params: dict[str, str]) -> tuple[str, str]:
-        """Validate OAuth 2.1 params and return `(html_page, signed_tx)`."""
+    def build_authorize_page(self, query_params: dict[str, str], *, keep_originals: bool = False) -> tuple[str, str]:
+        """Validate OAuth 2.1 params and return `(html_page, signed_tx)`.
+
+        `keep_originals` says whether this server keeps what assistants send, so the page can tell the reader.
+        """
         response_type = str(query_params.get("response_type") or "").strip()
         if response_type != "code":
             raise OAuthError("unsupported_response_type", "Only response_type=code is supported.")
@@ -413,6 +417,12 @@ class BroadsheetOAuthServer:
         ).replace("</", "<\\/")
         client_name_esc = html_lib.escape(tx_payload["client_name"])
         tx_esc = json.dumps(tx).replace("</", "<\\/")
+        originals_line = (
+            "\n      <li>What your assistant sends for each issue, including passages from your emails, "
+            f"is kept for {ORIGINAL_DAYS} days.</li>"
+            if keep_originals
+            else ""
+        )
 
         page = f"""<!DOCTYPE html>
 <html lang="en">
@@ -467,7 +477,7 @@ class BroadsheetOAuthServer:
     <p class="sub">Sign in so that <strong>{client_name_esc}</strong> can pick up where you left off.</p>
     <ul class="list">
       <li>Signing in doesn't let Broadsheet open your Gmail.</li>
-      <li>We keep the content you share with us to serve you, including your preferences, the stories in your issues and how they develop, the stories you save, and what you mark read.</li>
+      <li>We keep the content you share with us to serve you, including your preferences, the stories in your issues and how they develop, the stories you save, and what you mark read.</li>{originals_line}
       <li>We also keep a record of which links and emails we've covered, and when your sources were last checked.</li>
       <li>To delete it all, ask your assistant to delete your Broadsheet data. <a href="https://github.com/naheed/broadsheet/blob/main/PRIVACY.md" target="_blank" rel="noopener">Read the privacy policy</a>.</li>
     </ul>
