@@ -16,6 +16,7 @@ Covers:
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
 import json
@@ -46,7 +47,11 @@ from core.cloud_memory import (  # noqa: E402
     to_firestore_value,
     validate_uid,
 )
-from core.oauth import BroadsheetOAuthServer, compute_pkce_s256  # noqa: E402
+from core.oauth import (  # noqa: E402
+    BroadsheetOAuthServer,
+    compute_pkce_s256,
+    delete_firebase_account_via_rest,
+)
 from mcp_server import BroadsheetMCPServer, build_http_server  # noqa: E402
 
 
@@ -859,6 +864,85 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         # Bob's token still works fine
         st, _h, _ = self._mcp_call("/mcp/v2", "ping", bearer=b_tok)
         self.assertEqual(st, 200)
+
+    def _delete_everything(self, deleter: Any) -> dict[str, Any]:
+        self.oauth._account_deleter = deleter
+        self.cloud_mem.commit_issue("uid_alice_001", None, source_ids=["m1"], sources_checked=["gmail"])
+        res, _ = self.server.handle_message(
+            {
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "broadsheet_delete_my_data", "arguments": {"confirm": True}},
+            },
+            auth_uid="uid_alice_001",
+            auth_scopes=frozenset({"broadsheet:read", "broadsheet:write"}),
+        )
+        self.assertFalse(res["result"]["isError"])
+        out = res["result"]["structuredContent"]
+        self.assertTrue(out["deleted"])
+        self.assertEqual(out["counts"]["digested_sources"], 1)
+        return out
+
+    def test_delete_my_data_removes_the_sign_in_record(self) -> None:
+        gone: list[str] = []
+        out = self._delete_everything(gone.append)
+        self.assertEqual(gone, ["uid_alice_001"])
+        self.assertTrue(out["sign_in_deleted"])
+        self.assertNotIn("message", out)
+
+    def test_delete_my_data_says_when_the_sign_in_record_stays(self) -> None:
+        def refused(uid: str) -> None:
+            raise urllib.error.HTTPError("https://identitytoolkit.example", 403, "Forbidden", {}, None)
+
+        for deleter in (None, refused):
+            log = io.StringIO()
+            with contextlib.redirect_stderr(log):
+                out = self._delete_everything(deleter)
+            self.assertFalse(out["sign_in_deleted"])
+            self.assertIn("PRIVACY.md#contact", out["message"])
+            self.assertNotIn("uid_alice_001", log.getvalue())
+        self.assertIn("HTTPError 403", log.getvalue())
+
+    def test_sign_in_deletion_is_off_until_turned_on(self) -> None:
+        def server() -> BroadsheetOAuthServer:
+            return BroadsheetOAuthServer(
+                self.db, issuer_url="https://b.example", csrf_secret="x" * 32, firebase_project_id="p"
+            )
+
+        with patch.dict(os.environ, {"BROADSHEET_DELETE_SIGN_IN": ""}):
+            self.assertIsNone(server()._account_deleter)
+        with patch.dict(os.environ, {"BROADSHEET_DELETE_SIGN_IN": "on"}):
+            self.assertIsNotNone(server()._account_deleter)
+
+    def test_sign_in_deletion_request(self) -> None:
+        with patch("core.oauth.urllib.request.urlopen") as send:
+            delete_firebase_account_via_rest("uid_alice_001", project_id="proj", access_token="tok")
+        req = send.call_args.args[0]
+        self.assertEqual(req.full_url, "https://identitytoolkit.googleapis.com/v1/projects/proj/accounts:delete")
+        self.assertEqual(json.loads(req.data), {"localId": "uid_alice_001"})
+        self.assertEqual(req.get_header("Authorization"), "Bearer tok")
+
+        def failing(body: bytes) -> urllib.error.HTTPError:
+            return urllib.error.HTTPError("u", 400, "Bad", {}, io.BytesIO(body))
+
+        with patch("core.oauth.urllib.request.urlopen", side_effect=failing(b'{"error":{"message":"USER_NOT_FOUND"}}')):
+            delete_firebase_account_via_rest("uid_alice_001", project_id="proj", access_token="tok")
+        with patch("core.oauth.urllib.request.urlopen", side_effect=failing(b'{"error":{"message":"OTHER"}}')):
+            with self.assertRaises(urllib.error.HTTPError):
+                delete_firebase_account_via_rest("uid_alice_001", project_id="proj", access_token="tok")
+
+    def test_skill_guides_name_only_real_tools_and_arguments(self) -> None:
+        hosted = self.server.list_tools(
+            auth_uid="uid_alice_001", auth_scopes=frozenset({"broadsheet:read", "broadsheet:write"})
+        )
+        tools = {t["name"]: set(t["inputSchema"].get("properties", {})) for t in hosted}
+        for tool in BroadsheetMCPServer().list_tools():
+            tools.setdefault(tool["name"], set()).update(tool["inputSchema"].get("properties", {}))
+        root = Path(__file__).resolve().parents[1] / "skills" / "broadsheet"
+        for path in [root / "SKILL.md", *(root / "references").glob("*.md")]:
+            for name, args in re.findall(r"(broadsheet_[a-z_]+)(\([^`]*\))?", path.read_text(encoding="utf-8")):
+                self.assertIn(name, tools, path.name)
+                for arg in re.findall(r"(\w+)=", args):
+                    self.assertIn(arg, tools[name], f"{path.name}: {name}")
 
     def test_scope_enforcement_single_and_batch_and_no_escalation(self) -> None:
         # Unknown scope rejected at /oauth/authorize

@@ -14,7 +14,7 @@ You are responsible for making sure that you have the right to access and summar
 
 These terms apply when you connect to a Broadsheet MCP server that the maintainer hosts.
 
-- **Permitted use:** The service is provided strictly for personal or internal editorial aggregation of public RSS/Atom feeds and user-supplied Markdown notes into Broadsheet magazine formats.
+- **Permitted use:** You may use the service for personal or internal purposes, to turn newsletters, public feeds, and other text into Broadsheet issues. You must have the right to access and summarize that content.
 - **Prohibited use:** You may not use any hosted Broadsheet endpoint to scan private networks, probe internal cloud metadata, bypass paywalls or authentication walls, scrape sites in violation of their terms, launch automated bulk or denial-of-service traffic, or submit unlawful or malicious content.
 - **Limits:** The server limits requests per IP address, concurrent requests, request time, and request size.
 - **Data:** We keep the content you share with us to serve you. The [privacy policy](PRIVACY.md) lists what we keep and for how long.

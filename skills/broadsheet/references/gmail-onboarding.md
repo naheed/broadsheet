@@ -17,7 +17,7 @@ Verify that a read-only Gmail tool or connector is available in the host environ
 If Gmail is not connected:
 - **Google Antigravity:** Emit `<plugin-card catalog-id="gmail"></plugin-card>` on its own line and tell the reader to connect **Gmail** (choosing **read-only** access is enough) and reply once connected.
 - **Claude / Claude Code:** Direct the reader to **Connectors → Gmail** to connect Gmail.
-- **ChatGPT:** Direct the reader to **Settings → Apps** (or Connectors) to connect Gmail.
+- **ChatGPT:** Direct the reader to [Plugins](https://chatgpt.com/plugins) to find and add **Gmail**.
 - **Gemini:** Direct the reader to **Settings → Connected Apps → Google Workspace** and make sure Gmail is turned on.
 - If the reader uses Outlook, follow [Email connections](./email-providers.md).
 - Always offer to build an issue right away from public RSS feeds or pasted newsletter text if they prefer not to connect Gmail yet.
@@ -58,13 +58,13 @@ Once the reader confirms, save their preferences and deliver their first real is
 
 ### Option A — Hosted MCP v2 (`https://broadsheet-mcp.cloud.run/mcp/v2`, ChatGPT / Claude Web / Gemini)
 
-1. Save preferences with `broadsheet_profile`:
-   - `publication`: `"<Title>"`, `lens`: `"<Role> Lens"`, `theme`: `"editorial"`, `gmail_query`: `"<confirmed read-only Gmail query>"`, `priority_sources`: `["<Newsletter 1>", "<Newsletter 2>"]` (publication names only—never email addresses).
+1. Save preferences with `broadsheet_profile(action="set", updates={...})`. In `updates`, set:
+   - `publication`: `"<Title>"`, `reader_lens`: `"<Role> Lens"`, `theme`: `"editorial"`, `gmail_query`: `"<confirmed read-only Gmail query>"`, `priority_sources`: `["<Newsletter 1>", "<Newsletter 2>"]` (publication names only—never email addresses).
 2. Immediately run a catch-up on the last 3–7 days:
    - Collect Gmail message/thread IDs returned by the read-only Gmail search.
    - Call `broadsheet_filter_digested(source_ids=[...])` to skip emails already digested on this reader's cloud desk.
-   - Read bodies only for `new` IDs, merge repeats, check 3–5 original links, match against `hot_roster` from `broadsheet_catchup_window`, and call `broadsheet_build(digest_markdown=..., theme="editorial")`.
-   - Call `broadsheet_commit_issue(bundle=issue_bundle, source_ids=[...], sources_checked=["gmail"])` to atomically record URL hashes, Story Arc updates, `last_seen_at`, and one-way hashes of processed Gmail IDs.
+   - Read bodies only for `new` IDs, merge repeats, check 3–5 original links, match against `hot_roster` from `broadsheet_catchup_state`, and call `broadsheet_build(stories=[...], theme="editorial")`.
+   - Call `broadsheet_commit_issue(bundle=<the bundle that broadsheet_build returned>, source_ids=[...], sources_checked=["gmail"])` to atomically record URL hashes, Story Arc updates, `last_seen_at`, and one-way hashes of processed Gmail IDs.
    - *(On a quiet window with only promos or repeats and no issue to render, call `broadsheet_commit_issue(source_ids=[...], sources_checked=["gmail"], advance_window=true)` without `bundle` so scanned IDs are recorded and the window advances cleanly.)*
 
 ### Option B — Local Plugin / CLI (`~/.config/broadsheet/memory.db`, Antigravity / Claude Code / Codex / Cursor)

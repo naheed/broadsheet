@@ -108,6 +108,7 @@ These controls apply to every address when the server runs with `--transport htt
 | Consent page | Carries a signed token that expires after 10 minutes. Sends `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, and `Referrer-Policy: no-referrer`. |
 | Token storage | Only SHA-256 hashes are stored. Authorization codes last 5 minutes and work once. Access tokens last 1 hour, and refresh tokens 30 days. |
 | Token reuse | Each refresh replaces the refresh token. Using an old one revokes every token from that sign-in. Atomic writes make this hold for simultaneous requests, and a revocation record stays for 31 days. |
+| Deletion | "Delete my Broadsheet data" revokes the reader's tokens. With `BROADSHEET_DELETE_SIGN_IN` on, it also deletes their Firebase sign-in record. If that fails, the reader's assistant says so. |
 
 ### Reader data
 
@@ -149,6 +150,6 @@ GitHub Actions runs these tests on every pull request. To run them yourself, see
 | Quotes from emails and paid posts | `tests/test_story_quotes.py` |
 | Original content | `tests/test_originals.py` |
 | Session isolation on `/mcp` and `/mcp/v1` | `test_http_stateless_multi_instance_workflow`, `test_http_cross_user_session_isolation_delete_and_stateless_fallback`, `test_http_stateful_session_ttl_expiry` |
-| Sign-in, token reuse, and isolation on `/mcp/v2` | `test_discovery_metadata_cors_and_health`, `test_dcr_redirect_allowlist_enforcement`, `test_muse_sign_in_reaches_v2_tools`, `test_muse_client_id_signs_in_and_refreshes_without_registration`, `test_muse_client_id_requires_its_own_callback_and_pkce`, `test_refused_registration_logs_only_the_redirect_host`, `test_oauth_pkce_hash_only_storage_code_replay_and_tx_tamper`, `test_refresh_rotation_reuse_revokes_family_and_rfc7009_revoke`, `test_v2_auth_gate_and_v1_remains_stateless`, `test_end_to_end_continuity_isolation_arc_projection_and_delete` |
+| Sign-in, token reuse, and isolation on `/mcp/v2` | `test_discovery_metadata_cors_and_health`, `test_dcr_redirect_allowlist_enforcement`, `test_muse_sign_in_reaches_v2_tools`, `test_muse_client_id_signs_in_and_refreshes_without_registration`, `test_muse_client_id_requires_its_own_callback_and_pkce`, `test_refused_registration_logs_only_the_redirect_host`, `test_oauth_pkce_hash_only_storage_code_replay_and_tx_tamper`, `test_refresh_rotation_reuse_revokes_family_and_rfc7009_revoke`, `test_v2_auth_gate_and_v1_remains_stateless`, `test_delete_my_data_removes_the_sign_in_record`, `test_end_to_end_continuity_isolation_arc_projection_and_delete` |
 | Rate limits, forged addresses, and overload | `test_http_trusted_proxy_spoofed_xff_cannot_evade_rate_limit`, `test_http_trusted_provider_ip_gets_higher_limit_and_unknown_ip_stays_limited`, `test_trusted_provider_ranges_refresh_and_reject_bad_lists`, `test_http_concurrency_overload_and_malformed_requests` |
 | Personal data in the repository | `test_zero_personal_data_leakage` |
