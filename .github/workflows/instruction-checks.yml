@@ -1,0 +1,52 @@
+# Checks whether a Claude model follows the server's instructions. Each run costs money, so it only runs by hand.
+# Uses the repository secret ANTHROPIC_API_KEY.
+name: Instruction checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Claude model ID
+        default: claude-opus-5-6
+      runs:
+        description: Runs of each scenario with each version of the instructions
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instruction-checks
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run the checks
+        shell: bash
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          RUNS: ${{ inputs.runs }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add the repository secret ANTHROPIC_API_KEY first."
+            exit 1
+          fi
+          python3 evals/run_eval.py instructions --model "$MODEL" --runs "$RUNS" --out evals/results/instructions.json \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep every reply and tool call
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instruction-checks
+          path: evals/results/instructions.json
+          if-no-files-found: ignore

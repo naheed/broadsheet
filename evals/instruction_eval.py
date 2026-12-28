@@ -248,6 +248,29 @@ class Usage:
 Model = Callable[[str, list[dict[str, Any]], list[dict[str, Any]], Usage], list[dict[str, Any]]]
 
 
+def _post(url: str, headers: dict[str, str], body: dict[str, Any]) -> dict[str, Any]:
+    """Send one model request. Rate limits and server errors are tried again."""
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={**headers, "Content-Type": "application/json"},
+        method="POST",
+    )
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(req, timeout=300) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="ignore")[:300]
+            if attempt == 4 or (exc.code != 429 and exc.code < 500):
+                raise RuntimeError(f"HTTP {exc.code} from {body['model']}: {detail}") from exc
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 4:
+                raise
+        time.sleep(4 * 2**attempt)
+    raise AssertionError("unreachable")
+
+
 def openai_model(model: str) -> Model:
     """Return a function that asks an OpenAI model for its next step. Nothing is stored at OpenAI."""
 
@@ -264,25 +287,8 @@ def openai_model(model: str) -> Model:
             "store": False,
             "include": ["reasoning.encrypted_content"],
         }
-        req = urllib.request.Request(
-            "https://api.openai.com/v1/responses",
-            data=json.dumps(body).encode("utf-8"),
-            headers={"Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY', '')}", "Content-Type": "application/json"},
-            method="POST",
-        )
-        for attempt in range(5):
-            try:
-                with urllib.request.urlopen(req, timeout=300) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                break
-            except urllib.error.HTTPError as exc:
-                detail = exc.read().decode("utf-8", errors="ignore")[:300]
-                if attempt == 4 or (exc.code != 429 and exc.code < 500):
-                    raise RuntimeError(f"HTTP {exc.code} from {model}: {detail}") from exc
-            except (urllib.error.URLError, TimeoutError):
-                if attempt == 4:
-                    raise
-            time.sleep(4 * 2**attempt)
+        headers = {"Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY', '')}"}
+        data = _post("https://api.openai.com/v1/responses", headers, body)
         if data.get("status") != "completed":
             raise RuntimeError(f"{model} stopped early: {data.get('incomplete_details') or data.get('error')}")
         used = data.get("usage") or {}
@@ -292,6 +298,64 @@ def openai_model(model: str) -> Model:
         return data["output"]
 
     return step
+
+
+def _claude_messages(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Turn a chat's items into Claude messages. Claude's own replies go back exactly as they came."""
+    messages: list[dict[str, Any]] = []
+    for item in items:
+        if item.get("type") == "claude_reply":
+            messages.append({"role": "assistant", "content": item["content"]})
+        elif item.get("type") == "function_call_output":
+            result = {"type": "tool_result", "tool_use_id": item["call_id"], "content": item["output"]}
+            # Results of calls made together must go back in one message.
+            if messages[-1]["role"] == "user":
+                messages[-1]["content"].append(result)
+            else:
+                messages.append({"role": "user", "content": [result]})
+        elif item.get("role") == "user":
+            messages.append({"role": "user", "content": [{"type": "text", "text": item["content"]}]})
+    return messages
+
+
+def claude_model(model: str) -> Model:
+    """Return a function that asks a Claude model for its next step."""
+
+    def step(system: str, items: list[dict[str, Any]], tools: list[dict[str, Any]], usage: Usage) -> list[dict[str, Any]]:
+        body = {
+            "model": model,
+            "max_tokens": 16000,
+            "system": system,
+            "messages": _claude_messages(items),
+            "tools": [
+                {"name": t["name"], "description": t["description"], "input_schema": t["inputSchema"]} for t in tools
+            ],
+            "thinking": {"type": "adaptive"},
+            "output_config": {"effort": "medium"},
+            "cache_control": {"type": "ephemeral"},
+        }
+        headers = {"x-api-key": os.environ.get("ANTHROPIC_API_KEY", ""), "anthropic-version": "2026-10-21"}
+        data = _post("https://api.anthropic.com/v1/messages", headers, body)
+        used = data.get("usage") or {}
+        cached = int(used.get("cache_read_input_tokens") or 0)
+        usage.input += int(used.get("input_tokens") or 0) + int(used.get("cache_creation_input_tokens") or 0) + cached
+        usage.cached += cached
+        usage.output += int(used.get("output_tokens") or 0)
+        if data.get("stop_reason") not in ("end_turn", "tool_use"):
+            raise RuntimeError(f"{model} stopped early: {data.get('stop_reason')}")
+        content = data["content"]
+        text = [{"type": "output_text", "text": c["text"]} for c in content if c["type"] == "text"]
+        calls = [
+            {"type": "function_call", "call_id": c["id"], "name": c["name"], "arguments": json.dumps(c["input"])}
+            for c in content if c["type"] == "tool_use"
+        ]
+        return [{"type": "claude_reply", "content": content}, {"type": "message", "content": text}, *calls]
+
+    return step
+
+
+def model_named(model: str) -> Model:
+    return claude_model(model) if model.startswith("claude-") else openai_model(model)
 
 
 class Chat:
