@@ -4,10 +4,12 @@
 Supports two packaging modes:
   1. Default (local / Codex plugin ZIP): validates manifests, icons, docs, and skills.
   2. Remote MCP submission ZIP (`--mcp-url https://broadsheet-mcp.cloud.run/mcp/v2 --demo-url https://...`):
-     - Holds only what the directory needs: the manifest, `.mcp.json`, icons, license, and the
+     - Uses the Agent Plugins layout, which OpenAI recommends for new packages: `plugin.json` and
+       `mcp.json` at the root, with OpenAI's settings under `extensions.com.openai`
+     - Holds only what the directory needs: those two files, icons, license, and the
        hosted-server skill from `openai-plugin/`
      - Requires a valid HTTPS `--demo-url` (pass `--allow-missing-demo` only for dry runs)
-     - Writes the server address and its OAuth endpoints to `.mcp.json`
+     - Writes the server address and its OAuth endpoints to `mcp.json`
      - Embeds `extensions.com.openai.review` (5 positive and 3 negative test cases, commerce
        declaration, demo recording URL) and `extensions.com.openai.publication.release_notes`
 """
@@ -23,6 +25,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+AGENT_PLUGINS_SCHEMAS = "https://agent-plugins.org/schemas/1.0.0"
 
 INCLUDE_PATHS = [
     ".codex-plugin/plugin.json",
@@ -275,8 +278,10 @@ def build_zip(
         _validate_listing(packaged_manifest["interface"])
 
         mcp_json_obj = {
+            "$schema": f"{AGENT_PLUGINS_SCHEMAS}/mcp.schema.json",
             "mcpServers": {
                 "broadsheet": {
+                    "type": "streamable-http",
                     "url": clean_mcp_url,
                     "extensions": {
                         "com.openai": {
@@ -287,7 +292,6 @@ def build_zip(
             }
         }
         mcp_json_content = json.dumps(mcp_json_obj, indent=2) + "\n"
-        packaged_manifest["mcpServers"] = "./.mcp.json"
         review_block: dict = {
             "test_cases": {
                 "positive": POSITIVE_TEST_CASES,
@@ -304,19 +308,26 @@ def build_zip(
             "Sign in with Google to catch up since your last visit, save stories, and find them later. "
             "You can export or delete your data at any time."
         )
-        packaged_manifest["extensions"] = {
-            "com.openai": {
-                "review": review_block,
-                "publication": {
-                    "release_notes": release_notes,
-                },
-            }
+        packaged_manifest = {
+            "$schema": f"{AGENT_PLUGINS_SCHEMAS}/plugin.schema.json",
+            "name": manifest["name"],
+            "version": version,
+            "description": manifest["description"],
+            "author": manifest["author"],
+            "license": "MIT",
+            "extensions": {
+                "com.openai": {
+                    "interface": manifest["interface"],
+                    "review": review_block,
+                    "publication": {"release_notes": release_notes},
+                }
+            },
         }
 
     added = 0
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         include = REMOTE_INCLUDE_PATHS if mcp_url else [(rel, rel) for rel in INCLUDE_PATHS if rel != ".codex-plugin/plugin.json"]
-        zf.writestr(".codex-plugin/plugin.json", json.dumps(packaged_manifest, indent=2) + "\n")
+        zf.writestr("plugin.json" if mcp_url else ".codex-plugin/plugin.json", json.dumps(packaged_manifest, indent=2) + "\n")
         added += 1
         for rel_str, arc_str in include:
             target = repo_root / rel_str
@@ -331,7 +342,7 @@ def build_zip(
                 added += 1
 
         if mcp_json_content is not None:
-            zf.writestr(".mcp.json", mcp_json_content)
+            zf.writestr("mcp.json", mcp_json_content)
             added += 1
 
     print(f"Built {out} ({added} files, {out.stat().st_size:,} bytes)")
