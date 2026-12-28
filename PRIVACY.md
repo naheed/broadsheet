@@ -34,7 +34,7 @@ Broadsheet stores this in Google Firestore and Google Firebase.
 | **Saved stories:** up to 500 | Until you delete it |
 | **[Story history](#story-history):** the stories in your issues | 90 days in full, then one short line until you delete it |
 | **[Original content](#original-content):** what your assistant sends for each issue | 90 days |
-| **Google account:** the account ID, name, email address, and picture link that Firebase receives when you sign in. Broadsheet uses only the account ID. | It stays when you delete your Broadsheet data |
+| **Google account:** the account ID, name, email address, and picture link that Firebase receives when you sign in. Broadsheet uses only the account ID. | Until you delete it. See [Manage and delete your data](#manage-and-delete-your-data). |
 | **Sign-in records:** one-way SHA-256 hashes of authorization codes, access tokens, and refresh tokens | 5 minutes, 1 hour, and 30 days. A record that a sign-in was revoked stays for 31 days. |
 
 #### Story history
@@ -151,8 +151,10 @@ When an issue loads a file from Google, Google receives your IP address. When yo
 | --- | --- |
 | Remove one saved story | "Remove that from my saved stories", or press **Saved** on the story. It stays in your story history. |
 | Start over, but keep your preferences and saved stories | "Reset my reading history" |
-| Delete everything except your Firebase sign-in account, and sign out every app | "Delete my Broadsheet data" |
+| Delete everything, and sign out every app | "Delete my Broadsheet data" |
 | Export your data | "Export a snapshot of my Broadsheet data". Story history exports one month at a time. |
+
+When you delete everything, your assistant tells you if your Google account details couldn't be deleted. If so, [email us](#contact) to delete them.
 
 Resetting your history deletes your read marks, email hashes, covered links, story history, original content, Story Arcs, and catch-up times in every app. Logs expire after 30 days.
 

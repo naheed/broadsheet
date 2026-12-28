@@ -28,6 +28,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -169,6 +170,28 @@ def verify_firebase_id_token_via_rest(id_token: str, *, api_key: str, timeout: f
     }
 
 
+def delete_firebase_account_via_rest(uid: str, *, project_id: str, access_token: str, timeout: float = 8.0) -> None:
+    """Delete a reader's sign-in record. The server's account needs `firebaseauth.users.delete`."""
+    project = urllib.parse.quote(project_id, safe="")
+    req = urllib.request.Request(
+        f"https://identitytoolkit.googleapis.com/v1/projects/{project}/accounts:delete",
+        data=json.dumps({"localId": validate_uid(uid)}).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "Content-Type": "application/json",
+            "X-Goog-User-Project": project_id,
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            resp.read()
+    except urllib.error.HTTPError as exc:
+        # An earlier request may have deleted it already.
+        if "USER_NOT_FOUND" not in exc.read().decode("utf-8", errors="replace"):
+            raise
+
+
 class OAuthError(Exception):
     """Structured OAuth 2.1 error response."""
 
@@ -200,6 +223,7 @@ class BroadsheetOAuthServer:
         firebase_project_id: str = "",
         allowed_redirect_hosts: set[str] | frozenset[str] | None = None,
         id_token_verifier: Callable[[str], dict[str, Any]] | None = None,
+        account_deleter: Callable[[str], None] | None = None,
     ) -> None:
         self.db = db
         self.issuer_url = issuer_url.rstrip("/")
@@ -223,6 +247,10 @@ class BroadsheetOAuthServer:
         self._id_token_verifier = id_token_verifier or (
             lambda tok: verify_firebase_id_token_via_rest(tok, api_key=self.firebase_api_key)
         )
+        # Off by default, because other apps in the same Firebase project would lose the account too.
+        self._account_deleter = account_deleter
+        if not account_deleter and os.environ.get("BROADSHEET_DELETE_SIGN_IN", "").strip().lower() in ("1", "on", "true"):
+            self._account_deleter = self._delete_firebase_account
 
     # --- Discovery metadata (RFC 9728 & RFC 8414) ---
 
@@ -801,6 +829,25 @@ class BroadsheetOAuthServer:
                 self.db.set_doc(f"oauth_tokens/{doc_id}", doc)
                 count += 1
         return count
+
+    def _delete_firebase_account(self, uid: str) -> None:
+        if not self.firebase_project_id or not isinstance(self.db, RestFirestoreClient):
+            raise RuntimeError("Firebase is not configured on this server.")
+        delete_firebase_account_via_rest(
+            uid, project_id=self.firebase_project_id, access_token=self.db.token_provider.get_token()
+        )
+
+    def delete_sign_in_account(self, uid: str) -> bool:
+        """Delete the reader's sign-in record. Returns False if that is off or fails."""
+        if not self._account_deleter:
+            return False
+        try:
+            self._account_deleter(validate_uid(uid))
+        except Exception as exc:
+            code = getattr(exc, "code", "")
+            print(f"[broadsheet-oauth] sign-in record not deleted: {type(exc).__name__} {code}".rstrip(), file=sys.stderr)
+            return False
+        return True
 
     # --- Bearer Auth Verification ---
 

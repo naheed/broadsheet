@@ -2042,7 +2042,8 @@ class BroadsheetMCPServer:
                         "name": "broadsheet_delete_my_data",
                         "description": (
                             "Permanently delete all Broadsheet cloud data belonging to the signed-in reader "
-                            "(profile, digested hashes, seen URLs, Story Arcs, saved stories) and revoke all OAuth tokens."
+                            "(profile, digested hashes, seen URLs, Story Arcs, saved stories, story history, and sign-in record) "
+                            "and revoke all OAuth tokens."
                         ),
                         "annotations": {
                             "title": "Delete All My Broadsheet Data",
@@ -2068,8 +2069,10 @@ class BroadsheetMCPServer:
                                 "deleted": {"type": "boolean"},
                                 "counts": {"type": "object"},
                                 "tokens_revoked": {"type": "integer"},
+                                "sign_in_deleted": {"type": "boolean"},
+                                "message": {"type": "string"},
                             },
-                            "required": ["deleted", "counts", "tokens_revoked"],
+                            "required": ["deleted", "counts", "tokens_revoked", "sign_in_deleted"],
                         },
                     },
                 ]
@@ -3185,7 +3188,15 @@ class BroadsheetMCPServer:
                     )
                 deleted = self.cloud_memory.delete_all_user_data(auth_uid)
                 revoked = self.oauth_server.revoke_all_user_tokens(auth_uid) if self.oauth_server else 0
-                return {**deleted, "tokens_revoked": revoked}
+                account_deleted = self.oauth_server.delete_sign_in_account(auth_uid) if self.oauth_server else False
+                result = {**deleted, "tokens_revoked": revoked, "sign_in_deleted": account_deleted}
+                if not account_deleted:
+                    result["message"] = (
+                        "The reader's Broadsheet data is deleted, but their sign-in record (name and email address) "
+                        "is not. Tell them to ask for its deletion at the contact address in the privacy policy: "
+                        "https://github.com/naheed/broadsheet/blob/main/PRIVACY.md#contact"
+                    )
+                return result
 
         raise ValueError(f"Unknown tool '{name}'.")
 
