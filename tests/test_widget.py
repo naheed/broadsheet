@@ -470,7 +470,6 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             calls = page.evaluate("() => window.__savedCalls")
             self.assertEqual(calls[0]["name"], "broadsheet_save_dispatch")
             self.assertTrue(bool(calls[0]["args"]["story"]["headline"]))
-            self.assertEqual(s1.locator(".save-btn.saved").count(), 1)
             self.assertEqual(s1.locator(".save-btn").get_attribute("aria-pressed"), "true")
             self.assertIn("SAVED", s1.locator(".save-btn").inner_text().upper())
 
@@ -662,25 +661,15 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                     self.assertLessEqual(overflow, 1, f"Horizontal overflow {overflow}px in mode={mode} width={width}")
 
-                self.assertEqual(page.locator("#expandAllBtn").inner_text(), "Collapse all")
-                page.locator("#expandAllBtn").click()
-                self.assertEqual(page.locator(".unpacked").count(), 0)
-                page.locator("#expandAllBtn").click()
-                self.assertEqual(page.locator("article.story > .unpacked").count(), 3)
-
-                # The reader's own choice of light or dark wins over the app's, until they pick Auto again.
+                # Light and dark follow the app. The reader picks only the text size.
                 shown = "document.body.getAttribute('data-theme')"
                 host = """(theme) => { window.openai.theme = theme; window.dispatchEvent(new Event("openai:set_globals")); }"""
-                page.evaluate(host, "dark")
-                self.assertEqual(page.evaluate(shown), "dark")
+                for theme in ("dark", "light"):
+                    page.evaluate(host, theme)
+                    self.assertEqual(page.evaluate(shown), theme)
                 page.locator("#aaToggleBtn").click()
                 page.locator('[data-size-pick="lg"]').click()
                 self.assertEqual(page.evaluate("document.body.dataset.size"), "lg")
-                page.locator('[data-mode-pick="light"]').click()
-                page.evaluate(host, "dark")
-                self.assertEqual(page.evaluate(shown), "light")
-                page.locator('[data-mode-pick="auto"]').click()
-                self.assertEqual(page.evaluate(shown), "dark")
                 page.keyboard.press("Escape")
                 self.assertFalse(page.locator("#aaPopover").is_visible())
                 self.assertEqual(errors, [])
@@ -802,56 +791,33 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                     page.wait_for_timeout(80)
                     self.assertEqual(net_requests, [], f"Mode {tid} attempted network requests offline: {net_requests}")
                     self.assertEqual(errors, [], f"Mode {tid} had JS errors offline: {errors}")
-                    hdr_pos = page.locator("header").first.evaluate("el => getComputedStyle(el).position")
-                    self.assertEqual(hdr_pos, "sticky", f"Mode {tid} offline utility CSS did not apply to header")
+                    self.assertEqual(page.evaluate("getComputedStyle(document.body).margin"), "0px")
+                    self.assertEqual(page.locator("main").evaluate("el => getComputedStyle(el).maxWidth"), "680px")
                 finally:
                     page.close()
 
-    def test_custom_reader_lens_shown_once_in_masthead_only(self) -> None:
-        rich = self._rich_bundle()
-        custom_bundle = dict(rich, reader_lens="Product Leader Lens")
-        default_bundle = dict(rich, reader_lens="Strategic Lens")
-
-        # 1) Standalone editorial reader (#pubDateline)
+    def test_top_of_the_page_shows_the_title_and_date_once(self) -> None:
+        bundle = dict(self._rich_bundle(), reader_lens="Product Leader Lens")
         with tempfile.TemporaryDirectory() as td:
-            for label, bnd, expect_shown in (
-                ("custom", custom_bundle, True),
-                ("default", default_bundle, False),
-            ):
-                p = Path(td) / f"{label}.html"
-                p.write_text(render_bundle(bnd, theme_name="editorial", target="browser", offline=True), encoding="utf-8")
-                page = self._browser.new_page(viewport={"width": 700, "height": 800})
-                try:
-                    page.goto(p.resolve().as_uri(), wait_until="load")
-                    page.wait_for_timeout(60)
-                    dateline = page.locator("#pubDateline").inner_text().upper()
-                    stories_text = page.locator("#storiesHost").inner_text().upper()
-                    if expect_shown:
-                        self.assertIn("PRODUCT LEADER LENS", dateline)
-                        self.assertNotIn("PRODUCT LEADER LENS", stories_text)
-                    else:
-                        self.assertNotIn("STRATEGIC LENS", dateline)
-                finally:
-                    page.close()
-
-        # 2) Hosted MCP viewer (.dateline)
-        for bnd, expect_shown in ((custom_bundle, True), (default_bundle, False)):
-            page, errors = self._open_widget(
-                {"structuredContent": {"theme": "editorial", "bundle": bnd}},
-                width=700,
-                bridge="mcp-jsonrpc",
-            )
+            path = Path(td) / "issue.html"
+            path.write_text(render_bundle(bundle, target="browser", offline=True), encoding="utf-8")
+            offline = self._browser.new_page(viewport={"width": 375, "height": 800})
+            offline.goto(path.resolve().as_uri(), wait_until="load")
+            chat, errors = self._open_widget({"structuredContent": {"bundle": bundle}}, width=375)
             try:
+                for page in (offline, chat):
+                    top = page.locator("#masthead").inner_text()
+                    self.assertEqual(len(re.findall(r"\b\d{4}\b", top)), 1, top)
+                    self.assertEqual(page.locator("h1").count(), 1)
+                    self.assertNotIn("Product Leader", page.locator("body").inner_text())
+                    # The text size is the only control above the stories.
+                    self.assertEqual(page.locator("#masthead button:visible").all_inner_texts(), ["Aa"])
+                    # Each story's next step has no preview text beside it.
+                    self.assertEqual(page.locator("article.story .unpack-btn").first.inner_text(), "Keep reading")
                 self.assertEqual(errors, [])
-                meta = page.locator(".dateline").inner_text().upper()
-                body = page.locator("article.story").first.inner_text().upper()
-                if expect_shown:
-                    self.assertIn("PRODUCT LEADER LENS", meta)
-                    self.assertNotIn("PRODUCT LEADER LENS", body)
-                else:
-                    self.assertNotIn("STRATEGIC LENS", meta)
             finally:
-                page.close()
+                offline.close()
+                chat.close()
 
     def test_try_onboarding_page_all_agents_steps_copy_and_mobile(self) -> None:
         """Verify docs/try/index.html works across all 7 agents, 4 steps, 3 ways, hash routes, and 375px mobile."""
@@ -1019,9 +985,8 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                         backgrounds.add(inner.evaluate("() => getComputedStyle(document.body).backgroundColor"))
                         self.assertEqual(frame.locator("h1").count(), 1)
 
-                        frame.locator("#expandAllBtn").click()
+                        frame.locator("[data-depth='1']").first.click()
                         self.assertGreater(frame.locator(".unpacked").count(), 0)
-                        frame.locator("#searchToggleBtn").click()
                         frame.locator("#aaToggleBtn").click()
                         self.assertLessEqual(inner.evaluate(overflow), 0)
                         small = inner.evaluate(
@@ -1032,44 +997,29 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                         )
                         self.assertEqual(small, [])
 
-                        frame.locator("#themeSeg [data-theme=dark]").click()
-                        self.assertEqual(frame.locator("body").get_attribute("data-theme"), "dark")
-                        frame.locator("#aaToggleBtn").click()
-                        frame.locator("#searchInput").fill("no such story")
-                        self.assertEqual(frame.locator(".empty-state").count(), 1)
-                        frame.locator("#searchClearBtn").click()
-
-                        self.assertEqual(frame.locator("[data-save-key]").count(), 0)
-                        self.assertFalse(frame.locator("#savedViewBtn").is_visible())
+                        frame.locator("[data-size-pick=lg]").click()
+                        self.assertEqual(frame.locator("body").get_attribute("data-size"), "lg")
+                        self.assertNotIn("Save", frame.locator("button").all_inner_texts())
                         self.assertLessEqual(inner.evaluate(overflow), 0)
                         self.assertEqual(errors, [])
                     finally:
                         ctx.close()
             self.assertEqual(len(backgrounds), 2)
 
-    def test_save_shows_only_when_the_story_stays_saved(self) -> None:
+    def test_offline_page_keeps_the_text_size_and_has_no_save(self) -> None:
+        """A page outside a chat app can't reach the reader's account, so it never offers Save."""
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
-        html_out = render_bundle(ingest_markdown(md, issue_number=7), target="browser", offline=True)
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "issue.html"
-            path.write_text(html_out, encoding="utf-8")
-            frame_path = Path(td) / "frame.html"
-            frame_path.write_text(
-                f'<!DOCTYPE html><iframe sandbox="allow-scripts" srcdoc="{html.escape(html_out)}"></iframe>',
-                encoding="utf-8",
-            )
+            path.write_text(render_bundle(ingest_markdown(md, issue_number=7), target="browser", offline=True), encoding="utf-8")
             page = self._browser.new_page()
             try:
                 page.goto(path.resolve().as_uri(), wait_until="load")
-                page.locator("[data-save-key]").first.click()
+                self.assertNotIn("Save", page.locator("button").all_inner_texts())
+                page.locator("#aaToggleBtn").click()
+                page.locator("[data-size-pick=lg]").click()
                 page.reload(wait_until="load")
-                self.assertEqual(page.locator("[data-save-key]").first.inner_text().strip(), "Saved")
-
-                page.goto(frame_path.resolve().as_uri(), wait_until="load")
-                frame = page.frame_locator("iframe")
-                frame.locator("article.story").first.wait_for()
-                self.assertEqual(frame.locator("[data-save-key]").count(), 0)
-                self.assertFalse(frame.locator("#savedViewBtn").is_visible())
+                self.assertEqual(page.locator("body").get_attribute("data-size"), "lg")
             finally:
                 page.close()
 
@@ -1097,7 +1047,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         self.assertEqual(dates, ["Dec 14", "", "", "Mar 2, 2025"])
 
     def test_v21_minimalist_level0_left_rail_arc_timeline_and_multiday_rollup(self) -> None:
-        """Verify v2.1 UX contract in Chromium: Level-0 minimalism, left-aligned action-rail, inline timeline, multi-day rollup, search, and sandboxed localStorage."""
+        """Verify v2.1 UX contract in Chromium: Level-0 minimalism, one action row, inline timeline, multi-day rollup, and sandboxed localStorage."""
         multi_bundle = {
             "schema_version": "1.1",
             "publication": "BROADSHEET",
@@ -1201,9 +1151,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                     page.wait_for_timeout(80)
                     self.assertEqual(errors, [], f"{label}: JS errors under sandboxed localStorage: {errors}")
 
-                    # Zero <select id="issueSelect"> dropdown; top bar shows date range
-                    self.assertEqual(page.locator("#issueSelect").count(), 0)
-                    self.assertIn("Dec 22–25, 2026", page.locator("#issueNav").inner_text())
+                    self.assertEqual(page.locator("#pubDateline").inner_text(), "Dec 22–25, 2026")
 
                     # Automatic arc rollup: 2 unique cards (older Dec 22 duplicate collapsed)
                     self.assertEqual(page.locator("article.story").count(), 2)
@@ -1223,22 +1171,12 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                     for banned in ("RISK", "WATCH", "SHIP", "Ongoing", "Sources:", "Editor's note", "Editor’s note"):
                         self.assertNotIn(banned, body_text, f"{label}: banned Level-0 label '{banned}' found")
 
-                    # Left-aligned .action-rail contains both Keep reading and arc trigger (never space-between)
-                    first_rail = page.locator("article.story.is-developing .action-rail").first
-                    jc = first_rail.evaluate("el => getComputedStyle(el).justifyContent")
-                    self.assertIn(jc, ("flex-start", "flow-start", "start"))
-                    self.assertNotEqual(jc, "space-between")
-                    self.assertEqual(first_rail.locator("button").count(), 2)
-                    if label == "desktop":
-                        gap_px = first_rail.evaluate(
-                            """el => {
-                                const [b1, b2] = el.querySelectorAll('button');
-                                return b2.getBoundingClientRect().left - b1.getBoundingClientRect().right;
-                            }"""
-                        )
-                        self.assertLessEqual(gap_px, 28, f"Expected tight left-aligned gap (~18px), got {gap_px}px")
-                    arc_btn = first_rail.locator("[data-arc-toggle]")
-                    self.assertIn("3 updates · Dec 22–25", arc_btn.inner_text())
+                    # Keep reading is the row's only action here. The Story Arc opens from under the headline.
+                    dev = page.locator("article.story.is-developing")
+                    self.assertEqual(dev.locator(".action-rail button").all_inner_texts(), ["Keep reading"])
+                    arc_btn = dev.locator("[data-arc-toggle]")
+                    self.assertEqual(arc_btn.inner_text(), "The story so far")
+                    self.assertLess(arc_btn.bounding_box()["y"], dev.locator(".lead").bounding_box()["y"])
 
                     # Unfold inline .arc-panel timeline
                     arc_btn.click()
@@ -1254,22 +1192,10 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                         self.assertNotIn(bad_tag, panel_text)
                     self.assertIn("default containment policy", panel.locator(".arc-question").inner_text())
 
-                    # Mobile 375px: 1-column timeline collapse & zero horizontal overflow
-                    if label == "mobile375":
-                        cols = rows.first.evaluate("el => getComputedStyle(el).gridTemplateColumns.trim().split(/\\s+/).length")
-                        self.assertEqual(cols, 1, "Timeline row should collapse to 1 column on <=560px")
+                    self.assertEqual(arc_btn.inner_text(), "Hide the story so far")
                     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                     self.assertLessEqual(overflow, 1, f"{label}: horizontal overflow {overflow}px")
 
-                    # Search indexes arc milestone delta text and flattens sections cleanly
-                    page.locator("#searchToggleBtn").click()
-                    page.locator("#searchInput").fill("enterprise banks piloted")
-                    page.wait_for_timeout(50)
-                    self.assertEqual(page.locator("article.story").count(), 1)
-                    self.assertEqual(page.locator(".section-rule").count(), 0)
-                    page.locator("#searchClearBtn").click()
-                    page.wait_for_timeout(40)
-                    self.assertEqual(page.locator(".section-rule").count(), 2)
                 finally:
                     page.close()
 
@@ -1309,7 +1235,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         try:
             self.assertEqual(errors, [])
             self.assertNotIn("·", page.locator(".dateline").inner_text())
-            self.assertNotIn("·", page.locator("#story-1 .story-meta").inner_text())
+            self.assertNotIn("·", page.locator("#story-1 .kicker-line").inner_text())
             self.assertEqual(
                 page.locator("#story-1 .takeaway").evaluate("el => getComputedStyle(el).borderLeftWidth"),
                 "0px",
@@ -1320,7 +1246,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         finally:
             page.close()
 
-        # 2) Standalone editorial reader (Show more cap, no middots, no left border, URL-synced search/saved)
+        # 2) Standalone editorial reader (Show more cap, no middots, no left border)
         html_out = render_bundle(bundle, theme_name="editorial", target="browser", offline=True)
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "simplicity.html"
@@ -1335,20 +1261,6 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 self.assertEqual(page.locator(".in-brief-list li").count(), 5)
                 page.locator("#showMoreBriefBtn").click()
                 self.assertEqual(page.locator(".in-brief-list li").count(), 7)
-
-                # URL sync for Saved view
-                page.locator("#savedViewBtn").click()
-                page.wait_for_timeout(40)
-                self.assertIn("view=saved", page.url)
-
-                # Opening URL with ?view=saved restores Saved view directly
-                page2 = self._browser.new_page(viewport={"width": 900, "height": 850})
-                try:
-                    page2.goto(p.resolve().as_uri() + "?view=saved", wait_until="load")
-                    page2.wait_for_timeout(60)
-                    self.assertEqual(page2.locator("#savedViewBtn").get_attribute("aria-pressed"), "true")
-                finally:
-                    page2.close()
             finally:
                 page.close()
 

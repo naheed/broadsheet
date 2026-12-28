@@ -5,71 +5,28 @@
  */
 
 const SIZES = ["sm", "md", "lg"];
-const THEMES = ["auto", "light", "dark"];
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /* browser-state:start (render/engine.py replaces this block in embedded pages) */
 const STORE_KEY = "broadsheet_reader_v2";
-
-/* Save is shown only when a saved story will still be there after a reload. */
-const CAN_SAVE = (() => {
-  try {
-    localStorage.setItem(`${STORE_KEY}_check`, "1");
-    localStorage.removeItem(`${STORE_KEY}_check`);
-    return true;
-  } catch { return false; }
-})();
 
 function loadPrefs() {
   try { return JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); }
   catch { return {}; }
 }
 
-function loadUrlState() {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const view = params.get("view") === "saved" ? "saved" : "issue";
-    const query = params.get("q") || "";
-    return { view, query };
-  } catch {
-    return { view: "issue", query: "" };
-  }
-}
-
-function syncUrlState() {
-  try {
-    const url = new URL(window.location.href);
-    if (state.view === "saved") url.searchParams.set("view", "saved");
-    else url.searchParams.delete("view");
-    const q = state.query.trim();
-    if (q) url.searchParams.set("q", q);
-    else url.searchParams.delete("q");
-    history.replaceState(null, "", url.toString());
-  } catch {}
-}
-
 function savePrefs() {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({
-      size: state.size,
-      theme: state.theme,
-      saved: [...state.saved]
-    }));
+    localStorage.setItem(STORE_KEY, JSON.stringify({ size: state.size }));
   } catch {}
 }
 /* browser-state:end */
 
 const prefs = loadPrefs();
-const urlState = loadUrlState();
 const state = {
-  view: CAN_SAVE ? urlState.view : "issue", // "issue" | "saved"
-  query: urlState.query,
-  searchOpen: Boolean(urlState.query),
   aaOpen: false,
   inBriefExpanded: false,
   size: SIZES.includes(prefs.size) ? prefs.size : "md",
-  theme: THEMES.includes(prefs.theme) ? prefs.theme : "auto",
-  saved: new Set(Array.isArray(prefs.saved) ? prefs.saved : []),
   depth: {}, // storyKey -> 0 (summary) | 1 (keep reading) | 2 (go deeper)
   arcOpen: {} // storyKey -> boolean
 };
@@ -186,21 +143,13 @@ function resolveArcForStory(story) {
 
 function applyPrefs() {
   document.body.setAttribute("data-size", state.size);
-  if (state.theme === "auto") {
-    document.body.removeAttribute("data-theme");
-  } else {
-    document.body.setAttribute("data-theme", state.theme);
-  }
-  document.querySelectorAll("#sizeSeg button").forEach(btn => {
-    const active = btn.dataset.size === state.size;
+  document.querySelectorAll("[data-size-pick]").forEach(btn => {
+    const active = btn.dataset.sizePick === state.size;
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-pressed", String(active));
   });
-  document.querySelectorAll("#themeSeg button").forEach(btn => {
-    const active = btn.dataset.theme === state.theme;
-    btn.classList.toggle("active", active);
-    btn.setAttribute("aria-pressed", String(active));
-  });
+  document.getElementById("aaPopover").classList.toggle("open", state.aaOpen);
+  document.getElementById("aaToggleBtn").setAttribute("aria-expanded", String(state.aaOpen));
 }
 
 function formatBeat(rubric) {
@@ -281,41 +230,6 @@ function buildRolledEntries(editions) {
   };
 }
 
-function entryMatchesQuery(entry, q) {
-  const { edition, story } = entry;
-  const arc = resolveArcForStory(story);
-  const arcHay = arc
-    ? [arc.title, arc.question, ...(arc.milestones || []).map(m => `${m.date || ""} ${m.text || ""}`)].join(" ")
-    : "";
-  const hay = [
-    edition.date_short,
-    shortDateForEdition(edition),
-    dateForStory(edition, story),
-    story.rubric,
-    story.arc,
-    story.headline,
-    story.tldr_html,
-    story.why_html,
-    story.details_html,
-    story.deeper_html,
-    story.pull_quote,
-    arcHay
-  ].join(" ").replace(/<[^>]+>/g, " ").toLowerCase();
-  return hay.includes(q);
-}
-
-function visibleEntries(rolled) {
-  const q = state.query.trim().toLowerCase();
-  let pool = rolled.all;
-
-  if (state.view === "saved") {
-    pool = pool.filter(({ edition, story }) => state.saved.has(keyFor(edition, story)));
-  }
-
-  if (!q) return pool;
-  return pool.filter(entry => entryMatchesQuery(entry, q));
-}
-
 function renderSourceStrip(links) {
   if (!links.length) return "";
   const items = links.map(lk => {
@@ -324,17 +238,6 @@ function renderSourceStrip(links) {
     return `<a href="${esc(lk.url)}" title="${esc(fullTitle)}" target="_blank" rel="noopener noreferrer">${esc(shortLabel)}</a>`;
   }).join("");
   return `<p class="source-line">${items}</p>`;
-}
-
-function renderBookmarkIcon(saved) {
-  if (saved) {
-    return `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3.5 2A1.5 1.5 0 0 1 5 0.5h6A1.5 1.5 0 0 1 12.5 2v13.2a.4.4 0 0 1-.63.33L8 12.8l-3.87 2.73a.4.4 0 0 1-.63-.33V2Z"/></svg>`;
-  }
-  return `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><path d="M4 2.2A1.2 1.2 0 0 1 5.2 1h5.6A1.2 1.2 0 0 1 12 2.2v12.1l-4-2.75-4 2.75V2.2Z"/></svg>`;
-}
-
-function renderIssueNav(editions) {
-  return `<span class="issue-date-pill">${esc(formatEditionRange(editions))}</span>`;
 }
 
 function depthFor(k, story) {
@@ -348,8 +251,17 @@ function depthFor(k, story) {
   return 0;
 }
 
-function renderArcPanel(k, arc) {
-  if (!arc || !state.arcOpen[k]) return "";
+/* A Story Arc is worth opening only when it holds an update from before this issue. */
+function hasPastUpdates(arc, edition) {
+  if (!arc) return false;
+  const issued = String((edition && edition.date_iso) || "").slice(0, 10);
+  return arc.milestones.length > 1 || !issued || arc.milestones.some(m => String(m.event_date || "") < issued);
+}
+
+function renderArc(k, arc) {
+  const open = Boolean(state.arcOpen[k]);
+  const button = `<button type="button" class="arc-btn" data-arc-toggle="${esc(k)}" aria-expanded="${open}">${open ? "Hide the story so far" : "The story so far"}</button>`;
+  if (!open) return button;
   const rows = (arc.milestones || []).map(m => `
     <li class="timeline-row">
       <span class="tl-date">${esc(m.date || "")}</span>
@@ -359,7 +271,7 @@ function renderArcPanel(k, arc) {
   const questionHtml = arc.question
     ? `<p class="arc-question">${esc(arc.question)}</p>`
     : "";
-  return `
+  return `${button}
     <div class="arc-panel" data-arc-panel="${esc(k)}">
       <ol class="timeline">${rows}</ol>
       ${questionHtml}
@@ -370,9 +282,7 @@ function renderArcPanel(k, arc) {
 function renderStory(edition, st, sectionClass) {
   const k = keyFor(edition, st);
   const lvl = depthFor(k, st);
-  const isSaved = state.saved.has(k);
   const arc = resolveArcForStory(st);
-  const isArcOpen = Boolean(arc && state.arcOpen[k]);
   const links = Array.isArray(st.links) ? st.links : [];
   const baseLinks = links.filter(lk => !lk.is_deeper);
   const deeperLinks = links.filter(lk => lk.is_deeper);
@@ -406,40 +316,18 @@ function renderStory(edition, st, sectionClass) {
       ${quote.attr ? `<cite>&mdash; ${esc(quote.attr)}</cite>` : ""}
     </blockquote>` : "";
 
-  const railButtons = [];
-  if (canExpand && lvl === 0) {
-    const hint = st.keep_reading_hint
-      ? ` <span class="unpack-hint">&mdash; ${esc(st.keep_reading_hint)}</span>`
-      : "";
-    railButtons.push(`
-      <button type="button" class="unpack-btn" data-depth-key="${esc(k)}" data-depth="1" aria-expanded="false">
-        <span class="cta-primary">Keep reading</span>${hint}<span class="unpack-arrow" aria-hidden="true">&darr;</span>
-      </button>`);
-  }
-  if (arc && arc.label) {
-    railButtons.push(`
-      <button type="button" class="unpack-btn arc-trigger" data-arc-toggle="${esc(k)}" aria-expanded="${isArcOpen}">
-        <span class="cta-primary">${esc(arc.label)}</span><span class="unpack-arrow" aria-hidden="true">${isArcOpen ? "&uarr;" : "&darr;"}</span>
-      </button>`);
-  }
-
-  const controlsHtml = railButtons.length
-    ? `<div class="action-rail">${railButtons.join("")}</div>`
+  const controlsHtml = canExpand && lvl === 0
+    ? `<div class="action-rail">
+        <button type="button" class="unpack-btn" data-depth-key="${esc(k)}" data-depth="1" aria-expanded="false">Keep reading</button>
+      </div>`
     : "";
-  const arcPanelHtml = renderArcPanel(k, arc);
 
   let expandedHtml = "";
   if (canExpand && lvl >= 1) {
     let footerPrimary = "";
 
     if (lvl === 1 && hasDeeper) {
-      const hint = st.go_deeper_hint
-        ? ` <span class="unpack-hint">&mdash; From the web: ${esc(st.go_deeper_hint)}</span>`
-        : "";
-      footerPrimary = `
-        <button type="button" class="unpack-btn deeper" data-depth-key="${esc(k)}" data-depth="2" aria-expanded="false">
-          <span class="cta-primary">Go deeper</span>${hint}<span class="unpack-arrow" aria-hidden="true">&darr;</span>
-        </button>`;
+      footerPrimary = `<button type="button" class="unpack-btn" data-depth-key="${esc(k)}" data-depth="2" aria-expanded="false">Go deeper</button>`;
     }
 
     const deeperHtml = (lvl >= 2 && hasDeeper) ? `
@@ -469,19 +357,13 @@ function renderStory(edition, st, sectionClass) {
   const cls = sectionClass ? `story ${sectionClass}` : "story";
   return `
     <article class="${cls}" data-story-key="${esc(k)}">
-      <div class="story-meta">
-        <div class="kicker-line">${kickerTokens}</div>
-        ${CAN_SAVE ? `<button type="button" class="save-btn ${isSaved ? "saved" : ""}" data-save-key="${esc(k)}" aria-pressed="${isSaved}">
-          ${renderBookmarkIcon(isSaved)}
-          <span>${isSaved ? "Saved" : "Save"}</span>
-        </button>` : ""}
-      </div>
+      ${kickerTokens ? `<div class="kicker-line">${kickerTokens}</div>` : ""}
       <h2 class="headline">${esc(st.headline)}</h2>
+      ${hasPastUpdates(arc, edition) ? renderArc(k, arc) : ""}
       <div class="lead">${leadHtml}</div>
       ${st.why_html ? `<div class="takeaway"><span class="why-label">Why it matters:</span>${st.why_html}</div>` : ""}
       ${renderSourceStrip(baseLinks)}
       ${controlsHtml}
-      ${arcPanelHtml}
       ${expandedHtml}
     </article>
   `;
@@ -493,112 +375,47 @@ function render() {
   const editions = orderedEditions();
   const latestEdition = editions[0] || null;
   const rolled = buildRolledEntries(editions);
-  const entries = visibleEntries(rolled);
-  const q = state.query.trim();
+  const entries = rolled.all;
 
-  document.getElementById("issueNav").innerHTML = renderIssueNav(editions);
   document.getElementById("pubWordmark").textContent = MAGAZINE_DATA.publication || "BROADSHEET";
-  const dateStr = formatEditionRange(editions);
-  const rawLens = String(MAGAZINE_DATA.reader_lens || "").trim();
-  const customLens = rawLens && rawLens.toLowerCase() !== "strategic lens" ? rawLens : "";
-  document.getElementById("pubDateline").innerHTML = [dateStr, customLens]
-    .filter(Boolean)
-    .map(part => `<span>${esc(part)}</span>`)
-    .join("");
-
-  const expandableEntries = entries.filter(({ story }) => hasExpandableContent(story));
-  const anyExpanded = expandableEntries.some(({ edition, story }) => depthFor(keyFor(edition, story), story) > 0);
-  const expandAllBtn = document.getElementById("expandAllBtn");
-  expandAllBtn.textContent = anyExpanded ? "Collapse all" : "Expand all";
-  expandAllBtn.disabled = expandableEntries.length === 0;
-
-  const savedViewBtn = document.getElementById("savedViewBtn");
-  savedViewBtn.style.display = CAN_SAVE ? "" : "none";
-  savedViewBtn.classList.toggle("active", state.view === "saved");
-  savedViewBtn.setAttribute("aria-pressed", String(state.view === "saved"));
-  document.getElementById("savedCount").textContent = state.saved.size > 0 ? String(state.saved.size) : "";
-
-  const searchStrip = document.getElementById("searchStrip");
-  searchStrip.classList.toggle("open", state.searchOpen);
-  const searchToggleBtn = document.getElementById("searchToggleBtn");
-  searchToggleBtn.classList.toggle("active", state.searchOpen);
-  searchToggleBtn.setAttribute("aria-expanded", String(state.searchOpen));
-  const searchInput = document.getElementById("searchInput");
-  if (searchInput && searchInput.value !== state.query) {
-    searchInput.value = state.query;
-  }
-  document.getElementById("searchMeta").textContent = q
-    ? `${entries.length} ${entries.length === 1 ? "match" : "matches"}`
-    : "";
-
-  document.getElementById("aaPopover").classList.toggle("open", state.aaOpen);
-  document.getElementById("aaToggleBtn").classList.toggle("active", state.aaOpen);
-  document.getElementById("aaToggleBtn").setAttribute("aria-expanded", String(state.aaOpen));
-
-  const showIssueChrome = state.view === "issue" && !q;
-  document.getElementById("masthead").style.display = showIssueChrome ? "" : "none";
+  document.getElementById("pubDateline").textContent = formatEditionRange(editions);
 
   const introHost = document.getElementById("introHost");
-  const viewHeadingHost = document.getElementById("viewHeadingHost");
   const inBriefHost = document.getElementById("inBriefHost");
   const notesHost = document.getElementById("notesHost");
 
-  if (showIssueChrome) {
-    introHost.innerHTML = (latestEdition && latestEdition.intro_html)
-      ? `<div class="editors-note"><div class="note-text">${latestEdition.intro_html}</div></div>`
-      : "";
-    viewHeadingHost.innerHTML = "";
-    const briefItems = (latestEdition && Array.isArray(latestEdition.in_brief))
-      ? latestEdition.in_brief.filter(it => it && it.text_html)
-      : [];
-    const BRIEF_CAP = 5;
-    const visibleBrief = (briefItems.length > BRIEF_CAP && !state.inBriefExpanded)
-      ? briefItems.slice(0, BRIEF_CAP)
-      : briefItems;
-    const hiddenBriefCount = briefItems.length - visibleBrief.length;
-    inBriefHost.innerHTML = briefItems.length
-      ? `<section class="in-brief-section" aria-label="In brief">
-           <span class="in-brief-label">In brief</span>
-           <ul class="in-brief-list">
-             ${visibleBrief.map(it => `<li>${it.text_html}</li>`).join("")}
-           </ul>
-           ${hiddenBriefCount > 0
-             ? `<button type="button" class="show-more-btn" id="showMoreBriefBtn">Show more (${hiddenBriefCount})</button>`
-             : (briefItems.length > BRIEF_CAP
-                 ? `<button type="button" class="show-more-btn" id="showMoreBriefBtn">Show less</button>`
-                 : "")}
-         </section>`
-      : "";
-    notesHost.innerHTML = (latestEdition && latestEdition.housekeeping_html)
-      ? `<div class="notes-section"><span class="notes-label">Notes:</span>${latestEdition.housekeeping_html}</div>`
-      : "";
-  } else if (state.view === "saved") {
-    introHost.innerHTML = "";
-    inBriefHost.innerHTML = "";
-    notesHost.innerHTML = "";
-    viewHeadingHost.innerHTML = `
-      <div class="view-heading">
-        <h2>Saved stories</h2>
-        <button type="button" id="backToIssueBtn">Back to issue</button>
-      </div>`;
-  } else {
-    introHost.innerHTML = "";
-    inBriefHost.innerHTML = "";
-    notesHost.innerHTML = "";
-    viewHeadingHost.innerHTML = `
-      <div class="view-heading">
-        <h2>Results for &ldquo;${esc(q)}&rdquo;</h2>
-        <button type="button" id="backToIssueBtn">Clear search</button>
-      </div>`;
-  }
+  introHost.innerHTML = (latestEdition && latestEdition.intro_html)
+    ? `<div class="editors-note"><div class="note-text">${latestEdition.intro_html}</div></div>`
+    : "";
+  const briefItems = (latestEdition && Array.isArray(latestEdition.in_brief))
+    ? latestEdition.in_brief.filter(it => it && it.text_html)
+    : [];
+  const BRIEF_CAP = 5;
+  const visibleBrief = (briefItems.length > BRIEF_CAP && !state.inBriefExpanded)
+    ? briefItems.slice(0, BRIEF_CAP)
+    : briefItems;
+  const hiddenBriefCount = briefItems.length - visibleBrief.length;
+  inBriefHost.innerHTML = briefItems.length
+    ? `<section class="in-brief-section" aria-label="In brief">
+         <span class="in-brief-label">In brief</span>
+         <ul class="in-brief-list">
+           ${visibleBrief.map(it => `<li>${it.text_html}</li>`).join("")}
+         </ul>
+         ${hiddenBriefCount > 0
+           ? `<button type="button" class="show-more-btn" id="showMoreBriefBtn">Show more (${hiddenBriefCount})</button>`
+           : (briefItems.length > BRIEF_CAP
+               ? `<button type="button" class="show-more-btn" id="showMoreBriefBtn">Show less</button>`
+               : "")}
+       </section>`
+    : "";
+  notesHost.innerHTML = (latestEdition && latestEdition.housekeeping_html)
+    ? `<div class="notes-section"><span class="notes-label">Notes:</span>${latestEdition.housekeeping_html}</div>`
+    : "";
 
   const storiesHost = document.getElementById("storiesHost");
   if (!entries.length) {
-    const msg = state.view === "saved" && !q
-      ? "No saved stories yet."
-      : "No stories matched your search.";
-    storiesHost.innerHTML = `<div class="empty-state">${msg}</div>`;
-  } else if (showIssueChrome && rolled.isMultiDay) {
+    storiesHost.innerHTML = `<div class="empty-state">No stories in this issue.</div>`;
+  } else if (rolled.isMultiDay) {
     const chunks = [];
     if (rolled.developing.length) {
       chunks.push(`<h3 class="section-rule">Developing this week</h3>`);
@@ -613,10 +430,10 @@ function render() {
     storiesHost.innerHTML = entries.map(({ edition, story }) => renderStory(edition, story, "")).join("");
   }
 
-  bindDynamicEvents(entries, expandableEntries, anyExpanded);
+  bindDynamicEvents();
 }
 
-function bindDynamicEvents(entries, expandableEntries, anyExpanded) {
+function bindDynamicEvents() {
   const showMoreBriefBtn = document.getElementById("showMoreBriefBtn");
   if (showMoreBriefBtn) {
     showMoreBriefBtn.addEventListener("click", () => {
@@ -633,7 +450,7 @@ function bindDynamicEvents(entries, expandableEntries, anyExpanded) {
       render();
       if (next === 0) {
         const card = document.querySelector(`article[data-story-key="${k}"]`);
-        if (card && card.getBoundingClientRect().top < 64) {
+        if (card && card.getBoundingClientRect().top < 0) {
           card.scrollIntoView({ behavior: "smooth", block: "start" });
         }
       }
@@ -648,68 +465,7 @@ function bindDynamicEvents(entries, expandableEntries, anyExpanded) {
     });
   });
 
-  document.querySelectorAll("[data-save-key]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const k = btn.dataset.saveKey;
-      if (state.saved.has(k)) state.saved.delete(k);
-      else state.saved.add(k);
-      savePrefs();
-      render();
-    });
-  });
-
-  const backBtn = document.getElementById("backToIssueBtn");
-  if (backBtn) {
-    backBtn.addEventListener("click", () => {
-      if (state.view === "saved") {
-        state.view = "issue";
-      } else {
-        state.query = "";
-        document.getElementById("searchInput").value = "";
-      }
-      syncUrlState();
-      render();
-    });
-  }
-
-  document.getElementById("expandAllBtn").onclick = () => {
-    expandableEntries.forEach(({ edition, story }) => {
-      const k = keyFor(edition, story);
-      state.depth[k] = anyExpanded ? 0 : 1;
-    });
-    render();
-  };
 }
-
-document.getElementById("savedViewBtn").addEventListener("click", () => {
-  state.view = state.view === "saved" ? "issue" : "saved";
-  syncUrlState();
-  render();
-  window.scrollTo({ top: 0, behavior: "smooth" });
-});
-
-document.getElementById("searchToggleBtn").addEventListener("click", () => {
-  state.searchOpen = !state.searchOpen;
-  state.aaOpen = false;
-  render();
-  if (state.searchOpen) {
-    document.getElementById("searchInput").focus();
-  }
-});
-
-document.getElementById("searchInput").addEventListener("input", e => {
-  state.query = e.target.value;
-  syncUrlState();
-  render();
-});
-
-document.getElementById("searchClearBtn").addEventListener("click", () => {
-  state.query = "";
-  document.getElementById("searchInput").value = "";
-  state.searchOpen = false;
-  syncUrlState();
-  render();
-});
 
 document.getElementById("aaToggleBtn").addEventListener("click", e => {
   e.stopPropagation();
@@ -719,17 +475,9 @@ document.getElementById("aaToggleBtn").addEventListener("click", e => {
 
 document.getElementById("aaPopover").addEventListener("click", e => e.stopPropagation());
 
-document.querySelectorAll("#sizeSeg button").forEach(btn => {
+document.querySelectorAll("[data-size-pick]").forEach(btn => {
   btn.addEventListener("click", () => {
-    state.size = btn.dataset.size;
-    savePrefs();
-    render();
-  });
-});
-
-document.querySelectorAll("#themeSeg button").forEach(btn => {
-  btn.addEventListener("click", () => {
-    state.theme = btn.dataset.theme;
+    state.size = btn.dataset.sizePick;
     savePrefs();
     render();
   });
@@ -743,11 +491,9 @@ document.addEventListener("click", () => {
 });
 
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") {
-    let changed = false;
-    if (state.aaOpen) { state.aaOpen = false; changed = true; }
-    if (state.searchOpen && !state.query) { state.searchOpen = false; changed = true; }
-    if (changed) render();
+  if (e.key === "Escape" && state.aaOpen) {
+    state.aaOpen = false;
+    render();
   }
 });
 

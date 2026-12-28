@@ -148,7 +148,7 @@ Every story in the default `editorial` reader unfolds in place so you never re-r
 
 Broadsheet ships **one** unified calm single-column layered reader (`editorial`) with zero duplicate theme folders. List the available presets with `python3 <skill_dir>/scripts/cli.py themes`:
 
-- `editorial` *(default)* — **Starts at the summary:** opens cleanly to headline, summary, inline *Why it matters:*, and a 1-line source strip; unfolds in place into **Keep reading** (key numbers, quote, and full reporting) and **Go deeper** (ready web/history check or a live-search prompt), with an optional **In brief** rail, `Expand all`, `Saved`, `Search`, and `Aa` text-size / light-dark preferences.
+- `editorial` *(default)* — **Starts at the summary:** opens cleanly to headline, summary, inline *Why it matters:*, and a 1-line source strip; unfolds in place into **Keep reading** (key numbers, quote, and full reporting) and **Go deeper** (ready web/history check or a live-search prompt). **The story so far** opens a Story Arc, and **Aa** sets the text size.
 - `brief` — Compatibility alias on the unified layered reader (starts collapsed at the summary).
 - `in-depth` — Compatibility alias on the unified layered reader (starts expanded to **Keep reading** with **Go deeper** ready).
 - Custom theme folder — Pass `--theme-dir /path/to/my-theme` (see [references/theme-authoring.md](./references/theme-authoring.md)).
