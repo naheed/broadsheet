@@ -48,7 +48,7 @@ Readers sign in and keep their history on `/mcp/v2`. To turn it on:
 
 3. Set `BROADSHEET_FIRESTORE_PROJECT`, `BROADSHEET_FIRESTORE_DB`, `BROADSHEET_OAUTH_ISSUER`, `BROADSHEET_FIREBASE_API_KEY`, and `BROADSHEET_FIREBASE_AUTH_DOMAIN` on the service.
 4. Mount `BROADSHEET_OAUTH_CSRF_SECRET` from Secret Manager.
-5. If no other app uses this Firebase project's sign-in accounts, let readers delete theirs:
+5. If no other app uses this Firebase project's sign-in records, let readers delete theirs:
 
    ```bash
    gcloud iam roles create broadsheetSignInDeleter \
@@ -131,7 +131,7 @@ For every control, see the [security model](SECURITY.md).
 | `BROADSHEET_FIREBASE_API_KEY` | Not set | The Firebase web API key for Google Sign-In. |
 | `BROADSHEET_FIREBASE_AUTH_DOMAIN` | `<project>.firebaseapp.com` | The Firebase Auth domain for Google Sign-In. |
 | `BROADSHEET_OAUTH_ALLOWED_REDIRECT_HOSTS` | Not set | More redirect hosts that apps can register, separated by commas. No wildcards. To find a host that the server refused, search its logs for `refused redirect host`. |
-| `BROADSHEET_DELETE_SIGN_IN` | `off` | Whether "Delete my Broadsheet data" also deletes the reader's Firebase sign-in record. The service account needs `firebaseauth.users.delete`. Leave it off if another app uses the same Firebase project. |
+| `BROADSHEET_DELETE_SIGN_IN` | `off` | Whether "Delete my Broadsheet data" also deletes the reader's Firebase sign-in record, never their Google account. The service account needs `firebaseauth.users.delete`. Leave it off if another app uses the same Firebase project. |
 | `BROADSHEET_KEEP_ORIGINALS` | `off` | Whether `/mcp/v2` keeps what assistants send for each issue, for 90 days. Turn on expiry for `issue_originals` first. |
 
 ### Editing with Gemini
