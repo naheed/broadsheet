@@ -15,6 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from core.events import group_events
 from core.metrics import chunk_paragraphs, estimate_read_minutes
 from core.net import DEFAULT_MAX_BYTES, DEFAULT_MAX_REDIRECTS, URLSecurityError, safe_fetch_text
 from core.rubrics import classify_rubric
@@ -49,7 +50,11 @@ class NothingNewError(RuntimeError):
 
 
 class FeedError(ValueError):
-    """A feed could not be fetched or parsed."""
+    """A feed could not be fetched or parsed. `failed` lists the feeds, when they are known."""
+
+    def __init__(self, message: str, failed: list[str] | None = None) -> None:
+        super().__init__(message)
+        self.failed = failed or []
 
 
 def _strip_html(raw: str) -> str:
@@ -247,6 +252,7 @@ def ingest_rss(
     total_timeout: float | None = None,
     seen_url_filter: Callable[[list[str]], set[str]] | None = None,
     list_waiting: bool = False,
+    since_by_feed: dict[str, dt.datetime] | None = None,
 ) -> dict[str, Any]:
     """Ingest one or more RSS/Atom feed URLs or local XML files into an Issue Bundle.
 
@@ -260,6 +266,8 @@ def ingest_rss(
     edition['coverage'] counts the feeds that opened and failed, the new articles, and the ones that
     didn't fit (`unchecked`). `offset` skips that many articles, so a second call can return more.
     With `list_waiting`, edition['waiting'] has the titles and links of up to MAX_WAITING that didn't fit.
+    Articles from several feeds about one event come first and together. In `waiting`, `reports` counts those feeds.
+    `since_by_feed` gives a feed an earlier start than `since_hours`, for one that failed last time.
     """
     if max_stories < 1:
         raise ValueError("max_stories must be at least 1.")
@@ -289,9 +297,11 @@ def ingest_rss(
         remaining = max(0.2, deadline - time.monotonic())
         xml_text = _fetch_xml(src, timeout=remaining, allow_local_files=allow_local_files)
         items = parse_feed_xml(xml_text, source_hint=src)
+        start = min(cutoff, (since_by_feed or {}).get(src) or cutoff) if cutoff else None
         for it in items:
+            it["old"] = bool(start and it["published"] and it["published"] < start)
             # An article from before the period is never shown, so only its title is kept.
-            keep = 0 if cutoff and it["published"] and it["published"] < cutoff else MAX_ITEM_CHARS
+            keep = 0 if it["old"] else MAX_ITEM_CHARS
             for field in ("summary", "body"):
                 it[field] = (it.get(field) or "")[:keep]
         return items
@@ -338,7 +348,7 @@ def ingest_rss(
                 it["url"]
                 for _, items in per_feed_items
                 for it in items
-                if it.get("url") and not (cutoff and it["published"] and it["published"] < cutoff)
+                if it.get("url") and not it["old"]
             )
         )
         unseen_urls = set(seen_url_filter(candidate_urls)) if candidate_urls else set()
@@ -352,7 +362,7 @@ def ingest_rss(
             key = it["url"] or it["title"].lower()
             if key in seen_urls:
                 continue
-            if cutoff and it["published"] and it["published"] < cutoff:
+            if it["old"]:
                 continue
             if unseen_urls is not None and it.get("url") and it["url"] not in unseen_urls:
                 skipped_seen_count += 1
@@ -370,8 +380,19 @@ def ingest_rss(
         for bucket in per_feed_buckets
         if round_idx < len(bucket)
     ]
-    selected = ranked[offset : offset + max_stories]
-    waiting = ranked[offset + max_stories :]
+    # Reports of one event from several feeds come first and stay together, the widest coverage first.
+    groups = group_events(ranked)
+    grouped = {i for g in groups for i in g}
+    for number, g in enumerate(groups):
+        for i in g:
+            ranked[i].update(event=number, reports=len({ranked[j]["feed"] for j in g}))
+    ranked = [ranked[i] for g in groups for i in g] + [it for i, it in enumerate(ranked) if i not in grouped]
+    end = offset + max_stories
+    # Don't split an event between the previews and the titles.
+    while 0 < end < len(ranked) and end - offset < max_stories + 3 and ranked[end - 1].get("event", -1) == ranked[end].get("event", -2):
+        end += 1
+    selected = ranked[offset:end]
+    waiting = ranked[end:]
     if ranked and not selected:
         raise NothingNewError(f"There are only {len(ranked)} articles, so there is nothing more to show.")
 
@@ -381,10 +402,10 @@ def ingest_rss(
                 bad_src, bad_err = failed_feeds[0]
                 if first_net_error is not None and len(sources) == 1:
                     raise first_net_error
-                raise FeedError(f"Could not read the feed '{bad_src}': {bad_err}")
+                raise FeedError(f"Could not read the feed '{bad_src}': {bad_err}", [bad_src])
             failed_list = ", ".join(src for src, _ in failed_feeds[:5])
             extra = f" and {len(failed_feeds) - 5} more" if len(failed_feeds) > 5 else ""
-            raise FeedError(f"Could not read feeds: {failed_list}{extra}.")
+            raise FeedError(f"Could not read feeds: {failed_list}{extra}.", [src for src, _ in failed_feeds])
         if skipped_seen_count > 0:
             raise NothingNewError(
                 "Little has changed: you have already seen every recent story in your feeds, "
@@ -515,7 +536,9 @@ def ingest_rss(
     }
     if waiting and list_waiting:
         edition["waiting"] = [
-            {"title": it["title"][:140], "url": it["url"], "feed": str(it["feed"])[:60]} for it in waiting[:MAX_WAITING]
+            {"title": it["title"][:140], "url": it["url"], "feed": str(it["feed"])[:60]}
+            | ({"reports": it["reports"]} if it.get("reports") else {})
+            for it in waiting[:MAX_WAITING]
         ]
     if failed_feeds:
         edition["failed_feeds"] = [src for src, _ in failed_feeds]

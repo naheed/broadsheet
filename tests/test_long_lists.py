@@ -363,3 +363,165 @@ class EmptySearchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FailedFeedTests(unittest.TestCase):
+    """A feed that fails keeps its place, so its articles come back when it opens again."""
+
+    def setUp(self) -> None:
+        self.store = FirestoreMemoryStore(InMemoryFirestoreClient())
+        self.srv = BroadsheetMCPServer(remote_mode=True, stateless=True, cloud_memory=self.store)
+
+    def ingest(self, hours: int, *, failing: tuple[int, ...] = (), tool: str = "broadsheet_ingest_rss") -> dict[str, Any]:
+        key = "urls" if tool == "broadsheet_ingest_rss" else "rss_urls"
+        with fake_feeds(failing=failing):
+            return self.srv._dispatch_tool(
+                tool, {key: feed_urls(10), "max_stories": 25, "since_hours": hours}, auth_uid=UID, auth_scopes=SCOPES
+            )
+
+    def commit(self) -> None:
+        self.store.commit_issue(UID, None, sources_checked=["feeds"])
+
+    def feeds_in(self, out: dict[str, Any]) -> set[str]:
+        return {st["links"][0]["url"].split("/")[2] for st in out["bundle"]["editions"][0]["stories"]}
+
+    def test_articles_from_a_feed_that_failed_come_back_after_a_commit(self) -> None:
+        first = self.ingest(72, failing=(1, 2))
+        self.assertEqual(first["coverage"]["failed"], 2)
+        self.commit()
+        # The next catch-up looks back one hour. Only the two feeds that failed go back further.
+        second = self.ingest(1)
+        self.assertEqual(self.feeds_in(second), {"feed1.example.com", "feed2.example.com"})
+        self.assertEqual(second["coverage"]["articles"], 6)
+        # Until that issue is saved, they stay owed.
+        self.assertEqual(self.ingest(1)["coverage"]["articles"], 6)
+        self.commit()
+        self.assertEqual(self.ingest(1)["summary"]["story_count"], 0)
+
+    def test_a_feed_that_fails_twice_keeps_its_first_place(self) -> None:
+        self.ingest(72, failing=(1,))
+        self.commit()
+        with self.assertRaises(rss.FeedError):
+            self.ingest(1, failing=(1,))
+        self.commit()
+        self.assertEqual(self.feeds_in(self.ingest(1)), {"feed1.example.com"})
+
+    def test_an_abandoned_request_does_not_settle_a_feed(self) -> None:
+        self.ingest(72, failing=(1,))
+        self.commit()
+        self.assertEqual(self.feeds_in(self.ingest(1)), {"feed1.example.com"})
+        # That issue is never saved. The reader then gets an issue from another feed.
+        with fake_feeds():
+            self.srv._dispatch_tool(
+                "broadsheet_ingest_rss", {"urls": feed_urls(1), "since_hours": 72}, auth_uid=UID, auth_scopes=SCOPES
+            )
+        self.commit()
+        self.assertEqual(self.feeds_in(self.ingest(1)), {"feed1.example.com"})
+        # A feed that opened long before the save isn't settled either.
+        later = (NOW + dt.timedelta(hours=9)).isoformat()
+        self.store.commit_issue(UID, None, sources_checked=["feeds"], timestamp_iso=later)
+        self.assertIn("https://feed1.example.com/rss", self.store.feeds_behind(UID))
+
+    def test_a_long_list_without_a_period_is_tracked(self) -> None:
+        with fake_feeds(failing=(1,)):
+            self.srv._dispatch_tool(
+                "broadsheet_ingest_rss", {"urls": feed_urls(21), "max_stories": 25}, auth_uid=UID, auth_scopes=SCOPES
+            )
+        self.assertEqual(list(self.store.feeds_behind(UID)), ["https://feed1.example.com/rss"])
+
+    def test_a_feed_build_keeps_the_place_too(self) -> None:
+        self.ingest(72, failing=(1,), tool="broadsheet_build")
+        self.commit()
+        self.assertEqual(self.feeds_in(self.ingest(1, tool="broadsheet_build")), {"feed1.example.com"})
+
+    def test_a_reset_forgets_the_feeds_that_failed(self) -> None:
+        self.ingest(72, failing=(1,))
+        self.store.reset_reading_history(UID)
+        self.assertEqual(self.store.feeds_behind(UID), {})
+
+    def test_a_signed_out_reader_and_a_sample_are_not_tracked(self) -> None:
+        with fake_feeds(failing=(1,)):
+            self.srv._dispatch_tool("broadsheet_ingest_rss", {"urls": feed_urls(10), "since_hours": 72})
+        self.assertEqual(self.store.feeds_behind(UID), {})
+
+
+class SameEventTests(unittest.TestCase):
+    """Reports of one event from several feeds are found among every article, and kept together."""
+
+    FEEDS = {
+        "https://wire.example.com/rss": [
+            ("Regional grid operator shortens its connection queue", "The wait fell from 41 months to 26."),
+            ("Port of Calder tests electric yard trucks", "The Port of Calder will run 18 trucks through the winter."),
+        ],
+        "https://harbor.example.com/rss": [
+            ("City council approves a new bridge toll", "Drivers will pay two dollars from March."),
+            (
+                "Orrin Robotics recalls 3,100 warehouse arms over a brake fault",
+                "Orrin Robotics is recalling 3,100 warehouse arms after a brake failed in cold storage.",
+            ),
+        ],
+        "https://chain.example.com/rss": [
+            ("A museum reopens after two years", "The new wing holds 400 works."),
+            (
+                "The recall everyone in logistics is reading about",
+                "Orrin Robotics is recalling 3,100 warehouse arms. Analysts at Fennick put the cost at $14 million.",
+            ),
+        ],
+    }
+
+    def ingest(self, max_stories: int) -> dict[str, Any]:
+        def fetch(src: str, timeout: float = 0, allow_local_files: bool = False) -> str:
+            items = "".join(
+                f"<item><title>{title}</title><link>{src[:-3]}{i}</link><description>{text}</description>"
+                f"<pubDate>{format_datetime(NOW - dt.timedelta(hours=i + 1))}</pubDate></item>"
+                for i, (title, text) in enumerate(self.FEEDS[src])
+            )
+            return f'<rss version="2.0"><channel><title>{src[8:-16]}</title>{items}</channel></rss>'
+
+        with mock.patch.object(rss, "_fetch_xml", fetch):
+            return ingest_rss(list(self.FEEDS), max_stories=max_stories, since_hours=72, list_waiting=True)["editions"][0]
+
+    def test_both_reports_come_first_even_when_one_article_was_asked_for(self) -> None:
+        edition = self.ingest(1)
+        self.assertEqual(
+            [st["headline"] for st in edition["stories"]],
+            ["Orrin Robotics recalls 3,100 warehouse arms over a brake fault", "The recall everyone in logistics is reading about"],
+        )
+        self.assertEqual(edition["coverage"], {"feeds": 3, "failed": 0, "articles": 6, "unchecked": 4})
+        self.assertNotIn("reports", edition["waiting"][0])
+
+    def test_a_waiting_title_says_how_many_feeds_report_it(self) -> None:
+        with mock.patch.object(rss, "group_events", lambda items: [[0, 1], [2, 3]]):
+            edition = self.ingest(1)
+        self.assertEqual(len(edition["stories"]), 2)
+        self.assertEqual([w.get("reports") for w in edition["waiting"]], [2, 2, None, None])
+
+    def test_unrelated_articles_are_not_grouped(self) -> None:
+        from core.events import group_events
+
+        items = [
+            {"feed": "A", "title": "OpenAI proposes speed limits for AI research", "summary": "OpenAI published a proposal."},
+            {"feed": "B", "title": "OpenAI resumes testing a model that wrote poetry", "summary": "OpenAI said tests resumed."},
+            {"feed": "C", "title": "Weekly links 12", "summary": ""},
+            {"feed": "D", "title": "Weekly links 13", "summary": ""},
+        ]
+        self.assertEqual(group_events(items), [])
+
+
+class ScanTimeTests(unittest.TestCase):
+    def test_the_summary_times_what_shows_before_a_story_is_opened(self) -> None:
+        from core.metrics import scan_seconds
+
+        story = {"headline": "word " * 12, "tldr_html": "<p>" + "word " * 25 + "</p>", "why_html": "word " * 25, "more_details": "word " * 900}
+        self.assertEqual(scan_seconds([story]), 20)
+        self.assertEqual(scan_seconds([story] * 9), 160)
+        self.assertEqual(scan_seconds([]), 0)
+
+    def test_a_build_returns_it(self) -> None:
+        out = BroadsheetMCPServer(remote_mode=True)._dispatch_tool(
+            "broadsheet_build",
+            {"stories": [{"headline": "A port tests electric trucks", "tldr": "Eighteen trucks run all winter.",
+                          "why_it_matters": "Results decide whether 140 diesel trucks are replaced.",
+                          "sources": [{"label": "Harbor Post", "url": "https://harborpost.example/calder-trucks"}]}]},
+        )
+        self.assertEqual(out["summary"]["scan_seconds"], 5)

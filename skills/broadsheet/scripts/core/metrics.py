@@ -294,6 +294,14 @@ def estimate_read_minutes(text: str, wpm: int = 210) -> int:
     return max(1, round(words / wpm))
 
 
+def scan_seconds(stories: list[dict[str, Any]], wpm: int = 210) -> int:
+    """Estimate the time to read an issue without opening a story: each headline, what's new, summary, and why."""
+    shown = ("headline", "delta", "tldr_html", "tldr", "why_html", "why_it_matters")
+    text = " ".join(re.sub(r"<[^>]+>", " ", str(st.get(f) or "")) for st in stories for f in shown)
+    words = len(re.findall(r"\b\w+\b", text))
+    return 5 * round(words * 60 / wpm / 5) if words else 0
+
+
 def build_story_enrichment(tldr: str, why: str, details: str, headline: str) -> dict[str, Any]:
     """Convenience helper returning deduplicated figures, structured stats, and fresh pull quote."""
     combined = f"{headline} {tldr} {details}"

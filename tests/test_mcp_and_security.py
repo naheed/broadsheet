@@ -1418,13 +1418,13 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
             "html = res[0]['text']; "
             "assert len(tools) == 5, tools; "
             "assert 'data-deeper-toggle' in html and 'in-brief-list' in html; "
-            "assert '2.1.0' in html; "
+            "assert '2.2.0' in html; "
             "print(json.dumps({'ok': True, 'version': mcp_server.SERVER_VERSION, 'tools': tools}))"
         )
         proc = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
         out = json.loads(proc.stdout.strip())
         self.assertTrue(out["ok"])
-        self.assertEqual(out["version"], "2.1.0")
+        self.assertEqual(out["version"], "2.2.0")
         self.assertEqual(len(out["tools"]), 5)
 
     def test_local_mcp_readonly_gmail_profile_and_digested_tracking(self) -> None:
