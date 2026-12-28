@@ -166,6 +166,8 @@ class GoDeeperTests(unittest.TestCase):
         )
         prompt = body["contents"][0]["parts"][0]["text"]
         self.assertIn("[S1] Text of", prompt)
+        self.assertIn("as many lines for each part as it needs", prompt)
+        self.assertIn("Use only the supplied text for this part", prompt)
         self.assertIn("[A1] Earlier step", prompt)
         self.assertIn(" END", prompt)
         self.assertGreaterEqual(body["generationConfig"]["maxOutputTokens"], 1000)
