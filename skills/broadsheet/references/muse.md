@@ -15,7 +15,7 @@ Use the reader's saved feeds, the links or text they give you, or a starter topi
 
 Replace the page with each new issue, and show its date. When nothing is new, say so in the space, and keep the last issue under its own date.
 
-Saved stories, past stories, and Story Arcs stay in the reader's Broadsheet account. Look them up with `broadsheet_recall` instead of keeping a copy in the space.
+Saved stories, past stories, and Story Arcs stay in the reader's Broadsheet account. Look them up with `broadsheet_recall` instead of keeping a copy in the space. The page has no **Save** button, so the reader asks you to save a story.
 
 ## What the reader can say
 

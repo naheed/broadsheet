@@ -978,7 +978,7 @@ class BroadsheetMCPServer:
                         "offline": {
                             "type": "boolean",
                             "default": False,
-                            "description": "Produce self-contained HTML with no external scripts, fonts, stylesheets, or browser storage, ready to embed in a chat app.",
+                            "description": "Produce self-contained HTML with no external scripts, fonts, stylesheets, or browser storage, ready to embed in a chat app. The page has no Save button.",
                         },
                         "publication": {"type": "string"},
                         "subtitle": {"type": "string"},
@@ -1141,7 +1141,7 @@ class BroadsheetMCPServer:
                         "offline": {
                             "type": "boolean",
                             "default": False,
-                            "description": "Produce self-contained HTML with no external scripts, fonts, stylesheets, or browser storage, ready to embed in a chat app.",
+                            "description": "Produce self-contained HTML with no external scripts, fonts, stylesheets, or browser storage, ready to embed in a chat app. The page has no Save button.",
                         },
                         "max_stories": {"type": "integer", "minimum": 1, "maximum": 25, "default": 8},
                         "since_hours": {"type": "integer", "minimum": 1, "maximum": 720},

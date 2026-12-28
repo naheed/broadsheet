@@ -1039,15 +1039,39 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                         self.assertEqual(frame.locator(".empty-state").count(), 1)
                         frame.locator("#searchClearBtn").click()
 
-                        frame.locator("[data-save-key]").first.click()
-                        self.assertEqual(frame.locator("[data-save-key]").first.get_attribute("aria-pressed"), "true")
-                        frame.locator("#savedViewBtn").click()
-                        self.assertEqual(frame.locator("article.story").count(), 1)
+                        self.assertEqual(frame.locator("[data-save-key]").count(), 0)
+                        self.assertFalse(frame.locator("#savedViewBtn").is_visible())
                         self.assertLessEqual(inner.evaluate(overflow), 0)
                         self.assertEqual(errors, [])
                     finally:
                         ctx.close()
             self.assertEqual(len(backgrounds), 2)
+
+    def test_save_shows_only_when_the_story_stays_saved(self) -> None:
+        md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
+        html_out = render_bundle(ingest_markdown(md, issue_number=7), target="browser", offline=True)
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "issue.html"
+            path.write_text(html_out, encoding="utf-8")
+            frame_path = Path(td) / "frame.html"
+            frame_path.write_text(
+                f'<!DOCTYPE html><iframe sandbox="allow-scripts" srcdoc="{html.escape(html_out)}"></iframe>',
+                encoding="utf-8",
+            )
+            page = self._browser.new_page()
+            try:
+                page.goto(path.resolve().as_uri(), wait_until="load")
+                page.locator("[data-save-key]").first.click()
+                page.reload(wait_until="load")
+                self.assertEqual(page.locator("[data-save-key]").first.inner_text().strip(), "Saved")
+
+                page.goto(frame_path.resolve().as_uri(), wait_until="load")
+                frame = page.frame_locator("iframe")
+                frame.locator("article.story").first.wait_for()
+                self.assertEqual(frame.locator("[data-save-key]").count(), 0)
+                self.assertFalse(frame.locator("#savedViewBtn").is_visible())
+            finally:
+                page.close()
 
     def test_offline_page_dates_older_stories_by_their_original(self) -> None:
         """A single issue shows a story's date only when the original is older than the issue."""
