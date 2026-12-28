@@ -22,6 +22,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -106,6 +107,27 @@ class TestWidgetStaticOfflineAndRSSContract(unittest.TestCase):
             "broadsheet_build", {"markdown": md, "offline": True, "include_html": True}
         )
         self.assertNotIn("localStorage", out["html"])
+
+    def test_hosted_result_leaves_out_the_page_unless_it_is_wanted(self) -> None:
+        md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
+        hosted = BroadsheetMCPServer(remote_mode=True, stateless=True)
+        for args, sent in (({}, False), ({"include_html": True}, True), ({"offline": True}, True), ({"offline": True, "include_html": False}, False)):
+            with self.subTest(args=args):
+                built = hosted.call_tool("broadsheet_build", {"markdown": md, **args})["structuredContent"]
+                shown = hosted.call_tool("broadsheet_render", {"bundle": built["bundle"], **args})["structuredContent"]
+                self.assertEqual(("html" in built, "html" in shown), (sent, sent))
+        self.assertIn("html", BroadsheetMCPServer().call_tool("broadsheet_build", {"markdown": md})["structuredContent"])
+
+    def test_reader_page_declares_what_chatgpt_requires(self) -> None:
+        server = BroadsheetMCPServer(remote_mode=True, stateless=True)
+        server.oauth_server = SimpleNamespace(issuer_url="https://broadsheet.example")
+        listed = next(r for r in server.list_resources() if r["uri"].startswith("ui://"))
+        meta = server.read_resource(listed["uri"])[0]["_meta"]
+        self.assertEqual(listed["_meta"], meta)
+        self.assertEqual(meta["openai/widgetDomain"], "https://broadsheet.example")
+        # Claude checks `ui.domain` against its own format, and shows an error instead of the page.
+        self.assertNotIn("domain", meta["ui"])
+        self.assertEqual(meta["openai/ui"]["preferredDisplayMode"], "fullscreen")
 
     def test_issue_is_dated_in_the_readers_timezone(self) -> None:
         from ingest.rss_adapter import issue_timestamp
@@ -592,6 +614,80 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             )
             self.assertEqual(page.locator("#draftStatus").count(), 0)
             self.assertNotIn("Draft headline", page.locator("#appRoot").inner_text())
+        finally:
+            page.close()
+
+    def test_chatgpt_updates_keep_what_the_reader_opened(self) -> None:
+        payload = {"theme": "editorial", "account_linked": True, "bundle": self._rich_bundle()}
+        page, errors = self._open_widget(payload)
+        try:
+            page.evaluate("window.openai.callTool = async () => ({ isError: false })")
+            page.locator("#story-1 [data-toggle]").click()
+            page.locator("#story-1 [data-save]").click()
+            page.wait_for_function("document.querySelector('#story-1 [data-save]').textContent === 'Saved'")
+            # ChatGPT sends the same result again when the size changes, and also through the MCP Apps bridge.
+            page.evaluate(
+                """(p) => {
+                    window.openai.toolOutput = JSON.parse(JSON.stringify(p));
+                    window.dispatchEvent(new Event("openai:set_globals"));
+                    window.postMessage({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { structuredContent: p } }, "*");
+                }""",
+                payload,
+            )
+            page.wait_for_timeout(80)
+            self.assertEqual(page.locator("#story-1 .unpacked").count(), 1)
+            self.assertEqual(page.locator("#story-1 [data-save]").inner_text(), "Saved")
+            self.assertEqual(errors, [])
+        finally:
+            page.close()
+
+    def test_chatgpt_theme_applies_before_any_update(self) -> None:
+        page = self._browser.new_page(color_scheme="light")
+        try:
+            page.add_init_script("window.openai = { theme: 'dark' };")
+            page.goto(self._widget_uri, wait_until="load")
+            self.assertEqual(page.evaluate("document.body.dataset.theme"), "dark")
+        finally:
+            page.close()
+
+    def test_chatgpt_opens_sources_and_other_apps_follow_the_link(self) -> None:
+        payload = {"structuredContent": {"bundle": self._rich_bundle()}}
+        for bridge in ("openai", "preview"):
+            with self.subTest(bridge=bridge):
+                page, _ = self._open_widget(payload, bridge=bridge)
+                try:
+                    out = page.evaluate(
+                        """() => {
+                            const opened = [];
+                            if (window.openai) window.openai.openExternal = link => opened.push(link);
+                            const link = document.querySelector(".source-line a");
+                            const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+                            window.addEventListener("click", e => { event.wasPrevented = e.defaultPrevented; e.preventDefault(); });
+                            link.dispatchEvent(event);
+                            return { opened, prevented: event.wasPrevented, href: link.href };
+                        }"""
+                    )
+                finally:
+                    page.close()
+                expected = [{"href": out["href"], "redirectUrl": False}] if bridge == "openai" else []
+                self.assertEqual(out["opened"], expected)
+                self.assertEqual(out["prevented"], bridge == "openai")
+
+    def test_full_screen_chat_box_does_not_cover_the_end_of_the_issue(self) -> None:
+        page, _ = self._open_widget({"structuredContent": {"bundle": self._rich_bundle()}}, bridge="mcp-jsonrpc")
+        try:
+            send = """(params) => window.postMessage({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params }, "*")"""
+            gap = """() => {
+                const page = document.querySelector(".reading-column").getBoundingClientRect();
+                return Math.round(page.bottom - document.querySelector(".issue-end").getBoundingClientRect().bottom);
+            }"""
+            self.assertEqual(page.evaluate(gap), 32)
+            page.evaluate(send, {"openai/occludingRects": [{"x": 120, "y": 760, "width": 460, "height": 80}]})
+            page.wait_for_timeout(40)
+            self.assertEqual(page.evaluate(gap), 132)
+            page.evaluate(send, {"openai/occludingRects": []})
+            page.wait_for_timeout(40)
+            self.assertEqual(page.evaluate(gap), 32)
         finally:
             page.close()
 
