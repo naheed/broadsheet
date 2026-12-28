@@ -48,6 +48,14 @@ When it builds an issue, the hosted server opens the public links in each story.
 | Copied text | Rejects an edit that copies 25 or more words in a row from an article. |
 | Storage | Keeps the article text in memory for up to 15 minutes. Never writes it to a disk, a database, or a log. |
 
+### Quotes from emails and paid posts
+
+The server can't open these sources, so the assistant sends exact quotes in a story's `evidence` field. The server checks the story's figures against them. It can't check a quote against the original email.
+
+- Quotes are never copied into the issue, the reader's account, the logs, or the call to Gemini.
+- The server removes email and web addresses from each quote.
+- The assistant is told not to send the whole email, or the reader's name, email address, or personal links. This is guidance to an AI model, not a technical barrier.
+
 ## Untrusted content
 
 Newsletters, feeds, and web pages can contain hostile code or text.
@@ -104,6 +112,7 @@ GitHub Actions runs these tests on every pull request. To run them yourself, see
 | Size limits, XML safety, and local files | `test_streaming_byte_cap_aborts_oversized_chunked_payload`, `test_xxe_and_doctype_rejected_in_rss`, `test_rss_allow_local_files_false_blocks_filesystem_paths` |
 | HTML and link safety | `test_html_sanitizer_strips_xss_and_unsafe_urls`, `test_render_bundle_sanitizes_untrusted_json_and_supports_offline_mode`, `test_unwrap_url_rejects_unsafe_schemes_offline` |
 | Article pages | `tests/test_article.py` |
+| Quotes from emails and paid posts | `tests/test_story_quotes.py` |
 | Statelessness and session isolation | `test_http_stateless_multi_instance_workflow`, `test_http_cross_user_session_isolation_delete_and_stateless_fallback`, `test_http_stateful_session_ttl_expiry` |
 | OAuth 2.1, PKCE, token rotation, & `/mcp/v2` isolation | `test_discovery_metadata_cors_and_health`, `test_dcr_redirect_allowlist_enforcement`, `test_muse_sign_in_reaches_v2_tools`, `test_muse_client_id_signs_in_and_refreshes_without_registration`, `test_muse_client_id_requires_its_own_callback_and_pkce`, `test_refused_registration_logs_only_the_redirect_host`, `test_oauth_pkce_hash_only_storage_code_replay_and_tx_tamper`, `test_refresh_rotation_reuse_revokes_family_and_rfc7009_revoke`, `test_v2_auth_gate_and_v1_remains_stateless`, `test_end_to_end_continuity_isolation_arc_projection_and_delete` |
 | Rate limits, forged addresses, and overload | `test_http_trusted_proxy_spoofed_xff_cannot_evade_rate_limit`, `test_http_trusted_provider_ip_gets_higher_limit_and_unknown_ip_stays_limited`, `test_trusted_provider_ranges_refresh_and_reject_bad_lists`, `test_http_concurrency_overload_and_malformed_requests` |
