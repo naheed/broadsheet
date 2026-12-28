@@ -33,13 +33,16 @@ def _stem(word: str) -> str:
 
 
 def _key_words(text: str, *, every_word: bool) -> set[str]:
-    """Return the names and the figures of two or more digits, and with `every_word` each word of four letters or more."""
+    """Return the names, the short names in capitals, and the figures of two or more digits. With `every_word`, also each word of four letters or more, and a name needs four too."""
     found = set()
     for word in _WORD.findall(text):
         if word[0].isdigit():
             digits = re.sub(r"\D", "", word)
             if len(digits) >= 2:
                 found.add(digits)
+        elif word.isupper() and len(word) >= 2:
+            # A short name in capitals, such as IBM or EU.
+            found.add(word.lower())
         elif word.lower() not in STOPWORDS and (len(word) >= 4 if every_word else word[0].isupper() and len(word) >= 3):
             found.add(_stem(word))
     return found

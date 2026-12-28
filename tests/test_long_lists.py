@@ -522,6 +522,8 @@ class SameEventTests(unittest.TestCase):
         ]
         items = [{"feed": feed, "title": title, "summary": ""} for feed, title in titles]
         self.assertEqual(group_events(items), [[0, 1, 2]])
+        short = ["IBM and AMD announce joint venture with Nvidia", "Nvidia teams up with IBM and AMD on new company"]
+        self.assertEqual(group_events([{"feed": str(n), "title": t, "summary": ""} for n, t in enumerate(short)]), [[0, 1]])
 
 
 class ScanTimeTests(unittest.TestCase):
