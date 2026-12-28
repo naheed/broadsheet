@@ -11,6 +11,7 @@ Supports three server modes controlled by `BROADSHEET_EDITOR_MODE`:
 
 from __future__ import annotations
 
+import collections
 import copy
 import datetime as dt
 import html as html_lib
@@ -733,6 +734,16 @@ def _word_runs(text: str) -> set[tuple[str, ...]]:
     return {tuple(words[i : i + MAX_COPIED_WORDS]) for i in range(len(words) - MAX_COPIED_WORDS + 1)}
 
 
+def _copies(runs: set[tuple[str, ...]], article_text: str) -> bool:
+    """Return whether an article contains one of `runs`. Holds one run at a time, because an article can be long."""
+    window: collections.deque[str] = collections.deque(maxlen=MAX_COPIED_WORDS)
+    for match in _WORD_RE.finditer(article_text) if runs else ():
+        window.append(match.group().lower())
+        if len(window) == MAX_COPIED_WORDS and tuple(window) in runs:
+            return True
+    return False
+
+
 _NUMBER_WORDS = {
     word: str(value)
     for value, word in [
@@ -897,14 +908,14 @@ def verify_editorial_preservation(
             text = _story_text(st)
             invented |= _extract_numeric_roots(text, significant_only=True) - allowed_nums - _article_numbers(own)
             new_runs = _word_runs(text) - draft_runs
-            copied = copied or any(new_runs & _word_runs(a["text"]) for a in own)
+            copied = copied or any(_copies(new_runs, a["text"]) for a in own)
         intro, draft_intro = (
             _plain_text(str((b.get("editions") or [{}])[0].get("intro_html") or "")) for b in (edited_bundle, raw_bundle)
         )
         all_read = list(articles.values())
         invented |= _extract_numeric_roots(intro, significant_only=True) - allowed_nums - _article_numbers(all_read)
         new_runs = _word_runs(intro) - _word_runs(draft_intro)
-        copied = copied or any(new_runs & _word_runs(a["text"]) for a in all_read)
+        copied = copied or any(_copies(new_runs, a["text"]) for a in all_read)
         invented_numbers = sorted(invented)
         if copied:
             reasons.append(f"Copied {MAX_COPIED_WORDS} or more words in a row from an article.")

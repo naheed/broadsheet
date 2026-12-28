@@ -26,6 +26,8 @@ USER_AGENT = "Broadsheet/2.1 (+https://github.com/naheed/broadsheet)"
 # Anyone can call the hosted server, so one call can't make it open any number of pages.
 MAX_ARTICLES = 30
 MAX_ARTICLES_PER_STORY = 3
+# About 50,000 words. This keeps a page built to waste memory from filling the server.
+MAX_ARTICLE_CHARS = 300_000
 MAX_PAGE_BYTES = 3 * 1024 * 1024
 MAX_ROBOTS_BYTES = 512 * 1024
 DEFAULT_TOTAL_SECONDS = 6.0
@@ -35,6 +37,7 @@ MIN_ARTICLE_WORDS = 80
 _ARTICLE_TTL_SECONDS = 15 * 60
 _ROBOTS_TTL_SECONDS = 60 * 60
 _MAX_CACHED = 256
+_MAX_CACHED_CHARS = 20_000_000
 
 _cache_lock = threading.Lock()
 _articles: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -80,9 +83,15 @@ def _schedule_cleanup() -> None:
     _cleanup.start()
 
 
+def _size(value: Any) -> int:
+    return len(value["text"] if isinstance(value, dict) else value or "")
+
+
 def _remember(cache: dict[str, tuple[float, Any]], key: str, value: Any, ttl: float) -> None:
     with _cache_lock:
-        if len(cache) >= _MAX_CACHED and key not in cache:
+        cache.pop(key, None)
+        room = _MAX_CACHED_CHARS - _size(value)
+        while cache and (len(cache) >= _MAX_CACHED or sum(_size(v) for _, v in cache.values()) > room):
             cache.pop(min(cache, key=lambda k: cache[k][0]))
         cache[key] = (time.monotonic() + ttl, value)
         _schedule_cleanup()
@@ -407,7 +416,7 @@ def read_article(url: str, *, deadline: float | None = None) -> dict[str, Any]:
             if found["paid"]:
                 result = _result(clean, "paid", title=found["title"], text=found["description"])
             else:
-                text = found["text"]
+                text = found["text"][:MAX_ARTICLE_CHARS]
                 status = "read" if len(text.split()) >= MIN_ARTICLE_WORDS else "short"
                 result = _result(clean, status, title=found["title"], text=text or found["description"])
     except RobotsDisallowed:
@@ -430,7 +439,7 @@ def read_articles(urls: list[str], *, total_seconds: float = DEFAULT_TOTAL_SECON
     if not wanted:
         return {}
     deadline = time.monotonic() + total_seconds
-    executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(16, len(wanted)))
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(wanted)))
     try:
         futures = {key: executor.submit(read_article, url, deadline=deadline) for key, url in wanted.items()}
         concurrent.futures.wait(futures.values(), timeout=total_seconds)

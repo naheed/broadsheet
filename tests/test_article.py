@@ -160,6 +160,15 @@ class ReadArticleTests(unittest.TestCase):
                 self.assertEqual(article.read_article(URL)["status"], "failed")
             self.assertEqual(followed, [])
 
+    def test_a_huge_page_is_cut_and_the_cache_stays_small(self) -> None:
+        page = PAGE.replace(BODY, "Useful sentence here. " * 60_000)
+        self.assertEqual(len(self.read({URL: page})[0]["text"]), article.MAX_ARTICLE_CHARS)
+        article.clear_cache()
+        with mock.patch.object(article, "_MAX_CACHED_CHARS", 250):
+            for key in "abc":
+                article._remember(article._articles, key, {"text": "x" * 100}, 60)
+            self.assertEqual(sorted(article._articles), ["b", "c"])
+
     def test_text_is_deleted_on_time_without_another_read(self) -> None:
         if article._cleanup is not None:
             article._cleanup.cancel()
