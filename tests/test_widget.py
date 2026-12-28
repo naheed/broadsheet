@@ -96,6 +96,33 @@ class TestWidgetStaticOfflineAndRSSContract(unittest.TestCase):
         )
         self.assertNotIn("localStorage", out["html"])
 
+    def test_issue_is_dated_in_the_readers_timezone(self) -> None:
+        from ingest.rss_adapter import issue_timestamp
+        from mcp_server import BroadsheetMCPServer
+
+        la = "America/Los_Angeles"
+        self.assertEqual(issue_timestamp("2026-12-28T01:50:00Z", la)[:10], "2026-12-27")
+        self.assertEqual(issue_timestamp("2026-12-28", la), "2026-12-28")
+        self.assertEqual(issue_timestamp("2026-12-28T01:50:00Z", None), "2026-12-28T01:50:00Z")
+        with self.assertRaisesRegex(ValueError, "Unknown IANA timezone"):
+            issue_timestamp(None, "Nowhere/Here")
+
+        server = BroadsheetMCPServer(remote_mode=True)
+        story = {"headline": "Grid deal signed", "tldr": "A deal.", "sources": [{"url": "https://example.org/a"}]}
+
+        def built_date(tool: str, args: dict[str, Any], tz: str) -> str:
+            out = server._dispatch_tool(tool, {**args, "timezone": tz, "date": "2026-12-28T01:50:00Z"})
+            return out["bundle"]["editions"][0]["date_iso"]
+
+        for tool, args in (
+            ("broadsheet_build", {"stories": [story]}),
+            ("broadsheet_build", {"markdown": "## 1. Grid deal signed\n\nA deal."}),
+            ("broadsheet_ingest_markdown", {"markdown": "## 1. Grid deal signed\n\nA deal."}),
+        ):
+            with self.subTest(tool=tool, given=list(args)):
+                self.assertEqual(built_date(tool, args, la), "2026-12-27")
+                self.assertEqual(built_date(tool, args, "UTC"), "2026-12-28")
+
     def test_all_three_standalone_modes_offline_have_zero_external_resources(self) -> None:
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
         bundle = ingest_markdown(md, issue_number=7, timestamp_iso="2026-12-22")
@@ -977,6 +1004,29 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                     finally:
                         ctx.close()
             self.assertEqual(len(backgrounds), 2)
+
+    def test_offline_page_dates_older_stories_by_their_original(self) -> None:
+        """A single issue shows a story's date only when the original is older than the issue."""
+        stories = [
+            {"headline": "Old post", "tldr": "A.", "published": "2026-12-14", "sources": [{"url": "https://example.org/a"}]},
+            {"headline": "New post", "tldr": "B.", "published": "2026-12-27", "sources": [{"url": "https://example.org/b"}]},
+            {"headline": "No date", "tldr": "C.", "sources": [{"url": "https://example.org/c"}]},
+            {"headline": "Last year", "tldr": "D.", "published": "2025-03-02", "sources": [{"url": "https://example.org/d"}]},
+        ]
+        bundle = ingest_stories(stories, timestamp_iso="2026-12-28")
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "dates.html"
+            path.write_text(render_bundle(bundle, target="browser", offline=True, embedded=True), encoding="utf-8")
+            page = self._browser.new_page()
+            try:
+                page.goto(path.resolve().as_uri(), wait_until="load")
+                dates = page.evaluate(
+                    "() => [...document.querySelectorAll('article.story')]"
+                    ".map(a => (a.querySelector('.kicker-date') || {}).textContent || '')"
+                )
+            finally:
+                page.close()
+        self.assertEqual(dates, ["Dec 14", "", "", "Mar 2, 2025"])
 
     def test_v21_minimalist_level0_left_rail_arc_timeline_and_multiday_rollup(self) -> None:
         """Verify v2.1 UX contract in Chromium: Level-0 minimalism, left-aligned action-rail, inline timeline, multi-day rollup, search, and sandboxed localStorage."""

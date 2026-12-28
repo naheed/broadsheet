@@ -91,7 +91,7 @@ from core.schema import (  # noqa: E402
 from core.topic_packs import list_topic_packs, resolve_topic_pack_urls, topic_pack_ids  # noqa: E402
 from ingest.gemini_share_adapter import ALLOWED_SHARE_HOSTS  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
-from ingest.rss_adapter import NothingNewError, ingest_rss  # noqa: E402
+from ingest.rss_adapter import NothingNewError, ingest_rss, issue_timestamp  # noqa: E402
 from render.engine import (  # noqa: E402
     _project_bundle_arcs,
     list_themes,
@@ -200,6 +200,11 @@ SERVER_V2_INSTRUCTIONS = (
 FEED_ADDRESS_HINT = (
     "For a Substack writer, use the publication's own address with /feed at the end, such as "
     "https://name.substack.com/feed. A profile link (substack.com/@name) has no feed."
+)
+
+READER_TIMEZONE_HINT = (
+    "The reader's IANA timezone, such as 'America/Los_Angeles'. Send it with every issue. "
+    "Without it, the issue is dated in UTC, which can be a day ahead of or behind the reader."
 )
 
 LOCAL_STDIO_SESSION_ID = "local-stdio"
@@ -854,6 +859,7 @@ class BroadsheetMCPServer:
                         "reader_lens": {"type": "string", "description": "Optional Why It Matters lens label."},
                         "issue_number": {"type": "integer", "minimum": 1, "default": 1},
                         "date": {"type": "string", "description": "Optional ISO date/timestamp (e.g. 2026-12-22)."},
+                        "timezone": {"type": "string", "description": READER_TIMEZONE_HINT},
                         "source_kind": {"type": "string", "default": "markdown"},
                         "include_bundle": {"type": "boolean", "default": True},
                     },
@@ -920,7 +926,7 @@ class BroadsheetMCPServer:
                         "since_hours": {"type": "integer", "minimum": 1, "maximum": 720},
                         "timezone": {
                             "type": "string",
-                            "description": "Optional IANA publication timezone for edition date (e.g. 'America/Los_Angeles', default 'UTC').",
+                            "description": READER_TIMEZONE_HINT,
                         },
                         "publication": {"type": "string"},
                         "subtitle": {"type": "string"},
@@ -1042,7 +1048,7 @@ class BroadsheetMCPServer:
                                     "arc": {"type": "string", "description": "Optional matching Story Arc title from hot_roster."},
                                     "arc_id": {"type": "string", "description": "Optional matching Story Arc slug ID from hot_roster."},
                                     "delta": {"type": "string", "description": "Optional 1-sentence summary of what changed in this Story Arc."},
-                                    "published": {"type": "string", "description": "Date the original was published, as YYYY-MM-DD."},
+                                    "published": {"type": "string", "description": "Date the original was published, as YYYY-MM-DD. The page shows it on older stories."},
                                     "tldr": {"type": "string", "description": "1–2 crisp factual sentences (<=45 words), zero hype."},
                                     "why_it_matters": {"type": "string", "description": "Concrete takeaway tailored to the reader's lens."},
                                     "more_details": {"type": "string", "description": "Genuinely new details/caveats (never repeat `tldr`)."},
@@ -1140,7 +1146,7 @@ class BroadsheetMCPServer:
                         "since_hours": {"type": "integer", "minimum": 1, "maximum": 720},
                         "timezone": {
                             "type": "string",
-                            "description": "Optional IANA publication timezone for RSS edition date (e.g. 'America/Los_Angeles', default 'UTC').",
+                            "description": READER_TIMEZONE_HINT,
                         },
                         "publication": {"type": "string"},
                         "subtitle": {"type": "string"},
@@ -2134,7 +2140,7 @@ class BroadsheetMCPServer:
             bundle = ingest_markdown(
                 md,
                 issue_number=int(args.get("issue_number") or 1),
-                timestamp_iso=args.get("date"),
+                timestamp_iso=issue_timestamp(args.get("date"), args.get("timezone")),
                 publication=args.get("publication") or defaults["publication"],
                 subtitle=args.get("subtitle") or defaults["subtitle"],
                 reader_lens=eff_lens,
@@ -2386,7 +2392,7 @@ class BroadsheetMCPServer:
                 bundle = ingest_stories(
                     stories_arg,
                     issue_number=int(args.get("issue_number") or 1),
-                    timestamp_iso=args.get("date"),
+                    timestamp_iso=issue_timestamp(args.get("date"), args.get("timezone")),
                     publication=args.get("publication") or defaults["publication"],
                     subtitle=args.get("subtitle") or defaults["subtitle"],
                     reader_lens=eff_lens,
@@ -2398,7 +2404,7 @@ class BroadsheetMCPServer:
                 bundle = ingest_markdown(
                     md,
                     issue_number=int(args.get("issue_number") or 1),
-                    timestamp_iso=args.get("date"),
+                    timestamp_iso=issue_timestamp(args.get("date"), args.get("timezone")),
                     publication=args.get("publication") or defaults["publication"],
                     subtitle=args.get("subtitle") or defaults["subtitle"],
                     reader_lens=eff_lens,

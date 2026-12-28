@@ -104,6 +104,20 @@ function shortDateForEdition(edition) {
   return raw.replace(/,\s*\d{4}$/, "").trim();
 }
 
+/* The original's date when it's over a day older than the issue. In a multi-day view, else the issue's date. */
+function dateForStory(edition, story) {
+  const published = parseIsoDate(story.published);
+  const issued = parseIsoDate(edition && edition.date_iso);
+  if (published && issued) {
+    const age = Date.UTC(issued.y, issued.mo - 1, issued.d) - Date.UTC(published.y, published.mo - 1, published.d);
+    if (age > 86400000) {
+      const year = published.y === issued.y ? "" : `, ${published.y}`;
+      return `${SHORT_MONTHS[published.mo - 1]} ${published.d}${year}`;
+    }
+  }
+  return (MAGAZINE_DATA.editions || []).length > 1 ? shortDateForEdition(edition) : "";
+}
+
 function formatEditionRange(editions) {
   if (!editions.length) return "";
   if (editions.length === 1) {
@@ -267,6 +281,7 @@ function entryMatchesQuery(entry, q) {
   const hay = [
     edition.date_short,
     shortDateForEdition(edition),
+    dateForStory(edition, story),
     story.rubric,
     story.arc,
     story.headline,
@@ -360,7 +375,7 @@ function renderStory(edition, st, sectionClass) {
   const leadHtml = stripLeadingUpdate(st.tldr_html, Boolean(st.arc || arc));
 
   const beatText = formatBeat(st.rubric);
-  const storyDate = shortDateForEdition(edition);
+  const storyDate = dateForStory(edition, st);
   const kickerTokens = [
     beatText ? `<span>${esc(beatText)}</span>` : "",
     storyDate ? `<span class="kicker-date">${esc(storyDate)}</span>` : ""
