@@ -144,10 +144,9 @@ FIRST_ISSUE_GUIDE = (
     "(1) text, links, or feeds that the reader gave; (2) their Gmail, read-only, for the last 48 hours, but only if "
     "it is already connected in this app; "
     "(3) the starter topic pack closest to what they told you, or 'ai-frontier' if you can't tell, with "
-    "broadsheet_build(topic_pack=...). Tell the reader which source you used. Commit the issue, then end with one "
-    "short offer: write 'Why it matters' for their role, choose their sources, or schedule a morning issue. If you "
-    "already know their role, confirm it instead of asking for it. Save only what they confirm, with "
-    "broadsheet_profile(action='set')."
+    "broadsheet_build(topic_pack=...). Tell the reader which source you used. Commit the issue, then ask only "
+    "this: 'Which newsletters or blogs should your next issue cover?' Save what they name with "
+    "broadsheet_profile(action='set'). Don't ask about their role or a schedule unless they bring it up."
 )
 SERVER_V2_INSTRUCTIONS = (
     SERVER_INSTRUCTIONS
