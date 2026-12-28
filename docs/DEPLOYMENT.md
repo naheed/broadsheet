@@ -55,7 +55,7 @@ To use another container platform, build the included [`Dockerfile`](../Dockerfi
    curl -sS https://YOUR-DOMAIN/health
    ```
 
-   The response includes `"status": "ok"`, `"v2_enabled": true`, and the version number. Use `/health` or `/`, because Google reserves `/healthz` on `*.run.app` domains.
+   The response includes `"status": "ok"`, `"v2_enabled": true`, and the version number. `keep_originals` shows whether `BROADSHEET_KEEP_ORIGINALS` is on. Use `/health` or `/`, because Google reserves `/healthz` on `*.run.app` domains.
 
 2. Verify OAuth 2.1 + PKCE discovery and the `/mcp/v2` auth challenge:
 
