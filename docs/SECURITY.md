@@ -108,7 +108,7 @@ These controls apply to every address when the server runs with `--transport htt
 | Consent page | Carries a signed token that expires after 10 minutes. Sends `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, and `Referrer-Policy: no-referrer`. |
 | Token storage | Only SHA-256 hashes are stored. Authorization codes last 5 minutes and work once. Access tokens last 1 hour, and refresh tokens 30 days. |
 | Token reuse | Each refresh replaces the refresh token. Using an old one revokes every token from that sign-in. Atomic writes make this hold for simultaneous requests, and a revocation record stays for 31 days. |
-| Deletion | "Delete my Broadsheet data" revokes the reader's tokens. With `BROADSHEET_DELETE_SIGN_IN` on, it also deletes their Firebase sign-in record. If that fails, the reader's assistant says so. |
+| Deletion | "Delete my Broadsheet data" revokes the reader's tokens. With `BROADSHEET_DELETE_SIGN_IN` on, it also deletes their Firebase sign-in record. If that fails, the reader's assistant says so. It never affects their Google account. |
 
 ### Reader data
 

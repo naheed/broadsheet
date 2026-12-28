@@ -2042,7 +2042,7 @@ class BroadsheetMCPServer:
                         "name": "broadsheet_delete_my_data",
                         "description": (
                             "Permanently delete all Broadsheet cloud data belonging to the signed-in reader "
-                            "(profile, digested hashes, seen URLs, Story Arcs, saved stories, story history, and sign-in record) "
+                            "(profile, digested hashes, seen URLs, Story Arcs, saved stories, story history, and Google sign-in link; never their Google account) "
                             "and revoke all OAuth tokens."
                         ),
                         "annotations": {
@@ -3192,8 +3192,9 @@ class BroadsheetMCPServer:
                 result = {**deleted, "tokens_revoked": revoked, "sign_in_deleted": account_deleted}
                 if not account_deleted:
                     result["message"] = (
-                        "The reader's Broadsheet data is deleted, but their sign-in record (name and email address) "
-                        "is not. Tell them to ask for its deletion at the contact address in the privacy policy: "
+                        "The reader's Broadsheet data is deleted, but their Google sign-in is still linked: Broadsheet "
+                        "still has their name and email address. Tell them that their Google account isn't affected, and to "
+                        "ask us to unlink it at the contact address in the privacy policy: "
                         "https://github.com/naheed/broadsheet/blob/main/PRIVACY.md#contact"
                     )
                 return result
