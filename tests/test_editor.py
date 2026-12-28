@@ -821,6 +821,21 @@ Default production workloads to the smaller tier and promote only verified hard 
         for st in edited["editions"][0]["stories"]:
             self.assertEqual(st["keep_reading_hint"], f"{st['headline'].split()[0]} hint")
 
+        # So does a correction, and a merged story keeps the corrections of both.
+        for st in shared_bundle["editions"][0]["stories"]:
+            st["correction"] = f"{st['headline'].split()[0]} was wrong."
+        edited, _ = call_gemini_editor(shared_bundle, transport_fn=reorder)
+        self.assertEqual(
+            [st["correction"] for st in edited["editions"][0]["stories"]], ["Beta was wrong.", "Alpha was wrong."]
+        )
+
+        def merge(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
+            st = json.loads(payload["input"])["draft_stories"][0]
+            return _make_interaction_response({"stories": [{**st, "headline": "Two offices open"}]})
+
+        edited, _ = call_gemini_editor(shared_bundle, transport_fn=merge)
+        self.assertEqual(edited["editions"][0]["stories"][0]["correction"], "Alpha was wrong. Beta was wrong.")
+
         def reword(payload: dict[str, Any], *, api_key: str, timeout_s: float) -> dict[str, Any]:
             st = json.loads(payload["input"])["draft_stories"][1]
             st.update(headline="Beta expands", keep_reading_hint="")
