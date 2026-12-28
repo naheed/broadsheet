@@ -157,16 +157,18 @@ Because reading and rendering are separated by `issue.json`, switching presets o
 
 ## Host-Aware Delivery
 
+Once the reader can see the page, don't repeat or summarize its stories in chat. Add only what the page can't show, such as a source you couldn't check or the one closing offer after a first issue. If the app can't show the page, give the issue as text.
+
 Choose the delivery path matching the agent runtime you are running in:
 
 - **Google Antigravity**:
   1. Render with `--target antigravity` (default — zero `:root` overrides and zero external font calls so Antigravity's semantic Light/Dark tokens apply natively).
   2. Save the HTML to `<artifact_dir>/broadsheet.html` using `write_to_file` with `ArtifactMetadata` (`UserFacing: true`, `RequestFeedback: false`). Always deliver as a **standalone artifact** (do not embed inline via `<agent-embed>`).
-  3. In chat, link to the artifact and summarize the top headlines in 2–4 short bullets.
+  3. In chat, link to the artifact.
 - **Claude Code / OpenAI Codex CLI / Local Terminal Agents**:
   1. Render with `--target browser` (injects automatic OS `prefers-color-scheme` Light/Dark semantic tokens; add `--offline` for zero external font requests).
   2. Write the HTML to `./broadsheet-<YYYY-MM-DD>.html` (or the user's preferred path), report the file path, and offer to open it in the default browser (`open` on macOS, `xdg-open` on Linux, `start` on Windows).
-  3. Print a short 2–4 bullet summary of the top stories directly in the terminal.
+  3. If the page isn't open, print a short 2–4 bullet summary of the top stories in the terminal.
 - **Cloud Sandboxes (`claude.ai`, Cowork, ChatGPT Web)**:
   1. Render with `--target browser` (or `--target browser --offline` if the sandbox restricts external fonts) and provide the HTML file for download/preview, or present the clean Markdown digest directly if file output is unavailable.
   2. Note that `~/.config/broadsheet/profile.json` and `memory.db` may not persist between ephemeral sandbox sessions and outbound RSS fetches may be restricted by the host sandbox.

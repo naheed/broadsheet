@@ -1388,6 +1388,25 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 self.assertNotIn(b"gmail_id_1", db_raw)
                 self.assertNotIn(b"gmail_id_2", db_raw)
 
+    def test_assistants_are_told_not_to_repeat_the_page_in_chat(self) -> None:
+        from mcp_server import SERVER_INSTRUCTIONS
+
+        rule = "Add only what it can't show."
+        # Some apps keep only the first 512 characters of the instructions.
+        self.assertIn(rule, SERVER_INSTRUCTIONS[:512])
+
+        for stateless in (True, False):  # the stateless server has its own tool descriptions
+            tools = {t["name"]: t for t in BroadsheetMCPServer(stateless=stateless, remote_mode=True).list_tools()}
+            build = tools["broadsheet_build"]["description"]
+            self.assertIn("don't repeat or summarize its stories in chat", build)
+            self.assertIn("If this app can't show the page, give the issue as text", build)
+
+        skill = (REPO_ROOT / "skills" / "broadsheet" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("don't repeat or summarize its stories in chat", skill)
+        self.assertNotIn("summarize the top headlines", skill)
+        muse = (REPO_ROOT / "skills" / "broadsheet" / "references" / "muse.md").read_text(encoding="utf-8")
+        self.assertIn("Don't repeat or summarize the stories in chat", muse)
+
     def test_demo_preset_ingest_and_self_sufficient_v2_prompts(self) -> None:
         from unittest.mock import patch
         import mcp_server
