@@ -54,9 +54,23 @@ When it builds an issue, the hosted server opens the public links in each story.
 
 The server can't open these sources, so the assistant sends exact quotes in a story's `evidence` field. The server checks the story's figures against them. It can't check a quote against the original email.
 
-- Quotes are never copied into the issue, the reader's account, the logs, or the call to Gemini.
-- The server removes email and web addresses from each quote.
+- Quotes are never copied into the issue, the logs, or the call to Gemini.
+- On `/mcp/v2`, they are kept in the reader's account with the [original content](#original-content).
+- The server removes email and web addresses from each quote before it checks the story.
 - The assistant is told not to send the whole email, or the reader's name, email address, or personal links. This is guidance to an AI model, not a technical barrier.
+
+### Original content
+
+When `BROADSHEET_KEEP_ORIGINALS` is on, `/mcp/v2` keeps what the assistant sent for each issue, unchanged, beside the issue it showed ([`core/originals.py`](../skills/broadsheet/scripts/core/originals.py)).
+
+| Control | How it works |
+| --- | --- |
+| Access | Stored under `users/{uid}/issue_originals`. A reader's assistant can open only that reader's records. |
+| Expiry | 90 days, through Firestore TTL on `ttl_at`. Expired records can't be opened, even before Firestore removes them. |
+| Limit | 500 documents for each reader. The oldest are removed first. |
+| Deletion | Removed when the reader resets their history, deletes their data, or turns story history off. |
+| Logs | A failed save logs only the kind of error. |
+| Untrusted text | Kept unchanged, so it can hold hostile text. [`tools/show_original.py`](../tools/show_original.py) escapes it and shows the issue in a sandboxed frame. |
 
 ## Untrusted content
 
@@ -101,7 +115,7 @@ When `BROADSHEET_FIRESTORE_PROJECT` and `BROADSHEET_OAUTH_CSRF_SECRET` are confi
 - **Fixed client ID for Muse:** Muse asks the reader for a client ID, so the server accepts `muse`. It has no secret, requires PKCE, and works only with Muse's two callback addresses. It's the same for every Muse reader, so removing it disconnects all of them.
 - **Identity-only Google Sign-In:** The consent page (`/oauth/authorize`, served with `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `Referrer-Policy: no-referrer`, and an HMAC-signed 10-minute `tx` token) verifies Firebase Auth ID tokens server-side via Google Identity Toolkit (`accounts:lookup`) and requests zero Gmail scopes.
 - **Hash-only secret storage & atomic consumption:** Auth codes (5 min, single-use), access tokens (1h), and rotating refresh tokens (30d) are stored in Firestore only as SHA-256 hashes with native Firestore TTL (`ttl_at`). Authorization code redemption and refresh-token rotation use atomic `currentDocument.updateTime` compare-and-swap (CAS) plus a 31-day family revocation sentinel (`oauth_tokens/fam_<family_id>`), so concurrent or replayed reuse immediately revokes the entire token family.
-- **Strict per-user isolation, scope enforcement, & write firewall:** All `/mcp/v2` tool calls derive `uid` and `scopes` solely from the verified Bearer token, enforce `broadsheet:read` / `broadsheet:write` per tool (and filter `tools/list`), partition Firestore under `users/{uid}/...` with UID regex validation, HTML stripping, prompt-injection blocking, native Firestore TTL (`ttl_at`, 180 days for seen links, read marks, and email hashes, 90 days for full past stories), soft per-user caps (200 Story Arcs, 500 saved stories), and explicit `allow read, write: if false;` Firestore rules on all `oauth_*` collections.
+- **Strict per-user isolation, scope enforcement, & write firewall:** All `/mcp/v2` tool calls derive `uid` and `scopes` solely from the verified Bearer token, enforce `broadsheet:read` / `broadsheet:write` per tool (and filter `tools/list`), partition Firestore under `users/{uid}/...` with UID regex validation, HTML stripping, prompt-injection blocking, native Firestore TTL (`ttl_at`, 180 days for seen links, read marks, and email hashes, 90 days for full past stories and original content), soft per-user caps (200 Story Arcs, 500 saved stories), and explicit `allow read, write: if false;` Firestore rules on all `oauth_*` collections.
 
 ## Security tests
 
@@ -115,6 +129,7 @@ GitHub Actions runs these tests on every pull request. To run them yourself, see
 | HTML and link safety | `test_html_sanitizer_strips_xss_and_unsafe_urls`, `test_render_bundle_sanitizes_untrusted_json_and_supports_offline_mode`, `test_unwrap_url_rejects_unsafe_schemes_offline` |
 | Article pages | `tests/test_article.py` |
 | Quotes from emails and paid posts | `tests/test_story_quotes.py` |
+| Original content | `tests/test_originals.py` |
 | Statelessness and session isolation | `test_http_stateless_multi_instance_workflow`, `test_http_cross_user_session_isolation_delete_and_stateless_fallback`, `test_http_stateful_session_ttl_expiry` |
 | OAuth 2.1, PKCE, token rotation, & `/mcp/v2` isolation | `test_discovery_metadata_cors_and_health`, `test_dcr_redirect_allowlist_enforcement`, `test_muse_sign_in_reaches_v2_tools`, `test_muse_client_id_signs_in_and_refreshes_without_registration`, `test_muse_client_id_requires_its_own_callback_and_pkce`, `test_refused_registration_logs_only_the_redirect_host`, `test_oauth_pkce_hash_only_storage_code_replay_and_tx_tamper`, `test_refresh_rotation_reuse_revokes_family_and_rfc7009_revoke`, `test_v2_auth_gate_and_v1_remains_stateless`, `test_end_to_end_continuity_isolation_arc_projection_and_delete` |
 | Rate limits, forged addresses, and overload | `test_http_trusted_proxy_spoofed_xff_cannot_evade_rate_limit`, `test_http_trusted_provider_ip_gets_higher_limit_and_unknown_ip_stays_limited`, `test_trusted_provider_ranges_refresh_and_reject_bad_lists`, `test_http_concurrency_overload_and_malformed_requests` |

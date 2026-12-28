@@ -4,12 +4,13 @@ Designed for Cloud Run (`--no-build --base-image=python313`) with ZERO external 
 and ZERO `sqlite3` imports. Authenticates via Google Cloud Metadata Server short-lived
 tokens in production, and includes an exact `InMemoryFirestoreClient` for hermetic tests.
 
-Strict privacy invariant (identical to local `core/memory.py`):
+Strict privacy invariant:
   - Partitioned strictly under `users/{uid}/...` with path-traversal rejection.
   - Stores only profile preferences, `last_seen_at`, one-way SHA-256 hashes of digested
-    external source IDs (never raw Gmail IDs or email bodies), canonical public URL
-    hashes, concise verified summaries, saved dispatches, Story Arc milestones, and story
-    history (delivered stories in full for 90 days, then one short line each).
+    external source IDs, canonical public URL hashes, concise verified summaries, saved
+    dispatches, Story Arc milestones, story history (delivered stories in full for 90 days,
+    then one short line each), and what assistants sent for each issue (`core/originals.py`,
+    90 days).
   - Supports 1-click full user data deletion (`delete_all_user_data`).
 """
 
@@ -44,6 +45,7 @@ from .history import (
     story_from_snapshot,
 )
 from .library import ArticleLibrary
+from .originals import COLLECTION as ORIGINALS, OriginalStore
 from .profile import (
     DEFAULT_PROFILE,
     compute_catchup_window,
@@ -495,12 +497,17 @@ class RestFirestoreClient:
         res = self._request("DELETE", url)
         return res is not None
 
-    def list_docs(self, collection_path: str, *, page_size: int = 200) -> list[tuple[str, dict[str, Any]]]:
+    def list_docs(
+        self, collection_path: str, *, page_size: int = 200, fields: list[str] | None = None
+    ) -> list[tuple[str, dict[str, Any]]]:
+        """Return every document in a collection. `fields` leaves out the other fields, such as a long text."""
         out: list[tuple[str, dict[str, Any]]] = []
         page_token = ""
         enc = self._encode_path(collection_path)
         while True:
             qs = f"pageSize={max(1, min(300, page_size))}"
+            for field in fields or []:
+                qs += f"&mask.fieldPaths={urllib.parse.quote(field, safe='')}"
             if page_token:
                 qs += f"&pageToken={urllib.parse.quote(page_token, safe='')}"
             res = self._request("GET", f"{self.base_url}/{enc}?{qs}")
@@ -609,7 +616,9 @@ class InMemoryFirestoreClient:
             self._versions.pop(key, None)
             return self._docs.pop(key, None) is not None
 
-    def list_docs(self, collection_path: str, *, page_size: int = 200) -> list[tuple[str, dict[str, Any]]]:
+    def list_docs(
+        self, collection_path: str, *, page_size: int = 200, fields: list[str] | None = None
+    ) -> list[tuple[str, dict[str, Any]]]:
         prefix = self._norm(collection_path) + "/"
         depth = prefix.count("/")
         with self._lock:
@@ -617,7 +626,8 @@ class InMemoryFirestoreClient:
             for k, v in sorted(self._docs.items()):
                 if k.startswith(prefix) and k.count("/") == depth:
                     doc_id = k.rsplit("/", 1)[-1]
-                    out.append((doc_id, self._clone(v)))
+                    doc = self._clone(v)
+                    out.append((doc_id, {f: x for f, x in doc.items() if f in fields} if fields else doc))
             return out
 
     def add_to_doc(self, path: str, amounts: dict[str, int]) -> None:
@@ -673,6 +683,7 @@ class FirestoreMemoryStore:
     def __init__(self, db: RestFirestoreClient | InMemoryFirestoreClient) -> None:
         self.db = db
         self.library = ArticleLibrary(db)
+        self.originals = OriginalStore(db, FirestoreTimestamp)
 
     def _write_if_unchanged(self, path: str, data: dict[str, Any], *, version: str) -> None:
         """Save a document only if it is still the one read as `version` (empty if it didn't exist)."""
@@ -1619,7 +1630,23 @@ class FirestoreMemoryStore:
         flags = self.read_flags(u, stories)
         return [{**line, "read": is_read} for line, is_read in zip(recent_headlines(stories), flags)]
 
+    def keep_original(self, uid: str, content: dict[str, str], details: dict[str, Any]) -> bool:
+        """Keep what an assistant sent, unless the reader turned story history off. True for the reader's first."""
+        u = validate_uid(uid)
+        return self._history_on(u) and self.originals.save(u, content, details, now=_utc_now())
+
+    def stop_pending_originals(self, uid: str) -> None:
+        self.originals.mark_cleared(validate_uid(uid), now=_utc_now())
+
+    def list_originals(self, uid: str, *, limit: int = 10, date_from: str = "", date_to: str = "") -> list[dict[str, Any]]:
+        cap = max(1, min(50, int(limit or 10)))
+        return self.originals.list(validate_uid(uid), now=_utc_now(), limit=cap, date_from=date_from, date_to=date_to)
+
+    def get_original(self, uid: str, original_id: str) -> dict[str, Any]:
+        return self.originals.get(validate_uid(uid), _validate_doc_id(original_id), now=_utc_now())
+
     def delete_story_history(self, uid: str) -> dict[str, int]:
+        """Delete the delivered stories, and the originals that they were made from."""
         u = validate_uid(uid)
         counts: dict[str, int] = {}
         for sub in (HISTORY_FULL, HISTORY_LINES):
@@ -1628,6 +1655,7 @@ class FirestoreMemoryStore:
                 for doc_id, _ in self.db.list_docs(f"users/{u}/{sub}", page_size=20)
                 if self.db.delete_doc(f"users/{u}/{sub}/{doc_id}")
             )
+        counts[ORIGINALS] = self.originals.clear(u)
         return counts
 
     # --- Saved Dispatches & Recall ---
@@ -2236,7 +2264,7 @@ class FirestoreMemoryStore:
         return {
             name: sum(
                 1
-                for doc_id, _ in self.db.list_docs(f"users/{u}/{name}", page_size=250)
+                for doc_id, _ in self.db.list_docs(f"users/{u}/{name}", page_size=250, fields=["uid"])
                 if self.db.delete_doc(f"users/{u}/{name}/{doc_id}")
             )
             for name in names

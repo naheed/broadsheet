@@ -37,7 +37,7 @@ This service accepts requests from anyone. With `--min-instances 0`, Cloud Run s
 To enable `/mcp/v2` (OAuth 2.1 + PKCE and personal cloud reading desks), also set `BROADSHEET_FIRESTORE_PROJECT`, `BROADSHEET_FIRESTORE_DB`, `BROADSHEET_OAUTH_ISSUER`, `BROADSHEET_FIREBASE_API_KEY`, `BROADSHEET_FIREBASE_AUTH_DOMAIN`, mount `BROADSHEET_OAUTH_CSRF_SECRET` from Secret Manager, release [`firestore.rules`](../firestore.rules), and enable native Firestore TTL on the `ttl_at` field:
 
 ```bash
-for cg in digested_sources seen_urls delivered_stories oauth_codes oauth_tokens; do
+for cg in digested_sources seen_urls delivered_stories issue_originals oauth_codes oauth_tokens; do
   gcloud firestore fields ttls update ttl_at \
     --collection-group="$cg" \
     --database="broadsheet-db" \
@@ -110,6 +110,7 @@ For the full list of controls, see the [security model](SECURITY.md).
 | `BROADSHEET_FIREBASE_AUTH_DOMAIN` | `<project>.firebaseapp.com` | Firebase Auth domain for Google Sign-In popup/redirect flows on `/oauth/authorize`. |
 | `BROADSHEET_OAUTH_ALLOWED_REDIRECT_HOSTS` | Not set | Optional comma-separated extra redirect hosts allowed during RFC 7591 client registration (no wildcards). To find a host that the server refused, search its logs for `refused redirect host`. |
 | `BROADSHEET_READ_ARTICLES` | `on` with `--transport http`, otherwise `off` | Whether the server opens the public articles that stories link to. |
+| `BROADSHEET_KEEP_ORIGINALS` | `off` | Whether `/mcp/v2` keeps what assistants send for each issue, for 90 days. Turn on expiry for `issue_originals` first. |
 | `BROADSHEET_EDITOR_MODE` | `off` | Optional server-side Gemini Managing Editor mode: `off` (default, deterministic build + linter only), `shadow` (runs out-of-band in a bounded background worker without blocking build latency and logs anonymized Raw-vs-Edited scorecards; use `--no-cpu-throttling` on Cloud Run), or `on` (applies verified edits passing number & URL preservation guardrails, with automatic fallback). |
 | `BROADSHEET_EDITOR_MODEL` | `gemini-helium` | Gemini model used when `BROADSHEET_EDITOR_MODE` is `shadow` or `on` (called via Interactions v1 with `store: false`). |
 | `BROADSHEET_EDITOR_TIMEOUT` | `10` | Maximum seconds to wait for the Managing Editor call before falling back to the raw issue. The wait doubles, up to 30 seconds, when the call includes articles. A second try after a quick error shares the same limit. |

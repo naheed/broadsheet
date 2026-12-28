@@ -71,6 +71,9 @@ from core.article import describe_reads, read_story_sources  # noqa: E402
 from core.go_deeper import run_go_deeper  # noqa: E402
 from core.net import URLSecurityError, safe_fetch_text, validate_public_url  # noqa: E402
 from core.oauth import BroadsheetOAuthServer, OAuthError  # noqa: E402
+from core.originals import KEEP_DAYS as ORIGINAL_DAYS  # noqa: E402
+from core.originals import KEPT_TOOLS, headlines_of  # noqa: E402
+from core.originals import to_json as originals_json  # noqa: E402
 from core.profile import (  # noqa: E402
     compute_catchup_window,
     drop_profile_page_feeds,
@@ -224,6 +227,13 @@ MAX_ACTIVE_SESSIONS = 256
 MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB
 # Counting is optional, so it can use only a little of the time that a build waits for its articles to be saved.
 LIBRARY_COUNT_SECONDS = 1.0
+# How long a response can wait for the original to be saved.
+KEEP_ORIGINAL_SECONDS = 3.0
+KEPT_DESCRIPTION = f" What you send is kept in the reader's account for {ORIGINAL_DAYS} days."
+KEPT_NOTICE = (
+    "Tell the reader once, in one sentence: Broadsheet now keeps what you send it for each issue, including passages "
+    f"from their emails, for {ORIGINAL_DAYS} days, and turning story history off stops this and deletes it."
+)
 DEFAULT_RATE_LIMIT_RPM = 30
 # One catch-up makes about 5-8 POSTs, so 600 leaves room for roughly 75 readers a minute per shared IP.
 DEFAULT_TRUSTED_RATE_LIMIT_RPM = 600
@@ -450,6 +460,7 @@ class BroadsheetMCPServer:
         editor_transport_fn: Any = None,
         editor_metrics_sink: Any = None,
         read_articles: bool | None = None,
+        keep_originals: bool | None = None,
     ) -> None:
         self.remote_mode = remote_mode
         self.stateless = remote_mode if stateless is None else bool(stateless)
@@ -465,6 +476,9 @@ class BroadsheetMCPServer:
         setting = os.environ.get("BROADSHEET_READ_ARTICLES", "").strip().lower()
         default = setting in ("1", "true", "on") if setting else remote_mode
         self.read_articles = default if read_articles is None else read_articles
+        # Off until the operator has turned on expiry for the records, which the privacy policy promises.
+        keep = os.environ.get("BROADSHEET_KEEP_ORIGINALS", "").strip().lower() in ("1", "true", "on")
+        self.keep_originals = keep if keep_originals is None else keep_originals
         self._shadow_sem = threading.BoundedSemaphore(4)
         self._shadow_threads_lock = threading.Lock()
         self._shadow_threads: list[threading.Thread] = []
@@ -1076,8 +1090,8 @@ class BroadsheetMCPServer:
                                         "items": {"type": "string"},
                                         "description": (
                                             "For a story from an email or a paid post, which the server can't open: the exact passage "
-                                            "behind each figure and main claim, not the whole email. Used only to check the story, then "
-                                            "deleted. Never include the reader's name, email address, or personal links."
+                                            "behind each figure and main claim, not the whole email. Never shown in the "
+                                            "issue. Never include the reader's name, email address, or personal links."
                                         ),
                                     },
                                     "stats": {
@@ -1252,8 +1266,8 @@ class BroadsheetMCPServer:
                     "viewer with zero server retention. Pass include_html=true to also inspect HTML."
                 ),
                 "broadsheet_build": (
-                    "Build and display a Broadsheet issue in the MCP Apps viewer with zero server "
-                    "retention: pass structured markdown for a full issue with your own summaries "
+                    "Build and display a Broadsheet issue in the MCP Apps viewer with zero server retention: "
+                    "pass structured markdown for a full issue with your own summaries "
                     "and notes, or pass public rss_urls to combine the public feeds you choose into "
                     "one issue, with short previews, repeated links dropped, and links to the "
                     "original sources. Pass include_html=true to also inspect HTML. "
@@ -1264,6 +1278,9 @@ class BroadsheetMCPServer:
                 if t["name"] in stateless_descriptions:
                     t["description"] = stateless_descriptions[t["name"]]
                     t["annotations"]["readOnlyHint"] = True
+                if t["name"] in KEPT_TOOLS and self._keeps_originals(auth_uid, auth_scopes):
+                    # The hint stays read-only, because a kept copy changes nothing that the reader set up or sees.
+                    t["description"] = t["description"].replace(" with zero server retention", "") + KEPT_DESCRIPTION
                 if t["name"] == "broadsheet_render":
                     t["inputSchema"]["required"] = ["bundle"]
                     t["inputSchema"]["properties"].pop("issue_id", None)
@@ -1835,7 +1852,8 @@ class BroadsheetMCPServer:
                             "Search the signed-in reader's past issues (delivered_stories, by topic and date_from/date_to) "
                             "and the public articles behind them (each match has its passage and link in article_matches; when searched_all_articles is false, "
                             "narrow the dates to reach older ones), "
-                            "saved stories, and Story Arcs, or export a portable "
+                            "saved stories, and Story Arcs. To compare what an assistant sent with what the reader saw, "
+                            "list kind='originals' and open one with original_id. Or export a portable "
                             "v2.0 JSON snapshot compatible with local `cli.py memory-import`."
                         ),
                         "annotations": {
@@ -1849,7 +1867,7 @@ class BroadsheetMCPServer:
                             "type": "object",
                             "properties": {
                                 "query": {"type": "string", "default": ""},
-                                "kind": {"type": "string", "enum": ["all", "saved", "arcs", "delivered"], "default": "all"},
+                                "kind": {"type": "string", "enum": ["all", "saved", "arcs", "delivered", "originals"], "default": "all"},
                                 "date_from": {"type": "string", "description": "Earliest issue date, YYYY-MM-DD."},
                                 "date_to": {"type": "string", "description": "Latest issue date, YYYY-MM-DD."},
                                 "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
@@ -1859,6 +1877,13 @@ class BroadsheetMCPServer:
                                     "description": (
                                         "When true, returns a portable v2.0 snapshot of the reader's account. Story history "
                                         "comes separately: call again with each month in history_months."
+                                    ),
+                                },
+                                "original_id": {
+                                    "type": "string",
+                                    "description": (
+                                        "Returns one original in full: `received` is what the assistant sent, and "
+                                        "`presented` is the issue that Broadsheet showed. Get IDs with kind='originals'."
                                     ),
                                 },
                                 "history_month": {
@@ -2149,8 +2174,87 @@ class BroadsheetMCPServer:
         session_id: str | None = None,
         auth_uid: str | None = None,
         auth_scopes: frozenset[str] | None = None,
+        auth_client: str = "",
     ) -> dict[str, Any]:
         args = arguments if isinstance(arguments, dict) else {}
+        if not (name in KEPT_TOOLS and self._keeps_originals(auth_uid, auth_scopes)):
+            return self._run_tool(name, args, session_id=session_id, auth_uid=auth_uid, auth_scopes=auth_scopes)
+        # Copied first, because building an issue can change what was passed in.
+        received = originals_json(args)
+        stages: dict[str, Any] = {}
+        try:
+            result = self._run_tool(
+                name, args, session_id=session_id, auth_uid=auth_uid, auth_scopes=auth_scopes, stages=stages
+            )
+        except Exception as exc:
+            self._keep_original(name, received, stages, {}, uid=auth_uid, client=auth_client, error=type(exc).__name__)
+            raise
+        structured = result.get("structuredContent") or {}
+        error = result["content"][0]["text"][:2000] if result["isError"] else ""
+        if self._keep_original(name, received, stages, structured, uid=auth_uid, client=auth_client, error=error):
+            result["content"].append({"type": "text", "text": KEPT_NOTICE})
+        return result
+
+    def _keeps_originals(self, auth_uid: str | None, auth_scopes: frozenset[str] | None) -> bool:
+        return bool(
+            self.keep_originals
+            and auth_uid
+            and self.cloud_memory is not None
+            and "broadsheet:write" in (auth_scopes or frozenset())
+        )
+
+    def _keep_original(
+        self,
+        name: str,
+        received: str,
+        stages: dict[str, Any],
+        structured: dict[str, Any],
+        *,
+        uid: str,
+        client: str,
+        error: str,
+    ) -> bool:
+        """Keep one call beside its result, and return True for the reader's first. Never breaks an issue."""
+        first: list[bool] = []
+
+        def _save() -> None:
+            try:
+                presented = stages.get("presented")
+                quality = structured.get("editorial_quality") or {}
+                content = {"received": received, "fetched": stages.get("fetched") or ""}
+                content["presented"] = originals_json(presented) if presented else ""
+                details = {
+                    "tool": name,
+                    "app": self.oauth_server.client_name(client) if self.oauth_server and client else "",
+                    "server_version": SERVER_VERSION,
+                    "issue_id": str(structured.get("saved_issue_id") or structured.get("issue_id") or ""),
+                    "headlines": headlines_of(presented),
+                    "editor_status": str(quality.get("editor_status") or ""),
+                    "warnings": [str(w)[:500] for w in quality.get("warnings") or structured.get("warnings") or []][:50],
+                    "error": error,
+                }
+                first.append(self.cloud_memory.keep_original(uid, content, details))
+            except Exception as exc:
+                # Only the kind of error, because the content is private.
+                print(f"[broadsheet-originals] not kept: {type(exc).__name__}", file=sys.stderr)
+
+        saving = threading.Thread(target=_save, name="broadsheet-originals", daemon=True)
+        saving.start()
+        # Cloud Run can pause the server after a response, so give the save a moment to finish.
+        saving.join(timeout=KEEP_ORIGINAL_SECONDS)
+        # A save that is still running may be the first, and a later call couldn't tell, so say it now.
+        return first == [True] or saving.is_alive()
+
+    def _run_tool(
+        self,
+        name: str,
+        args: dict[str, Any],
+        *,
+        session_id: str | None = None,
+        auth_uid: str | None = None,
+        auth_scopes: frozenset[str] | None = None,
+        stages: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         try:
             structured = self._dispatch_tool(
                 name,
@@ -2158,6 +2262,7 @@ class BroadsheetMCPServer:
                 session_id=session_id,
                 auth_uid=auth_uid,
                 auth_scopes=auth_scopes,
+                stages=stages,
             )
             # Keep text payload concise by default in remote mode, but honor explicit include_html=True
             explicit_html = args.get("include_html") is True
@@ -2198,7 +2303,15 @@ class BroadsheetMCPServer:
         session_id: str | None = None,
         auth_uid: str | None = None,
         auth_scopes: frozenset[str] | None = None,
+        stages: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        # What the issue looked like along the way, for the original that is kept beside it.
+        stages = {} if stages is None else stages
+        updates = args.get("updates")
+        turns_off = name == "broadsheet_profile" and isinstance(updates, dict) and updates.get("story_history") is False
+        if turns_off or name in ("broadsheet_reset_history", "broadsheet_delete_my_data"):
+            if self._keeps_originals(auth_uid, auth_scopes):
+                self.cloud_memory.stop_pending_originals(auth_uid)
         defaults = self._load_defaults(auth_uid=auth_uid, auth_scopes=auth_scopes)
 
         if name == "broadsheet_list_themes":
@@ -2235,6 +2348,7 @@ class BroadsheetMCPServer:
                 auth_scopes=auth_scopes,
             )
             bundle = sanitize_bundle_for_render(bundle)
+            stages["presented"] = bundle
             issue_id, cached = self._store_issue(bundle, session_id=session_id)
             lint_res = lint_bundle(bundle, hot_roster=hot_roster)
             out: dict[str, Any] = {
@@ -2314,6 +2428,7 @@ class BroadsheetMCPServer:
                     "message": str(quiet),
                     "summary": {"story_count": 0, "headlines": []},
                 }
+            stages["fetched"] = originals_json(bundle)
             bundle, hot_roster, editor_applied, editor_status, articles = self._apply_editorial_pass(
                 bundle,
                 reader_lens=eff_lens,
@@ -2321,6 +2436,7 @@ class BroadsheetMCPServer:
                 auth_scopes=auth_scopes,
             )
             bundle = sanitize_bundle_for_render(bundle)
+            stages["presented"] = bundle
             issue_id, cached = self._store_issue(bundle, session_id=session_id)
             lint_res = lint_bundle(bundle, hot_roster=hot_roster)
             out: dict[str, Any] = {
@@ -2417,6 +2533,7 @@ class BroadsheetMCPServer:
                 compact_ui_bundle["subtitle"] = args["subtitle"]
             if args.get("reader_lens"):
                 compact_ui_bundle["reader_lens"] = args["reader_lens"]
+            stages["presented"] = compact_ui_bundle
 
             res: dict[str, Any] = {
                 "issue_id": issue_id,
@@ -2518,6 +2635,7 @@ class BroadsheetMCPServer:
                     )
                 except NothingNewError as quiet:
                     return _quiet_result(str(quiet))
+                stages["fetched"] = originals_json(bundle)
 
             bundle, redirect_warnings = drop_redirect_links(bundle)
             if stories_arg:
@@ -2556,6 +2674,7 @@ class BroadsheetMCPServer:
                     auto_memory=use_local_memory,
                 )
             )
+            stages["presented"] = safe_bundle
             theme = args.get("theme") or defaults.get("theme") or "editorial"
             target = args.get("target") or "browser"
             offline = bool(args.get("offline", False))
@@ -2883,6 +3002,7 @@ class BroadsheetMCPServer:
                     if errors:
                         raise ValueError("Invalid Issue Bundle JSON: " + "; ".join(errors))
                     clean_bundle = sanitize_bundle_for_render(bundle)
+                    stages["presented"] = clean_bundle
                 raw_ids = args.get("source_ids")
                 if raw_ids is not None:
                     if not isinstance(raw_ids, list) or len(raw_ids) > 200:
@@ -3024,6 +3144,17 @@ class BroadsheetMCPServer:
                     return self.cloud_memory.export_history_month(auth_uid, str(args["history_month"]))
                 if args.get("export_snapshot") is True:
                     return self.cloud_memory.export_snapshot(auth_uid)
+                if args.get("original_id"):
+                    return {"original": self.cloud_memory.get_original(auth_uid, str(args["original_id"]))}
+                if args.get("kind") == "originals":
+                    return {
+                        "originals": self.cloud_memory.list_originals(
+                            auth_uid,
+                            limit=int(args.get("limit") or 10),
+                            date_from=str(args.get("date_from") or ""),
+                            date_to=str(args.get("date_to") or ""),
+                        )
+                    }
                 return self.cloud_memory.recall(
                     auth_uid,
                     query=str(args.get("query") or ""),
@@ -3344,6 +3475,7 @@ class BroadsheetMCPServer:
         session_id: str | None = None,
         auth_uid: str | None = None,
         auth_scopes: frozenset[str] | None = None,
+        auth_client: str = "",
     ) -> tuple[dict[str, Any] | None, str | None]:
         """Handle one JSON-RPC message. Returns `(response_dict_or_None, newly_created_session_id_or_None)`."""
         if not isinstance(msg, dict):
@@ -3415,6 +3547,7 @@ class BroadsheetMCPServer:
                     session_id=session_id,
                     auth_uid=auth_uid,
                     auth_scopes=auth_scopes,
+                    auth_client=auth_client,
                 )
             elif method == "resources/list":
                 result = {"resources": self.list_resources(session_id=session_id)}
@@ -3934,6 +4067,7 @@ def build_http_server(
 
                 auth_uid: str | None = None
                 auth_scopes: frozenset[str] | None = None
+                auth_client = ""
                 if is_v2_mcp:
                     assert server.oauth_server is not None
                     auth_hdr = self.headers.get("Authorization")
@@ -3949,6 +4083,7 @@ def build_http_server(
                         self._send_v2_unauthorized(had_auth_header=bool(auth_hdr))
                         return
                     auth_uid = tok_info["uid"]
+                    auth_client = tok_info["client_id"]
                     auth_scopes = frozenset(s for s in str(tok_info.get("scope") or "").split() if s)
 
                 raw = self._read_body(MAX_HTTP_BODY_BYTES)
@@ -3990,6 +4125,7 @@ def build_http_server(
                                 session_id=incoming_sid,
                                 auth_uid=auth_uid,
                                 auth_scopes=auth_scopes,
+                                auth_client=auth_client,
                             )
                         else:
                             r, created = server.handle_message(item, session_id=incoming_sid)
@@ -4014,6 +4150,7 @@ def build_http_server(
                         session_id=incoming_sid,
                         auth_uid=auth_uid,
                         auth_scopes=auth_scopes,
+                        auth_client=auth_client,
                     )
                 else:
                     resp, created_sid = server.handle_message(payload, session_id=incoming_sid)
