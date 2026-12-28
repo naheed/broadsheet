@@ -2393,7 +2393,6 @@ class BroadsheetMCPServer:
                     housekeeping=str(args.get("housekeeping") or ""),
                     source_kind=args.get("source_kind") or "structured",
                 )
-                quotes = collect_quotes(stories_arg, bundle)
             elif md:
                 bundle = ingest_markdown(
                     md,
@@ -2431,6 +2430,9 @@ class BroadsheetMCPServer:
                     return _quiet_result(str(quiet))
 
             bundle, redirect_warnings = drop_redirect_links(bundle)
+            if stories_arg:
+                # After the links are cleaned, because the quotes are matched to a story by its text and links.
+                quotes = collect_quotes(stories_arg, bundle)
             granted_scopes = auth_scopes or frozenset()
             can_read_cloud = bool(auth_uid and self.cloud_memory is not None and "broadsheet:read" in granted_scopes)
             can_write_cloud = bool(auth_uid and self.cloud_memory is not None and "broadsheet:write" in granted_scopes)
