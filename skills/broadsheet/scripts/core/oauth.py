@@ -414,17 +414,12 @@ class BroadsheetOAuthServer:
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Connect Broadsheet</title>
   <style>
+    :root {{ color-scheme: light dark; }}
     * {{ box-sizing: border-box; }}
     body {{
       margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
       padding: 24px; background: #faf8f4; color: #181715;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
-    }}
-    @media (prefers-color-scheme: dark) {{
-      body {{ background: #111214; color: #ebe8e1; }}
-      .card {{ background: #181a1e; border-color: #282a30; }}
-      .muted {{ color: #9b9890; }}
-      .list li {{ border-color: #282a30; }}
     }}
     .card {{
       width: 100%; max-width: 440px; padding: 32px 28px; background: #ffffff;
@@ -447,6 +442,14 @@ class BroadsheetOAuthServer:
     .err {{
       display: none; margin-top: 14px; padding: 10px 12px; border-radius: 8px;
       background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; font-size: 0.84rem;
+    }}
+    /* Keep this last: these rules have the same specificity as the light ones above. */
+    @media (prefers-color-scheme: dark) {{
+      body {{ background: #111214; color: #ebe8e1; }}
+      .card {{ background: #181a1e; border-color: #282a30; }}
+      .muted {{ color: #9b9890; }}
+      .list li {{ border-color: #282a30; }}
+      .err {{ background: #2c1719; color: #fca5a5; border-color: #5f2526; }}
     }}
   </style>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
