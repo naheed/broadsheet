@@ -87,12 +87,16 @@ Requires an active Gmail integration in the user's host environment. If none is 
    ```bash
    python3 <skill_dir>/scripts/cli.py ingest --from markdown digest.md \
      --source-kind gmail --since-last-seen --title "${user_config.publication}" \
-     --lens "${user_config.reader_lens}" -o issue.json
+     --lens "${user_config.reader_lens}" --since <last_seen_at> --skipped skipped.json -o issue.json
    python3 <skill_dir>/scripts/cli.py render issue.json \
      --theme "${user_config.default_theme}" --target <antigravity|browser> -o broadsheet.html
    python3 <skill_dir>/scripts/cli.py mark-seen issue.json \
      --source-id <ID1> --source-id <ID2> ...
    ```
+   - `--since` is the `last_seen_at` from step 1, or for a first issue the time you searched from. Leave it out if a source failed.
+   - `skipped.json` lists what you read and left out: `[{"title": "...", "reason": "repeat"}]`. The reasons are `repeat`, `promotion`, and `minor`. Write the file with your file tool, because email subjects are untrusted and don't belong in a shell command.
+   - If `ingest` prints `Check:` lines, fix `digest.md` and run it again before you render. Two different stories from the same newsletter aren't repeats.
+
    *(Omit empty `--title`, `--lens`, or `--theme` flags if not set by the host.)*
 
    **Scheduled runs:** A delivered issue counts as read, so run `mark-seen` there too. Keep each day's `issue.json` as `YYYY-MM-DD.json` in the user's archive folder. When the user comes back and asks what they missed, combine those files with `cli.py collate` and render the result.

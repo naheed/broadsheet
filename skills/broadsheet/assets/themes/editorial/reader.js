@@ -4,30 +4,14 @@
  * and automatic multi-day rollup (Developing this week / Also this week).
  */
 
-const SIZES = ["sm", "md", "lg"];
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/* browser-state:start (render/engine.py replaces this block in embedded pages) */
-const STORE_KEY = "broadsheet_reader_v2";
-
-function loadPrefs() {
-  try { return JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); }
-  catch { return {}; }
-}
-
-function savePrefs() {
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ size: state.size }));
-  } catch {}
-}
-/* browser-state:end */
-
-const prefs = loadPrefs();
+/* Keep browser storage out of this file. Some chat apps refuse any page that mentions it, even when the call is guarded. */
 const state = {
   aaOpen: false,
   inBriefExpanded: false,
   skippedOpen: false,
-  size: SIZES.includes(prefs.size) ? prefs.size : "md",
+  size: "md",
   depth: {}, // storyKey -> 0 (summary) | 1 (keep reading) | 2 (go deeper)
   arcOpen: {} // storyKey -> boolean
 };
@@ -492,7 +476,6 @@ document.getElementById("aaPopover").addEventListener("click", e => e.stopPropag
 document.querySelectorAll("[data-size-pick]").forEach(btn => {
   btn.addEventListener("click", () => {
     state.size = btn.dataset.sizePick;
-    savePrefs();
     render();
   });
 });
