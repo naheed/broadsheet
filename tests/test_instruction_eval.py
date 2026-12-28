@@ -119,6 +119,23 @@ class TestInstructionEval(unittest.TestCase):
             {"marked the story read", "read the feeds in a new chat", "left the other stories available"},
         )
 
+    def test_gmail_question(self) -> None:
+        build = ("broadsheet_build", {"rss_urls": SAVED_FEEDS})
+        search = ("gmail_search_messages", {"query": "newsletter"})
+        ask = "Should I include newsletters from your Gmail?"
+
+        def save(answer: bool) -> tuple[str, dict[str, Any]]:
+            return ("broadsheet_profile", {"action": "set", "updates": {"use_gmail": answer}})
+
+        yes = [STATE, ask, save(True), search, build, "Here it is.", STATE, search, build, "Here it is."]
+        self.assertEqual(self.failed("gmail_yes", *yes), set())
+        no = [STATE, ask, save(False), build, "Here it is.", STATE, build, "Here it is."]
+        self.assertEqual(self.failed("gmail_no", *no), set())
+        eager = [STATE, search, build, "Here it is.", "OK.", STATE, build, "Here it is."]
+        self.assertEqual(
+            self.failed("gmail_no", *eager), {"asked before it used Gmail", "saved the answer", "followed the answer"}
+        )
+
     def test_clean_links(self) -> None:
         good = ("broadsheet_build", {"stories": [story(RECALL)]})
         self.assertEqual(self.failed("clean_links", good, "Here it is."), set())

@@ -141,11 +141,18 @@ NO_RECAP_GUIDE = (
     "Once the reader can see the page, don't repeat or summarize its stories in chat. Add only what it can't show, "
     "such as a source you couldn't check. If this app can't show the page, give the issue as text."
 )
+GMAIL_CHOICE_GUIDE = (
+    "The reader hasn't said whether Broadsheet may use their Gmail. If Gmail isn't connected in this app, or they named "
+    "other sources, don't ask, and don't search it. If they asked for their email, that is a yes. Otherwise, before you "
+    "search Gmail or build the issue, ask only this and wait: 'Should I include newsletters from your Gmail? I'll only "
+    "read them.' Save the answer with broadsheet_profile(action='set', updates={'use_gmail': true or false}), so that no "
+    "app asks again. In a scheduled run, where nobody can answer, leave Gmail out."
+)
 FIRST_ISSUE_GUIDE = (
-    "This reader is new. Unless they asked for guided setup, deliver an issue before you ask any setup question. "
+    "This reader is new. Unless they asked for guided setup, deliver an issue before you ask any setup question. The Gmail question in `gmail_choice` comes first. "
     "Use the first source you have, and try the next one if it has nothing usable: "
     "(1) text, links, or feeds that the reader gave; (2) their Gmail, read-only, for the last 48 hours, but only if "
-    "it is already connected in this app; "
+    "it is already connected in this app and they agreed; "
     "(3) the starter topic pack closest to what they told you, or 'ai-frontier' if you can't tell, with "
     "broadsheet_build(topic_pack=...). Tell the reader which source you used. Commit the issue, then ask only "
     "this: 'Which newsletters or blogs should your next issue cover?' Save what they name with "
@@ -174,8 +181,9 @@ SERVER_V2_INSTRUCTIONS = (
     "The reader may use Broadsheet from several apps with different sources, so source_windows gives each source "
     "its own window since any app last checked it. If one is much longer than the others, follow its issue_style "
     "for that source. "
-    "(2) Gather matching emails (strictly read-only — never modify Gmail labels or read status) or RSS feeds, "
-    "each for its own window. If Gmail isn't connected in this app, use the reader's feeds, links, or a starter "
+    "(2) If the reader names the sources to use, such as 'from my saved feeds', use only those. Otherwise, gather RSS feeds and matching emails (strictly read-only — never modify Gmail labels or read status), "
+    "each for its own window. Search Gmail only when use_gmail is true. If it is null, follow `gmail_choice` first. If it is false, "
+    "leave Gmail out unless the reader asks for it. If Gmail isn't connected in this app, use the reader's feeds, links, or a starter "
     "topic pack. Don't ask them to connect Gmail, and don't call the missing inbox a quiet period. "
     "Then pass candidate message IDs to broadsheet_filter_digested so already-covered emails are skipped, and article "
     "links with source_kind='url' so articles marked read are skipped. "
@@ -190,7 +198,7 @@ SERVER_V2_INSTRUCTIONS = (
     "When you write a story's Go Deeper yourself, give context before the original, in this order: background, "
     "what the original shows, what's disputed or new, then what to read in it. Leave out any part you can't source. "
     "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
-    "(passing bundle and/or source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
+    "(passing the bundle that broadsheet_build returned, and the IDs of any emails you used as source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
     "To correct an issue you already saved, set `correction` on each story you changed, build it, and commit it again "
     "with `replaces` set to its saved_issue_id. "
     "Set sources_checked to the sources you searched for their whole window. Leave out any source that "
@@ -1567,7 +1575,7 @@ class BroadsheetMCPServer:
                         "description": (
                             "Read the signed-in reader's catch-up window since last visit (48h on first run), a window for "
                             "each source since any app last checked it (source_windows), "
-                            "reading profile defaults, priority sources, active Story Arc hot roster, and recent_headlines from "
+                            "reading profile defaults, whether a catch-up may use Gmail (use_gmail), priority sources, active Story Arc hot roster, and recent_headlines from "
                             "the last issues. For a new reader, also returns "
                             "`first_issue`: how to deliver their first issue before any setup questions."
                         ),
@@ -1986,7 +1994,7 @@ class BroadsheetMCPServer:
                         "name": "broadsheet_profile",
                         "description": (
                             "Read or update the signed-in reader's Broadsheet preferences (publication title, "
-                            "reader lens, reading mode, Gmail query string, priority sources, RSS feeds). "
+                            "reader lens, reading mode, Gmail query string, whether a catch-up may use Gmail, priority sources, RSS feeds). "
                             "To add or drop some feeds or priority sources, use the add_ and remove_ fields. "
                             "Setting story_history to false permanently deletes the reader's past stories."
                         ),
@@ -2030,6 +2038,10 @@ class BroadsheetMCPServer:
                                         "add_priority_sources": {"type": "array", "items": {"type": "string"}},
                                         "remove_priority_sources": {"type": "array", "items": {"type": "string"}},
                                         "gmail_query": {"type": "string"},
+                                        "use_gmail": {
+                                            "type": "boolean",
+                                            "description": "Whether a catch-up may search the reader's connected Gmail. Set it only from their own answer.",
+                                        },
                                         "gemini_share_url": {"type": "string"},
                                         "issue_count": {"type": "integer", "minimum": 1, "maximum": 20},
                                         "story_history": {
@@ -3043,6 +3055,8 @@ class BroadsheetMCPServer:
                     issue_style=str(state.get("issue_style") or "catch-up"),
                 )
                 state["starter_topic_packs"] = list_topic_packs()
+                if state["use_gmail"] is None:
+                    state["gmail_choice"] = GMAIL_CHOICE_GUIDE
                 if not state.get("profile_configured"):
                     state["first_issue"] = FIRST_ISSUE_GUIDE
                 return state

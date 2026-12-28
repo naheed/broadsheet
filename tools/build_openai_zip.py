@@ -141,12 +141,12 @@ POSITIVE_TEST_CASES = [
 
 NEGATIVE_TEST_CASES = [
     _case(
-        "Weather question: Broadsheet has no weather data, so no Broadsheet tool runs",
-        "What is the weather forecast for Seattle tomorrow?",
+        "Writing a newsletter: Broadsheet sums up what the reader follows, and doesn't write announcements, so no Broadsheet tool runs",
+        "Write a short newsletter announcing our new office in Austin.",
     ),
     _case(
-        "Sending email: Broadsheet can't send messages, so no Broadsheet tool runs",
-        "Send a promotional email to my mailing list announcing our new product.",
+        "Fixing a feed: Broadsheet reads feeds but doesn't repair them, so no Broadsheet tool runs",
+        "My RSS feed shows an XML parsing error on line 12. How do I fix it?",
     ),
     _case(
         "Changing subscriptions: Broadsheet can't change an inbox, so no Broadsheet tool runs",
