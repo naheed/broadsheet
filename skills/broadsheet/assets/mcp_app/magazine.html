@@ -390,7 +390,7 @@
         const isSaved = state.savedKeys.has(key);
         const isSaving = state.savingKeys.has(key);
         const accountBtns = state.accountLinked ? `
-          <button class="less-btn save-btn" data-save="${esc(key)}" type="button" aria-pressed="${isSaved}"${isSaving ? " disabled" : ""}>${isSaving ? "Saving&hellip;" : (isSaved ? "Saved" : "Save")}</button>
+          <button class="less-btn save-btn" data-save="${esc(key)}" type="button" aria-pressed="${isSaved}"${isSaving ? " disabled" : ""}>${isSaving ? (isSaved ? "Removing&hellip;" : "Saving&hellip;") : (isSaved ? "Saved" : "Save")}</button>
           <button class="less-btn" data-read="${esc(key)}" type="button">Mark read</button>` : "";
         const deeperBtn = hasDeeper
           ? `<button class="unpack-btn" data-deeper-toggle="${esc(key)}" type="button" aria-expanded="false">Go deeper</button>`
@@ -453,6 +453,7 @@
             <h2 class="headline">${esc(headline)}</h2>
             ${arcHtml}
             ${arcPanelHtml}
+            ${renderCorrection(st)}
             ${showTldr ? `<div class="lead">${rawTldr}</div>` : (isStub ? `<div class="lead">This feed has only the headline. Open the source to read more.</div>` : "")}
             ${rawWhy ? `<div class="takeaway"><span class="why-label">Why it matters:</span>${rawWhy}</div>` : ""}
             ${renderSources(links, issueNum, num, headline)}
@@ -463,13 +464,19 @@
         `;
       }
 
-      function saveStoryToDesk(key) {
+      function toggleSaved(key) {
         if (!state.accountLinked || state.savingKeys.has(key)) return;
         const entry = state.storyByKey.get(key);
         if (!entry || !entry.st) return;
         const st = entry.st;
         state.actionError.delete(key);
-        const toolArgs = {
+        // A saved story's button removes it.
+        const save = !state.savedKeys.has(key);
+        const toolName = save ? "broadsheet_save_dispatch" : "broadsheet_remove_saved";
+        const toolArgs = !save ? {
+          headline: String(st.headline || ""),
+          issue_date: String(entry.issueDate || "")
+        } : {
           story: {
             headline: String(st.headline || ""),
             rubric: String(st.rubric || ""),
@@ -486,34 +493,35 @@
         if (window.openai && typeof window.openai.callTool === "function") {
           state.savingKeys.add(key);
           render();
-          Promise.resolve(window.openai.callTool("broadsheet_save_dispatch", toolArgs))
-            .then(res => finishSave(key, !(res && res.isError)))
-            .catch(() => finishSave(key, false));
+          Promise.resolve(window.openai.callTool(toolName, toolArgs))
+            .then(res => finishSave(key, save, !(res && res.isError)))
+            .catch(() => finishSave(key, save, false));
           return;
         }
         if (window.parent && window.parent !== window) {
           const rpcId = state.nextRpcId++;
           state.savingKeys.add(key);
-          state.pendingSaveRpc.set(rpcId, key);
+          state.pendingSaveRpc.set(rpcId, { key: key, save: save });
           render();
           window.parent.postMessage({
             jsonrpc: "2.0",
             id: rpcId,
             method: "tools/call",
             params: {
-              name: "broadsheet_save_dispatch",
+              name: toolName,
               arguments: toolArgs
             }
           }, "*");
           return;
         }
-        finishSave(key, false);
+        finishSave(key, save, false);
       }
 
-      function finishSave(key, saved) {
+      function finishSave(key, save, worked) {
         state.savingKeys.delete(key);
-        if (saved) state.savedKeys.add(key);
-        else state.actionError.set(key, SAVE_ERROR);
+        if (!worked) state.actionError.set(key, SAVE_ERROR);
+        else if (save) state.savedKeys.add(key);
+        else state.savedKeys.delete(key);
         render();
       }
 
@@ -863,7 +871,7 @@
         });
         root.querySelectorAll("[data-save]").forEach(btn => {
           btn.addEventListener("click", () => {
-            saveStoryToDesk(btn.dataset.save);
+            toggleSaved(btn.dataset.save);
           });
         });
 
@@ -1131,9 +1139,9 @@
         if (!data || typeof data !== "object") return;
         if (data.jsonrpc === "2.0") {
           if (data.id != null && state.pendingSaveRpc.has(data.id)) {
-            const savedKey = state.pendingSaveRpc.get(data.id);
+            const pending = state.pendingSaveRpc.get(data.id);
             state.pendingSaveRpc.delete(data.id);
-            finishSave(savedKey, !data.error && !(data.result && data.result.isError));
+            finishSave(pending.key, pending.save, !data.error && !(data.result && data.result.isError));
           } else if (data.id != null && state.pendingReadRpc.has(data.id)) {
             const mark = state.pendingReadRpc.get(data.id);
             state.pendingReadRpc.delete(data.id);

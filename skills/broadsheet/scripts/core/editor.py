@@ -420,6 +420,8 @@ def ingest_stories(
             out_st["delta"] = delta[:400]
         if published := normalize_day(raw_st.get("published")):
             out_st["published"] = published
+        if correction := str(raw_st.get("correction") or "").strip():
+            out_st["correction"] = correction[:300]
         access_by_url = {
             unwrap_url(str(src.get("url") or "").strip()): normalize_access(src.get("access"))
             for src in raw_st.get("sources") or raw_st.get("links") or []
@@ -1397,6 +1399,7 @@ def call_gemini_editor(
     exclusive_deeper_urls = raw_deeper_urls - raw_base_urls
 
     sanitized_edited_stories: list[dict[str, Any]] = []
+    edited_url_sets: list[set[str]] = []
     for st in edited_stories:
         if not isinstance(st, dict):
             continue
@@ -1461,6 +1464,26 @@ def call_gemini_editor(
                     st_copy["go_deeper_hint"] = raw_gd
 
         sanitized_edited_stories.append(st_copy)
+        edited_url_sets.append(edited_urls)
+
+    # The editor never sees corrections, so it can't reword or drop one. Each goes to one story: the one
+    # with the same headline, or else the one that shares the most links. Stories can share a link.
+    edited_headlines = [_plain_text(str(st.get("headline") or "")).casefold() for st in sanitized_edited_stories]
+    for raw_st, raw_urls in zip(raw_stories_list, raw_story_url_sets):
+        correction = str(raw_st.get("correction") or "").strip()
+        if not correction:
+            continue
+        raw_headline = _plain_text(str(raw_st.get("headline") or "")).casefold()
+        if raw_headline in edited_headlines:
+            target = edited_headlines.index(raw_headline)
+        else:
+            shared = [len(raw_urls & urls) for urls in edited_url_sets]
+            best = max(shared, default=0)
+            if not best or shared.count(best) != 1:
+                continue
+            target = shared.index(best)
+        story = sanitized_edited_stories[target]
+        story["correction"] = f"{story.get('correction') or ''} {correction}".strip()
 
     edited_bundle = ingest_stories(
         sanitized_edited_stories,

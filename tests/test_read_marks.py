@@ -234,6 +234,25 @@ class TestReadMarks(ToolCase):
             with self.subTest(bad=bad):
                 self.assertTrue(self.call("broadsheet_mark_read", {"stories": bad}).get("isError"))
 
+    def test_a_saved_story_can_be_removed(self) -> None:
+        def saved() -> list[tuple[str, str]]:
+            return sorted((s["headline"], s["issue_date"]) for s in self.store.export_snapshot(UID)["saved_dispatches"])
+
+        for day in ("2026-12-20", "2026-12-21"):
+            self.call("broadsheet_save_dispatch", {"story": story("Chips", CHIPS), "issue_date": day})
+        self.call("broadsheet_save_dispatch", {"story": story("Grid", GRID), "issue_date": "2026-12-21"})
+        self.store.save_dispatch("reader_0002", story("Chips", CHIPS), issue_date="2026-12-20")
+
+        refused = self.call("broadsheet_remove_saved", {"headline": "Chips"}, scopes=frozenset({"broadsheet:read"}))
+        self.assertTrue(refused.get("isError"), refused)
+        one = self.call("broadsheet_remove_saved", {"headline": "Chips", "issue_date": "2026-12-20"})
+        self.assertEqual(one, {"removed": 1})
+        self.assertEqual(saved(), [("Chips", "2026-12-21"), ("Grid", "2026-12-21")])
+        self.assertEqual(self.call("broadsheet_remove_saved", {"headline": "chips"}), {"removed": 1})
+        self.assertEqual(self.call("broadsheet_remove_saved", {"headline": "Chips"}), {"removed": 0})
+        self.assertEqual(saved(), [("Grid", "2026-12-21")])
+        self.assertEqual(len(self.store.export_snapshot("reader_0002")["saved_dispatches"]), 1)
+
 
 class TestResetHistory(ToolCase):
     def read_an_issue(self, uid: str = UID) -> None:

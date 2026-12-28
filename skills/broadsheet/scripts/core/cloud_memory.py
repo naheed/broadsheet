@@ -1703,6 +1703,22 @@ class FirestoreMemoryStore:
         self.db.set_doc(f"users/{u}/saved_dispatches/{sid}", record)
         return record
 
+    def remove_saved(self, uid: str, headline: str, *, issue_date: str = "") -> int:
+        """Remove the saved stories with this headline, from one issue or from all of them. Return how many."""
+        u = validate_uid(uid)
+        story, _removed = clean_story_text({"headline": str(headline or "")})
+        wanted = _strip_html(str(story.get("headline") or ""))[:200].casefold()
+        if not wanted:
+            raise ValueError("'headline' must be a non-empty string.")
+        day = str(issue_date or "")[:10]
+        removed = 0
+        for sid, saved in self.db.list_docs(f"users/{u}/saved_dispatches"):
+            same = str(saved.get("headline") or "").casefold() == wanted
+            if same and (not day or saved.get("issue_date") == day):
+                self.db.delete_doc(f"users/{u}/saved_dispatches/{sid}")
+                removed += 1
+        return removed
+
     def recall(
         self,
         uid: str,

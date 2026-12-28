@@ -150,7 +150,7 @@ FIRST_ISSUE_GUIDE = (
 )
 SERVER_V2_INSTRUCTIONS = (
     SERVER_INSTRUCTIONS
-    + " When connected via /mcp/v2 with a signed-in Broadsheet desk, you have everything needed to run "
+    + " When connected via /mcp/v2 with a signed-in Broadsheet account, you have everything needed to run "
     "Broadsheet from short natural prompts (no separate plugin or long prompt required): "
     "[DEMO FLOW] If the reader asks for a demo or sample issue (e.g. 'Give me a Broadsheet demo' or "
     "'Try Broadsheet'), call broadsheet_ingest_rss(demo=True) to fetch the built-in overlapping AI & Tech "
@@ -188,10 +188,11 @@ SERVER_V2_INSTRUCTIONS = (
     "what the original shows, what's disputed or new, then what to read in it. Leave out any part you can't source. "
     "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
     "(passing bundle and/or source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
-    "To correct an issue you already saved, commit it again with `replaces` set to its saved_issue_id. "
+    "To correct an issue you already saved, set `correction` on each story you changed, build it, and commit it again "
+    "with `replaces` set to its saved_issue_id. "
     "Set sources_checked to the sources you searched for their whole window. Leave out any source that "
     "isn't connected or whose search failed, so that another app can still catch up on it. "
-    "(5) When the reader says 'save that', call broadsheet_save_dispatch. For 'go deeper on story 2', call "
+    "(5) When the reader says 'save that', call broadsheet_save_dispatch. For 'remove that from my saved stories', call broadsheet_remove_saved. For 'go deeper on story 2', call "
     "broadsheet_go_deeper with that story. For 'I've read that' or 'don't show me this again', call "
     "broadsheet_mark_read. For 'reset my reading history' or 'start over', say what broadsheet_reset_history clears, "
     "and call it once the reader agrees. "
@@ -1062,6 +1063,10 @@ class BroadsheetMCPServer:
                                     "arc_id": {"type": "string", "description": "Optional matching Story Arc slug ID from hot_roster."},
                                     "delta": {"type": "string", "description": "Optional 1-sentence summary of what changed in this Story Arc."},
                                     "published": {"type": "string", "description": "Date the original was published, as YYYY-MM-DD. The page shows it on older stories."},
+                                    "correction": {
+                                        "type": "string",
+                                        "description": "Only when you correct a story in an issue you already delivered: one sentence on what was wrong and what is right. The page shows it on the story.",
+                                    },
                                     "tldr": {"type": "string", "description": "One factual sentence (<=25 words), zero hype. Put other facts in `more_details`."},
                                     "why_it_matters": {"type": "string", "description": "One or two short sentences (<=25 words) on what this changes for the reader."},
                                     "more_details": {"type": "string", "description": "Genuinely new details/caveats (never repeat `tldr`)."},
@@ -1567,7 +1572,7 @@ class BroadsheetMCPServer:
                         "name": "broadsheet_commit_issue",
                         "description": (
                             "Commit a delivered Broadsheet issue (or a quiet check-in window with 0 new items) "
-                            "to the signed-in reader's cloud desk: advances last_seen_at, records canonical public "
+                            "to the signed-in reader's account: advances last_seen_at, records canonical public "
                             "URL hashes, hashes digested source IDs, appends Story Arc milestones, and adds the stories to the "
                             "reader's story history."
                         ),
@@ -1638,12 +1643,12 @@ class BroadsheetMCPServer:
                     {
                         "name": "broadsheet_save_dispatch",
                         "description": (
-                            "Save a story to the signed-in reader's permanent reading desk (with optional tags "
+                            "Save a story to the signed-in reader's account (with optional tags "
                             "and Story Arc linkage) so it can be recalled later. Use it when the reader asks to save a "
                             "story, such as 'save that' or 'save the second story'. Pass the story as it is in the issue."
                         ),
                         "annotations": {
-                            "title": "Save Story to Reading Desk",
+                            "title": "Save Story",
                             "readOnlyHint": False,
                             "destructiveHint": False,
                             "idempotentHint": True,
@@ -1675,6 +1680,42 @@ class BroadsheetMCPServer:
                                 "warnings": {"type": "array", "items": {"type": "string"}},
                             },
                             "required": ["saved"],
+                        },
+                    },
+                    {
+                        "name": "broadsheet_remove_saved",
+                        "description": (
+                            "Remove a story from the signed-in reader's saved stories, when they ask to. The story stays in "
+                            "its issue."
+                        ),
+                        "annotations": {
+                            "title": "Remove Saved Story",
+                            "readOnlyHint": False,
+                            "destructiveHint": True,
+                            "idempotentHint": True,
+                            "openWorldHint": False,
+                        },
+                        "_meta": {
+                            "ui": {
+                                "visibility": ["model", "app"],
+                            }
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "headline": {"type": "string", "description": "The saved story's headline."},
+                                "issue_date": {
+                                    "type": "string",
+                                    "description": "The saved story's issue_date. Leave it out to remove every saved story with this headline.",
+                                },
+                            },
+                            "required": ["headline"],
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {
+                            "type": "object",
+                            "properties": {"removed": {"type": "integer"}},
+                            "required": ["removed"],
                         },
                     },
                     {
@@ -1816,7 +1857,7 @@ class BroadsheetMCPServer:
                                     "type": "boolean",
                                     "default": False,
                                     "description": (
-                                        "When true, returns a portable v2.0 snapshot of the reader's desk. Story history "
+                                        "When true, returns a portable v2.0 snapshot of the reader's account. Story history "
                                         "comes separately: call again with each month in history_months."
                                     ),
                                 },
@@ -1833,7 +1874,7 @@ class BroadsheetMCPServer:
                         "name": "broadsheet_import_snapshot",
                         "description": (
                             "Import a portable v2.0 JSON snapshot (e.g. from local `cli.py memory-export`) "
-                            "into the signed-in reader's cloud desk, merging digested hashes, seen URLs, "
+                            "into the signed-in reader's account, merging digested hashes, seen URLs, "
                             "Story Arcs (preserving supersession links and newer arc state), saved stories, and story history. "
                             "Accepts at most 200 items per section (and 100 milestones per arc) per call; "
                             "split larger exports into sequential batches."
@@ -1873,13 +1914,13 @@ class BroadsheetMCPServer:
                     {
                         "name": "broadsheet_profile",
                         "description": (
-                            "Read or update the signed-in reader's Broadsheet desk preferences (publication title, "
+                            "Read or update the signed-in reader's Broadsheet preferences (publication title, "
                             "reader lens, reading mode, Gmail query string, priority sources, RSS feeds). "
                             "To add or drop some feeds or priority sources, use the add_ and remove_ fields. "
                             "Never stores credentials or email bodies."
                         ),
                         "annotations": {
-                            "title": "Manage Cloud Broadsheet Profile",
+                            "title": "Manage Broadsheet Preferences",
                             "readOnlyHint": False,
                             "destructiveHint": False,
                             "idempotentHint": True,
@@ -2018,6 +2059,7 @@ class BroadsheetMCPServer:
                 }
                 write_only_tools = {
                     "broadsheet_mark_read",
+                    "broadsheet_remove_saved",
                     "broadsheet_commit_issue",
                     "broadsheet_save_dispatch",
                     "broadsheet_import_snapshot",
@@ -2793,6 +2835,7 @@ class BroadsheetMCPServer:
 
         if name in (
             "broadsheet_mark_read",
+            "broadsheet_remove_saved",
             "broadsheet_catchup_state",
             "broadsheet_filter_digested",
             "broadsheet_commit_issue",
@@ -2892,6 +2935,13 @@ class BroadsheetMCPServer:
                 )
                 warnings = [removal_warning(story, removed)] if removed else []
                 return {"saved": record, "warnings": warnings}
+
+            if name == "broadsheet_remove_saved":
+                self._require_scope(auth_scopes, "broadsheet:write", name)
+                removed_count = self.cloud_memory.remove_saved(
+                    auth_uid, str(args.get("headline") or ""), issue_date=str(args.get("issue_date") or "")
+                )
+                return {"removed": removed_count}
 
             if name == "broadsheet_mark_read":
                 self._require_scope(auth_scopes, "broadsheet:write", name)

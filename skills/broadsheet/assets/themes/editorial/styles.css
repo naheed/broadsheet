@@ -233,6 +233,14 @@ article.story.is-also h2.headline {
   font-size: clamp(1.32rem, 2.8vw, 1.66rem);
 }
 
+.correction {
+  margin: 0 0 12px;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  color: var(--bs-muted);
+}
+.correction strong { font-weight: 600; color: var(--bs-ink-soft); }
+
 div.lead, p.lead {
   margin: 0 0 12px;
   font-family: var(--bs-font-serif);
