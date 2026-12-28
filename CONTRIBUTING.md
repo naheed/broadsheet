@@ -123,7 +123,7 @@ These paths are relative to `skills/broadsheet/scripts/`.
 | `plugin.json` | The Antigravity plugin manifest |
 | `.claude-plugin/` | The Claude Code manifest and marketplace listing |
 | `.codex-plugin/`, `.agents/plugins/` | The Codex manifest and marketplace listing |
-| `claude-directory-plugin/` | The version published in the Claude directory. [Each change starts a new review](docs/MARKETPLACE_SUBMISSION.md#anthropic-directory). |
+| `claude-directory-plugin/` | The version published in the Claude directory. [Each change starts a new review](docs/submit/claude-directory.md#publish-a-new-version). |
 | `tools/build_openai_zip.py` | Builds and checks the OpenAI submission package |
 | `examples/` | Made-up sample content for tests and demos |
 | `tests/` | The test suite |

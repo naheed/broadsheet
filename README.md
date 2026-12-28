@@ -164,7 +164,7 @@ For details, see the [privacy policy](PRIVACY.md), the [security model](docs/SEC
 - [Issue Bundle reference](skills/broadsheet/references/schema.md): the JSON format that connects sources to themes.
 - [Content gathering guide](skills/broadsheet/references/aggregation-guide.md): the rules your assistant follows when it writes an issue.
 - [Deploy the MCP server](docs/DEPLOYMENT.md) on Google Cloud Run.
-- [Submit to plugin directories](docs/MARKETPLACE_SUBMISSION.md) (for maintainers).
+- [Submit to Claude, ChatGPT, Gemini, and Antigravity](docs/MARKETPLACE_SUBMISSION.md) (for maintainers).
 
 **About the product**
 
