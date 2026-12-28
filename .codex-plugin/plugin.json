@@ -10,21 +10,21 @@
   "interface": {
     "displayName": "Broadsheet",
     "shortDescription": "Newsletters in one short issue",
-    "longDescription": "Understand what changed without clearing your inbox. Turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant. Merges repeat stories, links to the original sources, and remembers what you've read. Each story opens in place: read the summary, keep reading, or go deeper.",
+    "longDescription": "Broadsheet turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI app. Repeat stories are merged, and every claim links to the original.\n\nEach story opens in place: read the summary, keep reading, or go deeper.",
     "developerName": "Naheed",
     "category": "Productivity",
     "capabilities": [
       "Read",
       "Write"
     ],
-    "websiteURL": "https://github.com/naheed/broadsheet",
+    "websiteURL": "https://naheed.github.io/broadsheet/",
     "supportURL": "https://github.com/naheed/broadsheet/issues",
     "privacyPolicyURL": "https://github.com/naheed/broadsheet/blob/main/PRIVACY.md",
     "termsOfServiceURL": "https://github.com/naheed/broadsheet/blob/main/TERMS.md",
     "defaultPrompt": [
-      "Catch me up on what changed in my unread newsletters since my last check-in",
-      "Aggregate these RSS feeds into a Broadsheet issue in in-depth mode",
-      "Personalize my Broadsheet profile with my preferred reader lens and mode"
+      "Catch me up in Broadsheet.",
+      "Give me a Broadsheet demo.",
+      "Find my saved Broadsheet stories about AI."
     ],
     "brandColor": "#161618",
     "logo": "./assets/logo.svg",

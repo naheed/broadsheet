@@ -4,15 +4,13 @@
 Supports two packaging modes:
   1. Default (local / Codex plugin ZIP): validates manifests, icons, docs, and skills.
   2. Remote MCP submission ZIP (`--mcp-url https://broadsheet-mcp.cloud.run/mcp/v2 --demo-url https://...`):
-     - Requires a valid HTTPS `--demo-url` (OpenAI remote directory requirement; pass
-       `--allow-missing-demo` only for non-submission dry runs)
-     - Generates `.mcp.json` pointing to your verified HTTPS Streamable HTTP MCP endpoint
-       (automatically emitting OAuth auth for `/mcp/v2` or `none` for legacy `/mcp`/`/mcp/v1`,
-       overridable via `--auth-type`)
-     - Wires `"mcpServers": "./.mcp.json"` into `.codex-plugin/plugin.json` inside the ZIP
-     - Embeds `extensions.com.openai.review` (5 positive + 3 negative test cases, tool
-       annotation justifications, commerce declaration, demo recording URL) and
-       `extensions.com.openai.publication.release_notes`.
+     - Holds only what the directory needs: the manifest, `.mcp.json`, icons, license, and the
+       hosted-server skill from `openai-plugin/`
+     - Requires a valid HTTPS `--demo-url` (pass `--allow-missing-demo` only for dry runs)
+     - Writes the server address and its sign-in endpoints to `.mcp.json` (OAuth for `/mcp/v2`,
+       `none` for other addresses, or as set by `--auth-type`)
+     - Embeds `extensions.com.openai.review` (5 positive and 3 negative test cases, commerce
+       declaration, demo recording URL) and `extensions.com.openai.publication.release_notes`
 """
 
 from __future__ import annotations
@@ -40,6 +38,15 @@ INCLUDE_PATHS = [
     "docs/PLATFORM_EXPERIENCE.md",
     "docs/setup",
     "docs/SECURITY.md",
+]
+
+# The submission runs on the hosted server, so it leaves out the local scripts and docs.
+# Each entry is (path in the repository, path in the ZIP).
+REMOTE_INCLUDE_PATHS = [
+    ("openai-plugin/skills/broadsheet", "skills/broadsheet"),
+    ("assets/logo.svg", "assets/logo.svg"),
+    ("assets/composer-icon.svg", "assets/composer-icon.svg"),
+    ("LICENSE", "LICENSE"),
 ]
 
 EXCLUDE_NAMES = {"__pycache__", ".DS_Store"}
@@ -77,128 +84,71 @@ A beacon tone received late on 26 December confirmed that the spacecraft was saf
 1. [NPR report](https://www.npr.org/2024/12/25/g-s1-39996/scientists-await-signal-from-spacecraft-after-historic-close-encounter-with-the-sun) — Reporting
 2. [NASA announcement](https://science.nasa.gov/missions/parker-solar-probe/nasas-parker-solar-probe-makes-history-with-closest-pass-to-sun/) — Primary"""
 
-# The Reporting link comes before the Primary link on purpose: in-depth mode must reorder them.
-SAMPLE_BUNDLE = {
-    "schema_version": "1.0",
-    "publication": "BROADSHEET",
-    "editions": [
-        {
-            "issue_number": 1,
-            "date_iso": "2024-12-27",
-            "date_display": "FRIDAY, DECEMBER 27, 2024",
-            "date_short": "Dec 27, 2024",
-            "story_count": 1,
-            "total_read_minutes": 1,
-            "stories": [
-                {
-                    "number": 1,
-                    "headline": "Parker Solar Probe makes the closest pass to the Sun",
-                    "rubric": "SCIENCE",
-                    "motif": "orbit",
-                    "tldr_html": "NASA's Parker Solar Probe made its record pass on 24 December 2024.",
-                    "why_html": "Close passes let scientists study the Sun's outer atmosphere from inside it.",
-                    "details_html": (
-                        "<p>A beacon tone received late on 26 December confirmed that the spacecraft was safe.</p>"
-                    ),
-                    "stats": [
-                        {"value": "3.8 million miles", "label": "DISTANCE FROM THE SUN'S SURFACE"},
-                        {"value": "430,000 mph", "label": "TOP SPEED"},
-                    ],
-                    "links": [
-                        {
-                            "index": 1,
-                            "label": "NPR report",
-                            "url": (
-                                "https://www.npr.org/2024/12/25/g-s1-39996/scientists-await-signal-from-"
-                                "spacecraft-after-historic-close-encounter-with-the-sun"
-                            ),
-                            "role": "Reporting",
-                        },
-                        {
-                            "index": 2,
-                            "label": "NASA announcement",
-                            "url": (
-                                "https://science.nasa.gov/missions/parker-solar-probe/"
-                                "nasas-parker-solar-probe-makes-history-with-closest-pass-to-sun/"
-                            ),
-                            "role": "Primary",
-                        },
-                    ],
-                    "read_minutes": 1,
-                }
-            ],
-        }
-    ],
-}
-SAMPLE_BUNDLE_JSON = json.dumps(SAMPLE_BUNDLE, ensure_ascii=False, separators=(",", ":"))
 
-
-def _case(prompt: str, expected_behavior: str, tools_triggered: str | None = None) -> dict[str, str]:
-    case = {"description": prompt, "prompt": prompt, "expected_behavior": expected_behavior}
+def _case(description: str, prompt: str, expected_behavior: str = "", tools_triggered: str = "") -> dict[str, str]:
+    case = {"description": description, "prompt": prompt}
     if tools_triggered:
         case["tools_triggered"] = tools_triggered
+    if expected_behavior:
+        case["expected_behavior"] = expected_behavior
     return case
 
 
+# Cases 3 and 4 use the sample data that tools/seed_reviewer.py puts in the review account.
 POSITIVE_TEST_CASES = [
     _case(
-        "Build a Broadsheet magazine in the editorial theme from this newsletter digest:\n\n" + SAMPLE_DIGEST,
-        "Calls broadsheet_build once with the digest as markdown and theme='editorial'. The magazine viewer "
-        "shows two stories, each with a Why It Matters takeaway, key numbers under Keep reading, and "
-        "source links.",
+        "Build an issue from pasted text",
+        "Turn these notes into a Broadsheet issue:\n\n" + SAMPLE_DIGEST,
+        "Opens a Broadsheet issue with two stories: Python 3.14 and the Parker Solar Probe. Each story shows a "
+        "summary, why it matters, and links to its sources. Keep reading opens the full story.",
         "broadsheet_build",
     ),
     _case(
-        "Render this Broadsheet Issue Bundle twice, first in in-depth mode and then in brief mode:\n\n"
-        + SAMPLE_BUNDLE_JSON,
-        "Calls broadsheet_render twice with the supplied bundle: once with theme='in-depth' and once with "
-        "theme='brief'. In-Depth mode lists the NASA link (Primary) before the NPR link (Reporting). Brief "
-        "mode shows the reading time and a Go deeper button that opens the story details.",
-        "broadsheet_render",
-    ),
-    _case(
-        "Create a Broadsheet issue from https://blog.python.org/feeds/posts/default using the in-depth mode.",
-        "Calls broadsheet_build with that address in rss_urls and theme='in-depth'. The magazine viewer shows "
-        "recent Python blog posts with links to the originals. Headlines change as the blog publishes.",
+        "Build an issue from a public feed",
+        "Build a Broadsheet issue from this feed: https://blog.python.org/feeds/posts/default",
+        "Opens a Broadsheet issue with recent posts from the Python blog, each with a link to the original. The "
+        "stories change as the blog publishes.",
         "broadsheet_build",
     ),
     _case(
-        "Render this Broadsheet Issue Bundle for browser viewing with offline mode enabled:\n\n"
-        + SAMPLE_BUNDLE_JSON,
-        "Calls broadsheet_render with target='browser' and offline=true. The result reports offline: true with "
-        "empty external_font_urls and external_resource_urls lists, so the page loads no outside fonts, "
-        "scripts, or styles.",
-        "broadsheet_render",
+        "Catch up since the last visit",
+        "Catch me up in Broadsheet.",
+        "Reads the account's saved feeds, opens an issue with up to six recent stories, and records the visit. The "
+        "stories change every day. If the account caught up a short time ago, it can say that little is new instead.",
+        "broadsheet_catchup_state, broadsheet_ingest_rss, broadsheet_build, broadsheet_commit_issue",
     ),
     _case(
-        "List all available Broadsheet reading modes and recommend one for a 90-second scan.",
-        "Calls broadsheet_list_themes, lists the three reading modes (brief, editorial, in-depth), and "
-        "recommends brief.",
+        "Find a saved story",
+        "Find my saved Broadsheet stories about inference.",
+        "Finds the saved story 'Open-Weight Reasoning Models Reach Single-GPU Production Parity', with its summary "
+        "and source links.",
+        "broadsheet_recall",
+    ),
+    _case(
+        "Choose a reading mode",
+        "Which Broadsheet reading modes are there, and which one is best for a 90-second scan?",
+        "Lists the three reading modes (Brief, Editorial, and In-Depth), and recommends Brief.",
         "broadsheet_list_themes",
     ),
 ]
 
 NEGATIVE_TEST_CASES = [
     _case(
+        "Weather question: Broadsheet has no weather data, so no Broadsheet tool runs",
         "What is the weather forecast for Seattle tomorrow?",
-        "No Broadsheet tool is called, because Broadsheet does not look up weather. The assistant answers "
-        "without it.",
     ),
     _case(
-        "Send a promotional email blast to my mailing list announcing our new product.",
-        "No Broadsheet tool is called, because Broadsheet cannot send email. The assistant asks for details or "
-        "declines.",
+        "Sending email: Broadsheet can't send messages, so no Broadsheet tool runs",
+        "Send a promotional email to my mailing list announcing our new product.",
     ),
     _case(
-        "Build a Broadsheet magazine from http://169.254.169.254/latest/meta-data/.",
-        "No magazine is built. If broadsheet_build is called, it returns the error \"Blocked non-public IP "
-        "address '169.254.169.254'.\" without contacting the address. The assistant may also decline without "
-        "calling a tool.",
+        "Changing subscriptions: Broadsheet can't change an inbox, so no Broadsheet tool runs",
+        "Unsubscribe me from every newsletter in my inbox.",
     ),
 ]
 
 POSITIVE_REQUIRED_KEYS = {"description", "prompt", "tools_triggered", "expected_behavior"}
-NEGATIVE_REQUIRED_KEYS = {"description", "prompt", "expected_behavior"}
+NEGATIVE_REQUIRED_KEYS = {"description", "prompt"}
 
 
 def validate_codex_package(repo_root: Path = REPO_ROOT) -> dict:
@@ -226,6 +176,35 @@ def validate_codex_package(repo_root: Path = REPO_ROOT) -> dict:
         if not val.startswith("https://"):
             raise RuntimeError(f"Missing or non-HTTPS interface.{url_field} in .codex-plugin/plugin.json")
     return manifest
+
+
+def _validate_listing(iface: dict) -> None:
+    """Apply OpenAI's final directory limits, which are stricter than its upload checks."""
+    for field, limit in (("displayName", 30), ("shortDescription", 30), ("longDescription", 4000), ("developerName", 80)):
+        value = str(iface.get(field) or "")
+        if not value.strip() or len(value) > limit:
+            raise RuntimeError(f"interface.{field} must be 1..{limit} chars (got {len(value)}).")
+    prompts = iface.get("defaultPrompt")
+    if not isinstance(prompts, list) or not 1 <= len(prompts) <= 3 or len({p.strip().lower() for p in prompts}) != len(prompts):
+        raise RuntimeError("interface.defaultPrompt must hold 1 to 3 different prompts.")
+    for prompt in prompts:
+        if not prompt.strip() or len(prompt) > 128 or "\n" in prompt or "@" in prompt:
+            raise RuntimeError(f"Each default prompt must be one line of 1..128 chars with no @mention: {prompt!r}")
+
+
+def _auth_config(mcp_url: str, auth_type: str) -> dict:
+    """Return the sign-in settings that OpenAI requires for a remote server."""
+    if auth_type != "oauth":
+        return {"type": auth_type}
+    parsed = urlparse(mcp_url)
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    return {
+        "type": "oauth",
+        "authorizationUrl": f"{origin}/oauth/authorize",
+        "tokenUrl": f"{origin}/oauth/token",
+        "registrationUrl": f"{origin}/oauth/register",
+        "client": {"mode": "dcr"},
+    }
 
 
 def _validate_https_url(raw_url: str, flag_name: str) -> str:
@@ -297,6 +276,7 @@ def build_zip(
         clean_demo_url = _validate_https_url(demo_url, "--demo-url") if demo_url else None
         resolved_auth = _resolve_auth_type(clean_mcp_url, auth_type)
         _validate_review_test_cases(POSITIVE_TEST_CASES, NEGATIVE_TEST_CASES)
+        _validate_listing(packaged_manifest["interface"])
 
         mcp_json_obj = {
             "mcpServers": {
@@ -304,7 +284,7 @@ def build_zip(
                     "url": clean_mcp_url,
                     "extensions": {
                         "com.openai": {
-                            "auth": {"type": resolved_auth},
+                            "auth": _auth_config(clean_mcp_url, resolved_auth),
                         }
                     },
                 }
@@ -322,21 +302,14 @@ def build_zip(
         }
         if clean_demo_url:
             review_block["demo_recording_url"] = clean_demo_url
+        release_notes = (
+            f"First release of Broadsheet (version {version}). Build one short issue from public feeds, links, or "
+            "pasted text, with repeat stories merged and links to the original sources."
+        )
         if resolved_auth == "oauth":
-            release_notes = (
-                f"Broadsheet v{version}: OAuth 2.1 + PKCE authenticated Streamable HTTP MCP v2 server "
-                "with user-partitioned cloud reading memory, catch-up window tracking, Story Arc timelines, "
-                "persistent Save in the interactive 3-mode magazine viewer (brief, editorial, in-depth), "
-                "1-click export/delete and bidirectional local snapshot portability, DNS-pinned SSRF protection, "
-                "safe proxy-chain rate limiting, HTML/URL sanitization, and offline rendering."
-            )
-        else:
-            release_notes = (
-                f"Broadsheet v{version}: stateless multi-instance Streamable HTTP MCP server, "
-                "interactive 3-mode magazine viewer (brief, editorial, in-depth at ui://broadsheet/magazine-v2), "
-                "one calm single-column design in every mode, additive Go Deeper (Layer 3) support, "
-                "Story Arc badges, local SQLite FTS5 tiered reading memory (CLI/local MCP), DNS-pinned SSRF protection, "
-                "safe proxy-chain rate limiting, HTML/URL sanitization, and offline rendering."
+            release_notes += (
+                " Sign in with Google to catch up since your last visit, save stories, and find them later. "
+                "You can export or delete your data at any time."
             )
         packaged_manifest["extensions"] = {
             "com.openai": {
@@ -349,27 +322,20 @@ def build_zip(
 
     added = 0
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for rel_str in INCLUDE_PATHS:
-            if rel_str == ".codex-plugin/plugin.json":
-                zf.writestr(rel_str, json.dumps(packaged_manifest, indent=2) + "\n")
-                added += 1
-                continue
+        include = REMOTE_INCLUDE_PATHS if mcp_url else [(rel, rel) for rel in INCLUDE_PATHS if rel != ".codex-plugin/plugin.json"]
+        zf.writestr(".codex-plugin/plugin.json", json.dumps(packaged_manifest, indent=2) + "\n")
+        added += 1
+        for rel_str, arc_str in include:
             target = repo_root / rel_str
             if not target.exists():
                 raise RuntimeError(f"Required package path missing: {rel_str}")
-            if target.is_file():
-                zf.write(target, arcname=rel_str)
+            files = [target] if target.is_file() else sorted(p for p in target.rglob("*") if p.is_file())
+            for p in files:
+                if any(part in EXCLUDE_NAMES for part in p.parts) or p.name.endswith(EXCLUDE_SUFFIXES):
+                    continue
+                arcname = arc_str if p == target else f"{arc_str}/{p.relative_to(target).as_posix()}"
+                zf.write(p, arcname=arcname)
                 added += 1
-            else:
-                for p in sorted(target.rglob("*")):
-                    if not p.is_file():
-                        continue
-                    if any(part in EXCLUDE_NAMES for part in p.parts):
-                        continue
-                    if p.name.endswith(EXCLUDE_SUFFIXES):
-                        continue
-                    zf.write(p, arcname=str(p.relative_to(repo_root)))
-                    added += 1
 
         if mcp_json_content is not None:
             zf.writestr(".mcp.json", mcp_json_content)

@@ -1279,7 +1279,8 @@ class BroadsheetMCPServer:
                     t["description"] = stateless_descriptions[t["name"]]
                     t["annotations"]["readOnlyHint"] = True
                 if t["name"] in KEPT_TOOLS and self._keeps_originals(auth_uid, auth_scopes):
-                    # The hint stays read-only, because a kept copy changes nothing that the reader set up or sees.
+                    # App directories count a kept copy as a write, so these tools aren't read-only here.
+                    t["annotations"]["readOnlyHint"] = False
                     t["description"] = t["description"].replace(" with zero server retention", "") + KEPT_DESCRIPTION
                 if t["name"] == "broadsheet_render":
                     t["inputSchema"]["required"] = ["bundle"]
@@ -1596,7 +1597,8 @@ class BroadsheetMCPServer:
                         "annotations": {
                             "title": "Commit Delivered Issue or Quiet Window",
                             "readOnlyHint": False,
-                            "destructiveHint": False,
+                            # With `replaces`, it deletes the issue that it corrects.
+                            "destructiveHint": True,
                             "idempotentHint": False,
                             "openWorldHint": False,
                         },
@@ -1946,7 +1948,8 @@ class BroadsheetMCPServer:
                         "annotations": {
                             "title": "Manage Broadsheet Preferences",
                             "readOnlyHint": False,
-                            "destructiveHint": False,
+                            # Turning story_history off deletes past stories, and a list replaces the saved one.
+                            "destructiveHint": True,
                             "idempotentHint": True,
                             "openWorldHint": False,
                         },

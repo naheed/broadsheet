@@ -81,7 +81,6 @@ def build_reviewer_profile() -> dict[str, Any]:
         "subtitle": "Sample cross-domain catch-up briefing for review",
         "reader_lens": "Engineering & Product Leader Lens",
         "theme": "editorial",
-        "gmail_query": "category:updates OR label:newsletters",
         "priority_sources": [
             "Google DeepMind Blog",
             "Hugging Face Blog",

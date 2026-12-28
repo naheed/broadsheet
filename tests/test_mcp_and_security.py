@@ -26,6 +26,7 @@ if str(REPO_ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "tools"))
 os.environ.setdefault("BROADSHEET_READ_ARTICLES", "off")  # Never open the made-up links in these tests
 
+from core.cloud_memory import FirestoreMemoryStore, InMemoryFirestoreClient  # noqa: E402
 from core.net import (  # noqa: E402
     URLSecurityError,
     _SafeRedirectHandler,
@@ -33,6 +34,7 @@ from core.net import (  # noqa: E402
     safe_fetch_bytes,
     validate_public_url,
 )
+from core.originals import KEPT_TOOLS  # noqa: E402
 from core.sanitize import sanitize_bundle_for_render, sanitize_html_fragment  # noqa: E402
 from core.urls import unwrap_url  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
@@ -1012,17 +1014,49 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 )
                 pkg_v2_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
                 notes = pkg_v2_manifest["extensions"]["com.openai"]["publication"]["release_notes"]
-                self.assertIn("OAuth 2.1 + PKCE", notes)
-                self.assertNotIn("stateless", notes.lower())
+                self.assertIn("Sign in with Google", notes)
+                auth = mcp_v2_cfg["mcpServers"]["broadsheet"]["extensions"]["com.openai"]["auth"]
+                self.assertEqual(auth["authorizationUrl"], "https://broadsheet-mcp.cloud.run/oauth/authorize")
+                self.assertEqual(auth["tokenUrl"], "https://broadsheet-mcp.cloud.run/oauth/token")
+                self.assertEqual(auth["registrationUrl"], "https://broadsheet-mcp.cloud.run/oauth/register")
+                self.assertEqual(auth["client"], {"mode": "dcr"})
+                # The hosted submission carries its own skill, and none of the local scripts.
+                self.assertEqual(
+                    set(zf.namelist()),
+                    {
+                        ".codex-plugin/plugin.json",
+                        ".mcp.json",
+                        "skills/broadsheet/SKILL.md",
+                        "assets/logo.svg",
+                        "assets/composer-icon.svg",
+                        "LICENSE",
+                    },
+                )
+                skill = zf.read("skills/broadsheet/SKILL.md").decode("utf-8")
+                self.assertNotIn("Gmail", skill)
 
             with zipfile.ZipFile(remote_zip, "r") as zf:
                 pkg_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
                 review = pkg_manifest["extensions"]["com.openai"]["review"]
 
                 # Exact OpenAI review.test_cases schema checks
-                remote_srv = BroadsheetMCPServer(remote_mode=True)
-                exposed_tool_names = {t["name"] for t in remote_srv.list_tools()}
-                for tool in remote_srv.list_tools():
+                remote_srv = BroadsheetMCPServer(
+                    remote_mode=True,
+                    cloud_memory=FirestoreMemoryStore(InMemoryFirestoreClient()),
+                    keep_originals=True,
+                )
+                remote_tools = remote_srv.list_tools(
+                    auth_uid="reviewer_0001", auth_scopes=frozenset({"broadsheet:read", "broadsheet:write"})
+                )
+                exposed_tool_names = {t["name"] for t in remote_tools}
+                self.assertEqual(len(exposed_tool_names), 17)
+                self.assertTrue(set(re.findall(r"broadsheet_[a-z_]+", skill)) <= exposed_tool_names)
+                hints = {t["name"]: t["annotations"] for t in remote_tools}
+                for name in KEPT_TOOLS:
+                    self.assertFalse(hints[name]["readOnlyHint"], f"{name} keeps a copy, so it isn't read-only")
+                for name in ("broadsheet_commit_issue", "broadsheet_profile"):
+                    self.assertTrue(hints[name]["destructiveHint"], f"{name} can delete stories")
+                for tool in remote_tools:
                     ann = tool["annotations"]
                     for hint in ("readOnlyHint", "destructiveHint", "openWorldHint"):
                         self.assertIsInstance(ann.get(hint), bool, f"{tool['name']} missing boolean {hint}")
@@ -1037,17 +1071,16 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                         set(case.keys()),
                         {"description", "prompt", "tools_triggered", "expected_behavior"},
                     )
-                    self.assertEqual(case["description"], case["prompt"])
                     self.assertIsInstance(case["tools_triggered"], str)
-                    self.assertIn(case["tools_triggered"], exposed_tool_names)
+                    for tool_name in case["tools_triggered"].split(", "):
+                        self.assertIn(tool_name, exposed_tool_names)
                     self.assertTrue(case["expected_behavior"].strip())
                 for case in negatives:
                     self.assertEqual(
                         set(case.keys()),
-                        {"description", "prompt", "expected_behavior"},
+                        {"description", "prompt"},
                     )
-                    self.assertEqual(case["description"], case["prompt"])
-                    self.assertTrue(case["expected_behavior"].strip())
+                    self.assertTrue(case["description"].strip())
 
                 # Codex listing interface must not name rival assistants
                 iface_blob = json.dumps(pkg_manifest["interface"])
