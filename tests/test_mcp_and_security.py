@@ -192,6 +192,26 @@ class TestSecurityAndSanitization(unittest.TestCase):
             "https://example.org/post?id=7",
         )
 
+    def test_build_keeps_the_period_and_what_was_skipped(self) -> None:
+        story = {"headline": "Grid deal signed", "tldr": "A deal.", "sources": [{"url": "https://example.org/a"}]}
+
+        def edition(**extra: object) -> dict:
+            out = BroadsheetMCPServer(remote_mode=True)._dispatch_tool("broadsheet_build", {"stories": [story], **extra})
+            return out["bundle"]["editions"][0]
+
+        built = edition(
+            since="2026-12-20T10:00:00-08:00",
+            skipped=[
+                {"title": "Half-price <b>plan</b>", "reason": "promotion"},
+                {"title": "Unknown reason", "reason": "other"},
+                "not an item",
+            ],
+        )
+        self.assertEqual(built["since"], "2026-12-20T18:00:00Z")
+        self.assertEqual(built["skipped"], [{"title": "Half-price plan", "reason": "promotion"}])
+        for bad in ("last week", "2999-01-01T00:00:00Z", 5):
+            self.assertEqual(edition(since=bad)["since"], "")
+
     def test_render_bundle_sanitizes_untrusted_json_and_supports_offline_mode(self) -> None:
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
         bundle = ingest_markdown(md)

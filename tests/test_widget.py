@@ -639,6 +639,108 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         finally:
             page.close()
 
+    def test_issue_ends_with_the_period_and_what_was_skipped(self) -> None:
+        def widget(since: str) -> tuple[str, str, int]:
+            bundle = self._rich_bundle()
+            bundle["editions"][0].update(
+                since=since,
+                intro_html="Welcome back.",
+                skipped=[
+                    {"title": "Grid deal <again>", "reason": "repeat"},
+                    {"title": "Grid deal, third time", "reason": "repeat"},
+                    {"title": "Half-price annual plan", "reason": "promotion"},
+                ],
+            )
+            page, errors = self._open_widget({"structuredContent": {"theme": "editorial", "bundle": bundle}}, width=375)
+            try:
+                end = page.locator(".issue-end")
+                if since:
+                    self.assertIn("Skipped 2 repeats and 1 promotion.", end.inner_text())
+                    self.assertNotIn("Half-price", end.inner_text())
+                    end.locator("[data-skipped-toggle]").click()
+                    self.assertIn("Grid deal <again>", page.locator(".issue-end").inner_text())
+                # Nothing to mark without an account.
+                self.assertEqual(page.locator("[data-read-all]").count(), 0)
+                self.assertEqual(errors, [])
+                return (
+                    page.locator("#pubDateline").inner_text(),
+                    page.locator(".issue-end h2").inner_text(),
+                    page.get_by_text("Welcome back.").count(),
+                )
+            finally:
+                page.close()
+
+        # The sample issue is dated Tuesday, December 22.
+        self.assertEqual(
+            widget("2026-12-18T18:00:00Z"),
+            ("Since Friday, Dec 18", "That\u2019s everything since Friday.", 0),
+        )
+        self.assertEqual(
+            widget("2026-12-01T18:00:00Z"),
+            ("Since Dec 1, 2026", "That\u2019s everything since Dec 1.", 1),
+        )
+        dateline, heading, intro = widget("")
+        self.assertIn("22", dateline)
+        self.assertEqual((heading, intro), ("That\u2019s the end of this issue.", 0))
+
+    def test_mark_all_read_marks_every_story_and_can_be_undone(self) -> None:
+        bundle = self._rich_bundle()
+        first = bundle["editions"][0]["stories"][0]
+        bundle["editions"][0]["stories"] = [
+            {**first, "number": n, "headline": f"Story {n}", "links": [{"label": "A", "url": f"https://example.org/{n}"}]}
+            for n in range(1, 46)
+        ]
+        page, errors = self._open_widget(
+            {"structuredContent": {"theme": "editorial", "account_linked": True, "bundle": bundle}}, width=375
+        )
+        try:
+            page.evaluate(
+                """() => {
+                    window.__calls = [];
+                    window.openai.callTool = (name, args) => {
+                        window.__calls.push(args);
+                        return window.__fail ? Promise.reject(new Error("down")) : Promise.resolve({});
+                    };
+                }"""
+            )
+            page.locator("#story-1 [data-read]").click()
+            page.get_by_role("button", name="Mark all read").click()
+            self.assertIn("All stories are marked read.", page.locator(".issue-end").inner_text())
+            sizes = page.evaluate("() => window.__calls.map(c => [c.stories.length, c.read])")
+            self.assertEqual(sizes, [[1, True], [40, True], [4, True]])
+
+            # Undo keeps the story that was marked on its own.
+            page.get_by_role("button", name="Undo", exact=True).last.click()
+            self.assertIn("Marked read", page.locator("#story-1").inner_text())
+            self.assertNotIn("Marked read", page.locator("#story-2").inner_text())
+
+            page.evaluate("() => { window.__fail = true; }")
+            page.get_by_role("button", name="Mark all read").click()
+            page.wait_for_selector(".issue-end .status-note")
+            self.assertEqual(page.get_by_role("button", name="Mark all read").count(), 1)
+
+            # A failed undo can be tried again.
+            page.evaluate("() => { window.__fail = false; }")
+            page.get_by_role("button", name="Mark all read").click()
+            page.evaluate("() => { window.__fail = true; }")
+            page.locator(".issue-end [data-read-all]").click()
+            page.wait_for_selector(".issue-end .status-note")
+            self.assertIn("All stories are marked read.", page.locator(".issue-end").inner_text())
+            page.evaluate("() => { window.__fail = false; }")
+            page.locator(".issue-end [data-read-all]").click()
+            self.assertNotIn("Marked read", page.locator("#story-2").inner_text())
+
+            # One story left still counts as marking all.
+            for n in range(2, 45):
+                page.locator(f"#story-{n} [data-read]").click()
+            page.get_by_role("button", name="Mark all read").click()
+            page.locator(".issue-end [data-read-all]").click()
+            self.assertIn("Marked read", page.locator("#story-44").inner_text())
+            self.assertNotIn("Marked read", page.locator("#story-45").inner_text())
+            self.assertEqual(errors, [])
+        finally:
+            page.close()
+
     def test_v2_all_three_modes_across_mobile_split_and_fullscreen_viewports(self) -> None:
         bundle = self._rich_bundle()
         modes = ["brief", "editorial", "in-depth"]

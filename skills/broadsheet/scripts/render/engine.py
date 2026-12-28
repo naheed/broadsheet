@@ -462,6 +462,8 @@ def render_bundle(
     reader_js = (tdir / "reader.js").read_text(encoding="utf-8")
     if embedded:
         reader_js = _BROWSER_STATE_RE.sub(lambda _m: _EMBEDDED_STATE_JS, reader_js)
+    issue_end_path = tdir / "issue_end.js"
+    issue_end_js = issue_end_path.read_text(encoding="utf-8") if issue_end_path.exists() else ""
     spots_path = tdir / "spots.json"
     spots = json.loads(spots_path.read_text(encoding="utf-8")) if spots_path.exists() else {}
 
@@ -502,6 +504,7 @@ def render_bundle(
     out = out.replace("{{STYLES}}", styles)
     out = out.replace("{{MAGAZINE_DATA_JSON}}", safe_data_json)
     out = out.replace("{{SPOT_SVGS_JSON}}", safe_spots_json)
+    out = out.replace("{{ISSUE_END_JS}}", issue_end_js)
     out = out.replace("{{READER_JS}}", reader_js)
     if target == "browser":
         snippet = STANDALONE_BROWSER_TOKENS_SNIPPET if offline else STANDALONE_BROWSER_HEAD_SNIPPET

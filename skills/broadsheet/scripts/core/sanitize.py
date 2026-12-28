@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import copy
+import datetime as dt
 import html
+import re
 from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urlparse
@@ -193,6 +195,34 @@ def _sanitize_link_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]
     return cleaned
 
 
+SKIP_REASONS = ("repeat", "promotion", "minor")
+MAX_SKIPPED = 60
+
+
+def clean_since(raw: Any) -> str:
+    """Return a past date and time in UTC, or "" for anything else."""
+    try:
+        at = dt.datetime.fromisoformat(str(raw or "").strip().replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=dt.timezone.utc)
+    at = at.astimezone(dt.timezone.utc)
+    return at.strftime("%Y-%m-%dT%H:%M:%SZ") if at <= dt.datetime.now(dt.timezone.utc) else ""
+
+
+def clean_skipped(raw: Any) -> list[dict[str, str]]:
+    """Return what an issue left out, as plain titles, each with a known reason."""
+    out: list[dict[str, str]] = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict) or item.get("reason") not in SKIP_REASONS:
+            continue
+        title = " ".join(re.sub(r"<[^>]+>", "", str(item.get("title") or "")).split())[:140]
+        if title:
+            out.append({"title": title, "reason": str(item["reason"])})
+    return out[:MAX_SKIPPED]
+
+
 def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
     """Return a copy of `bundle` with all HTML fragments, URLs, and numeric fields sanitized."""
     import re as _re
@@ -211,6 +241,10 @@ def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
         for html_field in ("intro_html", "housekeeping_html"):
             if html_field in ed and isinstance(ed[html_field], str):
                 ed[html_field] = sanitize_html_fragment(ed[html_field])
+        if "since" in ed:
+            ed["since"] = clean_since(ed["since"])
+        if "skipped" in ed:
+            ed["skipped"] = clean_skipped(ed["skipped"])
         if isinstance(ed.get("in_brief"), list):
             clean_brief: list[dict[str, Any]] = []
             for entry in ed["in_brief"]:

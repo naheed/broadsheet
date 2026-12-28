@@ -52,6 +52,7 @@ Broadsheet replaces these placeholders in `template.html`:
 | `{{SPOT_SVGS_JSON}}` | The contents of `spots.json`, safe to embed in a script |
 | `{{THEME_VERSION}}` | The version in `theme.json` |
 | `{{READER_JS}}` | The contents of `reader.js` |
+| `{{ISSUE_END_JS}}` | The contents of `issue_end.js`, if the theme has one |
 
 ## Support Antigravity
 

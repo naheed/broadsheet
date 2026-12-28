@@ -64,7 +64,9 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.1` (or `v1.0`)
 | `date_display` | string | Yes | The date shown at the top of the issue, such as `TUESDAY, DECEMBER 22, 2026`. |
 | `date_short` | string | Yes | The date shown in the top bar, such as `Dec 22, 2026`. |
 | `stories` | [Story](#story)[] | Yes | One or more stories. |
-| `intro_html` | string | No | An opening note, as HTML. |
+| `intro_html` | string | No | An opening note, as HTML. The page shows it only when `since` is over 14 days ago. |
+| `since` | string | No | The start of the period the issue covers, in UTC, such as `2026-12-22T15:00:00Z`. |
+| `skipped` | object[] | No | What the issue left out. Each has a `title` and a `reason`: `repeat`, `promotion` or `minor`. |
 | `sources` | [Source link](#source-link)[] | No | Every source in the edition, without repeats. |
 | `in_brief` | object[] | No | Optional short one-line items shown in the `In brief` rail below the main stories. Each has `text_html` and `links`. |
 | `housekeeping_html` | string | No | A closing note, as HTML. |
