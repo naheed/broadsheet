@@ -12,6 +12,7 @@ Covers:
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -917,8 +918,13 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         host = (
             '<meta name="viewport" content="width=device-width"><style>body{margin:0}'
             "iframe{border:0;width:100%;height:800px;display:block}</style>"
-            '<iframe sandbox="allow-scripts allow-popups"></iframe>'
+            f'<iframe sandbox="allow-scripts allow-popups" srcdoc="{html.escape(html_out)}"></iframe>'
         )
+        # Chrome crashes when a blank page holds the sandboxed frame, so the host page is a file.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        host_path = Path(tmp.name) / "host.html"
+        host_path.write_text("<!DOCTYPE html>" + host, encoding="utf-8")
         overflow = "() => document.documentElement.scrollWidth - innerWidth"
         for width in (320, 360):
             backgrounds = set()
@@ -932,8 +938,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                         errors: list[str] = []
                         page.on("pageerror", lambda err: errors.append(str(err)))
                         page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
-                        page.set_content(host)
-                        page.evaluate("h => { document.querySelector('iframe').srcdoc = h; }", html_out)
+                        page.goto(host_path.resolve().as_uri(), wait_until="load")
                         frame = page.frame_locator("iframe")
                         frame.locator("article.story").first.wait_for()
                         inner = page.frames[1]
