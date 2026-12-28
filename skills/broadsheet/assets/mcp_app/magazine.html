@@ -11,7 +11,7 @@
   <!-- Only what the offline reader doesn't have. -->
   <style>
     html, body { overflow-x: hidden; }
-    .reading-column { padding-bottom: 32px; }
+    .reading-column { padding-bottom: calc(32px + var(--bs-covered, 0px)); }
     .unpacked, .arc-panel { animation: none; }
     .unpacked:focus { outline: none; }
     .source-line a.is-highlighted { color: var(--bs-accent); border-bottom-color: var(--bs-accent); }
@@ -61,12 +61,20 @@
         stopped: "This issue wasn't finished. Ask for it again."
       };
 
+      // ChatGPT's own theme, which can differ from the device's.
+      function hostTheme() {
+        const theme = window.openai && window.openai.theme;
+        return theme === "dark" || theme === "light" ? theme : "";
+      }
+
       const state = {
         bundle: null,
         // "" for a finished issue. While one is being made: "writing", "finishing", or "stopped".
         draft: "",
         theme: "editorial",
-        mode: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+        mode: hostTheme() || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
+        // The last result shown. ChatGPT sends the same one again whenever anything about the chat changes.
+        shownResult: "",
         size: "md",
         aaOpen: false,
         accountLinked: false,
@@ -967,6 +975,9 @@
         }
         const sc = extractToolObject(payload);
         if (!sc) return;
+        const result = JSON.stringify([sc.issue_id, sc.theme, sc.account_linked, sc.message, sc.bundle || sc.editions]);
+        if (result === state.shownResult) return;
+        state.shownResult = result;
         state.accountLinked = Boolean(sc.account_linked === true);
         const incomingTheme = sc.theme || (sc.bundle && sc.bundle.theme);
         if (incomingTheme && VALID_THEMES.has(incomingTheme)) {
@@ -1133,6 +1144,27 @@
         new ResizeObserver(() => notifySize()).observe(document.body);
       }
 
+      // Host updates hold only what changed. In full screen, the chat box floats over the end of the page.
+      const covered = { inset: 0, rects: 0 };
+      function applyHostContext(context) {
+        const rects = context["openai/occludingRects"];
+        if (context.safeAreaInsets) covered.inset = Number(context.safeAreaInsets.bottom) || 0;
+        if (Array.isArray(rects)) covered.rects = Math.max(0, ...rects.map(rect => window.innerHeight - rect.y));
+        document.body.style.setProperty("--bs-covered", `${Math.max(covered.inset, covered.rects)}px`);
+        if ((context.theme === "dark" || context.theme === "light") && context.theme !== state.mode) {
+          state.mode = context.theme;
+          render();
+        }
+      }
+
+      // ChatGPT opens a source through its own link handler. Other apps follow the link itself.
+      document.addEventListener("click", e => {
+        const link = e.target.closest("a[href]");
+        if (!link || !window.openai || typeof window.openai.openExternal !== "function") return;
+        e.preventDefault();
+        window.openai.openExternal({ href: link.href, redirectUrl: false });
+      });
+
       // MCP Apps JSON-RPC bridge (io.modelcontextprotocol/ui)
       window.addEventListener("message", event => {
         const data = event.data;
@@ -1165,15 +1197,9 @@
           } else if (data.method === "ui/notifications/tool-result" && data.params) {
             ingestPayload(data.params);
           } else if (data.method === "ui/notifications/host-context-changed" && data.params) {
-            if (data.params.theme === "dark" || data.params.theme === "light") {
-              state.mode = data.params.theme;
-              render();
-            }
+            applyHostContext(data.params);
           } else if (data.id === 1 && data.result) {
-            if (data.result.hostContext && (data.result.hostContext.theme === "dark" || data.result.hostContext.theme === "light")) {
-              state.mode = data.result.hostContext.theme;
-              render();
-            }
+            applyHostContext(data.result.hostContext || {});
             if (window.parent && window.parent !== window) {
               window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized" }, "*");
             }
@@ -1196,8 +1222,9 @@
         } else if (window.openai && window.openai.toolInput) {
           ingestDraft(window.openai.toolInput, true);
         }
-        if (window.openai && (window.openai.theme === "dark" || window.openai.theme === "light")) {
-          state.mode = window.openai.theme;
+        const theme = hostTheme();
+        if (theme && theme !== state.mode) {
+          state.mode = theme;
           render();
         }
       });
@@ -1211,7 +1238,7 @@
           params: {
             protocolVersion: "2026-01-26",
             appInfo: { name: "Broadsheet", version: "2.0.0" },
-            appCapabilities: {}
+            appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] }
           }
         }, "*");
       }

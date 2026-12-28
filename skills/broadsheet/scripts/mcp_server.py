@@ -268,6 +268,7 @@ DEFAULT_REQUEST_TIMEOUT_SECONDS = 15.0
 MCP_APP_URI = "ui://broadsheet/magazine-v2"
 LEGACY_MCP_APP_URI = "ui://broadsheet/magazine"
 MCP_APP_MIME = "text/html;profile=mcp-app"
+INCLUDE_HTML_HINT = "Also return the whole page as HTML. The chat reader doesn't need it."
 MCP_APP_HTML_PATH = SKILL_ROOT / "assets" / "mcp_app" / "magazine.html"
 READER_STYLES_PATH = SKILL_ROOT / "assets" / "themes" / "editorial" / "styles.css"
 ISSUE_END_JS_PATH = SKILL_ROOT / "assets" / "themes" / "editorial" / "issue_end.js"
@@ -787,6 +788,30 @@ class BroadsheetMCPServer:
             summary["failed_feeds"] = list(failed_feeds)
         return summary
 
+    def _sends_page(self, args: dict[str, Any]) -> bool:
+        """The chat reader draws the issue from its data, so the hosted server adds the whole page only when it's wanted."""
+        default = not self.remote_mode or bool(args.get("offline"))
+        return bool(args.get("include_html", default))
+
+    def _reader_resource_meta(self) -> dict[str, Any]:
+        meta: dict[str, Any] = {
+            "ui": {
+                "csp": {"connectDomains": [], "resourceDomains": []},
+                "prefersBorder": True,
+            },
+            "openai/ui": {
+                "availableDisplayModes": ["inline", "fullscreen"],
+                "preferredDisplayMode": "inline",
+            },
+            "openai/widgetDescription": (
+                "Shows every story in the issue, with summaries and source links. Don't repeat or summarize them in chat."
+            ),
+        }
+        if self.oauth_server is not None:
+            # OpenAI requires the app's domain. It isn't in `ui.domain`, because Claude refuses a page with this value there.
+            meta["openai/widgetDomain"] = self.oauth_server.issuer_url
+        return meta
+
     @staticmethod
     def _ui_meta() -> dict[str, Any]:
         return {
@@ -1012,7 +1037,11 @@ class BroadsheetMCPServer:
                             "type": "string",
                             "description": "Optional local file path to write HTML (local stdio mode only).",
                         },
-                        "include_html": {"type": "boolean", "default": True},
+                        "include_html": {
+                            "type": "boolean",
+                            "default": not self.remote_mode,
+                            "description": INCLUDE_HTML_HINT,
+                        },
                     },
                     "additionalProperties": False,
                 },
@@ -1216,8 +1245,8 @@ class BroadsheetMCPServer:
                         },
                         "include_html": {
                             "type": "boolean",
-                            "default": True,
-                            "description": "Include rendered HTML in the response (pass true explicitly to inspect HTML in remote mode).",
+                            "default": not self.remote_mode,
+                            "description": INCLUDE_HTML_HINT,
                         },
                     },
                     "additionalProperties": False,
@@ -2553,7 +2582,7 @@ class BroadsheetMCPServer:
                 res["account_linked"] = True
             if written_path:
                 res["output_path"] = written_path
-            if args.get("include_html", True):
+            if self._sends_page(args):
                 res["html"] = html_out
                 if can_write_cloud and offline and not written_path:
                     res["how_to_save"] = HOW_TO_SAVE
@@ -2732,7 +2761,7 @@ class BroadsheetMCPServer:
                 res["resource_uri"] = f"broadsheet://issues/{issue_id}"
             if written_path:
                 res["output_path"] = written_path
-            if args.get("include_html", True):
+            if self._sends_page(args):
                 res["html"] = html_out
                 if can_write_cloud and offline and not written_path:
                     res["how_to_save"] = HOW_TO_SAVE
@@ -3222,12 +3251,7 @@ class BroadsheetMCPServer:
                     "the full reporting, then to background from the original sources."
                 ),
                 "mimeType": MCP_APP_MIME,
-                "_meta": {
-                    "ui": {
-                        "csp": {"connectDomains": [], "resourceDomains": []},
-                        "prefersBorder": True,
-                    }
-                },
+                "_meta": self._reader_resource_meta(),
             },
             {
                 "uri": "broadsheet://themes",
@@ -3276,12 +3300,7 @@ class BroadsheetMCPServer:
                     "uri": uri,
                     "mimeType": MCP_APP_MIME,
                     "text": self._load_mcp_app_html(),
-                    "_meta": {
-                        "ui": {
-                            "csp": {"connectDomains": [], "resourceDomains": []},
-                            "prefersBorder": True,
-                        }
-                    },
+                    "_meta": self._reader_resource_meta(),
                 }
             ]
         if uri == "broadsheet://themes":
