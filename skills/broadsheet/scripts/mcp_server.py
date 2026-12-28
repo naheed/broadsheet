@@ -47,7 +47,7 @@ SKILL_ROOT = SCRIPTS_DIR.parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from core.clean import clean_story_text, removal_warning  # noqa: E402
+from core.clean import clean_story_text, drop_redirect_links, removal_warning  # noqa: E402
 from core.cloud_memory import (  # noqa: E402
     MAX_READ_MARKS_PER_CALL,
     TRACKED_SOURCES,
@@ -2140,6 +2140,7 @@ class BroadsheetMCPServer:
                 reader_lens=eff_lens,
                 source_kind=args.get("source_kind") or "markdown",
             )
+            bundle, redirect_warnings = drop_redirect_links(bundle)
             bundle, hot_roster, editor_applied, editor_status, articles = self._apply_editorial_pass(
                 bundle,
                 reader_lens=eff_lens,
@@ -2155,7 +2156,7 @@ class BroadsheetMCPServer:
                 "summary": self._summarize_bundle(bundle),
                 "editorial_quality": {
                     "quality_score": lint_res["quality_score"],
-                    "warnings": lint_res["warnings"] + source_warnings(bundle, articles),
+                    "warnings": redirect_warnings + lint_res["warnings"] + source_warnings(bundle, articles),
                     "editor_applied": editor_applied,
                     "editor_status": editor_status,
                 },
@@ -2283,7 +2284,7 @@ class BroadsheetMCPServer:
                 errors = validate_bundle(bundle)
                 if errors:
                     raise ValueError("Invalid Issue Bundle JSON: " + "; ".join(errors))
-                bundle = sanitize_bundle_for_render(bundle)
+                bundle, _ = drop_redirect_links(sanitize_bundle_for_render(bundle))
                 issue_id, is_cached = self._store_issue(bundle, session_id=session_id)
 
             theme = args.get("theme") or defaults.get("theme") or "editorial"
@@ -2429,6 +2430,7 @@ class BroadsheetMCPServer:
                 except NothingNewError as quiet:
                     return _quiet_result(str(quiet))
 
+            bundle, redirect_warnings = drop_redirect_links(bundle)
             granted_scopes = auth_scopes or frozenset()
             can_read_cloud = bool(auth_uid and self.cloud_memory is not None and "broadsheet:read" in granted_scopes)
             can_write_cloud = bool(auth_uid and self.cloud_memory is not None and "broadsheet:write" in granted_scopes)
@@ -2492,7 +2494,8 @@ class BroadsheetMCPServer:
                 "bundle": safe_bundle,
                 "editorial_quality": {
                     "quality_score": lint_res["quality_score"],
-                    "warnings": lint_res["warnings"]
+                    "warnings": redirect_warnings
+                    + lint_res["warnings"]
                     + source_warnings(bundle, articles)
                     + (quote_warnings(quotes, draft, bundle, articles) if quotes else []),
                     "editor_applied": editor_applied,

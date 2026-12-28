@@ -16,6 +16,9 @@ _TAG_RE = re.compile(r"<[^>]+>")
 _URL_RE = re.compile(r"https?://[^\s<>\"'\]`]+", re.IGNORECASE)
 _MARKER_RE = re.compile(r"\s*\[\d{1,2}(?:\s*,\s*\d{1,2})*\]")
 _SOURCE_LIST_RE = re.compile(r"(?:^|\s)\**(?:sources|references|citations)\**:\**\s*(?=\[\d{1,2}\]|https?://)", re.IGNORECASE)
+_LINK_HTML_RE = re.compile(
+    r"<a\b[^>]*?\bhref=\"([^\"]*)\"[^>]*>(.*?)</a>(?:<sup\b[^>]*data-cite-ref[^>]*>.*?</sup>)?", re.IGNORECASE | re.DOTALL
+)
 _MAX_SOURCE_NAME_CHARS = 160
 
 _HTML_FIELDS = ("tldr_html", "why_html", "text_html")
@@ -121,4 +124,58 @@ def clean_bundle_text(bundle: dict[str, Any] | None) -> tuple[dict[str, Any] | N
         {**ed, **{key: _clean(ed[key]) for key in ("stories", "in_brief") if key in ed}} if isinstance(ed, dict) else ed
         for ed in bundle.get("editions") or []
     ]
+    return {**bundle, "editions": editions}, warnings
+
+
+def _drop_redirects(entry: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Take search redirect links out of one story, and clean its short text when it has no links or citations."""
+    out = dict(entry)
+    found: set[str] = set()
+    for field in (*_TEXT_FIELDS, *_HTML_FIELDS, "details_html"):
+        value = out.get(field)
+        if not isinstance(value, str) or not value:
+            continue
+        kept = _LINK_HTML_RE.sub(lambda m: m[2] if is_search_redirect_url(html_lib.unescape(m[1])) else m[0], value)
+        if kept != value:
+            found.add(REDIRECT_LINK)
+        if field in _HTML_FIELDS and "<" not in kept:
+            plain = html_lib.unescape(kept)
+            cleaned, removed = clean_prose(plain)
+            if cleaned != plain:
+                kept = html_lib.escape(cleaned)
+                found |= removed
+        out[field] = kept
+    links = out.get("links")
+    if isinstance(links, list):
+        out["links"] = [lk for lk in links if not _is_redirect_source(lk)]
+        if len(out["links"]) != len(links):
+            found.add(REDIRECT_LINK)
+    return out, sorted(found)
+
+
+def _is_redirect_source(link: Any) -> bool:
+    # Go deeper gets its links from Google Search, which gives no other address.
+    return isinstance(link, dict) and not link.get("is_deeper") and is_search_redirect_url(str(link.get("url") or ""))
+
+
+def drop_redirect_links(bundle: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Take search redirect links out of an issue before the reader sees it. Go deeper's own links stay."""
+    warnings: list[str] = []
+    editions: list[Any] = []
+    for edition in bundle.get("editions") or []:
+        edition = dict(edition)
+        for key in ("stories", "in_brief"):
+            entries: list[Any] = []
+            for entry in edition.get(key) or []:
+                if isinstance(entry, dict):
+                    entry, removed = _drop_redirects(entry)
+                    if removed:
+                        title = entry.get("headline") or entry.get("text_md") or entry.get("text_html")
+                        warnings.append(removal_warning({**entry, "headline": title}, removed))
+                entries.append(entry)
+            if key in edition:
+                edition[key] = entries
+        if isinstance(edition.get("sources"), list):
+            edition["sources"] = [lk for lk in edition["sources"] if not _is_redirect_source(lk)]
+        editions.append(edition)
     return {**bundle, "editions": editions}, warnings
