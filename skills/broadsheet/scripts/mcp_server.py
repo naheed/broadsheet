@@ -25,6 +25,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import copy
 import ipaddress
 import json
@@ -204,6 +205,8 @@ DEFAULT_SESSION_TTL_SECONDS = 1800  # 30 minutes
 MAX_ISSUES_PER_SESSION = 8
 MAX_ACTIVE_SESSIONS = 256
 MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB
+# Counting is optional, so it can use only a little of the time that a build waits for its articles to be saved.
+LIBRARY_COUNT_SECONDS = 1.0
 DEFAULT_RATE_LIMIT_RPM = 30
 # One catch-up makes about 5-8 POSTs, so 600 leaves room for roughly 75 readers a minute per shared IP.
 DEFAULT_TRUSTED_RATE_LIMIT_RPM = 600
@@ -570,15 +573,27 @@ class BroadsheetMCPServer:
         return bundle, hot_roster, editor_applied, editor_status, articles
 
     def _save_articles(self, articles: list[dict[str, Any]], *, uid: str, read_ms: int) -> None:
+        """Save the articles, and count how many were saved already. Logs the kind of error only, never a link or a reader."""
+        counts: dict[str, int] | None = None
+        # The count has to come first, so it gets a short time limit. A slow count is skipped, and never stops a save.
+        counter = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         try:
-            self.cloud_memory.count_library_use(articles, uid=uid, read_ms=read_ms)
+            use = counter.submit(self.cloud_memory.library_use, articles, uid=uid, read_ms=read_ms)
+            counts = use.result(timeout=LIBRARY_COUNT_SECONDS)
         except Exception as exc:
             print(f"[broadsheet-library] use not counted: {type(exc).__name__}", file=sys.stderr)
+        finally:
+            counter.shutdown(wait=False)
         try:
             self.cloud_memory.library.save(articles)
         except Exception as exc:
-            # The issue is fine without the saved copy. Log the kind of error only, never a link or a reader.
+            # The issue is fine without the saved copy.
             print(f"[broadsheet-library] articles not saved: {type(exc).__name__}", file=sys.stderr)
+        if counts:
+            try:
+                self.cloud_memory.add_library_totals(counts)
+            except Exception as exc:
+                print(f"[broadsheet-library] use not counted: {type(exc).__name__}", file=sys.stderr)
 
     # ------------------------------------------------------------------
     # Isolated per-session cache lifecycle

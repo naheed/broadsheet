@@ -6,6 +6,7 @@ import io
 import json
 import os
 import sys
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -162,6 +163,17 @@ class ArticleLibraryTests(unittest.TestCase):
         with mock.patch.object(self.db, "add_to_doc", side_effect=FirestoreError("down")):
             self.deliver()
         self.assertEqual(len(self.db.list_docs("articles")), 1)
+
+    def test_a_slow_count_does_not_stop_a_save(self) -> None:
+        release = threading.Event()
+        self.addCleanup(release.set)
+        with (
+            mock.patch("mcp_server.LIBRARY_COUNT_SECONDS", 0.05),
+            mock.patch.object(self.store, "library_use", side_effect=lambda *_a, **_k: release.wait(10)),
+        ):
+            self.deliver()
+        self.assertEqual(len(self.db.list_docs("articles")), 1)
+        self.assertEqual(self.totals(), {})
 
     def test_the_live_client_adds_numbers_in_one_step_and_leaves_out_the_text(self) -> None:
         client = RestFirestoreClient("p", "d", token_provider=MetadataTokenProvider(static_token="t"))

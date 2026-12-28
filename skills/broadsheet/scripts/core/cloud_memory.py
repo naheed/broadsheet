@@ -1492,10 +1492,10 @@ class FirestoreMemoryStore:
         except FirestoreError:
             return {}, False
 
-    def count_library_use(self, articles: list[dict[str, Any]], *, uid: str = "", read_ms: int = 0) -> None:
-        """Add one issue to the day's totals of how often its articles were already saved. Call it before saving them.
+    def library_use(self, articles: list[dict[str, Any]], *, uid: str = "", read_ms: int = 0) -> dict[str, int]:
+        """Count how many of an issue's articles were already saved. Call it before saving them.
 
-        The totals are only numbers. They never hold an address, a reader, or an issue.
+        The counts are only numbers. They never hold an address, a reader, or an issue.
         """
         now = _utc_now()
         public = {canonical_url_hash(a["url"]): a["url"] for a in articles if a["status"] == "read" and a.get("public")}
@@ -1510,7 +1510,11 @@ class FirestoreMemoryStore:
             totals["from_others"] = len(others)
             # The same reader may be building an issue again before saving it, so these are counted apart too.
             totals["from_others_last_hour"] = sum(1 for at in others if (_parse_utc_dt(at) or now) > hour_ago)
-        self.db.add_to_doc(f"{LIBRARY_TOTALS}/{now.date().isoformat()}", totals)
+        return totals
+
+    def add_library_totals(self, counts: dict[str, int]) -> None:
+        """Add one issue's counts to the day's totals for all readers."""
+        self.db.add_to_doc(f"{LIBRARY_TOTALS}/{_utc_now().date().isoformat()}", counts)
 
     def _history_on(self, uid: str) -> bool:
         return self.get_profile(uid)[0].get("story_history") is not False
