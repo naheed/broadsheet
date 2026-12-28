@@ -17,7 +17,7 @@ os.environ.setdefault("BROADSHEET_READ_ARTICLES", "off")  # Never open the made-
 
 from core import memory  # noqa: E402
 from core.clean import clean_prose  # noqa: E402
-from core.cloud_memory import FirestoreMemoryStore, InMemoryFirestoreClient  # noqa: E402
+from core.cloud_memory import FirestoreMemoryStore, InMemoryFirestoreClient, canonical_source_hash  # noqa: E402
 from core.history import short_line  # noqa: E402
 from core.sanitize import sanitize_bundle_for_render  # noqa: E402
 from core.urls import article_hash, article_hashes, article_key  # noqa: E402
@@ -309,6 +309,19 @@ class TestWarnings(ToolCase):
         self.assertEqual(seen, {GRID})
         arcs = [d for _, d in self.db.list_docs(f"users/{UID}/story_arcs")]
         self.assertEqual([m["headline"] for a in arcs for m in a["milestones"]], ["Grid deal"])
+
+    def test_a_delivered_article_can_come_back_until_it_is_marked_read(self) -> None:
+        links = {"source_ids": [CHIPS, GRID], "source_kind": "url"}
+        for source_kind in ("url", "rss"):
+            res = self.commit(story("Chips", CHIPS), story("Grid", GRID), **{**links, "source_kind": source_kind})
+            self.assertEqual(res["digested_sources_added"], 0)
+        # Links that earlier versions recorded as covered don't count either.
+        self.db.set_doc(f"users/{UID}/digested_sources/{canonical_source_hash(GRID, 'url')}", {"source_kind": "url"})
+        self.assertEqual(self.call("broadsheet_filter_digested", links)["already_digested"], [])
+
+        self.call("broadsheet_mark_read", {"stories": [story("Chips", CHIPS)], "read": True})
+        res = self.call("broadsheet_filter_digested", links)
+        self.assertEqual([res["new"], res["already_digested"]], [[GRID], [CHIPS]])
 
     def test_an_unknown_issue_id_adds_the_issue_with_a_warning(self) -> None:
         self.commit(story("Chips", CHIPS))
