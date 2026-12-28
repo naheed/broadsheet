@@ -510,6 +510,24 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         finally:
             page.close()
 
+    def test_chatgpt_failed_build_ends_the_draft(self) -> None:
+        text = json.dumps({"error": "Bad input", "error_type": "ValueError"})
+        for output in ({"isError": True, "content": [{"type": "text", "text": text}]}, json.loads(text)):
+            with self.subTest(output=output):
+                page = self._browser.new_page()
+                try:
+                    page.add_init_script(f"window.openai = {{ toolInput: {json.dumps({'stories': self._draft_stories()})} }};")
+                    page.goto(self._widget_uri, wait_until="load")
+                    self.assertIn("Finishing", page.locator(".bs-draft-status").inner_text())
+                    page.evaluate(
+                        '(out) => { window.openai.toolOutput = out; window.dispatchEvent(new Event("openai:set_globals")); }',
+                        output,
+                    )
+                    self.assertIn("wasn't finished", page.locator(".bs-draft-status").inner_text())
+                    self.assertEqual(page.locator(".bs-story").count(), 3)
+                finally:
+                    page.close()
+
     def test_v2_mark_read_collapses_the_story_and_can_be_undone(self) -> None:
         page, errors = self._open_widget(
             {"structuredContent": {"theme": "editorial", "account_linked": True, "bundle": self._rich_bundle()}},

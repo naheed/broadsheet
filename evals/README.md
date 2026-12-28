@@ -112,16 +112,16 @@ Only synthetic or public data belongs in `evals/corpus/` and `evals/fixtures/`. 
 OPENAI_API_KEY=... python3 evals/delivery_eval.py --stories 5 10 --runs 5
 ```
 
-Medians of 5 runs each with GPT-6.2 Sol on December 28, 2026:
+Medians of 5 runs with 5 stories and 4 runs with 10, using GPT-6.2 Sol on December 28, 2026:
 
 | Stories | Page | First story | First 5 | First 10 | Checked issue |
 | --- | --- | --- | --- | --- | --- |
-| 5 | Waits for the result | 36 s | 36 s | n/a | 36 s |
-| 5 | Shows stories as written | 11 s | 20 s | n/a | 36 s |
-| 10 | Waits for the result | 47 s | 47 s | 47 s | 47 s |
-| 10 | Shows stories as written | 11 s | 20 s | 31 s | 47 s |
+| 5 | Waits for the result | 38 s | 38 s | n/a | 38 s |
+| 5 | Shows stories as written | 13 s | 22 s | n/a | 38 s |
+| 10 | Waits for the result | 48 s | 48 s | 48 s | 48 s |
+| 10 | Shows stories as written | 12 s | 21 s | 32 s | 48 s |
 
 - The checked issue includes 16 seconds for the live server to read articles and edit. That was measured once, with 6 stories, and isn't part of each run.
-- Issues normally stop at 6 stories. The script lifts that limit to time 10.
+- Issues normally stop at 6 stories. The script lifts that limit to time 10, and leaves out a run that wrote fewer stories than asked.
 - Real inboxes take longer to read than these newsletters.
 - **Shows stories as written** needs an app that sends the page partial tool input.

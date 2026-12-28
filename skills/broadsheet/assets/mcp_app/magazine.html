@@ -1880,6 +1880,11 @@
       }
 
       function ingestPayload(payload) {
+        // ChatGPT passes on the tool's output, which for a failed build has only an error.
+        if (payload && (payload.isError || typeof payload.error === "string")) {
+          stopDraft();
+          return;
+        }
         const sc = extractToolObject(payload);
         if (!sc) return;
         state.accountLinked = Boolean(sc.account_linked === true);
@@ -2094,8 +2099,7 @@
           } else if (data.method === "ui/notifications/tool-cancelled") {
             stopDraft();
           } else if (data.method === "ui/notifications/tool-result" && data.params) {
-            if (data.params.isError) stopDraft();
-            else ingestPayload(data.params);
+            ingestPayload(data.params);
           } else if (data.method === "ui/notifications/host-context-changed" && data.params) {
             if (data.params.theme === "dark" || data.params.theme === "light") {
               state.mode = data.params.theme;

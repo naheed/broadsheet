@@ -1,8 +1,8 @@
 """Time how long a reader waits for the first story, the first 5, and the first 10.
 
 A model reads made-up newsletters and calls the real server code. Its tool call is streamed, so each run
-gives the moment when each story was written. A reader page that shows stories as they're written can show
-them then. A page that waits for the tool result shows them all at the end.
+gives the moment when the reader page could show each story: when the next one starts, or when the call is
+complete. A page that waits for the tool result shows them all at the end.
 
 Run: OPENAI_API_KEY=... python3 evals/delivery_eval.py --stories 5 10 --runs 5
 """
@@ -69,9 +69,12 @@ MAIL_TOOLS = [
 ]
 
 
-def finished_stories(partial: str) -> int:
-    """Count the stories already complete in the first part of a build call's JSON arguments."""
-    depth, count, in_string, escaped = 0, 0, False, False
+def stories_shown(partial: str) -> int:
+    """Count the stories the reader page shows from the first part of a build call's JSON arguments.
+
+    The page leaves out the last story it has, which may be cut off, until the next one starts.
+    """
+    depth, started, in_string, escaped = 0, 0, False, False
     key, last_string, start, in_stories = "", "", 0, False
     for i, ch in enumerate(partial):
         if in_string:
@@ -91,13 +94,13 @@ def finished_stories(partial: str) -> int:
             depth += 1
             if ch == "[" and depth == 2 and key == "stories":
                 in_stories = True
+            elif in_stories and ch == "{" and depth == 3:
+                started += 1
         elif ch in "}]":
             depth -= 1
-            if in_stories and ch == "}" and depth == 2:
-                count += 1
-            elif in_stories and depth == 1:
+            if in_stories and depth == 1:
                 in_stories = False
-    return count
+    return max(0, started - 1)
 
 
 def stream(model: str, system: str, items: list[dict[str, Any]], tools: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
@@ -158,9 +161,13 @@ def run_once(model: str, wanted: int) -> dict[str, Any]:
             elif kind == "response.function_call_arguments.delta" and names.get(event["item_id"]) == "broadsheet_build":
                 call = event["item_id"]
                 partial[call] = partial.get(call, "") + event["delta"]
-                if "}" in event["delta"]:
+                if "{" in event["delta"]:
                     times = story_at.setdefault(call, [])
-                    times += [now] * (finished_stories(partial[call]) - len(times))
+                    times += [now] * (stories_shown(partial[call]) - len(times))
+            elif kind == "response.function_call_arguments.done" and names.get(event["item_id"]) == "broadsheet_build":
+                times = story_at.setdefault(event["item_id"], [])
+                stories = json.loads(event["arguments"]).get("stories") or []
+                times += [now] * (len(stories) - len(times))
             elif kind == "response.completed":
                 output = event["response"]["output"]
                 out["output_tokens"] += event["response"]["usage"]["output_tokens"]
@@ -190,18 +197,22 @@ def run_once(model: str, wanted: int) -> dict[str, Any]:
 
 def format_report(results: list[dict[str, Any]], server_seconds: float) -> str:
     """Show median seconds from the reader's message, for a page that waits and one that shows stories as written."""
-    lines = ["| Stories asked for | Runs | Page | First story | First 5 | First 10 | Checked issue |", "| --- | --- | --- | --- | --- | --- | --- |"]
+    lines = ["| Stories asked for | Runs with that many | Page | First story | First 5 | First 10 | Checked issue |", "| --- | --- | --- | --- | --- | --- | --- |"]
     for wanted in sorted({r["wanted"] for r in results}):
-        group = [r for r in results if r["wanted"] == wanted]
+        asked = [r for r in results if r["wanted"] == wanted]
+        group = [r for r in asked if len(r["stories"]) >= wanted]  # A shorter issue would look faster than it is.
+        runs = f"{len(group)} of {len(asked)}"
+        if not group:
+            lines.append(f"| {wanted} | {runs} | No run wrote enough stories | | | | |")
+            continue
         done = statistics.median(r["all_written"] for r in group) + server_seconds
 
         def cell(mark: int) -> str:
-            times = [r["stories"][mark - 1] for r in group if len(r["stories"]) >= mark]
-            return f"{statistics.median(times):.0f} s" if len(times) == len(group) else "n/a"
+            return f"{statistics.median(r['stories'][mark - 1] for r in group):.0f} s" if mark <= wanted else "n/a"
 
         waits = " | ".join(f"{done:.0f} s" if mark <= wanted else "n/a" for mark in MARKS)
-        lines.append(f"| {wanted} | {len(group)} | Waits for the result | {waits} | {done:.0f} s |")
-        lines.append(f"| {wanted} | {len(group)} | Shows stories as written | {' | '.join(cell(m) for m in MARKS)} | {done:.0f} s |")
+        lines.append(f"| {wanted} | {runs} | Waits for the result | {waits} | {done:.0f} s |")
+        lines.append(f"| {wanted} | {runs} | Shows stories as written | {' | '.join(cell(m) for m in MARKS)} | {done:.0f} s |")
     return "\n".join(lines)
 
 
