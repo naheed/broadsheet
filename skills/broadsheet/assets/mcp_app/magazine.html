@@ -519,21 +519,20 @@
 
       const READ_MARKS_PER_CALL = 40;
 
-      function setStoriesRead(keys, read) {
+      function setStoriesRead(keys, read, all) {
         const known = keys.filter(key => state.storyByKey.has(key));
         if (!state.accountLinked || !known.length) return;
-        const all = keys.length > 1;
         applyStoriesRead(known, read);
         state.markedAll = all && read ? known : state.markedAll.filter(key => state.readKeys.has(key));
         render();
         for (let i = 0; i < known.length; i += READ_MARKS_PER_CALL) {
-          sendReadMarks(known.slice(i, i + READ_MARKS_PER_CALL), read);
+          sendReadMarks(known.slice(i, i + READ_MARKS_PER_CALL), read, all);
         }
         const btn = document.querySelector(all ? "[data-read-all]" : `[data-read="${known[0]}"]`);
         if (btn) btn.focus({ preventScroll: !all });
       }
 
-      function sendReadMarks(keys, read) {
+      function sendReadMarks(keys, read, all) {
         const toolArgs = {
           stories: keys.map(key => {
             const { st } = state.storyByKey.get(key);
@@ -544,11 +543,11 @@
         };
         if (window.openai && typeof window.openai.callTool === "function") {
           Promise.resolve(window.openai.callTool("broadsheet_mark_read", toolArgs))
-            .then(res => { if (res && res.isError) undoStoriesRead(keys, read); })
-            .catch(() => undoStoriesRead(keys, read));
+            .then(res => { if (res && res.isError) undoStoriesRead(keys, read, all); })
+            .catch(() => undoStoriesRead(keys, read, all));
         } else if (window.parent && window.parent !== window) {
           const rpcId = state.nextRpcId++;
-          state.pendingReadRpc.set(rpcId, { keys: keys, read: read });
+          state.pendingReadRpc.set(rpcId, { keys: keys, read: read, all: all });
           window.parent.postMessage({
             jsonrpc: "2.0",
             id: rpcId,
@@ -566,10 +565,12 @@
         });
       }
 
-      function undoStoriesRead(keys, read) {
+      function undoStoriesRead(keys, read, all) {
         applyStoriesRead(keys, !read);
-        state.markedAll = state.markedAll.filter(key => state.readKeys.has(key));
-        if (keys.length > 1) state.readAllError = SAVE_ERROR;
+        // When an undo fails, those stories are read again and can still be undone.
+        if (all && !read) state.markedAll = state.markedAll.concat(keys);
+        else state.markedAll = state.markedAll.filter(key => state.readKeys.has(key));
+        if (all) state.readAllError = SAVE_ERROR;
         else state.actionError.set(keys[0], SAVE_ERROR);
         render();
       }
@@ -832,7 +833,7 @@
         });
 
         root.querySelectorAll("[data-read-all]").forEach(btn => {
-          btn.addEventListener("click", () => setStoriesRead(btn.dataset.readAll.split(" "), btn.dataset.readTo === "true"));
+          btn.addEventListener("click", () => setStoriesRead(btn.dataset.readAll.split(" "), btn.dataset.readTo === "true", true));
         });
 
         root.querySelectorAll("[data-toggle]").forEach(btn => {
@@ -857,7 +858,7 @@
 
         root.querySelectorAll("[data-read]").forEach(btn => {
           btn.addEventListener("click", () => {
-            setStoriesRead([btn.dataset.read], !state.readKeys.has(btn.dataset.read));
+            setStoriesRead([btn.dataset.read], !state.readKeys.has(btn.dataset.read), false);
           });
         });
         root.querySelectorAll("[data-save]").forEach(btn => {
@@ -1136,7 +1137,7 @@
           } else if (data.id != null && state.pendingReadRpc.has(data.id)) {
             const mark = state.pendingReadRpc.get(data.id);
             state.pendingReadRpc.delete(data.id);
-            if (data.error || (data.result && data.result.isError)) undoStoriesRead(mark.keys, mark.read);
+            if (data.error || (data.result && data.result.isError)) undoStoriesRead(mark.keys, mark.read, mark.all);
           } else if (data.id != null && state.pendingDeeperRpc.has(data.id)) {
             const deeperKey = state.pendingDeeperRpc.get(data.id);
             state.pendingDeeperRpc.delete(data.id);

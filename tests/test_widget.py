@@ -718,6 +718,25 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             page.get_by_role("button", name="Mark all read").click()
             page.wait_for_selector(".issue-end .status-note")
             self.assertEqual(page.get_by_role("button", name="Mark all read").count(), 1)
+
+            # A failed undo can be tried again.
+            page.evaluate("() => { window.__fail = false; }")
+            page.get_by_role("button", name="Mark all read").click()
+            page.evaluate("() => { window.__fail = true; }")
+            page.locator(".issue-end [data-read-all]").click()
+            page.wait_for_selector(".issue-end .status-note")
+            self.assertIn("All stories are marked read.", page.locator(".issue-end").inner_text())
+            page.evaluate("() => { window.__fail = false; }")
+            page.locator(".issue-end [data-read-all]").click()
+            self.assertNotIn("Marked read", page.locator("#story-2").inner_text())
+
+            # One story left still counts as marking all.
+            for n in range(2, 45):
+                page.locator(f"#story-{n} [data-read]").click()
+            page.get_by_role("button", name="Mark all read").click()
+            page.locator(".issue-end [data-read-all]").click()
+            self.assertIn("Marked read", page.locator("#story-44").inner_text())
+            self.assertNotIn("Marked read", page.locator("#story-45").inner_text())
             self.assertEqual(errors, [])
         finally:
             page.close()
