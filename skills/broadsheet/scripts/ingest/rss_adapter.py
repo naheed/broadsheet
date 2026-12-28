@@ -210,6 +210,19 @@ def _resolve_timezone(tz_name: str | None) -> tuple[dt.tzinfo, str]:
         ) from exc
 
 
+def issue_timestamp(date: str | None, timezone: str | None) -> str | None:
+    """Return the issue's time in the reader's timezone, or `date` unchanged when no timezone is given."""
+    if not str(timezone or "").strip():
+        return date
+    tz, _ = _resolve_timezone(timezone)
+    raw = str(date or "").strip()
+    try:
+        parsed = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return dt.datetime.now(tz).isoformat()
+    return parsed.astimezone(tz).isoformat() if parsed.tzinfo else raw
+
+
 def ingest_rss(
     sources: list[str],
     *,
