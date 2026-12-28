@@ -72,7 +72,11 @@ MUSE_CALLBACKS = (
     "https://agent.meta.ai/api/hatch/oauth/callback",
     "https://muse.ai/api/hatch/oauth/callback",
 )
-ALLOWED_REDIRECT_URIS = frozenset({*MUSE_CALLBACKS, "https://platform.muse.ai/oauth/credential-test/callback"})
+# The Antigravity app, CLI, and IDE all return here, and show a code for the reader to paste back.
+ANTIGRAVITY_CALLBACK = "https://antigravity.google/oauth-callback"
+ALLOWED_REDIRECT_URIS = frozenset(
+    {*MUSE_CALLBACKS, "https://platform.muse.ai/oauth/credential-test/callback", ANTIGRAVITY_CALLBACK}
+)
 
 # Public clients for apps that ask the reader for a client ID instead of registering. They have no secret:
 # PKCE and the exact callbacks protect sign-in. Changing an ID here disconnects everyone who used it.
