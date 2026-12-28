@@ -11,6 +11,15 @@ const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "S
 /* browser-state:start (render/engine.py replaces this block in embedded pages) */
 const STORE_KEY = "broadsheet_reader_v2";
 
+/* Save is shown only when a saved story will still be there after a reload. */
+const CAN_SAVE = (() => {
+  try {
+    localStorage.setItem(`${STORE_KEY}_check`, "1");
+    localStorage.removeItem(`${STORE_KEY}_check`);
+    return true;
+  } catch { return false; }
+})();
+
 function loadPrefs() {
   try { return JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); }
   catch { return {}; }
@@ -53,7 +62,7 @@ function savePrefs() {
 const prefs = loadPrefs();
 const urlState = loadUrlState();
 const state = {
-  view: urlState.view, // "issue" | "saved"
+  view: CAN_SAVE ? urlState.view : "issue", // "issue" | "saved"
   query: urlState.query,
   searchOpen: Boolean(urlState.query),
   aaOpen: false,
@@ -462,10 +471,10 @@ function renderStory(edition, st, sectionClass) {
     <article class="${cls}" data-story-key="${esc(k)}">
       <div class="story-meta">
         <div class="kicker-line">${kickerTokens}</div>
-        <button type="button" class="save-btn ${isSaved ? "saved" : ""}" data-save-key="${esc(k)}" aria-pressed="${isSaved}">
+        ${CAN_SAVE ? `<button type="button" class="save-btn ${isSaved ? "saved" : ""}" data-save-key="${esc(k)}" aria-pressed="${isSaved}">
           ${renderBookmarkIcon(isSaved)}
           <span>${isSaved ? "Saved" : "Save"}</span>
-        </button>
+        </button>` : ""}
       </div>
       <h2 class="headline">${esc(st.headline)}</h2>
       <div class="lead">${leadHtml}</div>
@@ -504,6 +513,7 @@ function render() {
   expandAllBtn.disabled = expandableEntries.length === 0;
 
   const savedViewBtn = document.getElementById("savedViewBtn");
+  savedViewBtn.style.display = CAN_SAVE ? "" : "none";
   savedViewBtn.classList.toggle("active", state.view === "saved");
   savedViewBtn.setAttribute("aria-pressed", String(state.view === "saved"));
   document.getElementById("savedCount").textContent = state.saved.size > 0 ? String(state.saved.size) : "";
