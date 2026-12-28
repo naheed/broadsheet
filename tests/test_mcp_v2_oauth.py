@@ -357,6 +357,21 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
                 self.assertEqual(st, 200)
                 self.assertTrue(body["result"]["tools"])
 
+    def test_sign_in_page_says_originals_are_kept_only_when_they_are(self) -> None:
+        params = {
+            "response_type": "code",
+            "client_id": "muse",
+            "redirect_uri": "https://agent.meta.ai/api/hatch/oauth/callback",
+            "code_challenge": compute_pkce_s256(secrets.token_urlsafe(48)),
+            "code_challenge_method": "S256",
+        }
+        line = "What your assistant sends for each issue, including passages from your emails, is kept for 90 days."
+        for keep in (False, True):
+            with self.subTest(keep=keep), patch.object(self.server, "keep_originals", keep):
+                status, _headers, page = self._http("GET", f"/oauth/authorize?{urllib.parse.urlencode(params)}")
+                self.assertEqual(status, 200)
+                self.assertEqual(line in page, keep)
+
     def test_muse_client_id_requires_its_own_callback_and_pkce(self) -> None:
         good = {
             "response_type": "code",
