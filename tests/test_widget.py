@@ -127,7 +127,7 @@ class TestWidgetStaticOfflineAndRSSContract(unittest.TestCase):
         self.assertEqual(meta["openai/widgetDomain"], "https://broadsheet.example")
         # Claude checks `ui.domain` against its own format, and shows an error instead of the page.
         self.assertNotIn("domain", meta["ui"])
-        self.assertEqual(meta["openai/ui"]["preferredDisplayMode"], "inline")
+        self.assertEqual(meta["openai/ui"]["preferredDisplayMode"], "fullscreen")
 
     def test_issue_is_dated_in_the_readers_timezone(self) -> None:
         from ingest.rss_adapter import issue_timestamp

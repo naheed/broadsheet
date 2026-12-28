@@ -801,7 +801,7 @@ class BroadsheetMCPServer:
             },
             "openai/ui": {
                 "availableDisplayModes": ["inline", "fullscreen"],
-                "preferredDisplayMode": "inline",
+                "preferredDisplayMode": "fullscreen",
             },
             "openai/widgetDescription": (
                 "Shows every story in the issue, with summaries and source links. Don't repeat or summarize them in chat."
