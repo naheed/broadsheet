@@ -2,19 +2,20 @@
 
 **Status:** Draft of the external launch story.
 
-## Understand what changed without clearing your inbox
+## Know what changed, without reading the same story five times
 
 **Broadsheet turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant. It links to the original sources and remembers what you've read.**
 
 Some people follow 20 to 50 newsletters, blogs, and research feeds. By Wednesday, half sit unread, and many cover the same few announcements.
 
-Check in after one day or five. You see what changed, where each fact came from, and how today's news fits the longer story.
+Check in after one day or five. You see what changed since your last visit, where each fact came from, and where writers disagree.
 
 ## What you get in every issue
 
 - **Your own schedule.** Broadsheet covers the time since your last visit. It has no unread counts, streaks, or alerts. When little has changed, it says so.
 - **Your own sources.** Use the newsletters and feeds you already follow, in the assistant you already have.
 - **One story instead of ten.** When ten newsletters cover one launch, you read one story. It starts with a one-sentence summary and a note on why it matters. Select **Keep reading** for the full story, or **Go deeper** for original documents and later updates.
+- **Both sides of a disagreement.** When two sources give different numbers, the story gives both and says who reported each one.
 - **Sources you can check.** Papers, filings, and official posts come before commentary. Broadsheet tells your assistant to leave out any number that has no source.
 - **A memory.** Broadsheet skips what you've read and links follow-up news into a timeline called a **Story Arc**.
 

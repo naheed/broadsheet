@@ -9,6 +9,8 @@ This page says what Broadsheet is for, how we decide, and what we won't build.
 
 **Help people understand what changed in the topics they care about, fast enough to use it.**
 
+Our promise to readers: **know what changed since you last checked, without reading the same story five times.**
+
 We accept three constraints:
 
 - We start from the emails, feeds, and links that people already follow. We don't publish news.
@@ -32,7 +34,7 @@ If a feature doesn't follow from one of these, we cut it.
 | **Work where you already read** | A separate reading app | Run inside the AI assistants that people already use. |
 | **Deliver the first stories fast** | Everything at once | Show the most important story as soon as it's ready, and add the rest as they arrive. Never hold a finished story back to wait for another one. |
 | **Cut the noise** | Showing everything | Merge repeat coverage into one story. Keep details hidden until you ask for them. |
-| **Show the source** | Answers you can't check | Put papers, filings, and official posts above commentary. Drop any number without a source. |
+| **Show the source** | Answers you can't check | Put papers, filings, and official posts above commentary. When sources disagree, give each figure and who reported it. Drop any number without a source. |
 | **Remember the whole story** | Starting from zero every day | Skip what you've read, and link follow-up news into a timeline called a **Story Arc**. |
 
 ## Who it's for
@@ -65,7 +67,7 @@ People try Broadsheet for a short catch-up. That alone won't keep them, because 
 
 They stay for memory. After a month, Broadsheet knows what you've read, what you've saved, and how each story developed. A new chat doesn't.
 
-So memory comes before better daily summaries.
+So memory comes before better daily summaries, and the page has to show it: what we merged, what changed, and where sources disagree.
 
 ## What we won't build
 
@@ -81,17 +83,21 @@ So memory comes before better daily summaries.
 | --- | --- | --- |
 | **1. Clean catch-up** | Shipped | Merged stories, original sources first, clean links, and three levels of detail. |
 | **2. Personal desk** ([#3](https://github.com/naheed/broadsheet/issues/3)) | Mostly shipped | **Shipped:** history across devices, catch-up since your last visit, saved-story search, and starter topic packs. **Next:** scheduled feed updates and merging repeats before they reach the assistant. |
+| **Version 2.1: show the work** ([#204](https://github.com/naheed/broadsheet/issues/204)) | Next | What changed in a story you follow, where sources differ, and how many articles went into the issue. |
 | **3. Automatic Story Arcs** ([#4](https://github.com/naheed/broadsheet/issues/4)) | Planned | Today your assistant links updates while it writes an issue. Next, Broadsheet groups them in the background. |
 
-We still need to [launch in ChatGPT and Gemini](https://github.com/naheed/broadsheet/issues/5).
+We still need to [launch in ChatGPT and Gemini](https://github.com/naheed/broadsheet/issues/5). While OpenAI reviews version 2.0, we plan to watch [five readers](https://github.com/naheed/broadsheet/issues/51) use it for two weeks.
 
 ## How we measure success
 
+The main measure is **return visits**. We don't count any of these across readers yet. Until about 50 people read each week, we talk to readers instead of setting targets.
+
 | Measure | What we look for |
 | --- | --- |
-| **Time to the first story** | The wait from asking for an issue to reading its first story. We also track the first 5 and the first 10. |
+| **Return visits** | The share of readers who come back for another issue within 7 days without an alert. |
+| **Time to the first story** | The wait from asking for an issue to reading its first story, with a goal of 15 seconds. We also track the first 5 and the first 10. |
 | **Time to catch up** | Most catch-ups take three to five minutes, even after a few days away. |
-| **Return visits** | The share of readers who come back within 7 days without an alert. |
+| **Wrong merges** | The share of merged stories that join two unrelated events. We start by checking 50 by hand. |
 | **Noise removed** | The share of incoming items that we merge or skip. |
 | **Use of sources** | How often readers open original sources compared with commentary. |
 | **Use of memory** | The share of active readers who open a Story Arc or find a saved story within 30 days. |
@@ -102,4 +108,5 @@ We still need to [launch in ChatGPT and Gemini](https://github.com/naheed/broads
 | --- | --- |
 | **Assistants add free daily summaries.** | Focus on memory, Story Arcs, and comparing writers. |
 | **The first issue is empty**, because a new reader hasn't connected any sources. | Offer five starter topic packs and a demo issue. |
+| **We build for ourselves**, because almost nobody else has used it yet. | Watch five readers before we build past version 2.1. |
 | **A number or claim is wrong**, and the reader stops trusting us. | Drop any number without a source, and link the source beside each story. |
