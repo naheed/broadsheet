@@ -150,7 +150,7 @@ FIRST_ISSUE_GUIDE = (
 )
 SERVER_V2_INSTRUCTIONS = (
     SERVER_INSTRUCTIONS
-    + " When connected via /mcp/v2 with a signed-in Broadsheet desk, you have everything needed to run "
+    + " When connected via /mcp/v2 with a signed-in Broadsheet account, you have everything needed to run "
     "Broadsheet from short natural prompts (no separate plugin or long prompt required): "
     "[DEMO FLOW] If the reader asks for a demo or sample issue (e.g. 'Give me a Broadsheet demo' or "
     "'Try Broadsheet'), call broadsheet_ingest_rss(demo=True) to fetch the built-in overlapping AI & Tech "
@@ -1572,7 +1572,7 @@ class BroadsheetMCPServer:
                         "name": "broadsheet_commit_issue",
                         "description": (
                             "Commit a delivered Broadsheet issue (or a quiet check-in window with 0 new items) "
-                            "to the signed-in reader's cloud desk: advances last_seen_at, records canonical public "
+                            "to the signed-in reader's account: advances last_seen_at, records canonical public "
                             "URL hashes, hashes digested source IDs, appends Story Arc milestones, and adds the stories to the "
                             "reader's story history."
                         ),
@@ -1643,12 +1643,12 @@ class BroadsheetMCPServer:
                     {
                         "name": "broadsheet_save_dispatch",
                         "description": (
-                            "Save a story to the signed-in reader's permanent reading desk (with optional tags "
+                            "Save a story to the signed-in reader's account (with optional tags "
                             "and Story Arc linkage) so it can be recalled later. Use it when the reader asks to save a "
                             "story, such as 'save that' or 'save the second story'. Pass the story as it is in the issue."
                         ),
                         "annotations": {
-                            "title": "Save Story to Reading Desk",
+                            "title": "Save Story",
                             "readOnlyHint": False,
                             "destructiveHint": False,
                             "idempotentHint": True,
@@ -1857,7 +1857,7 @@ class BroadsheetMCPServer:
                                     "type": "boolean",
                                     "default": False,
                                     "description": (
-                                        "When true, returns a portable v2.0 snapshot of the reader's desk. Story history "
+                                        "When true, returns a portable v2.0 snapshot of the reader's account. Story history "
                                         "comes separately: call again with each month in history_months."
                                     ),
                                 },
@@ -1874,7 +1874,7 @@ class BroadsheetMCPServer:
                         "name": "broadsheet_import_snapshot",
                         "description": (
                             "Import a portable v2.0 JSON snapshot (e.g. from local `cli.py memory-export`) "
-                            "into the signed-in reader's cloud desk, merging digested hashes, seen URLs, "
+                            "into the signed-in reader's account, merging digested hashes, seen URLs, "
                             "Story Arcs (preserving supersession links and newer arc state), saved stories, and story history. "
                             "Accepts at most 200 items per section (and 100 milestones per arc) per call; "
                             "split larger exports into sequential batches."
@@ -1914,13 +1914,13 @@ class BroadsheetMCPServer:
                     {
                         "name": "broadsheet_profile",
                         "description": (
-                            "Read or update the signed-in reader's Broadsheet desk preferences (publication title, "
+                            "Read or update the signed-in reader's Broadsheet preferences (publication title, "
                             "reader lens, reading mode, Gmail query string, priority sources, RSS feeds). "
                             "To add or drop some feeds or priority sources, use the add_ and remove_ fields. "
                             "Never stores credentials or email bodies."
                         ),
                         "annotations": {
-                            "title": "Manage Cloud Broadsheet Profile",
+                            "title": "Manage Broadsheet Preferences",
                             "readOnlyHint": False,
                             "destructiveHint": False,
                             "idempotentHint": True,

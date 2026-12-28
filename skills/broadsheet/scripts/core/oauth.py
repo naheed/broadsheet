@@ -433,6 +433,7 @@ class BroadsheetOAuthServer:
     .sub {{ margin: 0 0 18px; font-size: 0.94rem; line-height: 1.5; }}
     .list {{ list-style: none; margin: 16px 0 22px; padding: 0; font-size: 0.86rem; }}
     .list li {{ padding: 8px 0; border-top: 1px solid #e6e1d7; }}
+    .list a {{ color: inherit; }}
     .btn {{
       width: 100%; padding: 12px 16px; border: 0; border-radius: 8px; cursor: pointer;
       background: #8f2d24; color: #ffffff; font-size: 0.95rem; font-weight: 600;
@@ -461,7 +462,7 @@ class BroadsheetOAuthServer:
       <li>Signing in doesn't let Broadsheet open your Gmail.</li>
       <li>Broadsheet keeps your preferences, the stories in your issues and how they develop, the stories you save, and what you mark read.</li>
       <li>It also keeps a record of which links and emails it has covered, and when your sources were last checked. It never keeps the text of your emails.</li>
-      <li>To delete it all, ask your assistant to delete your Broadsheet data.</li>
+      <li>To delete it all, ask your assistant to delete your Broadsheet data. <a href="https://github.com/naheed/broadsheet/blob/main/PRIVACY.md" target="_blank" rel="noopener">Read the privacy policy</a>.</li>
     </ul>
     <button id="signInBtn" class="btn" type="button">Continue with Google</button>
     <div id="errBox" class="err" role="alert"></div>
