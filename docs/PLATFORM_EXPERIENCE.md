@@ -43,17 +43,26 @@ Outlook also connects to Claude, ChatGPT, and Codex, but it [isn't tested with B
 
 You can move your history between the hosted server and your computer.
 
-- **From the hosted server:** Ask your assistant to "export a snapshot of my Broadsheet data". Save it as `broadsheet-memory.json`, then run this command from your copy of the repository:
+**To the hosted server**
 
-  ```bash
-  python3 skills/broadsheet/scripts/cli.py memory-import broadsheet-memory.json --merge
-  ```
+1. From your copy of the repository, run:
 
-- **From your computer:** Run this command, then ask your assistant to import the file into Broadsheet:
+   ```bash
+   python3 skills/broadsheet/scripts/cli.py memory-export -o broadsheet-memory.json
+   ```
 
-  ```bash
-  python3 skills/broadsheet/scripts/cli.py memory-export -o broadsheet-memory.json
-  ```
+2. Attach the file in your assistant, and ask it to "import this snapshot into Broadsheet".
+
+**To your computer**
+
+1. Ask your assistant to "export a snapshot of my Broadsheet data", and save it as `broadsheet-memory.json`.
+2. From your copy of the repository, run:
+
+   ```bash
+   python3 skills/broadsheet/scripts/cli.py memory-import broadsheet-memory.json --merge
+   ```
+
+   Covered links lose their connection to Story Arcs, so a follow-up story might start a new arc.
 
 ## Next steps
 
