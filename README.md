@@ -135,7 +135,7 @@ When a story continues over weeks, Broadsheet links the updates into a timeline 
 
 To open every story at **Keep reading**, build the issue with `--theme in-depth`.
 
-![A Broadsheet story opened to Keep reading, showing the summary, sources, three key numbers, a quote, and the Go deeper button](assets/hero-zero-overlap.png)
+![A Broadsheet story opened to Keep reading, showing the summary, sources, three key numbers, a quote, and the start of the full reporting](assets/hero-zero-overlap.png)
 
 AI assistants make mistakes. Before you rely on a number, open the source linked beside the story.
 
