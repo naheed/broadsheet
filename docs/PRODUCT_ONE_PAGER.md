@@ -50,7 +50,7 @@ We design for people who follow 20 to 50 sources. They come to Broadsheet for fo
 
 **One issue.** Each story opens in place, so you never read the same thing twice:
 
-1. **Summary:** a headline, a two-sentence lead, a "Why it matters" note, and the sources.
+1. **Summary:** a headline, a one-sentence summary, a "Why it matters" note, and the sources.
 2. **Keep reading:** the full reporting, with key numbers and a quote when the sources have them.
 3. **Go deeper:** original documents, later updates, and past steps in the Story Arc. Broadsheet prepares this for the top one or two stories. For the others, it runs when you ask and can take up to a minute.
 

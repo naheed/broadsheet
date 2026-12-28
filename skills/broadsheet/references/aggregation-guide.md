@@ -48,7 +48,7 @@ A story the reader has read comes back only when something important changed. St
 
 ## 4. Structured Editorial Markdown Contract (`v2.0`)
 
-Write the issue in this exact Markdown format so `ingest/markdown_adapter.py` fills every section, Arc tag, preview hint, stat bar, and source strip cleanly:
+Write the issue in this exact Markdown format so `ingest/markdown_adapter.py` fills every section, Arc tag, stat bar, and source strip cleanly:
 
 ```markdown
 > **Editor's Note:** One-sentence summary of what actually changed in this window.
@@ -73,12 +73,8 @@ Write the issue in this exact Markdown format so `ingest/markdown_adapter.py` fi
 **Pull Quote**
 Leave this out unless there is a real, word-for-word quote from a source (12–22 words, no links). Never make one up.
 
-**Keep Reading Hint**: Pricing math, model tradeoffs & rival views
-
 **More Details**
 2–3 short paragraphs (2–3 sentences each) sharing new facts, where writers agree or disagree, and clean original Markdown links like [Publisher](https://example.com/article).
-
-**Go Deeper Hint**: Token limits, break-even & past coverage
 
 **Go Deeper**
 **Background.** What came before, who is involved, and any term the reader needs, with links.
@@ -107,11 +103,10 @@ Allowed `**Sources**` role tags: `Primary`, `Paper`, `Reporting`, `Analysis`. Bo
 ## 5. Do Not Repeat the Same Point Twice & Adaptive Blocks
 
 Every section has **one job**—never echo facts across layers right next to each other, and omit optional blocks when a story has not earned them:
-- **`What's the TL;DR` (≤ 45 words, 2 sentences max)**: Only what changed during this catch-up window. No background or opinions.
-- **`Why It Matters` (≤ 50 words, 2 sentences max)**: Name one concrete product, pricing, build-vs-buy, engineering, or risk decision—what to change, avoid, cap, or test now. Never repeat facts from `TL;DR`, and avoid hollow advice ("leaders should watch", "this is important", "saves time").
+- **`What's the TL;DR` (one sentence, ≤ 25 words)**: Only what changed during this catch-up window. Move other facts to `More Details`. No background or opinions.
+- **`Why It Matters` (≤ 25 words, 2 sentences max)**: Name one concrete product, pricing, build-vs-buy, engineering, or risk decision—what to change, avoid, cap, or test now. Never repeat facts from `TL;DR`, and avoid hollow advice ("leaders should watch", "this is important", "saves time").
 - **`By the Numbers` (optional, 2–3 distinct checked figures)**: Leave this out completely on qualitative stories (such as policy disputes or standards debates). Each number measures something *different* (for example, Price, Speed, or Timeline)—never the same stat written two ways, and never unchecked numbers.
 - **`Pull Quote` (optional, 12–22 words)**: Leave this out unless there is a real, word-for-word quote from a source (12–22 words, no links). Never make one up, and never copy from `TL;DR` or `Why It Matters`.
-- **`Keep Reading Hint` & `Go Deeper Hint` (optional, 4–6 plain words each)**: Name the concrete things inside so the reader knows whether to tap. If omitted, the parser pulls short bold paragraph lead-ins or shows plain button text.
 - **`More Details` (strictly NEW facts + writer views)**: Sentence 1 must open directly with a new mechanic, named example, number, or counter-argument—never restate the headline or `What's the TL;DR`. Use short bold micro-paragraph lead-ins (for example, `**Follow one refund.**`) so readers can scan easily.
 - **`Go Deeper` (hybrid live-search rule)**: Do **not** run live web searches for every story during a normal catch-up. Pre-build `**Go Deeper**` only for the **top 1–2 lead stories or active Story Arcs** (or on scheduled overnight runs / explicit deep requests). Give the reader the context they need before they open the original, in the order shown above. Use past Story Arc steps as background when they exist. Leave out any part you can't source. Every claim must trace to primary docs, recent web updates, or past Story Arc history with zero repetition of earlier layers. When a user triggers `Go deeper` on demand for another story, tell them plainly that it starts a new web search and can take **up to a minute**.
 - **Sentence Rhythm & Plain English**: Aim for 12–17 words per sentence on average, zero sentences over 32 words, active verbs, and no cliché filler (avoid words like `underscores`, `navigating`, `bifurcating`, `landscape`, `double down`, `delve`, `seamless`, `leverage`, and `robust`).

@@ -127,7 +127,7 @@ Each story opens in place, one step at a time:
 
 | Step | What you see |
 | --- | --- |
-| **Summary** | A headline, a two-sentence lead, a "Why it matters" note, and the sources. |
+| **Summary** | A headline, a one-sentence summary, a "Why it matters" note, and the sources. |
 | **Keep reading** | The full reporting, with key numbers and a quote when the sources have them. |
 | **Go deeper** | The background, what the original shows, what's disputed or new, and what to read in it. Your assistant prepares this for the top one or two stories. For any other story, ask your assistant to go deeper. It can take up to a minute. |
 

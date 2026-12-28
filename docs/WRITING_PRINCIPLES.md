@@ -100,7 +100,7 @@ A wrong claim costs more trust than a missing one.
 When you write instructions for an agent:
 
 1. **State the trigger.** Write "If Gmail isn't connected, offer RSS or pasted text."
-2. **Keep exact names and limits.** Write `catchup-window`, `last_seen_at`, "45 words or fewer", and "up to 6 stories".
+2. **Keep exact names and limits.** Write `catchup-window`, `last_seen_at`, "25 words or fewer", and "up to 6 stories".
 3. **Say what the agent must never do.** Write "Never invent a number" or "Never change Gmail labels without asking first."
 4. **State the effect of a behavior.** Write "Safe to run twice without creating duplicates."
 

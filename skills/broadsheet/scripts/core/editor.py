@@ -246,7 +246,8 @@ def build_editorial_contract(
     return {
         "preferred_input": "Pass structured `stories` array to broadsheet_build (or structured Markdown).",
         "story_count_range": [1, 6],
-        "tldr_max_words": 45,
+        "tldr_max_words": 25,
+        "why_it_matters_max_words": 25,
         "reader_lens": reader_lens or DEFAULT_READER_LENS,
         "issue_style": issue_style or "catch-up",
         "rules": [
@@ -255,7 +256,7 @@ def build_editorial_contract(
             "Use only what was published in the catch-up window, and set `published` to the original's date. Bring back something older only when the story says why it matters now.",
             "Merge pieces by one writer on one theme. Leave out numbers that tell the reader nothing, such as likes or a post's age.",
             "Write plain, concrete sentences with zero hype filler (never use 'game-changing', 'revolutionize', 'delve', 'seamless', or 'landscape').",
-            "Keep `tldr` to 2 crisp factual sentences (<= 45 words); make `why_it_matters` specific to the reader's lens; put ONLY new specifics in `more_details` without repeating `tldr`.",
+            "Write `tldr` as one factual sentence (<= 25 words) and `why_it_matters` as one or two short sentences (<= 25 words) specific to the reader's lens. Put everything else in `more_details`, without repeating `tldr`.",
             "When you write `go_deeper`, use this order, each part a short paragraph with a bold lead-in: **Background.** (what came before, who is involved, terms to know), **What the original shows.** (main finding, numbers, limits), **What's disputed or new.**, **Read the original.** (link, plus what is worth reading there). Link a source for every claim and leave out any part you can't source.",
             "Include at least one verified deep HTTP(S) source URL per story—the exact newsletter web post ('View in browser' / blog permalink) and/or primary article or paper URL—never a bare domain homepage. For a Gmail newsletter with no public web post, link a Gmail search instead (https://mail.google.com/mail/u/0/#search/<subject-keywords>), never a raw message ID.",
             "Reading modes show different fields: Brief shows `tldr` and `why_it_matters`; Editorial and In-Depth also show `pull_quote`, `more_details`, and `go_deeper`. Fill them from the source, and leave out what it doesn't have.",
@@ -471,6 +472,11 @@ def _window_start(edition: dict[str, Any], window_days: int) -> str:
     return (dt.date.fromisoformat(issued) - dt.timedelta(days=window_days + 1)).isoformat()
 
 
+# The writing rules ask for 25 words each. A summary a little over is fine.
+MAX_TLDR_WORDS = 35
+MAX_WHY_WORDS = 35
+
+
 def lint_bundle(
     bundle: dict[str, Any],
     *,
@@ -486,7 +492,7 @@ def lint_bundle(
 
     story_count = len(stories)
     tldr_word_counts: list[int] = []
-    long_tldr_count = 0
+    long_summary_count = 0
     hype_hits: list[dict[str, Any]] = []
     tldr_details_overlap_count = 0
     missing_source: list[int] = []
@@ -529,8 +535,8 @@ def lint_bundle(
 
         w_count = len(tldr.split()) if tldr else 0
         tldr_word_counts.append(w_count)
-        if w_count > 55:
-            long_tldr_count += 1
+        if w_count > MAX_TLDR_WORDS or len(why.split()) > MAX_WHY_WORDS:
+            long_summary_count += 1
         if not why:
             missing_why.append(num)
         if not details:
@@ -600,7 +606,7 @@ def lint_bundle(
     score -= min(24, len(missing_source) * 12)
     score -= min(18, len(homepage_only) * 6)
     score -= min(15, len(missing_why) * 5)
-    score -= min(12, long_tldr_count * 4)
+    score -= min(12, long_summary_count * 4)
     score -= min(15, unmatched_arc_opportunities * 5)
     if story_count > 7:
         score -= min(15, (story_count - 7) * 5)
@@ -637,8 +643,11 @@ def lint_bundle(
         warnings.append(
             f"Search redirect link in story {_number_list(redirect_link_stories)}. Use the publisher's own address."
         )
-    if long_tldr_count:
-        warnings.append(f"{long_tldr_count} story(s) exceed the concise TL;DR budget (>55 words).")
+    if long_summary_count:
+        warnings.append(
+            f"{long_summary_count} story(s) have a long summary. Keep `tldr` and `why_it_matters` to 25 words each, "
+            "and move the rest to `more_details`."
+        )
     if unmatched_arc_opportunities:
         warnings.append(f"{unmatched_arc_opportunities} untagged story(s) appear to match an active Story Arc in hot_roster.")
     if story_count > 7:
@@ -648,7 +657,7 @@ def lint_bundle(
         "quality_score": score,
         "story_count": story_count,
         "avg_tldr_words": avg_tldr_words,
-        "long_tldr_count": long_tldr_count,
+        "long_summary_count": long_summary_count,
         "hype_hit_count": hype_hit_count,
         "hype_hits": hype_hits,
         "tldr_details_overlap_count": tldr_details_overlap_count,
@@ -1058,8 +1067,8 @@ _EDITOR_SYSTEM_INSTRUCTION = (
     "'transformative', 'cutting-edge', 'seamless', 'frictionless', 'delve', 'tapestry', 'landscape', 'synergy'). "
     "Write short, concrete, Economist-style plain sentences.\n"
     "3. SHARP STRUCTURE:\n"
-    "   - `tldr`: 1-2 crisp factual sentences (<= 45 words).\n"
-    "   - `why_it_matters`: 1-2 concrete sentences tailored specifically to `reader_lens` (no generic filler).\n"
+    "   - `tldr`: one factual sentence (<= 25 words). Move any other fact to `more_details`.\n"
+    "   - `why_it_matters`: 1-2 short, concrete sentences (<= 25 words) tailored specifically to `reader_lens` (no generic filler).\n"
     "   - `more_details`: ONLY genuinely new details, context, or caveats from the input; NEVER repeat the `tldr`. Preserve short paragraphs separated by blank lines and `**Bold lead-ins.**` when present.\n"
     "   - `pull_quote`, `keep_reading_hint`, `go_deeper_hint`, and `go_deeper`: preserve if present in the draft (tightening fluff, and keeping the order and bold lead-ins of `go_deeper` parts); leave empty if absent.\n"
     "   - `sources`: copy every verified `url` verbatim and preserve `is_deeper: true` on Go Deeper sources.\n"
