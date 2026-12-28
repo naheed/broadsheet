@@ -1292,6 +1292,8 @@ class TestMarketplaceComplianceAndPrivacy(unittest.TestCase):
             REPO_ROOT / "claude-directory-plugin" / "skills" / "broadsheet" / "SKILL.md"
         ).read_text(encoding="utf-8")
         self.assertIn("Never modify Gmail", claude_skill_md)
+        # Without `since_hours`, a feed has no date limit, so old articles come back.
+        self.assertRegex(claude_skill_md, r"broadsheet_ingest_rss` with their saved feeds.*`since_hours`.*`source_windows`")
 
     def test_other_inbox_guide_is_linked_and_ids_stay_separate(self) -> None:
         refs = REPO_ROOT / "skills" / "broadsheet" / "references"
