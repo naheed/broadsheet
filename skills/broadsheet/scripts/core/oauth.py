@@ -431,7 +431,6 @@ class BroadsheetOAuthServer:
       font-size: 1.55rem; letter-spacing: 0.06em; text-transform: uppercase;
     }}
     .sub {{ margin: 0 0 18px; font-size: 0.94rem; line-height: 1.5; }}
-    .muted {{ color: #666159; font-size: 0.84rem; line-height: 1.5; }}
     .list {{ list-style: none; margin: 16px 0 22px; padding: 0; font-size: 0.86rem; }}
     .list li {{ padding: 8px 0; border-top: 1px solid #e6e1d7; }}
     .btn {{
@@ -447,7 +446,6 @@ class BroadsheetOAuthServer:
     @media (prefers-color-scheme: dark) {{
       body {{ background: #111214; color: #ebe8e1; }}
       .card {{ background: #181a1e; border-color: #282a30; }}
-      .muted {{ color: #9b9890; }}
       .list li {{ border-color: #282a30; }}
       .err {{ background: #2c1719; color: #fca5a5; border-color: #5f2526; }}
     }}
@@ -458,14 +456,14 @@ class BroadsheetOAuthServer:
 <body>
   <main class="card">
     <h1>Broadsheet</h1>
-    <p class="sub">Sign in with Google to connect <strong>{client_name_esc}</strong> to your personal Broadsheet desk.</p>
+    <p class="sub">Sign in so that <strong>{client_name_esc}</strong> can pick up where you left off.</p>
     <ul class="list">
-      <li><strong>Identity only:</strong> Broadsheet never requests Gmail permissions or stores email bodies.</li>
-      <li><strong>What is saved:</strong> Your reading lens, last check-in time, one-way hashed digested IDs, saved stories, and Story Arc timelines.</li>
-      <li><strong>Delete anytime:</strong> Ask your assistant to clear your Broadsheet data in one step.</li>
+      <li>Signing in doesn't let Broadsheet open your Gmail.</li>
+      <li>Broadsheet keeps your preferences, the stories in your issues and how they develop, the stories you save, and what you mark read.</li>
+      <li>It also keeps a record of which links and emails it has covered, and when your sources were last checked. It never keeps the text of your emails.</li>
+      <li>To delete it all, ask your assistant to delete your Broadsheet data.</li>
     </ul>
     <button id="signInBtn" class="btn" type="button">Continue with Google</button>
-    <p class="muted" style="margin-top:14px;">You will be redirected back to {client_name_esc} after signing in.</p>
     <div id="errBox" class="err" role="alert"></div>
   </main>
   <script>

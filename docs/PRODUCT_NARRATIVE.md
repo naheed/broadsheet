@@ -16,7 +16,7 @@ Check in after one day or five. You see what changed, where each fact came from,
 
 - **Your own schedule.** Broadsheet covers the time since your last visit. It has no unread counts, streaks, or alerts. When little has changed, it says so.
 - **Your own sources.** Use the newsletters and feeds you already follow, in the assistant you already have.
-- **One story instead of ten.** When ten newsletters cover one launch, you read one story. It starts with a two-sentence summary and a note on why it matters. Select **Keep reading** for the full story, or **Go deeper** for original documents and later updates.
+- **One story instead of ten.** When ten newsletters cover one launch, you read one story. It starts with a one-sentence summary and a note on why it matters. Select **Keep reading** for the full story, or **Go deeper** for original documents and later updates.
 - **Sources you can check.** Papers, filings, and official posts come before commentary. Broadsheet tells your assistant to leave out any number that has no source.
 - **A memory.** Broadsheet skips what you've read and links follow-up news into a timeline called a **Story Arc**.
 

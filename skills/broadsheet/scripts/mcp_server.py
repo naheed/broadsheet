@@ -144,10 +144,9 @@ FIRST_ISSUE_GUIDE = (
     "(1) text, links, or feeds that the reader gave; (2) their Gmail, read-only, for the last 48 hours, but only if "
     "it is already connected in this app; "
     "(3) the starter topic pack closest to what they told you, or 'ai-frontier' if you can't tell, with "
-    "broadsheet_build(topic_pack=...). Tell the reader which source you used. Commit the issue, then end with one "
-    "short offer: write 'Why it matters' for their role, choose their sources, or schedule a morning issue. If you "
-    "already know their role, confirm it instead of asking for it. Save only what they confirm, with "
-    "broadsheet_profile(action='set')."
+    "broadsheet_build(topic_pack=...). Tell the reader which source you used. Commit the issue, then ask only "
+    "this: 'Which newsletters or blogs should your next issue cover?' Save what they name with "
+    "broadsheet_profile(action='set'). Don't ask about their role or a schedule unless they bring it up."
 )
 SERVER_V2_INSTRUCTIONS = (
     SERVER_INSTRUCTIONS
@@ -1063,8 +1062,8 @@ class BroadsheetMCPServer:
                                     "arc_id": {"type": "string", "description": "Optional matching Story Arc slug ID from hot_roster."},
                                     "delta": {"type": "string", "description": "Optional 1-sentence summary of what changed in this Story Arc."},
                                     "published": {"type": "string", "description": "Date the original was published, as YYYY-MM-DD. The page shows it on older stories."},
-                                    "tldr": {"type": "string", "description": "1–2 crisp factual sentences (<=45 words), zero hype."},
-                                    "why_it_matters": {"type": "string", "description": "Concrete takeaway tailored to the reader's lens."},
+                                    "tldr": {"type": "string", "description": "One factual sentence (<=25 words), zero hype. Put other facts in `more_details`."},
+                                    "why_it_matters": {"type": "string", "description": "One or two short sentences (<=25 words) on what this changes for the reader."},
                                     "more_details": {"type": "string", "description": "Genuinely new details/caveats (never repeat `tldr`)."},
                                     "pull_quote": {"type": "string"},
                                     "evidence": {
@@ -1076,7 +1075,6 @@ class BroadsheetMCPServer:
                                             "deleted. Never include the reader's name, email address, or personal links."
                                         ),
                                     },
-                                    "keep_reading_hint": {"type": "string"},
                                     "stats": {
                                         "type": "array",
                                         "maxItems": 4,
@@ -2305,7 +2303,7 @@ class BroadsheetMCPServer:
                 out["synthesis_guidance"] = (
                     f"Demo preset '{preset_meta['label']}' scanned {scanned} articles across {len(urls)} overlapping feeds. "
                     "Synthesize these into up to 5 distinct Broadsheet stories: merge articles covering the same event or theme "
-                    "across outlets, explicitly note where writers differ, write a 2-sentence factual TL;DR, a role-specific "
+                    "across outlets, explicitly note where writers differ, write a one-sentence factual TL;DR, a role-specific "
                     "Why It Matters, and non-repeating More Details with clean original links. Include the compression ratio "
                     f"(e.g. '{scanned} articles across {len(urls)} feeds -> 4 stories') in `housekeeping`, then display "
                     "the finished issue in Broadsheet. Do not commit this demo run to the reader's personal history unless asked."
@@ -3206,7 +3204,7 @@ class BroadsheetMCPServer:
                 "four overlapping AI & Tech feeds.\n"
                 "2. Merge colliding stories across outlets into up to 5 distinct stories, explicitly noting where writers "
                 "or publications differ.\n"
-                "3. For each story write a plain headline, a 2-sentence factual 'What's the TL;DR', a role-specific "
+                "3. For each story write a plain headline, a one-sentence factual 'What's the TL;DR', a role-specific "
                 f"'Why It Matters' for a {lens}, unique numbers in 'By the Numbers', non-repeating 'More Details', "
                 "and clean links to the original articles.\n"
                 "4. Include the compression ratio (e.g., '20 articles across 4 feeds -> 4 stories') in "

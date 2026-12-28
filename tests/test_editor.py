@@ -149,6 +149,20 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
         with self.assertRaises(ValueError):
             ingest_stories([])
 
+    def test_long_summaries_are_named(self) -> None:
+        def warned(tldr_words: int, why_words: int) -> bool:
+            story = {
+                "headline": "Grid deal signed",
+                "tldr": " ".join(f"fact{n}" for n in range(tldr_words)),
+                "why_it_matters": " ".join(f"reason{n}" for n in range(why_words)),
+                "sources": [{"url": "https://example.org/grid/deal"}],
+            }
+            return any("long summary" in w for w in lint_bundle(ingest_stories([story]))["warnings"])
+
+        self.assertFalse(warned(25, 25))
+        self.assertTrue(warned(45, 25))
+        self.assertTrue(warned(25, 45))
+
     def test_lint_bundle_detects_hype_duplicates_echo_and_missed_arc(self) -> None:
         raw_bundle = ingest_stories(MESSY_RAW_STORIES, timestamp_iso="2026-12-25")
         raw_lint = lint_bundle(raw_bundle, hot_roster=HOT_ROSTER)

@@ -86,8 +86,7 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.1` (or `v1.0`)
 | `why_html` | string | No | Why it matters to the reader, as inline HTML. |
 | `details_html` | string | No | More details, as HTML paragraphs. |
 | `deeper_html` | string | No | Optional extra web and past-issue reporting revealed under `Go deeper`, as HTML paragraphs. |
-| `keep_reading_hint` | string | No | Short 4–6 word preview shown on the `Keep reading` button. |
-| `go_deeper_hint` | string | No | Short 4–6 word preview shown on the `Go deeper` button when `deeper_html` is ready. |
+| `go_deeper_hint` | string | No | A short question that the `Go deeper` search uses in a chat app. |
 | `arc` | string | No | The title of the Story Arc that this story belongs to. |
 | `arc_id` | string | No | Optional slug identifier (for example, `"agent-containment"`) linking this story to `bundle.arcs[arc_id]` and multi-day rollup. |
 | `stats` | object[] | No | Up to 3 key numbers. Each has a `value` and a `label`. |

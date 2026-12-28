@@ -391,6 +391,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         state = call("broadsheet_catchup_state", {})
         self.assertFalse(state["profile_configured"])
         self.assertIn("before you ask any setup question", state["first_issue"])
+        self.assertEqual(state["first_issue"].count("?"), 1)  # The reader gets one question
 
         bundle = call("broadsheet_build", {"markdown": SAMPLE_MD_DAY1})["bundle"]
         call("broadsheet_commit_issue", {"bundle": bundle})

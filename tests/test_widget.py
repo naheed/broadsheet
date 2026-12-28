@@ -1505,7 +1505,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                             const bg = getComputedStyle(el).backgroundColor;
                             return rgb(bg)[3] === 0 ? backdrop(el.parentElement) : bg;
                         };
-                        return ["h1", ".sub", ".list li", ".btn", ".muted", ".err"].map(sel => {
+                        return ["h1", ".sub", ".list li", ".btn", ".err"].map(sel => {
                             const el = document.querySelector(sel);
                             const [a, b] = [lum(getComputedStyle(el).color), lum(backdrop(el))];
                             return [sel, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)];
