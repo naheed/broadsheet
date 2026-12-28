@@ -259,6 +259,7 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         self.assertEqual(status, 200)
         health = json.loads(raw)
         self.assertTrue(health["v2_enabled"])
+        self.assertIs(health["keep_originals"], False)
         self.assertIn("/mcp/v2", health["mcp_endpoints"])
         self.assertIn("/mcp/v1", health["mcp_endpoints"])
 

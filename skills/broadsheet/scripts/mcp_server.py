@@ -3948,6 +3948,7 @@ def build_http_server(
                         "stateless": server.stateless,
                         "session_isolation": True,
                         "v2_enabled": v2_enabled,
+                        "keep_originals": server.keep_originals,
                         "editor_mode": server.editor_mode,
                         "editor_model": server.editor_model,
                         "mcp_endpoint": "/mcp",
