@@ -25,6 +25,7 @@ Saved stories, past stories, and Story Arcs stay in the reader's Broadsheet acco
 | "Go deeper on story 2" | `broadsheet_go_deeper` |
 | "I've read that" or "Don't show me this again" | `broadsheet_mark_read` |
 | "Bring that one back" | `broadsheet_mark_read` with `read=false` |
+| "Reset my reading history" | `broadsheet_reset_history`, after the reader confirms |
 | "Find my saved stories about chips" | `broadsheet_recall` |
 
 ## Scheduled issues

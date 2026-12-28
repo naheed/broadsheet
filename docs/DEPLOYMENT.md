@@ -68,7 +68,7 @@ To use another container platform, build the included [`Dockerfile`](../Dockerfi
 
    Discovery returns `200` JSON metadata; unauthenticated `POST /mcp/v2` returns `401` with `WWW-Authenticate` pointing to `/.well-known/oauth-protected-resource/mcp/v2` and `scope="broadsheet:read broadsheet:write"`.
 
-3. To try all 13 `/mcp/v2` tools (including OAuth sign-in and the magazine viewer), open MCP Inspector and connect to `https://YOUR-DOMAIN/mcp/v2`:
+3. To try all 16 `/mcp/v2` tools (including OAuth sign-in and the magazine viewer), open MCP Inspector and connect to `https://YOUR-DOMAIN/mcp/v2`:
 
    ```bash
    npx @modelcontextprotocol/inspector

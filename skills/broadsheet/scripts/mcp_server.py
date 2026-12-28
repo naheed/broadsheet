@@ -189,7 +189,8 @@ SERVER_V2_INSTRUCTIONS = (
     "isn't connected or whose search failed, so that another app can still catch up on it. "
     "(5) When the reader says 'save that', call broadsheet_save_dispatch. For 'go deeper on story 2', call "
     "broadsheet_go_deeper with that story. For 'I've read that' or 'don't show me this again', call "
-    "broadsheet_mark_read. "
+    "broadsheet_mark_read. For 'reset my reading history' or 'start over', say what broadsheet_reset_history clears, "
+    "and call it once the reader agrees. "
     "(6) Use broadsheet_recall, broadsheet_import_snapshot, and broadsheet_delete_my_data "
     "to search past issues and saved stories, migrate local memory.db snapshots, or clear all cloud data. "
     "(7) If the reader wants the issue on a page that stays, such as a Muse space, show the html from "
@@ -1892,6 +1893,41 @@ class BroadsheetMCPServer:
                         },
                     },
                     {
+                        "name": "broadsheet_reset_history",
+                        "description": (
+                            "Clear what the signed-in reader has read, in every app: read marks, covered emails, past stories, "
+                            "Story Arcs, and when each source was last checked. Preferences, feeds, and saved stories stay. "
+                            "This can't be undone, so ask the reader first. Afterwards, treat every story as new, "
+                            "including the ones from earlier in this chat."
+                        ),
+                        "annotations": {
+                            "title": "Reset Reading History",
+                            "readOnlyHint": False,
+                            "destructiveHint": True,
+                            "idempotentHint": True,
+                            "openWorldHint": False,
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "confirm": {
+                                    "type": "boolean",
+                                    "description": "True only after the reader has agreed to clear their reading history.",
+                                }
+                            },
+                            "required": ["confirm"],
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "reset": {"type": "boolean"},
+                                "counts": {"type": "object"},
+                            },
+                            "required": ["reset", "counts"],
+                        },
+                    },
+                    {
                         "name": "broadsheet_delete_my_data",
                         "description": (
                             "Permanently delete all Broadsheet cloud data belonging to the signed-in reader "
@@ -1939,6 +1975,7 @@ class BroadsheetMCPServer:
                     "broadsheet_commit_issue",
                     "broadsheet_save_dispatch",
                     "broadsheet_import_snapshot",
+                    "broadsheet_reset_history",
                     "broadsheet_delete_my_data",
                 }
                 can_read = "broadsheet:read" in auth_scopes
@@ -2702,6 +2739,7 @@ class BroadsheetMCPServer:
             "broadsheet_go_deeper",
             "broadsheet_recall",
             "broadsheet_import_snapshot",
+            "broadsheet_reset_history",
             "broadsheet_delete_my_data",
         ):
             if not (auth_uid and self.cloud_memory is not None):
@@ -2891,6 +2929,12 @@ class BroadsheetMCPServer:
                 if not isinstance(snap, dict):
                     raise ValueError("'snapshot' must be a portable Broadsheet v2.0 JSON object.")
                 return self.cloud_memory.import_snapshot(auth_uid, snap)
+
+            if name == "broadsheet_reset_history":
+                self._require_scope(auth_scopes, "broadsheet:write", name)
+                if args.get("confirm") is not True:
+                    raise ValueError("Ask the reader first, then pass confirm=true to clear their reading history.")
+                return self.cloud_memory.reset_reading_history(auth_uid)
 
             if name == "broadsheet_delete_my_data":
                 self._require_scope(auth_scopes, "broadsheet:write", name)

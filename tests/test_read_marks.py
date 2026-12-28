@@ -234,6 +234,55 @@ class TestReadMarks(ToolCase):
                 self.assertTrue(self.call("broadsheet_mark_read", {"stories": bad}).get("isError"))
 
 
+class TestResetHistory(ToolCase):
+    def read_an_issue(self, uid: str = UID) -> None:
+        chips = story("Chips", CHIPS, arc="Chip prices", delta="Prices fell.")
+        self.store.update_profile(uid, {"publication": "My Desk", "add_rss_feeds": ["https://example.com/feed"]})
+        self.store.commit_issue(uid, bundle(chips, story("Grid", GRID)), source_ids=["mail-1"], sources_checked=["gmail", "feeds"])
+        self.store.mark_read(uid, [chips])
+        self.store.save_dispatch(uid, story("Kept", "https://example.net/kept"))
+
+    def test_reset_makes_everything_new_and_keeps_the_desk(self) -> None:
+        self.read_an_issue()
+        self.read_an_issue("reader_0002")
+        others = self.store.export_snapshot("reader_0002")
+        new_reader = self.store.get_catchup_state("reader_0003")
+        self.assertEqual(self.headlines(story("Chips", CHIPS)), [])
+
+        res = self.call("broadsheet_reset_history", {"confirm": True})
+        self.assertTrue(res["reset"])
+        self.assertEqual(self.headlines(story("Chips", CHIPS)), ["Chips"])
+        self.assertEqual(self.store.filter_digested(UID, ["mail-1"])["new"], ["mail-1"])
+        state = self.store.get_catchup_state(UID)
+        for field in ("last_seen_at", "since_hours", "hot_roster", "recent_headlines"):
+            self.assertEqual(state[field], new_reader[field], field)
+        self.assertEqual(
+            {k: v["last_checked_at"] for k, v in state["source_windows"].items()},
+            {k: v["last_checked_at"] for k, v in new_reader["source_windows"].items()},
+        )
+        found = self.store.recall(UID)
+        self.assertEqual((found["delivered_stories"], found["story_arcs"]), ([], []))
+
+        self.assertEqual([s["headline"] for s in found["saved_dispatches"]], ["Kept"])
+        self.assertEqual((state["publication"], state["rss_feeds"]), ("My Desk", ["https://example.com/feed"]))
+        self.assertEqual(self.store.export_snapshot("reader_0002"), others)
+
+    def test_reset_needs_a_yes_and_write_access(self) -> None:
+        self.read_an_issue()
+        before = self.store.export_snapshot(UID)
+        for args in ({}, {"confirm": False}, {"confirm": "true"}):
+            with self.subTest(args=args):
+                self.assertTrue(self.call("broadsheet_reset_history", args).get("isError"))
+        res = self.call("broadsheet_reset_history", {"confirm": True}, scopes=frozenset({"broadsheet:read"}))
+        self.assertTrue(res.get("isError"))
+        self.assertEqual(self.store.export_snapshot(UID), before)
+
+    def test_reset_can_run_again_and_on_an_empty_desk(self) -> None:
+        for _ in range(2):
+            self.assertTrue(self.call("broadsheet_reset_history", {"confirm": True})["reset"])
+        self.assertFalse(self.store.get_catchup_state(UID)["profile_configured"])
+
+
 class TestWarnings(ToolCase):
     def test_thin_story_is_named_and_still_built(self) -> None:
         built = self.call(
