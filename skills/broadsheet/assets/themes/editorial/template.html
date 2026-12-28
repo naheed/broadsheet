@@ -11,53 +11,23 @@
   </style>
 </head>
 <body class="m-0 p-0 antialiased" data-size="md">
-  <header class="topbar sticky top-0 z-30">
-    <div class="topbar-inner">
-      <div class="issue-nav" id="issueNav"></div>
-      <div class="utility-actions">
-        <button type="button" class="util-btn" id="expandAllBtn">Expand all</button>
-        <button type="button" class="util-btn" id="savedViewBtn" aria-pressed="false">Saved<span class="count-pill" id="savedCount"></span></button>
-        <button type="button" class="util-btn" id="searchToggleBtn" aria-expanded="false" aria-controls="searchStrip">Search</button>
-        <button type="button" class="util-btn aa" id="aaToggleBtn" aria-expanded="false" aria-controls="aaPopover" aria-label="Text size and theme">Aa</button>
-
-        <div class="popover" id="aaPopover" role="dialog" aria-label="Reading preferences">
-          <div class="pop-row">
-            <span class="pop-label">Text size</span>
-            <div class="seg" id="sizeSeg" role="group" aria-label="Text size">
-              <button type="button" data-size="sm">Small</button>
-              <button type="button" data-size="md">Default</button>
-              <button type="button" data-size="lg">Large</button>
-            </div>
-          </div>
-          <div class="pop-row">
-            <span class="pop-label">Theme</span>
-            <div class="seg" id="themeSeg" role="group" aria-label="Theme">
-              <button type="button" data-theme="auto">Auto</button>
-              <button type="button" data-theme="light">Light</button>
-              <button type="button" data-theme="dark">Dark</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="search-strip" id="searchStrip">
-      <div class="search-inner">
-        <input type="search" class="search-input" id="searchInput" placeholder="Search headlines, topics, or details" aria-label="Search stories" />
-        <span class="search-meta" id="searchMeta"></span>
-        <button type="button" class="search-clear" id="searchClearBtn">Clear</button>
-      </div>
-    </div>
-  </header>
-
   <main class="reading-column">
     <header class="masthead" id="masthead">
       <h1 class="wordmark" id="pubWordmark">BROADSHEET</h1>
-      <p class="dateline" id="pubDateline"></p>
+      <div class="masthead-row">
+        <p class="dateline" id="pubDateline"></p>
+        <button type="button" class="aa-btn" id="aaToggleBtn" aria-expanded="false" aria-controls="aaPopover" aria-label="Text size">Aa</button>
+        <div class="popover" id="aaPopover" role="group" aria-label="Text size">
+          <div class="seg">
+            <button type="button" data-size-pick="sm">Small</button>
+            <button type="button" data-size-pick="md">Default</button>
+            <button type="button" data-size-pick="lg">Large</button>
+          </div>
+        </div>
+      </div>
     </header>
 
     <div id="introHost"></div>
-    <div id="viewHeadingHost"></div>
     <section id="storiesHost" aria-live="polite"></section>
     <div id="inBriefHost"></div>
     <div id="notesHost"></div>

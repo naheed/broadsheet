@@ -23,36 +23,24 @@
   </style>
 </head>
 <body data-size="md">
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="issue-nav"><span class="issue-date-pill" id="issueDate"></span></div>
-      <div class="utility-actions">
-        <button type="button" class="util-btn" id="expandAllBtn" hidden>Expand all</button>
-        <button type="button" class="util-btn aa" id="aaToggleBtn" aria-expanded="false" aria-controls="aaPopover" aria-label="Text size and theme">Aa</button>
-        <div class="popover" id="aaPopover" role="dialog" aria-label="Reading preferences">
-          <div class="pop-row">
-            <span class="pop-label">Text size</span>
-            <div class="seg" role="group" aria-label="Text size">
-              <button type="button" data-size-pick="sm">Small</button>
-              <button type="button" data-size-pick="md">Default</button>
-              <button type="button" data-size-pick="lg">Large</button>
-            </div>
-          </div>
-          <div class="pop-row">
-            <span class="pop-label">Theme</span>
-            <div class="seg" role="group" aria-label="Theme">
-              <button type="button" data-mode-pick="auto">Auto</button>
-              <button type="button" data-mode-pick="light">Light</button>
-              <button type="button" data-mode-pick="dark">Dark</button>
-            </div>
+  <main class="reading-column">
+    <header class="masthead" id="masthead" hidden>
+      <h1 class="wordmark" id="pubWordmark">BROADSHEET</h1>
+      <div class="masthead-row">
+        <p class="dateline" id="pubDateline"></p>
+        <button type="button" class="aa-btn" id="aaToggleBtn" aria-expanded="false" aria-controls="aaPopover" aria-label="Text size">Aa</button>
+        <div class="popover" id="aaPopover" role="group" aria-label="Text size">
+          <div class="seg">
+            <button type="button" data-size-pick="sm">Small</button>
+            <button type="button" data-size-pick="md">Default</button>
+            <button type="button" data-size-pick="lg">Large</button>
           </div>
         </div>
       </div>
+    </header>
+    <div id="appRoot">
+      <div class="empty-state" role="status">Preparing your issue&hellip;</div>
     </div>
-  </header>
-
-  <main id="appRoot" class="reading-column">
-    <div class="empty-state" role="status">Preparing your issue&hellip;</div>
   </main>
 
   <script>
@@ -71,16 +59,12 @@
         stopped: "This issue wasn't finished. Ask for it again."
       };
 
-      const bookmarkIcon = saved => `<svg viewBox="0 0 24 24" fill="${saved ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`;
-
       const state = {
         bundle: null,
         // "" for a finished issue. While one is being made: "writing", "finishing", or "stopped".
         draft: "",
         theme: "editorial",
         mode: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
-        // "auto" follows the app. "light" or "dark" is the reader's own choice.
-        modePick: "auto",
         size: "md",
         aaOpen: false,
         accountLinked: false,
@@ -195,21 +179,17 @@
 
       function applySurface() {
         const root = document.documentElement;
-        const mode = state.modePick === "auto" ? state.mode : state.modePick;
         root.setAttribute("data-theme", state.theme);
-        root.setAttribute("data-mode", mode);
-        document.body.setAttribute("data-theme", mode);
+        root.setAttribute("data-mode", state.mode);
+        document.body.setAttribute("data-theme", state.mode);
         document.body.setAttribute("data-size", state.size);
-        const press = (btn, on) => {
+        document.querySelectorAll("[data-size-pick]").forEach(btn => {
+          const on = btn.dataset.sizePick === state.size;
           btn.classList.toggle("active", on);
           btn.setAttribute("aria-pressed", String(on));
-        };
-        document.querySelectorAll("[data-size-pick]").forEach(btn => press(btn, btn.dataset.sizePick === state.size));
-        document.querySelectorAll("[data-mode-pick]").forEach(btn => press(btn, btn.dataset.modePick === state.modePick));
+        });
         document.getElementById("aaPopover").classList.toggle("open", state.aaOpen);
-        const aaBtn = document.getElementById("aaToggleBtn");
-        aaBtn.classList.toggle("active", state.aaOpen);
-        aaBtn.setAttribute("aria-expanded", String(state.aaOpen));
+        document.getElementById("aaToggleBtn").setAttribute("aria-expanded", String(state.aaOpen));
       }
 
       function isExpanded(key) {
@@ -336,8 +316,6 @@
         const rawDetails = sanitizeHtml(st && st.details_html);
         const fetchedDeeper = state.deeperData.get(key) || null;
         const rawDeeper = sanitizeHtml((fetchedDeeper && fetchedDeeper.deeper_html) || (st && st.deeper_html));
-        const keepHint = st && st.keep_reading_hint ? String(st.keep_reading_hint).trim() : "";
-        const deeperHint = st && st.go_deeper_hint ? String(st.go_deeper_hint).trim() : "";
         const pullQuote = st && st.pull_quote ? String(st.pull_quote).trim() : "";
 
         // Zero-overlap client guard: suppress TL;DR echoing headline & details echoing TL;DR/headline
@@ -360,7 +338,6 @@
         const deeperErr = state.deeperError.get(key) || "";
         const canFetchDeeper = Boolean(state.accountLinked && !hasDeeper);
         const isDeeperOpen = hasDeeper && state.deeperExpanded.has(key);
-        const isArcOpen = Boolean(arcObj && state.arcExpanded.has(key));
 
         const stats = Array.isArray(st && st.stats)
           ? st.stats.filter(item => item && item.value != null && String(item.value).trim())
@@ -377,6 +354,10 @@
         const deeperLinks = fetchedDeeperLinks.length ? fetchedDeeperLinks : allLinks.filter(l => l.is_deeper);
 
         const edition = state.bundle.editions.find(e => String((e && e.issue_number) || 1) === String(issueNum));
+        const issued = String((edition && edition.date_iso) || "").slice(0, 10);
+        // A Story Arc is worth opening only when it holds an update from before this issue.
+        const showArc = Boolean(arcObj && (arcObj.milestones.length > 1 || !issued || arcObj.milestones.some(m => String(m.event_date || "") < issued)));
+        const isArcOpen = showArc && state.arcExpanded.has(key);
         const storyDate = olderDateLabel(st, issueNum) || (state.bundle.editions.length > 1 ? shortDate(edition && edition.date_iso) : "");
         const kickerHtml = [
           formatBeat(st && st.rubric) ? `<span>${esc(formatBeat(st.rubric))}</span>` : "",
@@ -400,37 +381,22 @@
         }
 
         const isStub = !showTldr && !rawWhy && !canExpand;
-        const hintHtml = text => text ? ` <span class="unpack-hint">&mdash; ${esc(text)}</span>` : "";
-        const ctaHtml = (label, hint, arrow) => `<span class="cta-primary">${label}</span>${hintHtml(hint)}${arrow ? `<span class="unpack-arrow" aria-hidden="true">${arrow}</span>` : ""}`;
-        const readBtn = state.accountLinked
-          ? `<button class="less-btn" data-read="${esc(key)}" type="button">Mark read</button>`
-          : "";
-        const deeperBtn = hasDeeper
-          ? `<button class="unpack-btn deeper" data-deeper-toggle="${esc(key)}" type="button" aria-expanded="false">${ctaHtml("Go deeper", deeperHint ? `From the web: ${deeperHint}` : "", "&darr;")}</button>`
-          : (canFetchDeeper
-              ? `<button class="unpack-btn deeper" data-deeper-fetch="${esc(key)}" type="button"${isDeeperLoading ? " disabled" : ""}>${isDeeperLoading ? "Checking sources&hellip;" : ctaHtml("Go deeper", deeperHint, "&darr;")}</button>`
-              : "");
-
-        const railBtns = [];
-        if (canExpand && !isOpen) {
-          railBtns.push(`<button class="unpack-btn" data-toggle="${esc(key)}" type="button" aria-expanded="false">${ctaHtml("Keep reading", keepHint, "&darr;")}</button>`);
-        } else if (!canExpand) {
-          railBtns.push(deeperBtn);
-        }
-        if (arcObj && arcObj.label) {
-          railBtns.push(`<button class="unpack-btn arc-trigger" data-arc-toggle="${esc(key)}" type="button" aria-expanded="${isArcOpen}">${ctaHtml(esc(arcObj.label), "", isArcOpen ? "&uarr;" : "&darr;")}</button>`);
-        }
-        if (!isOpen) railBtns.push(readBtn);
-        const railHtml = railBtns.some(Boolean) ? `<div class="action-rail">${railBtns.join("")}</div>` : "";
-
         const isSaved = state.savedKeys.has(key);
         const isSaving = state.savingKeys.has(key);
-        const saveHtml = state.accountLinked ? `
-          <button class="save-btn${isSaved ? " saved" : ""}" data-save="${esc(key)}" type="button" aria-pressed="${isSaved}"${isSaving ? " disabled" : ""}>
-            ${bookmarkIcon(isSaved)}
-            <span>${isSaving ? "Saving&hellip;" : (isSaved ? "Saved" : "Save")}</span>
-          </button>` : "";
+        const accountBtns = state.accountLinked ? `
+          <button class="less-btn save-btn" data-save="${esc(key)}" type="button" aria-pressed="${isSaved}"${isSaving ? " disabled" : ""}>${isSaving ? "Saving&hellip;" : (isSaved ? "Saved" : "Save")}</button>
+          <button class="less-btn" data-read="${esc(key)}" type="button">Mark read</button>` : "";
+        const deeperBtn = hasDeeper
+          ? `<button class="unpack-btn" data-deeper-toggle="${esc(key)}" type="button" aria-expanded="false">Go deeper</button>`
+          : (canFetchDeeper
+              ? `<button class="unpack-btn" data-deeper-fetch="${esc(key)}" type="button"${isDeeperLoading ? " disabled" : ""}>${isDeeperLoading ? "Checking sources&hellip;" : "Go deeper"}</button>`
+              : "");
+        const mainBtn = canExpand
+          ? `<button class="unpack-btn" data-toggle="${esc(key)}" type="button" aria-expanded="false">Keep reading</button>`
+          : deeperBtn;
+        const railHtml = !isOpen && (mainBtn || accountBtns) ? `<div class="action-rail">${mainBtn}${accountBtns}</div>` : "";
 
+        const arcHtml = showArc ? `<button class="arc-btn" data-arc-toggle="${esc(key)}" type="button" aria-expanded="${isArcOpen}">${isArcOpen ? "Hide the story so far" : "The story so far"}</button>` : "";
         const arcPanelHtml = isArcOpen ? `
           <div class="arc-panel">
             <ol class="timeline">
@@ -458,7 +424,7 @@
           <div class="action-rail unpacked-footer">
             ${isDeeperOpen ? "" : deeperBtn}
             <button class="less-btn" data-toggle="${esc(key)}" type="button" aria-expanded="true">Show less</button>
-            ${readBtn}
+            ${accountBtns}
           </div>
           ${actionErrHtml}`;
         const panelHtml = isOpen ? `
@@ -477,17 +443,15 @@
 
         return `
           <article class="${storyCls}" id="${esc(domId)}">
-            <div class="story-meta">
-              <div class="kicker-line">${kickerHtml}</div>
-              ${saveHtml}
-            </div>
+            ${kickerHtml ? `<div class="kicker-line">${kickerHtml}</div>` : ""}
             <h2 class="headline">${esc(headline)}</h2>
+            ${arcHtml}
+            ${arcPanelHtml}
             ${showTldr ? `<div class="lead">${rawTldr}</div>` : (isStub ? `<div class="lead">This feed has only the headline. Open the source to read more.</div>` : "")}
             ${rawWhy ? `<div class="takeaway"><span class="why-label">Why it matters:</span>${rawWhy}</div>` : ""}
             ${renderSources(links, issueNum, num, headline)}
             ${railHtml}
             ${isOpen ? "" : actionErrHtml}
-            ${arcPanelHtml}
             ${panelHtml}
           </article>
         `;
@@ -717,7 +681,6 @@
         const ed = editions[0] || {};
         const issueNum = ed.issue_number || 1;
         const pub = String(state.bundle.publication || "BROADSHEET");
-        const lens = String(state.bundle.reader_lens || "Strategic Lens");
 
         state.storyByKey.clear();
         let rolledEntries = [];
@@ -756,9 +719,9 @@
           });
         }
 
-        const dates = issueDates(editions);
-        const customLens = lens.toLowerCase() !== "strategic lens" ? lens : "";
-        document.getElementById("issueDate").textContent = dates;
+        document.getElementById("masthead").hidden = false;
+        document.getElementById("pubWordmark").textContent = pub;
+        document.getElementById("pubDateline").textContent = issueDates(editions);
 
         const safeIntro = sanitizeHtml(ed.intro_html);
         const safeHousekeeping = sanitizeHtml(ed.housekeeping_html);
@@ -803,26 +766,12 @@
         }
 
         root.innerHTML = `
-          <header class="masthead">
-            <h1 class="wordmark">${esc(pub)}</h1>
-            <p class="dateline">${[dates, customLens].filter(Boolean).map(p => `<span>${esc(p)}</span>`).join("")}</p>
-          </header>
           ${safeIntro ? `<div class="editors-note"><div class="note-text">${safeIntro}</div></div>` : ""}
           <section>${bodyHtml}</section>
           ${state.draft ? `<p class="status-note" id="draftStatus" role="status">${esc(DRAFT_NOTES[state.draft])}</p>` : ""}
           ${inBriefHtml}
           ${safeHousekeeping ? `<div class="notes-section"><span class="notes-label">Notes:</span>${safeHousekeeping}</div>` : ""}
         `;
-
-        const expandable = Array.from(root.querySelectorAll("[data-toggle]"), btn => btn.dataset.toggle);
-        const anyOpen = expandable.some(isExpanded);
-        const expandAllBtn = document.getElementById("expandAllBtn");
-        expandAllBtn.hidden = !expandable.length;
-        expandAllBtn.textContent = anyOpen ? "Collapse all" : "Expand all";
-        expandAllBtn.onclick = () => {
-          expandable.forEach(k => setExpanded(k, !anyOpen));
-          render();
-        };
 
         root.querySelectorAll("[data-show-more-brief]").forEach(btn => {
           btn.addEventListener("click", () => {
@@ -1087,8 +1036,7 @@
         state.bundle = null;
         document.getElementById("appRoot").innerHTML =
           `<div class="empty-state" role="status">${esc(text)}</div>`;
-        document.getElementById("issueDate").textContent = "";
-        document.getElementById("expandAllBtn").hidden = true;
+        document.getElementById("masthead").hidden = true;
         notifySize();
       }
 
@@ -1103,9 +1051,8 @@
       });
       document.getElementById("aaPopover").addEventListener("click", e => {
         e.stopPropagation();
-        const { sizePick, modePick } = e.target.dataset;
+        const { sizePick } = e.target.dataset;
         if (sizePick) state.size = sizePick;
-        if (modePick) state.modePick = modePick;
         applySurface();
         notifySize();
       });

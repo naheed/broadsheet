@@ -414,11 +414,8 @@ STANDALONE_BROWSER_HEAD_SNIPPET = f"{STANDALONE_BROWSER_FONTS_SNIPPET}\n{STANDAL
 
 # Some chat apps refuse any page that mentions browser storage, even when the call is guarded.
 _BROWSER_STATE_RE = re.compile(r"/\* browser-state:start.*?browser-state:end \*/", re.S)
-_EMBEDDED_STATE_JS = """const CAN_SAVE = false;
-function loadPrefs() { return {}; }
-function savePrefs() {}
-function loadUrlState() { return { view: "issue", query: "" }; }
-function syncUrlState() {}"""
+_EMBEDDED_STATE_JS = """function loadPrefs() { return {}; }
+function savePrefs() {}"""
 
 
 def render_bundle(
@@ -446,9 +443,8 @@ def render_bundle(
         offline: When True, strips all external CDN scripts (including Tailwind runtime)
             and Google Fonts links, inlines precompiled static utility CSS, and enforces
             zero remaining external resource dependencies.
-        embedded: When True, leaves out browser storage and URL state, so a chat app can
-            show the page in a locked-down frame. Choices last until the page closes, and
-            there is no Save button, because the page can't reach the reader's account.
+        embedded: When True, leaves out browser storage, so a chat app can show the page in a
+            locked-down frame. The text size lasts until the page closes.
         memory_store: Optional open ``TieredMemoryStore`` used to project Story Arc
             timelines into ``bundle["arcs"]``.
         memory_path: Optional explicit path to a local SQLite memory DB when

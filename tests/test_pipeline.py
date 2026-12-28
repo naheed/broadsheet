@@ -635,7 +635,7 @@ class TestIngestionAndRendering(unittest.TestCase):
             self.assertIn("Keep reading", rendered_agy)
             self.assertIn("Go deeper", rendered_agy)
             self.assertIn("Show less", rendered_agy)
-            self.assertIn('id="expandAllBtn"', rendered_agy)
+            self.assertIn('id="aaToggleBtn"', rendered_agy)
             self.assertIn('id="inBriefHost"', rendered_agy)
             self.assertNotIn("The Brief — What", rendered_agy)
             self.assertNotIn("Layer 1", rendered_agy)
