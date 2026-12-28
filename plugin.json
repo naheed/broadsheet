@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "broadsheet",
   "displayName": "Broadsheet",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant. Merges repeat stories, links to the original sources, and remembers what you've read.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

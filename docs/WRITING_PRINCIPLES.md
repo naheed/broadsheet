@@ -85,7 +85,7 @@ Keep a technical term when it names a real standard or control, such as `OAuth 2
 `SKILL.md`, `aggregation-guide.md`, and tool descriptions are instructions that an assistant follows.
 
 1. **State the trigger.** Write "If Gmail isn't connected, offer RSS or pasted text."
-2. **Keep exact names and limits,** such as `last_seen_at` and "up to 6 stories".
+2. **Keep exact names and limits,** such as `last_seen_at` and "up to 100 feeds".
 3. **Say what the agent must never do.** Write "Never invent a number."
 4. **State the effect.** Write "Safe to run twice without creating duplicates."
 

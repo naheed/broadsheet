@@ -2,8 +2,8 @@
 name: broadsheet
 description: >-
   Turn newsletters, Gmail reading buckets, RSS/Atom feeds, Gemini shared digests, or
-  pasted notes into a calm catch-up magazine with no duplicate stories, three reading
-  modes (Brief, Editorial, In-Depth), catch-up windows since your last visit,
+  pasted notes into a calm catch-up magazine with no duplicate stories, three levels
+  of detail in each story, catch-up windows since your last visit,
   original-source checks, saved stories you can find later, and Story Arcs.
 license: MIT
 ---
@@ -82,7 +82,7 @@ Requires an active Gmail integration in the user's host environment. If none is 
    python3 <skill_dir>/scripts/cli.py mark-digested --source-id <ID1> ... --advance-window
    ```
 5. **Check original sources, compare writers & check Story Arc continuity:** Link each story to the exact article, paper, filing, or newsletter web post, never a bare homepage. If a Gmail newsletter has no public web post, link a Gmail search as described in the [aggregation guide](./references/aggregation-guide.md). When the host allows outbound web fetching and the user has not requested strict offline/no-fetch mode, open each story's original at the publisher's direct URL (after following redirects and removing tracking parameters like `utm_*`) to verify numbers. Drop any number not backed by a cited source, note where trusted writers agree or disagree, and match candidate stories against `hot_roster` (using `cli.py arcs match` / `cli.py memory-context` when a story continues an active Story Arc).
-6. Merge overlapping coverage into up to 6 distinct stories with no duplicates and write the structured Markdown digest to a scratch file (`digest.md`) tailored to the resolved `reader_lens` and following [references/aggregation-guide.md](./references/aggregation-guide.md) (`## 1. Headline`, `**Beat**:`, optional `**Arc**:`, `**By the Numbers**`, `**What's the TL;DR**`, `**Why It Matters**`, optional `**Pull Quote**`, `**More Details**`, `**Sources**`, and optional `**Housekeeping**`).
+6. Merge overlapping coverage into distinct stories with no duplicates, one for everything that matters to the reader, most important first, and write the structured Markdown digest to a scratch file (`digest.md`) tailored to the resolved `reader_lens` and following [references/aggregation-guide.md](./references/aggregation-guide.md) (`## 1. Headline`, `**Beat**:`, optional `**Arc**:`, `**By the Numbers**`, `**What's the TL;DR**`, `**Why It Matters**`, optional `**Pull Quote**`, `**More Details**`, `**Sources**`, and optional `**Housekeeping**`).
 7. Run the pipeline. `--since-last-seen` leaves out stories whose links the user has already read. If `ingest` reports that little has changed, it writes no file: treat it as a quiet window (step 4) and stop. After you deliver the issue, mark both the issue and processed Gmail IDs seen locally (hashes URLs + digested Gmail IDs, advances `last_seen_at`, and saves `**Arc**:` milestones into `~/.config/broadsheet/memory.db` with zero Gmail writes):
    ```bash
    python3 <skill_dir>/scripts/cli.py ingest --from markdown digest.md \
@@ -147,7 +147,7 @@ Every story in the default `editorial` reader unfolds in place so you never re-r
 - **Write `**Go Deeper**` for every story whose sources hold more than `**More Details**` can carry.** The page can't fetch it later.
 - **On-demand live search:** When the user asks to go deeper on a specific story—or pastes the prompt from the reader's **Go deeper with live search** button—tell them plainly that it triggers a new web search and can take **up to a minute**, run 1–2 targeted web searches, open the original sources, check `python3 <skill_dir>/scripts/cli.py memory-context --depth go-deeper --arc <arc_id>`, and re-render the issue with that story's `**Go Deeper**` section filled in. If the app can't show the reader, reply with the same parts as plain text.
 
-## Switching Reading Modes
+## How the Page Opens
 
 Broadsheet ships **one** unified calm single-column layered reader (`editorial`) with zero duplicate theme folders. List the available presets with `python3 <skill_dir>/scripts/cli.py themes`:
 

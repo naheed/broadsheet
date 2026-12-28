@@ -1,11 +1,11 @@
 # Personalize your issues
 
-You can give your issues a title, choose a reading mode, and save the newsletters and feeds that you follow.
+You can give your issues a title, choose how stories open, and save the newsletters and feeds that you follow.
 
 ## Ask your assistant
 
 - **Gmail:** "Set up Broadsheet with my Gmail." Your assistant looks at your labels and the last 7 days of newsletters, asks about your role and favorite publications, saves your preferences, and builds your first issue.
-- **Feeds:** "Set up my Broadsheet profile for engineering blogs. Use in-depth mode and 'Staff Engineer Lens', and add these RSS feeds: ..."
+- **Feeds:** "Set up my Broadsheet profile for engineering blogs. Use 'Staff Engineer Lens', and add these RSS feeds: ..."
 - **A Gmail label:** "Set up Broadsheet as 'The Markets Edition' with an 'Investor Lens'. Scan `label:Markets-Newsletters`."
 
 On the hosted server, Broadsheet keeps your preferences in your account. The rest of this page is for Broadsheet on your computer.
@@ -61,7 +61,7 @@ python3 scripts/cli.py profile show
 | `publication` | The title at the top of each issue. |
 | `subtitle` | The short line under the title. |
 | `reader_lens` | Your role or focus. "Why it matters" is written for it. |
-| `theme` | The default reading mode: `brief`, `editorial`, or `in-depth`. |
+| `theme` | How the page opens. `in-depth` starts with every story open. `editorial` and `brief` start with them closed. |
 | `gmail_query` | The Gmail search that finds your newsletters. Broadsheet adds `newer_than:` to match the time since your last visit, unless the search already contains `after:`. |
 | `priority_sources` | Publication names that your assistant reads first. Email addresses are rejected. |
 | `rss_feeds` | Feeds to use when you don't name any. |

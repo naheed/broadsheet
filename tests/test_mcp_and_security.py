@@ -1408,13 +1408,13 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
             "html = res[0]['text']; "
             "assert len(tools) == 5, tools; "
             "assert 'data-deeper-toggle' in html and 'in-brief-list' in html; "
-            "assert '2.0.0' in html; "
+            "assert '2.1.0' in html; "
             "print(json.dumps({'ok': True, 'version': mcp_server.SERVER_VERSION, 'tools': tools}))"
         )
         proc = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
         out = json.loads(proc.stdout.strip())
         self.assertTrue(out["ok"])
-        self.assertEqual(out["version"], "2.0.0")
+        self.assertEqual(out["version"], "2.1.0")
         self.assertEqual(len(out["tools"]), 5)
 
     def test_local_mcp_readonly_gmail_profile_and_digested_tracking(self) -> None:
@@ -1545,7 +1545,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         self.assertEqual(len(expected_urls), 4)
 
         # SERVER_V2_INSTRUCTIONS covers 1-line demo, guided read-only Gmail setup, and overlap synthesis
-        for token in ("broadsheet_ingest_rss(demo=True)", "strictly read-only", "compression ratio", "where sources"):
+        for token in ("broadsheet_ingest_rss(demo=True)", "strictly read-only", "`coverage`", "`differences`"):
             self.assertIn(token, SERVER_V2_INSTRUCTIONS)
 
         srv = BroadsheetMCPServer(stateless=True, remote_mode=True)
@@ -1590,7 +1590,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         self.assertEqual(captured["kwargs"]["max_stories"], 20)
         self.assertEqual(captured["kwargs"]["since_hours"], 168)
         self.assertIn("synthesis_guidance", sc)
-        self.assertIn("2 articles across 4 feeds", sc["synthesis_guidance"])
+        self.assertIn("2 articles across 4 overlapping feeds", sc["synthesis_guidance"])
 
         # Unknown preset returns a clean tool error
         bad = srv.call_tool("broadsheet_ingest_rss", {"preset": "nonexistent-pack"})
@@ -1609,7 +1609,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         demo_prompt = srv.get_prompt("demo-issue", {"reader_lens": "Staff Engineer"})["messages"][0]["content"]["text"]
         self.assertIn("demo=true", demo_prompt)
         self.assertIn("Staff Engineer", demo_prompt)
-        self.assertIn("compression ratio", demo_prompt)
+        self.assertIn("`coverage`", demo_prompt)
 
         # Local stdio: setup-gmail is advertised and uses broadsheet_memory(action='mark_seen')
         local_srv = BroadsheetMCPServer(stateless=False, remote_mode=False)

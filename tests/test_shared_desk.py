@@ -174,7 +174,7 @@ class TestListChanges(DeskTestCase):
         self.assertEqual(len(self.feed_list()), 2)
 
     def test_bad_changes_are_refused_and_nothing_is_saved(self) -> None:
-        full = [f"https://a.example/{i}" for i in range(30)]
+        full = [f"https://a.example/{i}" for i in range(100)]
         self.store.update_profile(UID, {"rss_feeds": full})
         for updates in (
             {"add_rss_feeds": [self.B]},
@@ -188,7 +188,7 @@ class TestListChanges(DeskTestCase):
         self.assertEqual(self.feed_list(), full)
         # Swapping one entry still works on a full list.
         self.store.update_profile(UID, {"add_rss_feeds": [self.B], "remove_rss_feeds": [full[0]]})
-        self.assertEqual(len(self.feed_list()), 30)
+        self.assertEqual(len(self.feed_list()), 100)
 
 
 class TestSimultaneousSaves(DeskTestCase):

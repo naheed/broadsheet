@@ -57,7 +57,7 @@ from .schema import normalize_access, slugify_arc_id
 from .urls import article_hash, is_unstorable_url, publisher_from_url, unwrap_url
 
 SEEN_TTL_DAYS = 180
-MAX_RSS_FEEDS = 30
+MAX_RSS_FEEDS = 100
 MAX_PRIORITY_SOURCES = 30
 MAX_WRITE_ATTEMPTS = 8
 MAX_READ_MARKS_PER_CALL = 40
@@ -814,7 +814,9 @@ class FirestoreMemoryStore:
                 if not isinstance(val, list):
                     raise ValueError("'rss_feeds' must be a list of URLs.")
                 cleaned_feeds = [unwrap_url(str(x)) for x in val if is_safe_http_url(unwrap_url(str(x)))]
-                base[key] = cleaned_feeds[:MAX_RSS_FEEDS]
+                if len(cleaned_feeds) > MAX_RSS_FEEDS:
+                    raise ValueError(f"'rss_feeds' can hold at most {MAX_RSS_FEEDS} entries.")
+                base[key] = cleaned_feeds
             elif key == "theme":
                 t = str(val).strip().lower()
                 if t not in ("brief", "editorial", "in-depth"):
@@ -1868,6 +1870,28 @@ class FirestoreMemoryStore:
             # False when older articles were left out. A narrower date range reaches them.
             "searched_all_articles": searched_all,
         }
+
+    def search(self, uid: str, query: str = "", *, kind: str = "all", **filters: Any) -> dict[str, Any]:
+        """Search like `recall`, and add a `message` when nothing matches, with past stories to offer instead."""
+
+        def any_found(result: dict[str, Any]) -> bool:
+            return bool(result["saved_dispatches"] or result["story_arcs"] or result["delivered_stories"])
+
+        found = self.recall(uid, query, kind=kind, **filters)
+        if any_found(found):
+            return found
+        what = {"saved": "saved story", "arcs": "Story Arc"}.get(str(kind or "all").lower())
+        past = self.recall(uid, query, kind="delivered", **filters)["delivered_stories"] if what else []
+        if past:
+            message = (
+                f"No {what} matches. Say so, then offer `delivered_stories`: "
+                "they match, and they come from past issues that the reader didn't save."
+            )
+        elif not any_found(self.recall(uid, kind="all", limit=1)):
+            message = "This reader has no saved stories or past issues yet. Say so, and offer to build an issue."
+        else:
+            message = "Nothing in the reader's saved stories or past issues matches. Say so, and don't answer from anything else."
+        return {**found, "delivered_stories": past, "message": message}
 
     def export_snapshot(self, uid: str) -> dict[str, Any]:
         """Export user's cloud memory in portable v2.0 JSON format compatible with `cli.py memory-import`."""

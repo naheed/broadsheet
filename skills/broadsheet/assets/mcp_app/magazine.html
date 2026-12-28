@@ -461,8 +461,10 @@
             ${arcHtml}
             ${arcPanelHtml}
             ${renderCorrection(st)}
+            ${renderWhatsNew(st, updates)}
             ${showTldr ? `<div class="lead">${rawTldr}</div>` : (isStub ? `<div class="lead">This feed has only the headline. Open the source to read more.</div>` : "")}
             ${rawWhy ? `<div class="takeaway"><span class="why-label">Why it matters:</span>${rawWhy}</div>` : ""}
+            ${renderDifferences(st)}
             ${renderSources(links, issueNum, num, headline)}
             ${railHtml}
             ${isOpen ? "" : actionErrHtml}
@@ -1057,6 +1059,7 @@
           headline: String(st.headline || ""),
           rubric: String(st.rubric || ""),
           arc: String(st.arc || ""),
+          differences: (Array.isArray(st.differences) ? st.differences : []).filter(Boolean).map(x => ({ source: String(x.source || ""), claim: String(x.claim || "") })),
           published: String(st.published || ""),
           tldr_html: draftHtml(st.tldr),
           why_html: draftHtml(st.why_it_matters),
@@ -1236,7 +1239,7 @@
           method: "ui/initialize",
           params: {
             protocolVersion: "2026-01-26",
-            appInfo: { name: "Broadsheet", version: "2.0.0" },
+            appInfo: { name: "Broadsheet", version: "2.1.0" },
             appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] }
           }
         }, "*");

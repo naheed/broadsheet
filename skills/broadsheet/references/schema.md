@@ -67,6 +67,7 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.1` (or `v1.0`)
 | `intro_html` | string | No | An opening note, as HTML. The page shows it only when `since` is over 14 days ago. |
 | `since` | string | No | The start of the period the issue covers, in UTC, such as `2026-12-22T15:00:00Z`. |
 | `skipped` | object[] | No | What the issue left out. Each has a `title` and a `reason`: `repeat`, `promotion` or `minor`. |
+| `coverage` | object | No | What went in from feeds, as counts: `feeds` that opened, `failed` feeds, `articles` found, and `unchecked` articles that didn't fit. The page shows them at the end. |
 | `sources` | [Source link](#source-link)[] | No | Every source in the edition, without repeats. |
 | `in_brief` | object[] | No | One-line items shown under `In brief`, below the main stories. Each has `text_html` and `links`. |
 | `housekeeping_html` | string | No | A closing note, as HTML. |
@@ -94,6 +95,8 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.1` (or `v1.0`)
 | `pull_quote` | string | No | A short quote to display. If the Markdown digest has none, the adapter might choose a quoted passage or a sentence from the story. |
 | `links` | [Source link](#source-link)[] | No | The sources for this story. |
 | `correction` | string | No | One sentence on what an earlier version got wrong. The page shows it on the story. |
+| `delta` | string | No | What changed since the Story Arc's last update. The page shows it above the summary. |
+| `differences` | object[] | No | What 2 to 4 sources say where they disagree. Each has a `source` and a `claim`. |
 | `published` | string | No | The date the original was published, as `YYYY-MM-DD`. The page shows it when the story is older than the issue. |
 | `read_minutes` | integer | No | The estimated reading time in minutes. |
 

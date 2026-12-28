@@ -124,7 +124,7 @@ Medians of 5 runs with 5 stories and 4 runs with 10, using GPT-6.2 Sol on Decemb
 | 10 | Shows stories as written | 12 s | 21 s | 32 s | 48 s |
 
 - The checked issue includes 16 seconds for the live server to read articles and edit. That was measured once, with 6 stories.
-- Issues normally stop at 6 stories. The script lifts that limit to time 10, and leaves out a run that wrote fewer stories than asked.
+- The script leaves out a run that wrote fewer stories than asked.
 - Real inboxes take longer to read than these newsletters.
 - **Shows stories as written** needs an app that sends the page partial tool input.
 

@@ -29,6 +29,15 @@ from core.urls import publisher_from_url, unwrap_url
 DEFAULT_UA = "BroadsheetReader/1.6 (+https://github.com/naheed/broadsheet)"
 MAX_FEED_BYTES = DEFAULT_MAX_BYTES  # 5 MiB
 MAX_FEED_ITEMS = 200
+MAX_FEEDS = 100
+# Titles of articles that didn't fit, for the assistant to choose from.
+MAX_WAITING = 300
+# A long list of feeds gets more time, and covers the last week unless the caller sets a period.
+LONG_LIST_FEEDS = 20
+LONG_LIST_HOURS = 168
+LONG_LIST_TIMEOUT = 20.0
+# Only the start of an article is used, so 100 feeds don't hold whole posts in memory.
+MAX_ITEM_CHARS = 3000
 MAX_RSS_EXCERPT_WORDS = 100
 MAX_RSS_SUMMARY_WORDS = 45
 DEFAULT_TOTAL_RSS_TIMEOUT = 10.0
@@ -227,6 +236,7 @@ def ingest_rss(
     sources: list[str],
     *,
     max_stories: int = 8,
+    offset: int = 0,
     since_hours: int | None = None,
     issue_number: int = 1,
     publication: str = DEFAULT_PUBLICATION,
@@ -234,8 +244,9 @@ def ingest_rss(
     reader_lens: str = DEFAULT_READER_LENS,
     allow_local_files: bool = True,
     timezone: str | None = None,
-    total_timeout: float = DEFAULT_TOTAL_RSS_TIMEOUT,
+    total_timeout: float | None = None,
     seen_url_filter: Callable[[list[str]], set[str]] | None = None,
+    list_waiting: bool = False,
 ) -> dict[str, Any]:
     """Ingest one or more RSS/Atom feed URLs or local XML files into an Issue Bundle.
 
@@ -245,9 +256,22 @@ def ingest_rss(
     Raises URLSecurityError immediately for blocked URLs, FeedError when no stories
     can be shown and at least one feed failed, and NothingNewError when every feed was
     read cleanly but none has a new story to show.
+
+    edition['coverage'] counts the feeds that opened and failed, the new articles, and the ones that
+    didn't fit (`unchecked`). `offset` skips that many articles, so a second call can return more.
+    With `list_waiting`, edition['waiting'] has the titles and links of up to MAX_WAITING that didn't fit.
     """
     if max_stories < 1:
         raise ValueError("max_stories must be at least 1.")
+    if offset < 0:
+        raise ValueError("offset can't be negative.")
+    if len(sources) > MAX_FEEDS:
+        raise ValueError(f"Send at most {MAX_FEEDS} feeds at a time.")
+    long_list = len(sources) > LONG_LIST_FEEDS
+    if since_hours is None and long_list:
+        since_hours = LONG_LIST_HOURS
+    if total_timeout is None:
+        total_timeout = LONG_LIST_TIMEOUT if long_list else DEFAULT_TOTAL_RSS_TIMEOUT
     tzinfo, tz_label = _resolve_timezone(timezone)
     per_feed_items: list[tuple[str, list[dict[str, Any]]]] = []
     failed_feeds: list[tuple[str, str]] = []
@@ -264,10 +288,16 @@ def ingest_rss(
     def _fetch_one(src: str) -> list[dict[str, Any]]:
         remaining = max(0.2, deadline - time.monotonic())
         xml_text = _fetch_xml(src, timeout=remaining, allow_local_files=allow_local_files)
-        return parse_feed_xml(xml_text, source_hint=src)
+        items = parse_feed_xml(xml_text, source_hint=src)
+        for it in items:
+            # An article from before the period is never shown, so only its title is kept.
+            keep = 0 if cutoff and it["published"] and it["published"] < cutoff else MAX_ITEM_CHARS
+            for field in ("summary", "body"):
+                it[field] = (it.get(field) or "")[:keep]
+        return items
 
     if sources:
-        executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(8, max(1, len(sources))))
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(16 if long_list else 8, max(1, len(sources))))
         try:
             future_by_src: list[tuple[str, concurrent.futures.Future[list[dict[str, Any]]]]] = [
                 (src, executor.submit(_fetch_one, src)) for src in sources
@@ -334,19 +364,16 @@ def ingest_rss(
             per_feed_buckets.append(bucket)
 
     # Round-robin interleave across feeds so high-frequency micro-blogs never crowd out deeper blogs
-    selected: list[dict[str, Any]] = []
-    round_idx = 0
-    while len(selected) < max_stories:
-        added_this_round = False
-        for bucket in per_feed_buckets:
-            if round_idx < len(bucket):
-                selected.append(bucket[round_idx])
-                added_this_round = True
-                if len(selected) >= max_stories:
-                    break
-        if not added_this_round:
-            break
-        round_idx += 1
+    ranked = [
+        bucket[round_idx]
+        for round_idx in range(max(map(len, per_feed_buckets), default=0))
+        for bucket in per_feed_buckets
+        if round_idx < len(bucket)
+    ]
+    selected = ranked[offset : offset + max_stories]
+    waiting = ranked[offset + max_stories :]
+    if ranked and not selected:
+        raise NothingNewError(f"There are only {len(ranked)} articles, so there is nothing more to show.")
 
     if not selected:
         if failed_feeds:
@@ -479,7 +506,17 @@ def ingest_rss(
         "sources": issue_sources,
         "source_count": len(issue_sources),
         "housekeeping_html": housekeeping_html,
+        "coverage": {
+            "feeds": len(sources) - len(failed_feeds),
+            "failed": len(failed_feeds),
+            "articles": len(ranked),
+            "unchecked": len(waiting),
+        },
     }
+    if waiting and list_waiting:
+        edition["waiting"] = [
+            {"title": it["title"][:140], "url": it["url"], "feed": str(it["feed"])[:60]} for it in waiting[:MAX_WAITING]
+        ]
     if failed_feeds:
         edition["failed_feeds"] = [src for src, _ in failed_feeds]
 

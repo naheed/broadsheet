@@ -138,9 +138,6 @@ def run_once(model: str, wanted: int) -> dict[str, Any]:
         f"Instructions from the Broadsheet server:\n{rpc('initialize', {'protocolVersion': '2025-11-25'})['instructions']}"
     )
     tools = rpc("tools/list", {})["tools"] + MAIL_TOOLS
-    if wanted > 6:  # Issues stop at 6 stories. Lift that here, to see what a longer one costs.
-        system = system.replace("up to 6", f"up to {wanted}")
-        tools = json.loads(json.dumps(tools).replace("up to 6", f"up to {wanted}"))
     items: list[dict[str, Any]] = [
         {"role": "user", "content": f"Catch me up in Broadsheet from my newsletters. I want {wanted} stories today."}
     ]
