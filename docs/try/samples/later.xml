@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up stories for testing Broadsheet. They have no dates, so every catch-up includes them. -->
+<rss version="2.0">
+  <channel>
+    <title>Later news (sample)</title>
+    <link>https://naheed.github.io/broadsheet/samples/</link>
+    <description>Made-up stories for testing Broadsheet</description>
+    <item>
+      <title>County approves the road to the Tallis battery site</title>
+      <link>https://naheed.github.io/broadsheet/samples/tallis-vote.html</link>
+      <description>The county voted 5 to 2 to approve the road to the Tallis Energy battery site, so building can start in May.</description>
+    </item>
+    <item>
+      <title>Linden library lends tools, and 1,200 people sign up</title>
+      <link>https://naheed.github.io/broadsheet/samples/linden-library.html</link>
+      <description>The Linden public library began lending drills, ladders, and sewing machines. In six weeks, 1,200 people signed up.</description>
+    </item>
+  </channel>
+</rss>

@@ -41,6 +41,12 @@ jobs:
             echo "should_deploy=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # While an app store reviews the live server, this file stops automatic deploys.
+          if [ -f .github/deploy-freeze ]; then
+            echo "::notice::Deploys are frozen: $(head -n 1 .github/deploy-freeze)"
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           TARGET_SHA="${{ github.event.workflow_run.head_sha }}"
           MAIN_SHA=$(git ls-remote origin refs/heads/main | awk '{print $1}')
           echo "Target SHA: ${TARGET_SHA}"

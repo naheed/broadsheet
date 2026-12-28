@@ -927,7 +927,54 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
                 httpd.server_close()
 
 
+class TestHostedToolContract(unittest.TestCase):
+    UID = "reader_0001"
+    SCOPES = frozenset({"broadsheet:read", "broadsheet:write"})
+
+    def _server(self) -> BroadsheetMCPServer:
+        return BroadsheetMCPServer(
+            remote_mode=True,
+            cloud_memory=FirestoreMemoryStore(InMemoryFirestoreClient()),
+            editor_mode="off",
+            read_articles=False,
+            keep_originals=True,
+        )
+
+    def test_every_tool_refuses_a_field_it_does_not_have(self) -> None:
+        srv = self._server()
+        for tool in srv.list_tools(auth_uid=self.UID, auth_scopes=self.SCOPES):
+            res = srv.call_tool(tool["name"], {"made_up": 1}, auth_uid=self.UID, auth_scopes=self.SCOPES)
+            self.assertTrue(res["isError"], tool["name"])
+            self.assertIn("doesn't take: made_up", res["content"][0]["text"])
+
+    def test_fields_left_out_of_hosted_schemas_still_work(self) -> None:
+        args = {"markdown": "## 1. A headline\n**What's the TL;DR**\nIt happened.", "source_kind": "gmail", "target": "browser"}
+        res = self._server().call_tool("broadsheet_build", args, auth_uid=self.UID, auth_scopes=self.SCOPES)
+        self.assertFalse(res["isError"], res["content"][0]["text"])
+
+    def test_descriptions_name_the_inputs_and_what_is_saved(self) -> None:
+        srv = self._server()
+        srv.read_articles = True
+        tools = {t["name"]: t for t in srv.list_tools(auth_uid=self.UID, auth_scopes=self.SCOPES)}
+        build = tools["broadsheet_build"]
+        for source in ("stories", "markdown", "rss_urls", "topic_pack"):
+            self.assertIn(f"`{source}`", build["description"])
+            self.assertIn(source, build["inputSchema"]["properties"])
+        for name in ("broadsheet_build", "broadsheet_ingest_markdown", "broadsheet_ingest_rss"):
+            self.assertIn("library that all readers share", tools[name]["description"])
+            self.assertIn("kept in the reader's account for 90 days", tools[name]["description"])
+            self.assertTrue(tools[name]["annotations"]["openWorldHint"])
+
+
 class TestOpenAIAndClaudePackaging(unittest.TestCase):
+    def test_sample_feeds_have_a_page_for_every_story(self) -> None:
+        samples = REPO_ROOT / "docs" / "try" / "samples"
+        for url in build_openai_zip.SAMPLE_FEEDS:
+            items = parse_feed_xml((samples / url.rsplit("/", 1)[1]).read_text(encoding="utf-8"))
+            self.assertEqual(len(items), 2)
+            for item in items:
+                self.assertTrue((samples / item["url"].rsplit("/", 1)[1]).is_file(), item["url"])
+
     def test_codex_manifest_and_both_zip_modes(self) -> None:
         manifest = build_openai_zip.validate_codex_package(REPO_ROOT)
         self.assertTrue(manifest["author"]["name"].strip())

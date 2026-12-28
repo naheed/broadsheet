@@ -3,8 +3,8 @@
 
 Populates a Google/OpenAI reviewer account (`users/{uid}` in Firestore) with identical,
 reproducible sample data on every run:
-  - Profile with neutral publication title, reader lens, and 8 active primary-source feeds
-    drawn from Broadsheet's curated starter topic packs (`skills/broadsheet/assets/topic_packs/`)
+  - Profile with neutral publication title, reader lens, and the 2 sample feeds
+    in `docs/try/samples/`
   - 4 saved stories (`saved_dispatches`) across AI, Systems, Markets, and Biotech
   - Reading history (`seen_urls`, `digested_sources` hashes, 2 active Story Arcs with milestones,
     and deterministic `last_seen_at`)
@@ -31,7 +31,6 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = REPO_ROOT / "skills" / "broadsheet" / "scripts"
-PACKS_DIR = REPO_ROOT / "skills" / "broadsheet" / "assets" / "topic_packs"
 
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
@@ -49,44 +48,19 @@ SEED_LAST_SEEN_AT = "2026-12-20T08:00:00Z"
 
 
 def load_reviewer_feeds() -> list[str]:
-    """Deterministically select 8 active HTTPS primary-source feeds from starter topic packs."""
-    pack_specs = [
-        ("ai-frontier.json", 3),
-        ("systems-engineering.json", 3),
-        ("markets-macro.json", 1),
-        ("biotech.json", 1),
-    ]
-    feeds: list[str] = []
-    seen: set[str] = set()
-    for filename, count in pack_specs:
-        data = json.loads((PACKS_DIR / filename).read_text(encoding="utf-8"))
-        taken = 0
-        for entry in data.get("feeds") or []:
-            url = str(entry.get("url") or "").strip()
-            if url.startswith("https://") and url not in seen:
-                seen.add(url)
-                feeds.append(url)
-                taken += 1
-                if taken >= count:
-                    break
-    if len(feeds) != 8:
-        raise RuntimeError(f"Expected 8 starter feeds for reviewer account, got {len(feeds)}.")
-    return feeds
+    """Return the made-up sample feeds in docs/try/samples/, so that a review has the same answers every day."""
+    base = "https://naheed.github.io/broadsheet/samples"
+    return [f"{base}/harbor-post.xml", f"{base}/grid-ledger.xml"]
 
 
 def build_reviewer_profile() -> dict[str, Any]:
-    """Return the deterministic reviewer profile updates (8 active feeds)."""
+    """Return the deterministic reviewer profile updates (2 sample feeds)."""
     return {
         "publication": "Broadsheet Reviewer Desk",
         "subtitle": "Sample cross-domain catch-up briefing for review",
         "reader_lens": "Engineering & Product Leader Lens",
         "theme": "editorial",
-        "priority_sources": [
-            "Google DeepMind Blog",
-            "Hugging Face Blog",
-            "The Rust Programming Language Blog",
-            "FRED Blog",
-        ],
+        "priority_sources": ["Harbor Post", "Grid Ledger"],
         "rss_feeds": load_reviewer_feeds(),
         "issue_count": 5,
     }
@@ -305,7 +279,7 @@ def seed_reviewer_account(
     *,
     reset: bool = True,
 ) -> dict[str, Any]:
-    """Deterministically seed `users/{uid}` in `store` with profile, 8 feeds, 4 saved stories, and history."""
+    """Deterministically seed `users/{uid}` in `store` with profile, 2 feeds, 4 saved stories, and history."""
     deleted: dict[str, Any] | None = None
     if reset:
         deleted = store.delete_all_user_data(uid)

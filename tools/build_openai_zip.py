@@ -93,6 +93,12 @@ def _case(description: str, prompt: str, expected_behavior: str = "", tools_trig
     return case
 
 
+# Made-up stories that we host in docs/try/samples/, so the right answers don't change.
+SAMPLE_FEEDS = [
+    "https://naheed.github.io/broadsheet/samples/harbor-post.xml",
+    "https://naheed.github.io/broadsheet/samples/grid-ledger.xml",
+]
+
 # Cases 3 and 4 use the sample data that tools/seed_reviewer.py puts in the review account.
 POSITIVE_TEST_CASES = [
     _case(
@@ -103,17 +109,19 @@ POSITIVE_TEST_CASES = [
         "broadsheet_build",
     ),
     _case(
-        "Build an issue from a public feed",
-        "Build a Broadsheet issue from this feed: https://blog.python.org/feeds/posts/default",
-        "Opens a Broadsheet issue with recent posts from the Python blog, each with a link to the original. The "
-        "stories change as the blog publishes.",
-        "broadsheet_build",
+        "Merge the same story from two feeds",
+        "Build a Broadsheet issue from these two feeds, and merge any story that both of them cover: "
+        f"{SAMPLE_FEEDS[0]} and {SAMPLE_FEEDS[1]}",
+        "Opens a Broadsheet issue with three stories from four articles: the Orrin Robotics recall, the Port of "
+        "Calder's electric trucks, and the Tallis Energy battery site. The recall appears once, links to both "
+        "articles, and gives both counts (3,100 and 2,900 arms).",
+        "broadsheet_ingest_rss, broadsheet_build",
     ),
     _case(
-        "Catch up since the last visit",
-        "Catch me up in Broadsheet.",
-        "Reads the account's saved feeds, opens an issue with up to six recent stories, and records the visit. The "
-        "stories change every day. If the account caught up a short time ago, it can say that little is new instead.",
+        "Catch up from saved feeds",
+        "Catch me up in Broadsheet from my saved feeds.",
+        "Reads the two feeds saved in the review account, and opens an issue with the Orrin Robotics recall, the "
+        "Port of Calder's electric trucks, and the Tallis Energy battery site. Then it records the visit.",
         "broadsheet_catchup_state, broadsheet_ingest_rss, broadsheet_build, broadsheet_commit_issue",
     ),
     _case(

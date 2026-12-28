@@ -3,15 +3,15 @@
   "version": "2.0.0",
   "description": "Turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant. Merges repeat stories, links to the original sources, and remembers what you've read.",
   "author": {
-    "name": "Naheed",
-    "url": "https://github.com/naheed"
+    "name": "vora.dev",
+    "url": "https://vora.dev"
   },
   "skills": "./skills/",
   "interface": {
     "displayName": "Broadsheet",
     "shortDescription": "Newsletters in one short issue",
     "longDescription": "Broadsheet turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI app. Repeat stories are merged, and every claim links to the original.\n\nEach story opens in place: read the summary, keep reading, or go deeper.",
-    "developerName": "Naheed",
+    "developerName": "vora.dev",
     "category": "Productivity",
     "capabilities": [
       "Read",
