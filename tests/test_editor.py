@@ -605,6 +605,7 @@ Default production workloads to the smaller tier and promote only verified hard 
 """
         raw_bundle = ingest_markdown(md, timestamp_iso="2026-12-26")
         raw_st = raw_bundle["editions"][0]["stories"][0]
+        raw_st["correction"] = "The price is $4, not $5."
         self.assertEqual(raw_st["keep_reading_hint"], "Effort tradeoffs & cache pricing")
         self.assertEqual(raw_st["go_deeper_hint"], "Enterprise SLAs & third-party benchmarks")
         self.assertTrue(any(lk["url"].endswith("/benchmarks-2026") and lk["is_deeper"] for lk in raw_st["links"]))
@@ -622,6 +623,7 @@ Default production workloads to the smaller tier and promote only verified hard 
             self.assertEqual(st["keep_reading_hint"], "Effort tradeoffs & cache pricing")
             self.assertEqual(st["go_deeper_hint"], "Enterprise SLAs & third-party benchmarks")
             self.assertTrue(any(s["is_deeper"] for s in st["sources"]))
+            self.assertNotIn("correction", st)
             st["keep_reading_hint"] = ""
             st["go_deeper_hint"] = ""
             for s in st["sources"]:
@@ -632,6 +634,7 @@ Default production workloads to the smaller tier and promote only verified hard 
         ed_st = edited["editions"][0]["stories"][0]
         self.assertEqual(ed_st["keep_reading_hint"], "Effort tradeoffs & cache pricing")
         self.assertEqual(ed_st["go_deeper_hint"], "Enterprise SLAs & third-party benchmarks")
+        self.assertEqual(ed_st["correction"], "The price is $4, not $5.")
         self.assertIn("<strong>Cache reads dropped sharply.</strong>", ed_st["details_html"])
         self.assertIn("</p>\n<p>", ed_st["details_html"])
         links_by_url = {lk["url"]: lk for lk in ed_st["links"]}

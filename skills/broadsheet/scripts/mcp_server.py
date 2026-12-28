@@ -188,10 +188,11 @@ SERVER_V2_INSTRUCTIONS = (
     "what the original shows, what's disputed or new, then what to read in it. Leave out any part you can't source. "
     "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
     "(passing bundle and/or source_ids) to advance last_seen_at, hash digested IDs, and update Story Arcs. "
-    "To correct an issue you already saved, commit it again with `replaces` set to its saved_issue_id. "
+    "To correct an issue you already saved, set `correction` on each story you changed, build it, and commit it again "
+    "with `replaces` set to its saved_issue_id. "
     "Set sources_checked to the sources you searched for their whole window. Leave out any source that "
     "isn't connected or whose search failed, so that another app can still catch up on it. "
-    "(5) When the reader says 'save that', call broadsheet_save_dispatch. For 'go deeper on story 2', call "
+    "(5) When the reader says 'save that', call broadsheet_save_dispatch. For 'remove that from my saved stories', call broadsheet_remove_saved. For 'go deeper on story 2', call "
     "broadsheet_go_deeper with that story. For 'I've read that' or 'don't show me this again', call "
     "broadsheet_mark_read. For 'reset my reading history' or 'start over', say what broadsheet_reset_history clears, "
     "and call it once the reader agrees. "
@@ -1062,6 +1063,10 @@ class BroadsheetMCPServer:
                                     "arc_id": {"type": "string", "description": "Optional matching Story Arc slug ID from hot_roster."},
                                     "delta": {"type": "string", "description": "Optional 1-sentence summary of what changed in this Story Arc."},
                                     "published": {"type": "string", "description": "Date the original was published, as YYYY-MM-DD. The page shows it on older stories."},
+                                    "correction": {
+                                        "type": "string",
+                                        "description": "Only when you correct a story in an issue you already delivered: one sentence on what was wrong and what is right. The page shows it on the story.",
+                                    },
                                     "tldr": {"type": "string", "description": "One factual sentence (<=25 words), zero hype. Put other facts in `more_details`."},
                                     "why_it_matters": {"type": "string", "description": "One or two short sentences (<=25 words) on what this changes for the reader."},
                                     "more_details": {"type": "string", "description": "Genuinely new details/caveats (never repeat `tldr`)."},
@@ -1678,6 +1683,42 @@ class BroadsheetMCPServer:
                         },
                     },
                     {
+                        "name": "broadsheet_remove_saved",
+                        "description": (
+                            "Remove a story from the signed-in reader's saved stories, when they ask to. The story stays in "
+                            "its issue."
+                        ),
+                        "annotations": {
+                            "title": "Remove Saved Story",
+                            "readOnlyHint": False,
+                            "destructiveHint": True,
+                            "idempotentHint": True,
+                            "openWorldHint": False,
+                        },
+                        "_meta": {
+                            "ui": {
+                                "visibility": ["model", "app"],
+                            }
+                        },
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "headline": {"type": "string", "description": "The saved story's headline."},
+                                "issue_date": {
+                                    "type": "string",
+                                    "description": "The saved story's issue_date. Leave it out to remove every saved story with this headline.",
+                                },
+                            },
+                            "required": ["headline"],
+                            "additionalProperties": False,
+                        },
+                        "outputSchema": {
+                            "type": "object",
+                            "properties": {"removed": {"type": "integer"}},
+                            "required": ["removed"],
+                        },
+                    },
+                    {
                         "name": "broadsheet_mark_read",
                         "description": (
                             "Mark stories read when the reader says they have read one or don't want it again. No app "
@@ -2018,6 +2059,7 @@ class BroadsheetMCPServer:
                 }
                 write_only_tools = {
                     "broadsheet_mark_read",
+                    "broadsheet_remove_saved",
                     "broadsheet_commit_issue",
                     "broadsheet_save_dispatch",
                     "broadsheet_import_snapshot",
@@ -2793,6 +2835,7 @@ class BroadsheetMCPServer:
 
         if name in (
             "broadsheet_mark_read",
+            "broadsheet_remove_saved",
             "broadsheet_catchup_state",
             "broadsheet_filter_digested",
             "broadsheet_commit_issue",
@@ -2892,6 +2935,13 @@ class BroadsheetMCPServer:
                 )
                 warnings = [removal_warning(story, removed)] if removed else []
                 return {"saved": record, "warnings": warnings}
+
+            if name == "broadsheet_remove_saved":
+                self._require_scope(auth_scopes, "broadsheet:write", name)
+                removed_count = self.cloud_memory.remove_saved(
+                    auth_uid, str(args.get("headline") or ""), issue_date=str(args.get("issue_date") or "")
+                )
+                return {"removed": removed_count}
 
             if name == "broadsheet_mark_read":
                 self._require_scope(auth_scopes, "broadsheet:write", name)

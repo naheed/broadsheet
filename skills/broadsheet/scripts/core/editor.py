@@ -420,6 +420,8 @@ def ingest_stories(
             out_st["delta"] = delta[:400]
         if published := normalize_day(raw_st.get("published")):
             out_st["published"] = published
+        if correction := str(raw_st.get("correction") or "").strip():
+            out_st["correction"] = correction[:300]
         access_by_url = {
             unwrap_url(str(src.get("url") or "").strip()): normalize_access(src.get("access"))
             for src in raw_st.get("sources") or raw_st.get("links") or []
@@ -1436,6 +1438,13 @@ def call_gemini_editor(
                 if edited_urls & r_urls
             ),
             default="",
+        )
+
+        # The editor never sees corrections, so it can't reword or drop one.
+        st_copy["correction"] = " ".join(
+            str(r["correction"])
+            for r, r_urls in zip(raw_stories_list, raw_story_url_sets)
+            if r.get("correction") and edited_urls & r_urls
         )
 
         # Restore hints Gemini omitted from the story with the same headline, or else the one that

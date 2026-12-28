@@ -473,6 +473,16 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             self.assertEqual(s1.locator(".save-btn").get_attribute("aria-pressed"), "true")
             self.assertIn("SAVED", s1.locator(".save-btn").inner_text().upper())
 
+            # Pressing it again removes the story from the account.
+            s1.locator(".save-btn").click()
+            page.wait_for_function("() => window.__savedCalls.length === 2")
+            removal = page.evaluate("() => window.__savedCalls[1]")
+            self.assertEqual(removal["name"], "broadsheet_remove_saved")
+            self.assertEqual(
+                removal["args"], {"headline": calls[0]["args"]["story"]["headline"], "issue_date": "2026-12-22"}
+            )
+            self.assertEqual(s1.locator(".save-btn").get_attribute("aria-pressed"), "false")
+
             # A refused save must not look like it worked.
             page.evaluate("() => { window.openai.callTool = () => Promise.resolve({ isError: true }); }")
             s2 = page.locator("#story-2")
@@ -669,6 +679,15 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 )
             finally:
                 page.close()
+
+        bundle = self._rich_bundle()
+        bundle["editions"][0]["stories"][0]["correction"] = "It is <4 billion."
+        page, errors = self._open_widget({"structuredContent": {"theme": "editorial", "bundle": bundle}}, width=375)
+        try:
+            self.assertEqual(page.locator(".correction").all_inner_texts(), ["Corrected: It is <4 billion."])
+            self.assertEqual(errors, [])
+        finally:
+            page.close()
 
         # The sample issue is dated Tuesday, December 22.
         self.assertEqual(

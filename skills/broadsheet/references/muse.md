@@ -11,7 +11,7 @@ Use the reader's saved feeds, the links or text they give you, or a starter topi
 1. Build the issue with `broadsheet_build`.
 2. Call `broadsheet_render` with the `bundle` it returned and `offline=true`.
 3. Show the returned `html` in the space without changing it.
-4. Record the issue with `broadsheet_commit_issue`. To correct it later, record it again with `replaces` set to the `saved_issue_id` it returned.
+4. Record the issue with `broadsheet_commit_issue`. To correct it later, set `correction` on each story you changed, build it, and record it again with `replaces` set to the `saved_issue_id` it returned.
 
 Don't repeat or summarize the stories in chat. Add only what the page can't show, such as a source you couldn't check.
 
@@ -24,6 +24,7 @@ Saved stories, past stories, and Story Arcs stay in the reader's Broadsheet acco
 | Reader says | Call |
 | --- | --- |
 | "Save that" | `broadsheet_save_dispatch` |
+| "Remove that from my saved stories" | `broadsheet_remove_saved` |
 | "Go deeper on story 2" | `broadsheet_go_deeper` |
 | "I've read that" or "Don't show me this again" | `broadsheet_mark_read` |
 | "Bring that one back" | `broadsheet_mark_read` with `read=false` |

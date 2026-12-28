@@ -361,6 +361,7 @@ function renderStory(edition, st, sectionClass) {
       ${kickerTokens ? `<div class="kicker-line">${kickerTokens}</div>` : ""}
       <h2 class="headline">${esc(st.headline)}</h2>
       ${hasPastUpdates(arc, edition) ? renderArc(k, arc) : ""}
+      ${renderCorrection(st)}
       <div class="lead">${leadHtml}</div>
       ${st.why_html ? `<div class="takeaway"><span class="why-label">Why it matters:</span>${st.why_html}</div>` : ""}
       ${renderSourceStrip(baseLinks)}

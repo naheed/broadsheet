@@ -263,6 +263,8 @@ def sanitize_bundle_for_render(bundle: dict[str, Any]) -> dict[str, Any]:
             if not isinstance(st, dict):
                 continue
             st["number"] = _safe_int(st.get("number"), default=st_idx) or st_idx
+            if "correction" in st:
+                st["correction"] = _re.sub(r"<[^>]+>", "", str(st["correction"] or "")).strip()[:300]
             if "published" in st:
                 st["published"] = normalize_day(st["published"])
             if "read_minutes" in st:

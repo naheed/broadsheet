@@ -151,6 +151,7 @@ If you set a different location with `--profile`, `--memory`, `BROADSHEET_PROFIL
 
 **Data on the hosted server (`/mcp/v2` and legacy `/mcp/v1`)**
 
+- **Remove one saved story (`/mcp/v2`):** Press **Saved** on the story, or ask your assistant to remove it from your saved stories. If story history is on, the story stays there.
 - **Reset your reading history (`/mcp/v2`):** Ask your assistant to "reset my reading history". This permanently clears read marks, digested hashes, seen URLs, story history, Story Arcs, and catch-up times in every app. Your profile and saved stories stay.
 - **Delete your Broadsheet cloud desk (`/mcp/v2`):** Ask your assistant to delete all your Broadsheet cloud data (which calls `broadsheet_delete_my_data(confirm=true)`). That permanently deletes your profile, digested hashes, seen URLs, Story Arcs, saved stories, and story history from Firestore and immediately revokes all active OAuth tokens. You can export a portable JSON snapshot first via `broadsheet_recall(export_snapshot=true)` to import into a local `memory.db`. Story history exports one month at a time, with `history_month`.
 - **Legacy stateless endpoints (`/mcp` and `/mcp/v1`):** There is no account and no stored content to delete. If a self-hosted server uses `--stateful-sessions`, clear a session at once with `broadsheet_delete_issue(issue_id="all")`, or send `DELETE` to `/mcp` or `/mcp/v1`.

@@ -192,6 +192,17 @@ class TestSecurityAndSanitization(unittest.TestCase):
             "https://example.org/post?id=7",
         )
 
+    def test_build_keeps_a_correction_as_plain_text(self) -> None:
+        story = {
+            "headline": "Grid deal signed",
+            "tldr": "A deal.",
+            "correction": "The deal is worth <b>$4 billion</b>, not $40 billion.",
+            "sources": [{"url": "https://example.org/a"}],
+        }
+        out = BroadsheetMCPServer(remote_mode=True)._dispatch_tool("broadsheet_build", {"stories": [story]})
+        built = out["bundle"]["editions"][0]["stories"][0]
+        self.assertEqual(built["correction"], "The deal is worth $4 billion, not $40 billion.")
+
     def test_build_keeps_the_period_and_what_was_skipped(self) -> None:
         story = {"headline": "Grid deal signed", "tldr": "A deal.", "sources": [{"url": "https://example.org/a"}]}
 

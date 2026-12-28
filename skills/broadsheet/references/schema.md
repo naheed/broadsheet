@@ -93,6 +93,7 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.1` (or `v1.0`)
 | `key_figures` | string[] | No | Up to 4 numbers without labels. Themes use them when `stats` is empty. |
 | `pull_quote` | string | No | A short quote to display. If the Markdown digest has none, the adapter might choose a quoted passage or a sentence from the story. |
 | `links` | [Source link](#source-link)[] | No | The sources for this story. |
+| `correction` | string | No | One sentence on what an earlier version got wrong. The page shows it on the story. |
 | `published` | string | No | The date the original was published, as `YYYY-MM-DD`. The page shows it when the story is older than the issue. |
 | `read_minutes` | integer | No | The estimated reading time in minutes. |
 

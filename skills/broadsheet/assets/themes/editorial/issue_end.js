@@ -1,4 +1,4 @@
-/* The period an issue covers, and its last section. Both readers load this file, and each has its own esc(). */
+/* The period an issue covers, corrections, and the end of the issue. Both readers load this file, and each has its own esc(). */
 
 const SKIP_REASONS = [
   ["repeat", "repeat", "repeats"],
@@ -27,6 +27,10 @@ function periodLabel(edition) {
   return `Since ${startDate(start, start.daysAgo < 7
     ? { weekday: "long", month: "short", day: "numeric" }
     : { month: "short", day: "numeric", year: "numeric" })}`;
+}
+
+function renderCorrection(story) {
+  return story.correction ? `<p class="correction"><strong>Corrected:</strong> ${esc(story.correction)}</p>` : "";
 }
 
 /* An opening note helps only after a long time away. */
