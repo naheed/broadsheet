@@ -22,13 +22,23 @@ Your assistant gathers what arrived since your last visit. Repeat coverage becom
 
 ## Set up Broadsheet
 
-| Your app | How Broadsheet runs | Where your history is kept |
-| --- | --- | --- |
-| [Claude](docs/setup/claude.md), [ChatGPT](docs/setup/chatgpt.md), [Gemini](docs/setup/gemini.md), or [Muse](docs/setup/muse.md) | Hosted server | In your Broadsheet account, on all your devices |
-| [Google Antigravity](docs/setup/antigravity.md), [Claude Code](docs/setup/claude-code.md), or [OpenAI Codex](docs/setup/codex.md) | Plugin | On your computer |
-| [Claude Desktop](docs/setup/claude-desktop.md), [Cursor](docs/setup/cursor.md), or the [OpenAI Agents SDK](docs/setup/openai-agents-sdk.md) | Server on your computer | On your computer |
+Broadsheet has one address for every app:
 
-The hosted server's address is `https://broadsheet-mcp.cloud.run/mcp/v2`. You sign in with Google, which only identifies you.
+```text
+https://broadsheet-mcp.cloud.run/mcp/v2
+```
+
+Add it to your app, and sign in with Google, which only identifies you. Your history follows you across apps and devices.
+
+| App | Where you read |
+| --- | --- |
+| [Claude](docs/setup/claude.md) | In the chat |
+| [ChatGPT](docs/setup/chatgpt.md) | In the chat |
+| [Gemini](docs/setup/gemini.md) | In the chat |
+| [Muse](docs/setup/muse.md) | In the chat |
+| [Google Antigravity](docs/setup/antigravity.md) | In the chat |
+| [Claude Code](docs/setup/claude-code.md) | As text in the terminal |
+| [OpenAI Codex](docs/setup/codex.md) | As text in the terminal |
 
 ## Ask for an issue
 
@@ -40,7 +50,7 @@ Use newsletters in Gmail, public feeds, or pasted text. For Gmail, [connect it t
 | Catch up | "Catch me up in Broadsheet." |
 | Read feeds as one issue | "Build a Broadsheet issue from these RSS feeds: ..." |
 | Use text you have | "Turn these into a Broadsheet issue: ..." |
-| Stop seeing a story, on the hosted server | "Mark the first story read." |
+| Stop seeing a story | "Mark the first story read." |
 | Find a story you saved | "Find my saved Broadsheet stories about inference pricing." |
 
 ## Read an issue
@@ -69,15 +79,14 @@ python3 skills/broadsheet/scripts/cli.py build \
   --theme editorial --target browser -o broadsheet.html
 ```
 
-Open `broadsheet.html` in your browser. For feeds and other options, see [Use Broadsheet in a terminal](docs/setup/terminal.md).
+Open `broadsheet.html` in your browser. To run Broadsheet without the hosted server, see [Run Broadsheet locally](docs/LOCAL.md).
 
 ## Privacy and security
 
 - **Your assistant** processes what you share in a conversation, under its own terms.
 - **Gmail:** Your assistant reads your mail through its own connection. Broadsheet has no access to your account.
-- **On the hosted server,** we keep the content you share with us to serve you. The server sends stories, and the public articles behind them, to Google's Gemini API to edit your issue and find background.
-- **On your computer,** your history stays in `~/.config/broadsheet/`. The scripts send us nothing.
-- **To delete your data,** ask your assistant to "delete my Broadsheet data". On your computer, run `python3 skills/broadsheet/scripts/cli.py memory-clear`.
+- **Broadsheet:** We keep the content you share with us to serve you. It sends stories, and the public articles behind them, to Google's Gemini API to edit your issue and find background.
+- **To delete your data,** ask your assistant to "delete my Broadsheet data".
 
 Read the [privacy policy](PRIVACY.md), the [security model](docs/SECURITY.md), and the [terms of service](TERMS.md).
 
@@ -92,6 +101,7 @@ Read the [privacy policy](PRIVACY.md), the [security model](docs/SECURITY.md), a
 **Build and host**
 
 - [Contribute to Broadsheet](CONTRIBUTING.md)
+- [Run Broadsheet locally](docs/LOCAL.md)
 - [Issue Bundle reference](skills/broadsheet/references/schema.md)
 - [Content gathering guide](skills/broadsheet/references/aggregation-guide.md)
 - [Deploy the MCP server](docs/DEPLOYMENT.md)

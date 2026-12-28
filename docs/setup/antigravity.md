@@ -1,30 +1,31 @@
 # Set up Broadsheet in Google Antigravity
 
-You need Python 3.10 or later.
+## Connect Broadsheet
 
-## Install Broadsheet
+1. In the desktop app, open **Plugins > Installed**. Select **+** (Add MCP Server), then **+ Custom**.
+2. Enter this address as the **Server URL**, and select **Continue**:
 
-```bash
-agy plugin install https://github.com/naheed/broadsheet
-```
+   ```text
+   https://broadsheet-mcp.cloud.run/mcp/v2
+   ```
 
-In the desktop app, Broadsheet appears under **Plugins > Installed**.
+3. Name it **broadsheet**, and select **Add**.
+4. Select **Authenticate**, then **Continue with Google**, and sign in. Broadsheet uses this only to identify you.
+5. Copy the code that your browser shows, paste it into Antigravity, and select **Submit**.
 
 ## Connect Gmail
 
-In the desktop app, open **Plugins > Marketplace**, and add **Gmail**. Then open it under **Installed**, and connect your account with read-only access.
-
-Gmail sign-in from the command line has open problem reports on [Linux](https://github.com/google-antigravity/antigravity-cli/issues/1820) and [Windows](https://github.com/google-antigravity/antigravity-cli/issues/1569).
+Open **Plugins > Marketplace**, and add **Gmail**. Then open it under **Installed**, and connect your account with read-only access.
 
 ## Make your first issue
 
 > Set up Broadsheet with my Gmail.
 
-Without Gmail, use feeds:
+Without Gmail, try a sample:
 
-> Build a Broadsheet issue from these RSS feeds: ...
+> Give me a Broadsheet demo.
 
-The issue opens in a pane beside the chat. On Google AI Pro or Ultra, pick **Orchestrator** as the model.
+The issue opens in the chat. If you see only text, reply "Show it in Broadsheet."
 
 Next time, ask "Catch me up in Broadsheet."
 
@@ -33,13 +34,8 @@ Next time, ask "Catch me up in Broadsheet."
 1. In the desktop app, send:
 
    ```text
-   /automation every morning at 7am, use Broadsheet to catch me up on my Gmail newsletters from my saved profile, keep Gmail read-only, check Story Arc continuity, pre-run Go Deeper on the top 2 stories, and save my morning issue as an artifact
+   /automation every morning at 7am, catch me up on my Gmail newsletters in Broadsheet, and keep Gmail read-only
    ```
 
 2. Approve the test run, so that Antigravity saves the permissions.
 3. Turn on the schedule in the **Automations** tab.
-
-## Use the command line
-
-- If a feed fails with `Could not resolve hostname`, allow Antigravity to run the command outside its sandbox.
-- To read the issue, reply "Open the issue in my browser."

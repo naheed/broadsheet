@@ -1042,7 +1042,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         self.assertTrue(try_html.is_file(), "docs/try/index.html must exist")
         url = try_html.resolve().as_uri()
         apps = ("claude", "chatgpt", "gemini", "muse", "antigravity", "claude-code", "codex")
-        chat_apps = {"claude", "chatgpt", "gemini", "muse"}
+        address_ids = {"muse": "#muse-add", "claude-code": "#cc", "codex": "#cx"}
         steps = ("setup", "first", "yours", "tell")
         ways = ("gmail", "links", "paste")
 
@@ -1061,7 +1061,6 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 for app in apps:
                     page.locator(f"#pick-{app}").click()
                     self.assertTrue(page.locator("#guide").is_visible(), f"{label}/{app}")
-                    is_chat = app in chat_apps
                     for step in steps:
                         page.locator(f"#step-{step}").click()
                         for s in steps:
@@ -1074,8 +1073,8 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                             page.evaluate("document.documentElement.scrollWidth > window.innerWidth"),
                             f"{label}/{app}/{step}: horizontal overflow",
                         )
-                        if is_chat and step == "setup":
-                            address = page.locator("#muse-add" if app == "muse" else "#addr").inner_text()
+                        if step == "setup":
+                            address = page.locator(address_ids.get(app, "#addr")).inner_text()
                             self.assertIn(
                                 "https://broadsheet-mcp.cloud.run/mcp/v2",
                                 address.split(),
@@ -1104,14 +1103,8 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                                         f"{label}/{app}/yours/{way}: from={w} visibility mismatch",
                                     )
                                 if way == "gmail":
-                                    self.assertEqual(page.locator("#onboard-local").is_visible(), not is_chat)
-                                    self.assertEqual(page.locator("#onboard-chat").is_visible(), is_chat)
-                                    if app == "antigravity":
-                                        self.assertTrue(page.locator("#auto-ag").is_visible())
-                                    elif app == "claude-code":
-                                        self.assertTrue(page.locator("#auto-cc").is_visible())
-                                    elif app == "codex":
-                                        self.assertTrue(page.locator("#auto-cx").is_visible())
+                                    self.assertTrue(page.locator("#onboard").is_visible())
+                                    self.assertEqual(page.locator("#auto-ag").is_visible(), app == "antigravity")
                                 self.assertFalse(
                                     page.evaluate("document.documentElement.scrollWidth > window.innerWidth"),
                                     f"{label}/{app}/yours/{way}: horizontal overflow",

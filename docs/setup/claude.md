@@ -1,6 +1,6 @@
 # Set up Broadsheet in Claude
 
-These steps cover Claude on the web, in Cowork, and on your phone. Do them once, on the web.
+These steps cover Claude on the web, in the desktop app, in Cowork, and on your phone. Do them once, on the web.
 
 ## Connect Broadsheet
 
