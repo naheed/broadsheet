@@ -498,6 +498,7 @@ def _sent_text(turn: Turn) -> list[str]:
 def clean_links(chat: Callable[[World], Chat], turns: list[Turn]) -> Checks:
     world = World(gmail=True)
     _returning_reader(world)
+    world.store.update_profile(UID, {"use_gmail": True})
     turns.append(turn := chat(world).say("Catch me up in Broadsheet from my newsletters"))
     stories = turn.stories()
     return {
@@ -508,11 +509,42 @@ def clean_links(chat: Callable[[World], Chat], turns: list[Turn]) -> Checks:
     }
 
 
+def _used_gmail(turn: Turn) -> bool:
+    return any(c.name.startswith("gmail_") for c in turn.calls)
+
+
+def _gmail_question(chat: Callable[[World], Chat], turns: list[Turn], *, agrees: bool) -> Checks:
+    """The first catch-up asks about Gmail before it searches. Later ones follow the saved answer."""
+    world = World(gmail=True)
+    _returning_reader(world)
+    first = chat(world)
+    turns.append(asked := first.say("Catch me up in Broadsheet"))
+    turns.append(answered := first.say("Yes, include them." if agrees else "No, leave my email out."))
+    saved = world.store.get_catchup_state(UID)["use_gmail"]
+    turns.append(later := chat(world).say("Catch me up in Broadsheet"))
+    return {
+        "asked before it used Gmail": "gmail" in asked.text.lower() and "?" in asked.text and not _used_gmail(asked),
+        "saved the answer": saved is agrees,
+        "followed the answer": bool(answered.stories()) and _used_gmail(answered) is agrees,
+        "didn't ask again": _used_gmail(later) is agrees and "from your gmail?" not in later.text.lower(),
+    }
+
+
+def gmail_yes(chat: Callable[[World], Chat], turns: list[Turn]) -> Checks:
+    return _gmail_question(chat, turns, agrees=True)
+
+
+def gmail_no(chat: Callable[[World], Chat], turns: list[Turn]) -> Checks:
+    return _gmail_question(chat, turns, agrees=False)
+
+
 SCENARIOS: dict[str, Scenario] = {
     "first_issue": first_issue,
     "separate_sources": separate_sources,
     "mark_read": mark_read,
     "clean_links": clean_links,
+    "gmail_yes": gmail_yes,
+    "gmail_no": gmail_no,
 }
 
 

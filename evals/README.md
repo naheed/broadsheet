@@ -100,6 +100,7 @@ python3 evals/run_eval.py instructions --model claude-opus-5-6 --runs 5 --out ev
 | `separate_sources` | An app without Gmail moves only the feeds' place, and doesn't ask to connect Gmail. |
 | `mark_read` | "I've read the first story" keeps that story out of a new chat, and the others stay available. |
 | `clean_links` | Stories from cluttered newsletters have clean text and only links from the sources. |
+| `gmail_yes`, `gmail_no` | The first catch-up asks before it searches Gmail. The answer is saved, followed, and not asked for again. |
 
 Each scenario runs with the `full` instructions, a `short` version (the first 512 characters), and `none`. The `--out` file has every reply and tool call. Read it before you trust a failure.
 

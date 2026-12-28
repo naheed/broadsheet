@@ -175,6 +175,16 @@ def _source_checks(doc: dict[str, Any] | None) -> dict[str, str]:
     return {k: last for k in TRACKED_SOURCES} if last else {}
 
 
+def _gmail_choice(doc: dict[str, Any] | None) -> bool | None:
+    """Return the reader's answer on whether a catch-up may search their connected Gmail, or None if they haven't said.
+
+    Past Gmail checks don't count as an answer, because profiles from before sources were tracked have one time for
+    every source.
+    """
+    choice = (doc or {}).get("use_gmail")
+    return choice if isinstance(choice, bool) else None
+
+
 def _feed_key(url: str) -> str:
     parts = urllib.parse.urlsplit(unwrap_url(str(url or "")))
     return parts._replace(scheme=parts.scheme.lower(), netloc=parts.netloc.lower()).geturl().rstrip("/")
@@ -668,6 +678,7 @@ class FirestoreMemoryStore:
             "reader_lens",
             "theme",
             "gmail_query",
+            "use_gmail",
             "priority_sources",
             "rss_feeds",
             "gemini_share_url",
@@ -722,7 +733,9 @@ class FirestoreMemoryStore:
 
     def get_profile(self, uid: str) -> tuple[dict[str, Any], bool]:
         u = validate_uid(uid)
-        return self._profile_from_doc(self.db.get_doc(f"users/{u}"))
+        stored = self.db.get_doc(f"users/{u}")
+        profile, configured = self._profile_from_doc(stored)
+        return {**profile, "use_gmail": _gmail_choice(stored)}, configured
 
     @staticmethod
     def _profile_from_doc(doc: dict[str, Any] | None) -> tuple[dict[str, Any], bool]:
@@ -786,6 +799,7 @@ class FirestoreMemoryStore:
         base = dict(DEFAULT_PROFILE) if (reset or not existed) else dict(existing)
         # Resetting other preferences must not quietly turn story history back on.
         base["story_history"] = existing.get("story_history") is not False
+        base["use_gmail"] = _gmail_choice(stored)
         now = _utc_iso(timestamp_iso)
 
         self._apply_list_changes(base, updates)
@@ -808,9 +822,9 @@ class FirestoreMemoryStore:
                 base[key] = t
             elif key == "issue_count":
                 base[key] = max(1, min(20, int(val)))
-            elif key == "story_history":
+            elif key in ("story_history", "use_gmail"):
                 if not isinstance(val, bool):
-                    raise ValueError("'story_history' must be true or false.")
+                    raise ValueError(f"'{key}' must be true or false.")
                 base[key] = val
             else:
                 text = _strip_html(str(val))[:240]
@@ -830,6 +844,7 @@ class FirestoreMemoryStore:
             "gemini_share_url": str(base.get("gemini_share_url") or "")[:300],
             "issue_count": int(base.get("issue_count") or 5),
             "story_history": base["story_history"],
+            "use_gmail": base["use_gmail"],
             "last_seen_at": "" if reset else str(base.get("last_seen_at") or ""),
             "source_checks": {} if reset else _source_checks(stored),
             "created_at": str(existing_doc.get("created_at") or now),
@@ -871,6 +886,7 @@ class FirestoreMemoryStore:
             "gemini_share_url": str(prof.get("gemini_share_url") or "")[:300],
             "issue_count": int(prof.get("issue_count") or 5),
             "story_history": prof.get("story_history") is not False,
+            "use_gmail": _gmail_choice(stored),
             "last_seen_at": _ts_max(last_seen, now) if visited else last_seen,
             "source_checks": merged,
             "created_at": str(existing_doc.get("created_at") or now),
@@ -940,6 +956,7 @@ class FirestoreMemoryStore:
             # Old and new apps both read this one, so it must follow Gmail's own place.
             "gmail_query": source_windows["gmail"]["gmail_query"],
             "source_windows": source_windows,
+            "use_gmail": _gmail_choice(stored),
             "profile_configured": configured,
             "publication": profile.get("publication") or DEFAULT_PROFILE["publication"],
             "reader_lens": profile.get("reader_lens") or DEFAULT_PROFILE["reader_lens"],
