@@ -258,7 +258,8 @@ def build_editorial_contract(
             "Reading modes show different fields: Brief shows `tldr` and `why_it_matters`; Editorial and In-Depth also show `pull_quote`, `more_details`, and `go_deeper`. Fill them from the source, and leave out what it doesn't have.",
             "Put sources only in the story's source links, with the publisher's own address. Never write a web address, a [1] marker, or a source list in story text, and never use a search redirect link.",
             "For a paid post, use only the title and the public preview, say that the post is paid, set the source's `access` to `paid` or `preview`, and never guess the rest.",
-            "Our server opens public links itself, but not emails. For an email, write `more_details` as 2-4 short paragraphs, 120-220 words, each with a bold lead-in: how it works, the strongest evidence with its figures, one concrete example, and the limits or objections that the source states. Write less when the source has less.",
+            "Our server opens public links itself, but not emails. For an email, write `more_details` in short paragraphs, each with a bold lead-in, as long as the substance is useful to the reader: how it works, the strongest evidence with its figures, one concrete example, and the limits or objections that the source states. Write less when the source has less.",
+            "For a story from an email or a paid post, also send `evidence`: the exact passage from the source behind each figure and main claim, long enough to show that it is true. Copy it word for word, and don't send the whole email. Leave out the reader's name, email address, and personal links.",
             "If a story continues an active Story Arc from `hot_roster`, set matching `arc` title and `arc_id` plus a 1-sentence `delta`.",
         ],
         "active_arcs": roster_hint,
@@ -775,6 +776,83 @@ def source_warnings(bundle: dict[str, Any], articles: Articles) -> list[str]:
         f"Story {number} has figures that its articles don't contain: {', '.join(figures[:6])}. Check or remove them."
         for number, figures in unsupported_numbers(bundle, articles).items()
     ]
+
+
+def _story_key(story: dict[str, Any]) -> str:
+    """Identify one story by its content, because two stories can have the same headline."""
+    links = [str(lk.get("url") or "") for lk in story.get("links") or [] if isinstance(lk, dict)]
+    return json.dumps([_story_text(story), links])
+
+
+# An email or web address could identify the reader, so it is removed from a quote.
+_ADDRESS_RE = re.compile(r"(?:https?://|www\.)\S+|\S+@\S+\.\w+")
+
+
+def collect_quotes(stories_in: list[Any], bundle: dict[str, Any]) -> dict[str, list[str]]:
+    """Return each story's quotes, by `_story_key`.
+
+    `bundle` is what `ingest_stories` made from `stories_in`. The quotes are never copied into it, so they
+    can't be saved, shown, or sent to the Managing Editor.
+    """
+    inputs = [st for st in stories_in if isinstance(st, dict) and str(st.get("headline") or "").strip()]
+    quotes: dict[str, list[str]] = {}
+    for given, story in zip(inputs, (bundle.get("editions") or [{}])[0].get("stories") or []):
+        sent = given.get("evidence")
+        quotes[_story_key(story)] = (
+            [_ADDRESS_RE.sub(" ", q) for q in sent if isinstance(q, str) and q.strip()] if isinstance(sent, list) else []
+        )
+    return quotes
+
+
+def quote_warnings(
+    quotes_by_story: dict[str, list[str]],
+    draft: dict[str, Any],
+    delivered: dict[str, Any],
+    articles: Articles,
+) -> list[str]:
+    """Check the draft's stories from emails and paid posts against the quotes that the assistant sent for them.
+
+    The Managing Editor can merge stories, so the draft shows which quotes belong to which figures. A figure
+    that the editor removed isn't reported.
+    """
+    delivered_figures: set[str] = set()
+    for edition in delivered.get("editions") or []:
+        for story in edition.get("stories") or []:
+            delivered_figures |= _extract_numeric_roots(_story_text(story), significant_only=True)
+
+    warnings: list[str] = []
+    unquoted: list[str] = []
+    for edition in draft.get("editions") or []:
+        for story in edition.get("stories") or []:
+            links = [lk for lk in story.get("links") or [] if isinstance(lk, dict)]
+            read = [articles.get(article_key(str(lk.get("url") or ""))) for lk in links]
+            if links and all(a is not None and a["status"] == "read" for a in read):
+                continue  # `source_warnings` checks this story against its whole articles.
+            headline = _plain_text(str(story.get("headline") or ""))
+            quotes = quotes_by_story.get(_story_key(story)) or []
+            if not quotes:
+                closed = [
+                    is_private_webmail_url(str(lk.get("url") or ""))
+                    or normalize_access(lk.get("access")) in ("paid", "preview")
+                    or bool(a and a["status"] == "paid")
+                    for lk, a in zip(links, read)
+                ]
+                if not links or any(closed):
+                    unquoted.append(headline)
+                continue
+            known = _article_numbers([{"title": "", "text": " ".join(quotes)}, *(a for a in read if a)])
+            known.add(str(edition.get("date_iso") or "")[:4])
+            figures = _extract_numeric_roots(_story_text(story), significant_only=True)
+            missing = sorted((figures & delivered_figures) - known)
+            if missing:
+                warnings.append(
+                    f'"{headline}" has figures that its quotes don\'t contain: {", ".join(missing[:6])}. '
+                    "Send the quote for each one, or remove it."
+                )
+    if unquoted:
+        names = ", ".join(f'"{h}"' for h in unquoted)
+        warnings.append(f"The server can't open the source of {names}. Send exact quotes in `evidence`.")
+    return warnings
 
 
 def verify_editorial_preservation(
