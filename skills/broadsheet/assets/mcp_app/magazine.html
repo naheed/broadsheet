@@ -276,7 +276,7 @@
       // The timeline already says that a Story Arc is an update.
       function leadHtml(st) {
         const text = String((st && st.tldr_html) || "");
-        return st && (st.arc || st.arc_id) ? text.replace(/^(\s*(?:<p[^>]*>\s*)?(?:<strong>)?\s*)Update:\s*(?:<\/strong>\s*)?/i, "$1") : text;
+        return st && (st.arc || st.arc_id) ? text.replace(/^(\s*(?:<p[^>]*>\s*)?)(?:<strong>\s*Update:\s*<\/strong>\s*|(<strong>)?\s*Update:\s*)/i, "$1$2") : text;
       }
 
       function renderQuote(raw) {
@@ -368,9 +368,8 @@
         const deeperLinks = fetchedDeeperLinks.length ? fetchedDeeperLinks : allLinks.filter(l => l.is_deeper);
 
         const edition = state.bundle.editions.find(e => String((e && e.issue_number) || 1) === String(issueNum));
-        const issued = String((edition && edition.date_iso) || "").slice(0, 10);
-        // A Story Arc is worth opening only when it holds an update from before this issue.
-        const showArc = Boolean(arcObj && (arcObj.milestones.length > 1 || !issued || arcObj.milestones.some(m => String(m.event_date || "") < issued)));
+        const updates = pastUpdates(arcObj, edition);
+        const showArc = updates.length > 0;
         const isArcOpen = showArc && state.arcExpanded.has(key);
         const storyDate = olderDateLabel(st, issueNum) || (state.bundle.editions.length > 1 ? shortDate(edition && edition.date_iso) : "");
         const kickerHtml = [
@@ -414,10 +413,10 @@
         const arcPanelHtml = isArcOpen ? `
           <div class="arc-panel">
             <ol class="timeline">
-              ${arcObj.milestones.map(m => `
+              ${updates.map(m => `
                 <li class="timeline-row">
-                  <span class="tl-date">${esc(m.date || "")}</span>
-                  <span class="tl-text">${esc(m.text || "")}</span>
+                  <span class="tl-date">${esc(m.date)}</span>
+                  <span class="tl-text">${esc(m.text)}</span>
                 </li>
               `).join("")}
             </ol>

@@ -13,7 +13,7 @@ Use this reference when turning raw emails, feeds, or web links into a structure
 3. **Pick What Matters**:
    - Prioritize newsletters listed in `priority_sources` (if configured) and trusted publications.
    - Skip marketing blasts, billing receipts, social notifications, and automated alerts.
-   - Non-news housekeeping (e.g., subscription or schedule updates) belongs in a short `*Housekeeping note:*` at the end rather than a full story.
+   - Use `**Housekeeping**` only for what the reader needs to know, such as a source that failed. Don't report what you scanned, skipped, or left unchanged.
 
 ### Issue styles
 
@@ -30,18 +30,19 @@ A story the reader has read comes back only when something important changed. St
 
 ## 2. Check Original Sources & Numbers
 
-1. Pick the **3–5 most important original links** across the collected newsletters (official posts, research papers, earnings releases, laws, or first-hand reporting).
+1. Find the **original link for each story** (official posts, research papers, earnings releases, laws, or first-hand reporting).
 2. Open the publisher's direct URL after following redirects and removing tracking parameters like `utm_*` to double-check concrete numbers—prices, test scores, dates, funding amounts, or vote counts.
 3. **Strict Source Rule**: Every number in `By the Numbers` or body text MUST be directly verifiable in a cited source. Drop any unchecked or guessed number instead of making it up.
 4. **URL Pass-Through & Deep-Link Rule**: Copy every cited URL character-for-character from the gathered sources after removing tracking parameters. Never invent, guess, shorten, or alter a URL. Link to the exact article, paper, or newsletter web post (*"View in browser"*), never a bare homepage. Never use a link that signs the reader in or unsubscribes them.
-5. **Gmail Search Link**: If a Gmail newsletter has no public web post, link a search for its subject keywords, such as `[Open in Gmail](https://mail.google.com/mail/u/0/#search/Subject+Keywords)`. Never put a raw message ID in the link. For Outlook, name the newsletter without a link. Broadsheet keeps these links in the issue but never saves them to reading memory.
+5. **Gmail Search Link**: Only if a Gmail newsletter has no public web post, link a search for its subject keywords, such as `[Open in Gmail](https://mail.google.com/mail/u/0/#search/Subject+Keywords)`. Never put a raw message ID in the link. For Outlook, name the newsletter without a link. Broadsheet keeps these links in the issue but never saves them to reading memory.
 6. **Primary vs. Relay Rule**: When a newsletter cites someone else's survey, filing, or study, name the original data source rather than crediting the newsletter that relayed it.
 7. **Publisher Care Paraphrase Rule**: Write in your own words. Never copy 12 or more consecutive words from a source outside an explicit, attributed `Pull Quote` (and never lift 25 or more consecutive words or link paywall-bypass sites).
 
 ## 3. Merge Repeat Stories & Compare Writers
 
 - Merge repeat coverage of the same event from multiple newsletters into **up to 6 distinct stories**. On a quiet day, two new stories are better than five padded ones.
-- **Single-Event Rule**: Keep one distinct event per numbered story. Never bundle two unrelated events into one story (even without words like "Meanwhile" or "Separately"). Move minor side items into `**Housekeeping**`.
+- **Single-Event Rule**: Keep one distinct event per numbered story. Never bundle two unrelated events into one story (even without words like "Meanwhile" or "Separately"). Move minor side items into `**In Brief**`.
+- **Headline Rule**: Write each headline as one claim, in 12 words or fewer.
 - Put the most important story first as **Story 1**.
 - **Compare Writers Rule**: When multiple sources cover the same event, separate original proof (`Primary` or `Paper`) from outside opinions (`Reporting` or `Analysis`). Inside `More Details`, clearly note where trusted writers **agree or disagree** instead of blending everything into one flat voice.
 - **Counter-Argument Rule**: When any source notes a drawback, cost, delay, or opposing view, give it its own clear sentence inside `**More Details**`.
@@ -65,16 +66,16 @@ Write the issue in this exact Markdown format so `ingest/markdown_adapter.py` fi
 - `2x` — Temporary paid usage boost
 
 **What's the TL;DR**
-2–3 sentence summary of what changed and the checked headline numbers.
+One sentence on what changed, in 25 words or fewer.
 
 **Why It Matters**
-2–3 sentence takeaway tailored to the user's `reader_lens` (e.g., product choices, engineering tradeoffs, budget impact, or policy changes).
+One or two sentences, in 25 words or fewer, tailored to the user's `reader_lens` (e.g., product choices, engineering tradeoffs, budget impact, or policy changes).
 
 **Pull Quote**
 Leave this out unless there is a real, word-for-word quote from a source (12–22 words, no links). Never make one up.
 
 **More Details**
-2–3 short paragraphs (2–3 sentences each) sharing new facts, where writers agree or disagree, and clean original Markdown links like [Publisher](https://example.com/article).
+As many short paragraphs as the story needs, sharing new facts, where writers agree or disagree, and clean original Markdown links like [Publisher](https://example.com/article).
 
 **Go Deeper**
 **Background.** What came before, who is involved, and any term the reader needs, with links.
@@ -95,10 +96,10 @@ Leave this out unless there is a real, word-for-word quote from a source (12–2
 - Short one-line update that does not need a full story ([Publisher](https://example.com/note)).
 
 **Housekeeping**
-Optional short note or count of merged repeat emails.
+Optional short note, such as a source that failed.
 ```
 
-Allowed `**Sources**` role tags: `Primary`, `Paper`, `Reporting`, `Analysis`. Both `— Primary` and `(Primary)` are accepted by the parser, with `— Primary` preferred. Adding `(Go Deeper)` places a source under `More sources` inside the expanded `Go deeper` section (links that only appear inside `**Go Deeper**` are also tagged automatically). Put minor side news in `**In Brief**` and subscription or schedule notes in `**Housekeeping**`. Allowed `**Beat**` labels: `TECHNOLOGY & AI`, `AGENTS & WORKFLOWS`, `SECURITY & TRUST`, `POLICY & WORLD`, `MARKETS & FINANCE`, `SCIENCE & HEALTH`, `ENGINEERING & CRAFT`, `MEDIA & CULTURE`.
+Allowed `**Sources**` role tags: `Primary`, `Paper`, `Reporting`, `Analysis`. Both `— Primary` and `(Primary)` are accepted by the parser, with `— Primary` preferred. Adding `(Go Deeper)` places a source under `More sources` inside the expanded `Go deeper` section (links that only appear inside `**Go Deeper**` are also tagged automatically). Put minor side news in `**In Brief**`. Allowed `**Beat**` labels: `TECHNOLOGY & AI`, `AGENTS & WORKFLOWS`, `SECURITY & TRUST`, `POLICY & WORLD`, `MARKETS & FINANCE`, `SCIENCE & HEALTH`, `ENGINEERING & CRAFT`, `MEDIA & CULTURE`.
 
 ## 5. Do Not Repeat the Same Point Twice & Adaptive Blocks
 
@@ -107,10 +108,10 @@ Every section has **one job**—never echo facts across layers right next to eac
 - **`Why It Matters` (≤ 25 words, 2 sentences max)**: Name one concrete product, pricing, build-vs-buy, engineering, or risk decision—what to change, avoid, cap, or test now. Never repeat facts from `TL;DR`, and avoid hollow advice ("leaders should watch", "this is important", "saves time").
 - **`By the Numbers` (optional, 2–3 distinct checked figures)**: Leave this out completely on qualitative stories (such as policy disputes or standards debates). Each number measures something *different* (for example, Price, Speed, or Timeline)—never the same stat written two ways, and never unchecked numbers.
 - **`Pull Quote` (optional, 12–22 words)**: Leave this out unless there is a real, word-for-word quote from a source (12–22 words, no links). Never make one up, and never copy from `TL;DR` or `Why It Matters`.
-- **`More Details` (strictly NEW facts + writer views)**: Sentence 1 must open directly with a new mechanic, named example, number, or counter-argument—never restate the headline or `What's the TL;DR`. Use short bold micro-paragraph lead-ins (for example, `**Follow one refund.**`) so readers can scan easily.
-- **`Go Deeper` (hybrid live-search rule)**: Do **not** run live web searches for every story during a normal catch-up. Pre-build `**Go Deeper**` only for the **top 1–2 lead stories or active Story Arcs** (or on scheduled overnight runs / explicit deep requests). Give the reader the context they need before they open the original, in the order shown above. Use past Story Arc steps as background when they exist. Leave out any part you can't source. Every claim must trace to primary docs, recent web updates, or past Story Arc history with zero repetition of earlier layers. When a user triggers `Go deeper` on demand for another story, tell them plainly that it starts a new web search and can take **up to a minute**.
+- **`More Details` (no length limit)**: Let the source set the length. A brief announcement may need one paragraph, and a study, court case, or long analysis may need six or more. Cover how it works, the strongest evidence with its figures, a concrete example, and the limits or objections. Stop when the substance runs out, and never pad. Sentence 1 must open directly with a new mechanic, named example, number, or counter-argument—never restate the headline or `What's the TL;DR`. Use short bold micro-paragraph lead-ins (for example, `**Follow one refund.**`) so readers can scan easily.
+- **`Go Deeper` (no length limit)**: Write it for every story whose sources hold more than `More Details` can carry. Leave it out of a story that `More Details` already covers. Give the reader the context they need before they open the original, in the order shown above, with several paragraphs for a part that needs them. Use past Story Arc steps as background when they exist. Leave out any part you can't source. Every claim must trace to primary docs, recent web updates, or past Story Arc history, and must not repeat an earlier layer. When a reader asks to go deeper on another story, tell them that it starts a new web search and can take up to a minute.
 - **Sentence Rhythm & Plain English**: Aim for 12–17 words per sentence on average, zero sentences over 32 words, active verbs, and no cliché filler (avoid words like `underscores`, `navigating`, `bifurcating`, `landscape`, `double down`, `delve`, `seamless`, `leverage`, and `robust`).
-- **Ongoing Story Arc Rule**: If a topic matches an active Story Arc from `cli.py catchup-window` (or earlier in the week), include `**Arc**: <Exact Arc Title>`, start with `Update:`, and report only what changed since the last step.
+- **Ongoing Story Arc Rule**: If a topic matches an active Story Arc from `cli.py catchup-window` (or earlier in the week), include `**Arc**: <Exact Arc Title>`, start with `Update:`, and report only what changed since the last step. An arc follows one continuing event, such as one court case or one product launch, not a theme. If the arc's past updates wouldn't help explain the story, leave the arc out or start a narrower one.
 
 ## 6. Seen State, Digested Emails & Story Arcs
 

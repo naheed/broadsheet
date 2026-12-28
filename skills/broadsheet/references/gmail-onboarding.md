@@ -63,7 +63,7 @@ Once the reader confirms, save their preferences and deliver their first real is
 2. Immediately run a catch-up on the last 3–7 days:
    - Collect Gmail message/thread IDs returned by the read-only Gmail search.
    - Call `broadsheet_filter_digested(source_ids=[...])` to skip emails already digested on this reader's cloud desk.
-   - Read bodies only for `new` IDs, merge repeats, check 3–5 original links, match against `hot_roster` from `broadsheet_catchup_state`, and call `broadsheet_build(stories=[...], theme="editorial")`.
+   - Read bodies only for `new` IDs, merge repeats, open each story's original, match against `hot_roster` from `broadsheet_catchup_state`, and call `broadsheet_build(stories=[...], theme="editorial")`.
    - Call `broadsheet_commit_issue(bundle=<the bundle that broadsheet_build returned>, source_ids=[...], sources_checked=["gmail"])` to atomically record URL hashes, Story Arc updates, `last_seen_at`, and one-way hashes of processed Gmail IDs.
    - *(On a quiet window with only promos or repeats and no issue to render, call `broadsheet_commit_issue(source_ids=[...], sources_checked=["gmail"], advance_window=true)` without `bundle` so scanned IDs are recorded and the window advances cleanly.)*
 
@@ -82,7 +82,7 @@ Once the reader confirms, save their preferences and deliver their first real is
 2. Immediately run **Mode 1** on the last 3–7 days so they see a finished issue from their real newsletters in the same session:
    - Collect the Gmail message (or thread) IDs returned by the search.
    - Run `python3 <skill_dir>/scripts/cli.py filter-digested --source-id <ID1> --source-id <ID2> ... --json` to skip any emails already digested locally.
-   - Read bodies only for `new` IDs, merge repeats, check 3–5 original links, match against `hot_roster` for Story Arc continuity, write `digest.md`, and run `ingest` + `render`.
+   - Read bodies only for `new` IDs, merge repeats, open each story's original, match against `hot_roster` for Story Arc continuity, write `digest.md`, and run `ingest` + `render`.
    - Record URL hashes, Story Arcs, `last_seen_at`, and one-way hashes of the processed Gmail IDs locally in one atomic step:
      ```bash
      python3 <skill_dir>/scripts/cli.py mark-seen issue.json \

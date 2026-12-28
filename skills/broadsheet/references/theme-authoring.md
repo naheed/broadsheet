@@ -54,6 +54,7 @@ Broadsheet replaces these placeholders in `template.html`:
 | `{{THEME_VERSION}}` | The version in `theme.json` |
 | `{{READER_JS}}` | The contents of `reader.js` |
 | `{{ISSUE_END_JS}}` | The contents of `issue_end.js`, if the theme has one |
+| `{{STATIC_NAME}}`, `{{STATIC_DATE}}`, `{{STATIC_STORIES}}`, `{{STATIC_BRIEF}}`, `{{STATIC_NOTES}}` | The issue as plain HTML, for readers without JavaScript |
 
 ## Support Antigravity
 

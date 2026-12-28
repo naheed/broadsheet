@@ -1,4 +1,4 @@
-/* The period an issue covers, corrections, and the end of the issue. Both readers load this file, and each has its own esc(). */
+/* The period an issue covers, past updates, corrections, and the end of the issue. Both readers load this file, and each has its own esc(). */
 
 const SKIP_REASONS = [
   ["repeat", "repeat", "repeats"],
@@ -27,6 +27,15 @@ function periodLabel(edition) {
   return `Since ${startDate(start, start.daysAgo < 7
     ? { weekday: "long", month: "short", day: "numeric" }
     : { month: "short", day: "numeric", year: "numeric" })}`;
+}
+
+/* "The story so far" holds only updates from before this issue, because the story itself has today's. */
+function pastUpdates(arc, edition) {
+  if (!arc) return [];
+  const issued = String((edition && edition.date_iso) || "").slice(0, 10);
+  return (arc.milestones || [])
+    .filter(m => !issued || String(m.event_date || "") < issued)
+    .map(m => ({ date: m.date || "", text: String(m.text || "").replace(/^\s*Update:\s*/i, "") }));
 }
 
 function renderCorrection(story) {

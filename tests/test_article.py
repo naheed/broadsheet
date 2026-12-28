@@ -260,7 +260,7 @@ class IssueTests(unittest.TestCase):
         self.assertEqual(status, "applied")
         self.assertIn("megawatts of new storage", sent["input"])
         self.assertIn("ARTICLES", sent["system_instruction"])
-        self.assertEqual(sent["timeout"], 16)
+        self.assertEqual(sent["timeout"], 24)
 
     def test_many_long_articles_share_the_editors_word_limit(self) -> None:
         bundle = _bundle()
