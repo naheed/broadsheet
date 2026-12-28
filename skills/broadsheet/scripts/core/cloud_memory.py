@@ -185,6 +185,10 @@ def _gmail_choice(doc: dict[str, Any] | None) -> bool | None:
     return choice if isinstance(choice, bool) else None
 
 
+def _feed_id(url: str) -> str:
+    return hashlib.sha256(str(url).encode("utf-8")).hexdigest()[:32]
+
+
 def _feed_key(url: str) -> str:
     parts = urllib.parse.urlsplit(unwrap_url(str(url or "")))
     return parts._replace(scheme=parts.scheme.lower(), netloc=parts.netloc.lower()).geturl().rstrip("/")
@@ -665,7 +669,9 @@ class InMemoryFirestoreClient:
 # ---------------------------------------------------------------------------
 
 # What a reader has read or been shown, besides story history.
-READING_COLLECTIONS = ("digested_sources", "seen_urls", "story_arcs")
+READING_COLLECTIONS = ("digested_sources", "seen_urls", "story_arcs", "feeds_behind")
+# A feed that failed keeps its place this long. After that it starts from the feeds' common place.
+FEED_BEHIND_DAYS = 30
 
 
 class FirestoreMemoryStore:
@@ -969,6 +975,39 @@ class FirestoreMemoryStore:
             "hot_roster": hot_roster,
             "recent_headlines": self.get_recent_headlines(u, profile),
         }
+
+    # --- Feeds that failed keep their own place ---
+
+    def feeds_behind(self, uid: str, *, now: dt.datetime | None = None) -> dict[str, dt.datetime]:
+        """Return the feeds that failed, each with the time from which its articles are still owed."""
+        u = validate_uid(uid)
+        oldest = (now or dt.datetime.now(dt.timezone.utc)) - dt.timedelta(days=FEED_BEHIND_DAYS)
+        out: dict[str, dt.datetime] = {}
+        for _, doc in self.db.list_docs(f"users/{u}/feeds_behind", page_size=200):
+            since = _parse_utc_dt(str(doc.get("since") or ""))
+            if doc.get("url") and since:
+                out[str(doc["url"])] = max(since, oldest)
+        return out
+
+    def record_feed_results(
+        self, uid: str, *, failed: list[str], opened: list[str], since: dt.datetime, timestamp_iso: str | None = None
+    ) -> None:
+        """Note the feeds that failed in a request that looked back to `since`, and the ones that opened again."""
+        u = validate_uid(uid)
+        now = _utc_iso(timestamp_iso)
+        known = {str(d.get("url")): d for _, d in self.db.list_docs(f"users/{u}/feeds_behind", page_size=200)}
+        for url in failed:
+            doc = known.get(url) or {"uid": u, "url": url, "since": _utc_iso(since.isoformat())}
+            self.db.set_doc(f"users/{u}/feeds_behind/{_feed_id(url)}", {**doc, "failed_at": now, "opened_at": ""})
+        for url in opened:
+            if url in known and not known[url].get("opened_at"):
+                self.db.set_doc(f"users/{u}/feeds_behind/{_feed_id(url)}", {**known[url], "opened_at": now})
+
+    def _settle_feeds(self, u: str) -> None:
+        """Forget the feeds that opened again, once an issue with their articles is saved."""
+        for doc_id, doc in self.db.list_docs(f"users/{u}/feeds_behind", page_size=200):
+            if doc.get("opened_at"):
+                self.db.delete_doc(f"users/{u}/feeds_behind/{doc_id}")
 
     # --- Strictly Read-Only Gmail Digested Source Hashing ---
 
@@ -1369,6 +1408,8 @@ class FirestoreMemoryStore:
 
         if advance_window:
             self._record_visit(u, ts, checks=dict.fromkeys(checked, ts))
+            if "feeds" in checked:
+                self._settle_feeds(u)
         return {
             "last_seen_at": ts if advance_window else "",
             "sources_checked": sorted(checked) if advance_window else [],

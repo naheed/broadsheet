@@ -255,14 +255,16 @@ def build_editorial_contract(
         "issue_style": issue_style or "catch-up",
         "rules": [
             "Merge overlapping newsletters or feeds covering the same story into ONE entry and note where writers differ.",
-            "When sources give different figures or accounts of the same thing, and that changes the story, set `differences`: each source's name and what it says, with what a figure counts. The page shows them on the story. Leave it out when sources only add detail.",
+            "When sources give different figures or accounts of the same thing, and that changes the story, set `differences`: each source's name and what it says, with what a figure counts. The page shows them on the story. When the sources explain the gap, such as counting different things, say so in the claims, so the reader sees why the numbers differ. Leave it out when sources only add detail.",
             "Write a story for everything in the window that matters to this reader, most important first, and stop there. An issue has no target length. Skip promos, sponsorship blurbs, and routine product noise. Two new stories are better than five padded with old ones.",
-            "If the reader says how long they have, fit the issue to it: one story for under a minute, about three for two or three minutes, and about six for five. If they want only what's important, send only that.",
+            "If the reader says how long they have, fit the issue to it. A closed story takes about 15 seconds to read: one story for under a minute, up to three for two minutes, about six for three to five, and for ten or more add context and say which originals are worth reading in full. If they want only what's important, send only that. Their time limits what you write, never what you check: still read every article and title.",
+            "If new articles came in but none matters to this reader, don't pad an issue. Say how many you checked and that nothing changed in what they follow, and offer to show them anyway.",
+            "Set `rubric` to the story's own subject in one to three words, such as ENERGY, ROBOTICS, or TRADE POLICY. Use AI or TECHNOLOGY only when that is the subject. A feed preview's `rubric` is a guess from keywords, so replace it when it doesn't fit.",
             "Use only what was published in the catch-up window, and set `published` to the original's date. Bring back something older only when the story says why it matters now.",
             "Cover one event in each story. Write each headline as one claim, in 12 words or fewer.",
             "Merge pieces by one writer on one theme. Leave out numbers that tell the reader nothing, such as likes or a post's age.",
             "Write plain, concrete sentences with zero hype filler (never use 'game-changing', 'revolutionize', 'delve', 'seamless', or 'landscape').",
-            "Write `tldr` as one factual sentence (<= 25 words) and `why_it_matters` as one or two short sentences (<= 25 words) specific to the reader's lens. Put everything else in `more_details`, without repeating `tldr`.",
+            "Write `tldr` as one factual sentence (<= 25 words) and `why_it_matters` as one or two short sentences (<= 25 words) that name a consequence, a cost or other figure, a decision, or an open risk for this reader, from the source's own facts. Never write a general remark about the industry. Put everything else in `more_details`, without repeating `tldr`.",
             "When you write `go_deeper`, use this order, each part starting with a bold lead-in: **Background.** (what came before, who is involved, terms to know), **What the original shows.** (main finding, numbers, limits), **What's disputed or new.**, **Read the original.** (link, plus what is worth reading there). Let the sources set the length, and use several paragraphs for a part that needs them. Link a source for every claim and leave out any part you can't source.",
             "Include at least one verified deep HTTP(S) source URL per story—the exact newsletter web post ('View in browser' / blog permalink) and/or primary article or paper URL—never a bare domain homepage. For a Gmail newsletter with no public web post, link a Gmail search instead (https://mail.google.com/mail/u/0/#search/<subject-keywords>), never a raw message ID.",
             "Use `housekeeping` only for what the reader needs to know, such as a source that failed. Don't report what you scanned, skipped, or left unchanged.",
@@ -1127,7 +1129,8 @@ _EDITOR_SYSTEM_INSTRUCTION = (
     "Write short, concrete, Economist-style plain sentences.\n"
     "3. SHARP STRUCTURE:\n"
     "   - `tldr`: one factual sentence (<= 25 words). Move any other fact to `more_details`.\n"
-    "   - `why_it_matters`: 1-2 short, concrete sentences (<= 25 words) tailored specifically to `reader_lens` (no generic filler).\n"
+    "   - `why_it_matters`: 1-2 short, concrete sentences (<= 25 words) tailored specifically to `reader_lens`. Name a consequence, a figure, a decision, or an open risk from the input. Replace a general remark about the industry with one of these when the input has it.\n"
+    "   - `rubric`: the story's own subject in one to three words, in capitals, such as ENERGY, ROBOTICS, or TRADE POLICY. Keep a specific label from the draft. Replace a broad one that doesn't fit, such as TECHNOLOGY & AI on a story that isn't about either.\n"
     "   - `more_details`: ONLY genuinely new details, context, or caveats from the input; NEVER repeat the `tldr`. Preserve short paragraphs separated by blank lines and `**Bold lead-ins.**` when present.\n"
     "   - `pull_quote`, `keep_reading_hint`, `go_deeper_hint`, and `go_deeper`: preserve if present in the draft (tightening fluff, and keeping the order and bold lead-ins of `go_deeper` parts); leave empty if absent.\n"
     "   - `sources`: copy every verified `url` verbatim and preserve `is_deeper: true` on Go Deeper sources.\n"

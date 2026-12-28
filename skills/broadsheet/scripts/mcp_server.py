@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import copy
+import datetime as dt
 import ipaddress
 import json
 import os
@@ -94,9 +95,10 @@ from core.schema import (  # noqa: E402
     validate_bundle,
 )
 from core.topic_packs import list_topic_packs, resolve_topic_pack_urls, topic_pack_ids  # noqa: E402
+from core.metrics import scan_seconds  # noqa: E402
 from ingest.gemini_share_adapter import ALLOWED_SHARE_HOSTS  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
-from ingest.rss_adapter import LONG_LIST_FEEDS, MAX_FEEDS, NothingNewError, ingest_rss, issue_timestamp  # noqa: E402
+from ingest.rss_adapter import LONG_LIST_FEEDS, MAX_FEEDS, FeedError, NothingNewError, ingest_rss, issue_timestamp  # noqa: E402
 from render.engine import (  # noqa: E402
     _project_bundle_arcs,
     list_themes,
@@ -105,7 +107,7 @@ from render.engine import (  # noqa: E402
 )
 
 SERVER_NAME = "broadsheet"
-SERVER_VERSION = "2.1.0"
+SERVER_VERSION = "2.2.0"
 SUPPORTED_PROTOCOL_VERSIONS = {
     "2025-11-25",
     "2025-06-18",
@@ -191,13 +193,13 @@ SERVER_V2_INSTRUCTIONS = (
     "links with source_kind='url' so articles marked read are skipped. "
     "For feeds, send all of `rss_feeds` to broadsheet_ingest_rss in one call, with the feeds of priority_sources first, "
     "since_hours for their window, and max_stories=25. The first articles come with a preview, and `waiting` lists the "
-    "rest by title. Read every title, and choose by what matters to the reader, not by position. To get previews of "
-    "more, call again with `offset`. Pass the `coverage` you got to broadsheet_build unchanged. "
+    "rest by title. Articles from several feeds about one event come first and together, and `reports` on a waiting title counts those feeds. Merge them into one story, and treat wide coverage as a sign that a story matters, not as proof. Read every title, and choose by what matters to the reader, not by position. Do this however little time the reader has: their time limits what you write, never what you check. To get previews of "
+    "more, call again with `offset`. Pass the `coverage` you got to broadsheet_build unchanged. If its `unchecked` is above 0, call again with `offset` set to the number of previews and titles you have seen, until it is 0, and pass on the last `coverage`. "
     "(3) Write a merged, fluff-free story for everything in the window that matters to the reader, following editorial_contract. "
     "An issue has no target length: don't pad a quiet day, don't cut a busy one, and write fewer stories only "
     "when the reader is short on time (putting what each source says in `differences` where they disagree, and tagging continuing stories with matching `arc` / `arc_id` from hot_roster) and display the "
     "issue with broadsheet_build (preferring typed `stories` JSON or `markdown`). "
-    "Put the story that matters most to the reader first, because some apps show each story as soon as you write it. "
+    "Put the story that matters most to the reader first, because some apps show each story as soon as you write it. The result's `scan_seconds` is the time to read the issue without opening a story. When the reader said how long they have, tell them it in one line. "
     "Give each story the exact links to its public articles. The server opens them itself, so you don't need to copy their text. "
     "`articles_read` says what it could open. For an email, a paid post, or a link whose status isn't `read`, the server can't "
     "add the substance, so put the evidence, figures, and limits that you can see in `more_details`. "
@@ -798,6 +800,7 @@ class BroadsheetMCPServer:
             "date": latest.get("date_iso", ""),
             "story_count": len(stories),
             "total_read_minutes": latest.get("total_read_minutes", 0),
+            "scan_seconds": scan_seconds(stories),
             "headlines": [
                 {
                     "number": s.get("number"),
@@ -964,7 +967,7 @@ class BroadsheetMCPServer:
                     "dropped, short previews (up to 100 words), and links to the original sources. Fetches "
                     "feeds in parallel under a single time limit and skips feeds that fail when others succeed. "
                     f"Takes up to {MAX_FEEDS} feeds. `coverage` counts the feeds that opened and failed and the new articles, and "
-                    "`waiting` lists the articles that didn't fit, by title. "
+                    "`waiting` lists the articles that didn't fit, by title. Articles from several feeds about one event come first, and `reports` counts those feeds. A feed that failed is read from where it stopped when it opens again. "
                     "Enforces DNS-pinned SSRF protection, redirect caps, byte caps, and XXE filtering."
                 ),
                 "annotations": {
@@ -1142,7 +1145,7 @@ class BroadsheetMCPServer:
                                 "type": "object",
                                 "properties": {
                                     "headline": {"type": "string"},
-                                    "rubric": {"type": "string", "description": "Short section label (e.g. 'AI INFRASTRUCTURE', 'MARKETS')."},
+                                    "rubric": {"type": "string", "description": "The story's own subject in one to three words (e.g. 'ENERGY', 'ROBOTICS', 'TRADE POLICY')."},
                                     "arc": {"type": "string", "description": "Optional matching Story Arc title from hot_roster."},
                                     "arc_id": {"type": "string", "description": "Optional matching Story Arc slug ID from hot_roster."},
                                     "delta": {"type": "string", "description": "What changed in this Story Arc since the last issue, in one sentence. The page shows it above the summary, so don't repeat `tldr`."},
@@ -2252,6 +2255,37 @@ class BroadsheetMCPServer:
             return None
         return lambda urls: store.unread_urls(auth_uid, urls)
 
+    def _feed_tracker(self, auth_uid: str | None, auth_scopes: frozenset[str] | None) -> Any:
+        """Return the reader's store when their failed feeds can be remembered, or None."""
+        ok = auth_uid and self.cloud_memory is not None and "broadsheet:write" in (auth_scopes or frozenset())
+        return self.cloud_memory if ok else None
+
+    @staticmethod
+    def _note_feeds(
+        tracker: Any, auth_uid: str | None, urls: list[str], failed: list[str], since_hours: int | None, asked_at: dt.datetime
+    ) -> None:
+        """Remember which feeds failed and which opened. A failure here never stops an issue."""
+        if tracker is None or not since_hours:
+            return
+        try:
+            tracker.record_feed_results(
+                auth_uid,
+                failed=failed,
+                opened=[u for u in urls if u not in failed],
+                since=asked_at - dt.timedelta(hours=since_hours),
+            )
+        except FirestoreError:
+            pass
+
+    @staticmethod
+    def _feeds_behind(tracker: Any, auth_uid: str | None, since_hours: int | None) -> dict[str, dt.datetime] | None:
+        if tracker is None or not since_hours:
+            return None
+        try:
+            return tracker.feeds_behind(auth_uid)
+        except FirestoreError:
+            return None
+
     def _drop_read_stories(self, bundle: dict[str, Any], auth_uid: str) -> tuple[dict[str, Any], list[str]]:
         """Leave out stories the reader marked read, unless a Story Arc update says what changed."""
         stories = [st for ed in bundle.get("editions") or [] for st in ed.get("stories") or []]
@@ -2555,11 +2589,15 @@ class BroadsheetMCPServer:
                 if args.get("since_hours") is not None
                 else default_since
             )
+            # A feed that failed last time is read from where it stopped. Samples and starter packs aren't tracked.
+            tracker = None if preset_key or topic_pack_id else self._feed_tracker(auth_uid, auth_scopes)
+            asked_at = dt.datetime.now(dt.timezone.utc)
             try:
                 bundle = ingest_rss(
                     urls,
                     max_stories=max_stories,
                     since_hours=since_hours,
+                    since_by_feed=self._feeds_behind(tracker, auth_uid, since_hours),
                     offset=int(args.get("offset") or 0),
                     issue_number=int(args.get("issue_number") or 1),
                     publication=args.get("publication") or defaults["publication"],
@@ -2571,14 +2609,21 @@ class BroadsheetMCPServer:
                     list_waiting=True,
                 )
             except NothingNewError as quiet:
+                self._note_feeds(tracker, auth_uid, urls, [], since_hours, asked_at)
                 return {
                     "issue_id": "",
                     "cached": False,
                     "message": str(quiet),
                     "summary": {"story_count": 0, "headlines": []},
                 }
+            except (FeedError, TimeoutError, ConnectionError) as exc:
+                failed = getattr(exc, "failed", None) or (urls if len(urls) == 1 else [])
+                if failed:
+                    self._note_feeds(tracker, auth_uid, urls, failed, since_hours, asked_at)
+                raise
             # The assistant gets these titles, so they count as checked.
             fetched = (bundle.get("editions") or [{}])[0]
+            self._note_feeds(tracker, auth_uid, urls, fetched.get("failed_feeds") or [], since_hours, asked_at)
             waiting = fetched.pop("waiting", [])
             if waiting:
                 fetched["coverage"]["unchecked"] -= len(waiting)
@@ -2779,11 +2824,15 @@ class BroadsheetMCPServer:
                     if not isinstance(rss_urls, list) or not all(isinstance(u, str) for u in rss_urls):
                         raise ValueError("'rss_urls' must be a list of public http(s) URLs.")
                     feed_urls = rss_urls
+                tracker = None if topic_pack_arg else self._feed_tracker(auth_uid, auth_scopes)
+                asked_at = dt.datetime.now(dt.timezone.utc)
+                since_hours = int(args["since_hours"]) if args.get("since_hours") is not None else None
                 try:
                     bundle = ingest_rss(
                         feed_urls,
                         max_stories=int(args.get("max_stories") or 8),
-                        since_hours=int(args["since_hours"]) if args.get("since_hours") is not None else None,
+                        since_hours=since_hours,
+                        since_by_feed=self._feeds_behind(tracker, auth_uid, since_hours),
                         issue_number=int(args.get("issue_number") or 1),
                         publication=args.get("publication") or defaults["publication"],
                         subtitle=args.get("subtitle") or defaults["subtitle"],
@@ -2793,7 +2842,16 @@ class BroadsheetMCPServer:
                         seen_url_filter=self._unread_filter(auth_uid, auth_scopes),
                     )
                 except NothingNewError as quiet:
+                    self._note_feeds(tracker, auth_uid, feed_urls, [], since_hours, asked_at)
                     return _quiet_result(str(quiet))
+                except (FeedError, TimeoutError, ConnectionError) as exc:
+                    failed = getattr(exc, "failed", None) or (feed_urls if len(feed_urls) == 1 else [])
+                    if failed:
+                        self._note_feeds(tracker, auth_uid, feed_urls, failed, since_hours, asked_at)
+                    raise
+                self._note_feeds(
+                    tracker, auth_uid, feed_urls, bundle["editions"][0].get("failed_feeds") or [], since_hours, asked_at
+                )
                 stages["fetched"] = originals_json(bundle)
 
             bundle, redirect_warnings = drop_redirect_links(bundle)
