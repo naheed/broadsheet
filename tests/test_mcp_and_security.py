@@ -1042,7 +1042,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                     },
                 )
                 skill = zf.read("skills/broadsheet/SKILL.md").decode("utf-8")
-                self.assertNotIn("Gmail", skill)
+                self.assertIn("If Gmail isn't connected, continue without it", skill)
 
             with zipfile.ZipFile(remote_zip, "r") as zf:
                 pkg_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
