@@ -327,6 +327,21 @@ class EmptySearchTests(unittest.TestCase):
                 self.assertEqual(found["delivered_stories"], [])
                 self.assertIn("Nothing in the reader's saved stories or past issues matches", found["message"])
 
+    def test_an_incomplete_article_search_is_not_called_a_miss(self) -> None:
+        self.commit("Chip exports face new limits")
+        real = self.store.recall
+        partial = lambda *a, **k: {**real(*a, **k), "searched_all_articles": False}  # noqa: E731
+        with mock.patch.object(self.store, "recall", side_effect=partial):
+            found = self.store.search(UID, "zeppelin")
+        self.assertIn("Older articles weren't searched", found["message"])
+        self.assertNotIn("Older articles", self.store.search(UID, "zeppelin")["message"])
+
+    def test_the_editor_is_not_told_to_stop_at_six(self) -> None:
+        import core.editor as editor
+
+        self.assertNotIn("6 at most", editor._EDITOR_SYSTEM_INSTRUCTION)
+        self.assertIn("Keep every distinct input story", editor._EDITOR_SYSTEM_INSTRUCTION)
+
     def test_a_match_has_no_message(self) -> None:
         self.commit("Chip exports face new limits")
         self.assertNotIn("message", self.store.search(UID, "chip exports"))

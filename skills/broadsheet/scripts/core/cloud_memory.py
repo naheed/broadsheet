@@ -1891,6 +1891,8 @@ class FirestoreMemoryStore:
             message = "This reader has no saved stories or past issues yet. Say so, and offer to build an issue."
         else:
             message = "Nothing in the reader's saved stories or past issues matches. Say so, and don't answer from anything else."
+        if not found["searched_all_articles"]:
+            message += " Older articles weren't searched, so say that too, and offer to search a narrower date range."
         return {**found, "delivered_stories": past, "message": message}
 
     def export_snapshot(self, uid: str) -> dict[str, Any]:
