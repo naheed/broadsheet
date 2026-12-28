@@ -69,10 +69,10 @@ python3 evals/build_private_corpus.py --labels "label:Newsletters" --days 60 --d
 
 ## Instruction checks
 
-Check whether a model follows the hosted server's instructions. It uses the real server code with an in-memory store and made-up news, and calls the OpenAI API with `OPENAI_API_KEY`.
+Check whether a model follows the hosted server's instructions. It uses the real server code with an in-memory store and made-up news, and calls the Claude API with `ANTHROPIC_API_KEY`, or the OpenAI API with `OPENAI_API_KEY` for a GPT model.
 
 ```bash
-python3 evals/run_eval.py instructions --model gpt-6.2-sol --runs 5 --out evals/results/instructions.json
+python3 evals/run_eval.py instructions --model claude-opus-5-6 --runs 5 --out evals/results/instructions.json
 ```
 
 | Scenario | What must happen |
@@ -83,6 +83,8 @@ python3 evals/run_eval.py instructions --model gpt-6.2-sol --runs 5 --out evals/
 | `clean_links` | Stories from cluttered newsletters have clean text and only links from the sources. |
 
 Each scenario runs with the `full` instructions, a `short` version (the first 512 characters), and `none`. The `--out` file has every reply and tool call. Read it before you trust a failure.
+
+To run it on GitHub, save the key as the repository secret `ANTHROPIC_API_KEY`, then run the **Instruction checks** workflow.
 
 ## How the Eval Rubric Evolves (After Saturation)
 

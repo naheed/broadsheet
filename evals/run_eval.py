@@ -476,10 +476,10 @@ def main(argv: list[str] | None = None) -> int:
 
     # instructions
     def _cmd_instructions(a: argparse.Namespace) -> int:
-        from evals.instruction_eval import format_report, openai_model, run_instruction_eval
+        from evals.instruction_eval import format_report, model_named, run_instruction_eval
 
         results = run_instruction_eval(
-            openai_model(a.model),
+            model_named(a.model),
             scenarios=a.scenarios.split(",") if a.scenarios else None,
             variants=a.variants.split(",") if a.variants else None,
             runs=a.runs,
@@ -492,7 +492,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if any(r["error"] for r in results) else 0
 
     p_ins = sub.add_parser("instructions", help="Check whether a model follows the hosted server's instructions.")
-    p_ins.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model ID.")
+    p_ins.add_argument("--model", default="claude-opus-5-6", help="Claude or OpenAI model ID.")
     p_ins.add_argument("--scenarios", help="Comma-separated: first_issue, separate_sources, mark_read, clean_links.")
     p_ins.add_argument("--variants", help="Comma-separated: full, short, none.")
     p_ins.add_argument("--runs", type=int, default=5, help="Runs of each scenario with each variant.")

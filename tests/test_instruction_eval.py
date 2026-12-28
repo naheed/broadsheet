@@ -21,6 +21,7 @@ from evals.instruction_eval import (  # noqa: E402
     World,
     fake_fetch,
     fake_page,
+    claude_model,
     format_report,
     run_instruction_eval,
 )
@@ -131,6 +132,33 @@ class TestInstructionEval(unittest.TestCase):
             self.failed("clean_links", ("broadsheet_build", {"stories": [dirty]}), "Here it is."),
             {"kept addresses and [1] markers out of the text", "used only links from the sources"},
         )
+
+    def test_claude_gets_its_own_replies_back_unchanged(self) -> None:
+        thinking = {"type": "thinking", "thinking": "", "signature": "abc"}
+        calls = [{"type": "tool_use", "id": f"t{i}", "name": "broadsheet_catchup_state", "input": {}} for i in (1, 2)]
+        usage = {"input_tokens": 10, "cache_creation_input_tokens": 5, "cache_read_input_tokens": 85, "output_tokens": 7}
+        replies = [
+            {"stop_reason": "tool_use", "content": [thinking, *calls], "usage": usage},
+            {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Which topics?"}], "usage": usage},
+        ]
+        with patch("evals.instruction_eval._post", side_effect=replies) as post:
+            [result] = run_instruction_eval(
+                claude_model("claude-opus-5-6"), scenarios=["first_issue"], variants=["none"], runs=1
+            )
+        self.assertEqual(result["error"], "")
+        self.assertEqual(result["turns"][0]["text"], "Which topics?")
+        self.assertEqual(result["usage"], {"input": 200, "cached": 170, "output": 14})
+        user, assistant, results = post.call_args_list[1].args[2]["messages"]
+        self.assertEqual(user["content"][0]["text"], "Catch me up in Broadsheet")
+        self.assertEqual(assistant, {"role": "assistant", "content": [thinking, *calls]})
+        self.assertEqual([r["tool_use_id"] for r in results["content"]], ["t1", "t2"])
+
+    def test_a_refusal_is_an_error_not_a_failed_check(self) -> None:
+        with patch("evals.instruction_eval._post", return_value={"stop_reason": "refusal", "content": []}):
+            [result] = run_instruction_eval(
+                claude_model("claude-opus-5-6"), scenarios=["first_issue"], variants=["none"], runs=1
+            )
+        self.assertIn("refusal", result["error"])
 
     def test_report_counts_errors_apart_from_failures(self) -> None:
         results = run_instruction_eval(scripted("Hello."), scenarios=["first_issue"], variants=["full"], runs=2, workers=1)
