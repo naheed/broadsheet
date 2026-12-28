@@ -151,8 +151,8 @@ function formatBeat(rubric) {
 function stripLeadingUpdate(htmlText, hasArc) {
   if (!hasArc || !htmlText) return htmlText || "";
   return String(htmlText).replace(
-    /^(\s*(?:<p[^>]*>\s*)?(?:<strong>)?\s*)Update:\s*(?:<\/strong>\s*)?/i,
-    "$1"
+    /^(\s*(?:<p[^>]*>\s*)?)(?:<strong>\s*Update:\s*<\/strong>\s*|(<strong>)?\s*Update:\s*)/i,
+    "$1$2"
   );
 }
 

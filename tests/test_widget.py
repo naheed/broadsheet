@@ -1224,7 +1224,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             self.assertEqual(len(backgrounds), 2)
 
     def test_page_shows_the_whole_issue_without_javascript(self) -> None:
-        story = {"headline": "One & only", "tldr": "Update: First.", "arc": "Case", "why_it_matters": "Second.",
+        story = {"headline": "One & only", "tldr": "**Update:** First.", "arc": "Case", "why_it_matters": "Second.",
                  "more_details": "Third {{READER_JS}}.", "go_deeper": "Fourth.", "sources": [{"url": "https://example.org/a"}]}
         bundle = ingest_stories([story], timestamp_iso="2026-12-28", housekeeping="One feed failed.")
         with tempfile.TemporaryDirectory() as td:
@@ -1241,6 +1241,8 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                             self.assertEqual(page.locator("#aaToggleBtn").is_visible(), js)
                             self.assertIn("One feed failed.", text)
                             self.assertNotIn("Update:", text)
+                            self.assertEqual(page.locator(".lead strong").count(), 0)
+                            self.assertEqual(page.locator(".issue-notes strong").count(), 0)
                             if not js:
                                 for part in ("One & only", "First.", "Second.", "Third {{READER_JS}}.", "Fourth.", "Dec 28, 2026"):
                                     self.assertIn(part, text)

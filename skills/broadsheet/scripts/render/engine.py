@@ -412,14 +412,16 @@ STANDALONE_BROWSER_TOKENS_SNIPPET = """  <script>
 STANDALONE_BROWSER_HEAD_SNIPPET = f"{STANDALONE_BROWSER_FONTS_SNIPPET}\n{STANDALONE_BROWSER_TOKENS_SNIPPET}"
 
 
-_LEADING_UPDATE_RE = re.compile(r"^(\s*(?:<p[^>]*>\s*)?(?:<strong>)?\s*)Update:\s*(?:</strong>\s*)?", re.I)
+_LEADING_UPDATE_RE = re.compile(
+    r"^(\s*(?:<p[^>]*>\s*)?)(?:<strong>\s*Update:\s*</strong>\s*|(<strong>)?\s*Update:\s*)", re.I
+)
 
 
 def _static_story(story: dict[str, Any]) -> str:
     esc = html.escape
     lead = str(story.get("tldr_html") or "")
     if story.get("arc") or story.get("arc_id"):
-        lead = _LEADING_UPDATE_RE.sub(r"\1", lead)
+        lead = _LEADING_UPDATE_RE.sub(r"\1\2", lead)
     parts = [f'<h2 class="headline">{esc(str(story.get("headline") or ""))}</h2>']
     if story.get("correction"):
         parts.append(f'<p class="correction"><strong>Corrected:</strong> {esc(str(story["correction"]))}</p>')
