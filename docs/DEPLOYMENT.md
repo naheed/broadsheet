@@ -176,4 +176,4 @@ First, map your domain to the `broadsheet-mcp` service in `us-east1` with a Goog
 
 ## Next steps
 
-To package and submit your server, see [Submit Broadsheet to plugin directories](MARKETPLACE_SUBMISSION.md).
+To submit your server to each platform, see [Submit Broadsheet](MARKETPLACE_SUBMISSION.md).

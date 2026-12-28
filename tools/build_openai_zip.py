@@ -39,7 +39,6 @@ INCLUDE_PATHS = [
     "LICENSE",
     "docs/PLATFORM_EXPERIENCE.md",
     "docs/SECURITY.md",
-    "docs/MARKETPLACE_SUBMISSION.md",
 ]
 
 EXCLUDE_NAMES = {"__pycache__", ".DS_Store"}
