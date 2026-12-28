@@ -254,17 +254,19 @@ def build_editorial_contract(
             "Merge overlapping newsletters or feeds covering the same story into ONE entry and note where writers differ.",
             "Keep up to 6 highest-signal stories; skip promos, sponsorship blurbs, and routine product noise. Two new stories are better than five padded with old ones.",
             "Use only what was published in the catch-up window, and set `published` to the original's date. Bring back something older only when the story says why it matters now.",
+            "Cover one event in each story. Write each headline as one claim, in 12 words or fewer.",
             "Merge pieces by one writer on one theme. Leave out numbers that tell the reader nothing, such as likes or a post's age.",
             "Write plain, concrete sentences with zero hype filler (never use 'game-changing', 'revolutionize', 'delve', 'seamless', or 'landscape').",
             "Write `tldr` as one factual sentence (<= 25 words) and `why_it_matters` as one or two short sentences (<= 25 words) specific to the reader's lens. Put everything else in `more_details`, without repeating `tldr`.",
-            "When you write `go_deeper`, use this order, each part a short paragraph with a bold lead-in: **Background.** (what came before, who is involved, terms to know), **What the original shows.** (main finding, numbers, limits), **What's disputed or new.**, **Read the original.** (link, plus what is worth reading there). Link a source for every claim and leave out any part you can't source.",
+            "When you write `go_deeper`, use this order, each part starting with a bold lead-in: **Background.** (what came before, who is involved, terms to know), **What the original shows.** (main finding, numbers, limits), **What's disputed or new.**, **Read the original.** (link, plus what is worth reading there). Let the sources set the length, and use several paragraphs for a part that needs them. Link a source for every claim and leave out any part you can't source.",
             "Include at least one verified deep HTTP(S) source URL per story—the exact newsletter web post ('View in browser' / blog permalink) and/or primary article or paper URL—never a bare domain homepage. For a Gmail newsletter with no public web post, link a Gmail search instead (https://mail.google.com/mail/u/0/#search/<subject-keywords>), never a raw message ID.",
+            "Use `housekeeping` only for what the reader needs to know, such as a source that failed. Don't report what you scanned, skipped, or left unchanged.",
             "Reading modes show different fields: Brief shows `tldr` and `why_it_matters`; Editorial and In-Depth also show `pull_quote`, `more_details`, and `go_deeper`. Fill them from the source, and leave out what it doesn't have.",
             "Put sources only in the story's source links, with the publisher's own address. Never write a web address, a [1] marker, or a source list in story text, and never use a search redirect link.",
             "For a paid post, use only the title and the public preview, say that the post is paid, set the source's `access` to `paid` or `preview`, and never guess the rest.",
             "Our server opens public links itself, but not emails. For an email, write `more_details` in short paragraphs, each with a bold lead-in, as long as the substance is useful to the reader: how it works, the strongest evidence with its figures, one concrete example, and the limits or objections that the source states. Write less when the source has less.",
             "For a story from an email or a paid post, also send `evidence`: the exact passage from the source behind each figure and main claim, long enough to show that it is true. Copy it word for word, and don't send the whole email. Leave out the reader's name, email address, and personal links.",
-            "If a story continues an active Story Arc from `hot_roster`, set matching `arc` title and `arc_id` plus a 1-sentence `delta`.",
+            "If a story continues an active Story Arc from `hot_roster`, set matching `arc` title and `arc_id` plus a 1-sentence `delta`. An arc follows one continuing event, such as one court case or one product launch, not a theme. If the arc's past updates wouldn't help explain the story, leave it out or start a narrower one.",
         ],
         "active_arcs": roster_hint,
     }
@@ -479,6 +481,51 @@ MAX_TLDR_WORDS = 35
 MAX_WHY_WORDS = 35
 
 
+MAX_HEADLINE_WORDS = 12
+# What the assistant did, such as "Scanned 9 newsletters" or "Zero Gmail labels were modified".
+_WORK_REPORT_RE = re.compile(r"\b(?:scanned|read-only|read states?|gmail labels?|labels? (?:were|was)|story arcs?)\b", re.I)
+
+
+def _is_gmail_link(link: Any) -> bool:
+    return isinstance(link, dict) and str(link.get("url") or "").startswith("https://mail.google.com/")
+
+
+def _draft_warnings(edition: dict[str, Any]) -> list[str]:
+    """Find habits that make an issue heavy to read. They don't lower the quality score."""
+    stories = [st for st in edition.get("stories") or [] if isinstance(st, dict)]
+    long_headlines: list[int] = []
+    gmail_extras: list[int] = []
+    by_arc: dict[str, list[int]] = {}
+    for idx, st in enumerate(stories, start=1):
+        num = int(st.get("number") or idx)
+        if len(_plain_text(str(st.get("headline") or "")).split()) > MAX_HEADLINE_WORDS:
+            long_headlines.append(num)
+        links = [lk for lk in st.get("links") or [] if isinstance(lk, dict) and not lk.get("is_deeper")]
+        gmail = sum(map(_is_gmail_link, links))
+        if gmail and gmail < len(links):
+            gmail_extras.append(num)
+        arc = str(st.get("arc_id") or st.get("arc") or "").strip().lower()
+        if arc:
+            by_arc.setdefault(arc, []).append(num)
+    out: list[str] = []
+    if long_headlines:
+        out.append(f"Long headline in story {_number_list(long_headlines)}. Make one claim in {MAX_HEADLINE_WORDS} words or fewer.")
+    for nums in by_arc.values():
+        if len(nums) > 1:
+            out.append(
+                f"Stories {_number_list(nums)} share a Story Arc. If they are different events, the arc is too broad: "
+                "start a narrower one, or leave `arc` out."
+            )
+    if gmail_extras:
+        out.append(
+            f"Gmail link next to a public link in story {_number_list(gmail_extras)}. "
+            "Keep it only if that newsletter has no public web post."
+        )
+    if _WORK_REPORT_RE.search(_plain_text(str(edition.get("housekeeping_md") or edition.get("housekeeping_html") or ""))):
+        out.append("The closing note reports on your own work. Keep only what the reader needs, such as a source that failed.")
+    return out
+
+
 def lint_bundle(
     bundle: dict[str, Any],
     *,
@@ -565,7 +612,8 @@ def lint_bundle(
             if isinstance(lk, dict)
         }
         urls.discard("")
-        story_url_sets.append(urls)
+        # One email can cover several events.
+        story_url_sets.append({u for u in urls if not is_private_webmail_url(u)})
         if not urls:
             missing_source.append(num)
         elif all(is_homepage_url(u) for u in urls):
@@ -590,7 +638,9 @@ def lint_bundle(
     duplicate_story_pairs: list[list[int]] = []
     for i in range(len(stories)):
         for j in range(i + 1, len(stories)):
-            shared_url = bool(story_url_sets[i] & story_url_sets[j])
+            # One newsletter can cover several events, so a shared link counts only when a story has no other.
+            urls_i, urls_j = story_url_sets[i], story_url_sets[j]
+            shared_url = bool(urls_i and urls_j) and (urls_i <= urls_j or urls_j <= urls_i)
             ov_ij = text_overlap_ratio(story_text_blobs[i], story_text_blobs[j])
             ov_ji = text_overlap_ratio(story_text_blobs[j], story_text_blobs[i])
             if shared_url or max(ov_ij, ov_ji) >= 0.50:
@@ -652,6 +702,8 @@ def lint_bundle(
         )
     if unmatched_arc_opportunities:
         warnings.append(f"{unmatched_arc_opportunities} untagged story(s) appear to match an active Story Arc in hot_roster.")
+    if editions and isinstance(editions[0], dict):
+        warnings.extend(_draft_warnings(editions[0]))
     if story_count > 7:
         warnings.append(f"Issue has {story_count} stories (6 at most for a focused read).")
 
@@ -1094,10 +1146,11 @@ _EDITOR_ARTICLES_INSTRUCTION = (
     "\n7. ARTICLES: Some draft stories have `articles`, the text that our server read from the story's own links. "
     "For those stories, the articles are part of the input, and they outrank the draft: correct a draft that they contradict, "
     "and take facts, figures, and names from them.\n"
-    "   - Write `more_details` for every story that has an article with `complete: true`: 2-4 short paragraphs, 120-220 words, "
-    "each with a `**Bold lead-in.**`. Give the substance that the reader would miss without opening the article: how it works, "
+    "   - Write `more_details` for every story that has an article with `complete: true`: short paragraphs, "
+    "each with a `**Bold lead-in.**`. Let the article set the length: a brief announcement may need one paragraph, and a study, "
+    "an investigation, or a long analysis may need six or more. Give the substance that the reader would miss without opening the article: how it works, "
     "the strongest evidence with its figures, a concrete example, and the limits or objections that the article states. "
-    "Write less when the article has less.\n"
+    "Stop when the substance runs out, and never pad.\n"
     "   - Choose what matters for `reader_lens`, not what comes first in the article.\n"
     "   - `complete: false` means a paid post. Use only its description, and say that the post is paid.\n"
     "   - Write in your own words. Never copy 12 or more words in a row, except a `pull_quote`, which must be word for word "
@@ -1331,10 +1384,10 @@ def call_gemini_editor(
         _bundle_to_editor_payload(raw_bundle, reader_lens=reader_lens, hot_roster=hot_roster, articles=articles)
     )
     has_articles = any("articles" in story for story in editor_input["draft_stories"])
-    # Writing from articles took about 1.8 times as long as tightening a draft, in a test with 6 stories.
+    # Writing from articles takes longer than tightening a draft, and `more_details` has no length limit.
     eff_timeout = resolve_editor_timeout(timeout_s)
     if has_articles:
-        eff_timeout = min(30.0, eff_timeout * 2)
+        eff_timeout = min(30.0, eff_timeout * 3)
 
     request_body: dict[str, Any] = {
         "model": eff_model,

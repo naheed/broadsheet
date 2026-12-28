@@ -1223,6 +1223,31 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                         ctx.close()
             self.assertEqual(len(backgrounds), 2)
 
+    def test_page_shows_the_whole_issue_without_javascript(self) -> None:
+        story = {"headline": "One & only", "tldr": "Update: First.", "arc": "Case", "why_it_matters": "Second.",
+                 "more_details": "Third {{READER_JS}}.", "go_deeper": "Fourth.", "sources": [{"url": "https://example.org/a"}]}
+        bundle = ingest_stories([story], timestamp_iso="2026-12-28", housekeeping="One feed failed.")
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "static.html"
+            for target in ("antigravity", "browser"):
+                path.write_text(render_bundle(bundle, target=target, offline=True), encoding="utf-8")
+                for js in (False, True):
+                    with self.subTest(target=target, js=js):
+                        page = self._browser.new_page(java_script_enabled=js)
+                        try:
+                            page.goto(path.resolve().as_uri(), wait_until="load")
+                            text = page.locator("main").inner_text()
+                            self.assertEqual(page.locator("article.story").count(), 1)
+                            self.assertEqual(page.locator("#aaToggleBtn").is_visible(), js)
+                            self.assertIn("One feed failed.", text)
+                            self.assertNotIn("Update:", text)
+                            if not js:
+                                for part in ("One & only", "First.", "Second.", "Third {{READER_JS}}.", "Fourth.", "Dec 28, 2026"):
+                                    self.assertIn(part, text)
+                                self.assertEqual(page.locator("a[href='https://example.org/a']").count(), 1)
+                        finally:
+                            page.close()
+
     def test_offline_page_changes_the_text_size_and_has_no_save(self) -> None:
         """A page outside a chat app can't reach the reader's account, so it never offers Save."""
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
@@ -1276,7 +1301,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                     "label": "3 updates · Dec 22–25",
                     "milestones": [
                         {"date": "Dec 22", "event_date": "2026-12-22", "text": "Cloud hosts drafted default read-only filesystem limits."},
-                        {"date": "Dec 24", "event_date": "2026-12-24", "text": "Three enterprise banks piloted strict container isolation."},
+                        {"date": "Dec 24", "event_date": "2026-12-24", "text": "Update: Three enterprise banks piloted strict container isolation."},
                         {"date": "Dec 25", "event_date": "2026-12-25", "text": "General availability rolled out with zero latency regression."},
                     ],
                     "question": "Will developer laptops adopt the same default containment policy?",
@@ -1400,9 +1425,9 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                     panel = page.locator("article.story.is-developing .arc-panel")
                     self.assertEqual(panel.count(), 1)
                     rows = panel.locator(".timeline-row")
-                    self.assertEqual(rows.count(), 3)
+                    self.assertEqual(rows.count(), 2)
                     row_dates = [r.locator(".tl-date").inner_text().strip() for r in rows.all()]
-                    self.assertEqual(row_dates, ["Dec 22", "Dec 24", "Dec 25"])
+                    self.assertEqual(row_dates, ["Dec 22", "Dec 24"])
                     panel_text = panel.inner_text()
                     for bad_tag in ("Origin", "Update", "Latest"):
                         self.assertNotIn(bad_tag, panel_text)
@@ -1429,7 +1454,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 ["DEVELOPING THIS WEEK", "ALSO THIS WEEK"],
             )
             page.locator("[data-arc-toggle]").first.click()
-            self.assertEqual(page.locator(".arc-panel .timeline-row").count(), 3)
+            self.assertEqual(page.locator(".arc-panel .timeline-row").count(), 2)
         finally:
             page.close()
 

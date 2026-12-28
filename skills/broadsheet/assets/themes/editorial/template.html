@@ -9,13 +9,14 @@
   <style>
 {{STYLES}}
   </style>
+  <noscript><style>.aa-btn { display: none; }</style></noscript>
 </head>
 <body class="m-0 p-0 antialiased" data-size="md">
   <main class="reading-column">
     <header class="masthead" id="masthead">
-      <h1 class="wordmark" id="pubWordmark">BROADSHEET</h1>
+      <h1 class="wordmark" id="pubWordmark">{{STATIC_NAME}}</h1>
       <div class="masthead-row">
-        <p class="dateline" id="pubDateline"></p>
+        <p class="dateline" id="pubDateline">{{STATIC_DATE}}</p>
         <button type="button" class="aa-btn" id="aaToggleBtn" aria-expanded="false" aria-controls="aaPopover" aria-label="Text size">Aa</button>
         <div class="popover" id="aaPopover" role="group" aria-label="Text size">
           <div class="seg">
@@ -28,9 +29,9 @@
     </header>
 
     <div id="introHost"></div>
-    <section id="storiesHost" aria-live="polite"></section>
-    <div id="inBriefHost"></div>
-    <div id="endHost"></div>
+    <section id="storiesHost" aria-live="polite">{{STATIC_STORIES}}</section>
+    <div id="inBriefHost">{{STATIC_BRIEF}}</div>
+    <div id="endHost">{{STATIC_NOTES}}</div>
   </main>
 
   <script>

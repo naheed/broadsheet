@@ -236,21 +236,15 @@ function depthFor(k, story) {
   return 0;
 }
 
-/* A Story Arc is worth opening only when it holds an update from before this issue. */
-function hasPastUpdates(arc, edition) {
-  if (!arc) return false;
-  const issued = String((edition && edition.date_iso) || "").slice(0, 10);
-  return arc.milestones.length > 1 || !issued || arc.milestones.some(m => String(m.event_date || "") < issued);
-}
-
-function renderArc(k, arc) {
+function renderArc(k, arc, updates) {
+  if (!updates.length) return "";
   const open = Boolean(state.arcOpen[k]);
   const button = `<button type="button" class="arc-btn" data-arc-toggle="${esc(k)}" aria-expanded="${open}">${open ? "Hide the story so far" : "The story so far"}</button>`;
   if (!open) return button;
-  const rows = (arc.milestones || []).map(m => `
+  const rows = updates.map(m => `
     <li class="timeline-row">
-      <span class="tl-date">${esc(m.date || "")}</span>
-      <span class="tl-text">${esc(m.text || "")}</span>
+      <span class="tl-date">${esc(m.date)}</span>
+      <span class="tl-text">${esc(m.text)}</span>
     </li>
   `).join("");
   const questionHtml = arc.question
@@ -344,7 +338,7 @@ function renderStory(edition, st, sectionClass) {
     <article class="${cls}" data-story-key="${esc(k)}">
       ${kickerTokens ? `<div class="kicker-line">${kickerTokens}</div>` : ""}
       <h2 class="headline">${esc(st.headline)}</h2>
-      ${hasPastUpdates(arc, edition) ? renderArc(k, arc) : ""}
+      ${renderArc(k, arc, pastUpdates(arc, edition))}
       ${renderCorrection(st)}
       <div class="lead">${leadHtml}</div>
       ${st.why_html ? `<div class="takeaway"><span class="why-label">Why it matters:</span>${st.why_html}</div>` : ""}

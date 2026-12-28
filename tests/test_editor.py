@@ -179,6 +179,27 @@ class TestEditorialLinterAndGeminiEditor(unittest.TestCase):
         self.assertEqual(clean_lint["tagged_arc_count"], 1)
         self.assertEqual(clean_lint["quality_score"], 100)
 
+    def test_lint_flags_what_makes_an_issue_heavy(self) -> None:
+        letter = {"url": "https://news.example/p/monday"}
+        gmail = {"url": "https://mail.google.com/mail/u/0/#search/Monday"}
+        stories = [
+            {"headline": "Chip insiders sell shares into a rally as credit risks grow and buyers wait", "arc": "Chips",
+             "tldr": "Two executives sold stock.", "sources": [letter, {"url": "https://a.example/1"}, gmail]},
+            {"headline": "Singapore charges a cloud firm", "arc": "Chips",
+             "tldr": "Prosecutors filed a case.", "sources": [letter, {"url": "https://b.example/2"}]},
+            {"headline": "A letter with no web post", "tldr": "It covers gardening.", "sources": [gmail]},
+        ]
+        lint = lint_bundle(ingest_stories(stories, housekeeping="Scanned 9 newsletters. Zero Gmail labels were modified."))
+        self.assertEqual(lint["duplicate_story_pairs"], [])
+        text = "\n".join(lint["warnings"])
+        for part in ("Long headline in story 1.", "share a Story Arc", "public link in story 1.", "closing note"):
+            self.assertIn(part, text)
+        for st in stories:
+            st.update(headline="One claim here", arc="", sources=[{"url": f"https://c.example/{st['tldr'][:3]}"}])
+        text = "\n".join(lint_bundle(ingest_stories(stories, housekeeping="One feed failed."))["warnings"])
+        for part in ("Long headline", "share a Story Arc", "Gmail link", "closing note"):
+            self.assertNotIn(part, text)
+
     def test_editor_pass_keeps_dates_and_paid_labels(self) -> None:
         raw_stories = copy.deepcopy(MESSY_RAW_STORIES)
         for st, day in zip(raw_stories, ("2026-12-20", "2026-12-23", "2026-12-01")):

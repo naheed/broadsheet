@@ -39,10 +39,11 @@ _CACHE_MAX_ENTRIES = 256
 
 _GEMINI_MODEL = os.environ.get("BROADSHEET_DEEPER_MODEL", "gemini-2.5-flash")
 
-_GEMINI_TIMEOUT_SECONDS = 15.0
-# Thinking tokens count toward this limit on models that think, so it is well above the prompt's word limit.
-_GEMINI_MAX_OUTPUT_TOKENS = 2048
-_MAX_LINES_PER_PART = 3
+_GEMINI_TIMEOUT_SECONDS = 25.0
+# Thinking tokens count toward this limit on models that think, so it is well above the longest useful answer.
+_GEMINI_MAX_OUTPUT_TOKENS = 8192
+# Enough for nearly every article in full.
+_MAX_EXCERPT_CHARS = 24_000
 # Grounding spans can miss a word or two at the edge of a sentence.
 _MAX_UNCOVERED_WORDS = 2
 
@@ -83,7 +84,7 @@ def _fetch_primary_source(url: str, *, timeout: float = 3.5) -> dict[str, str] |
         "url": url,
         "domain": domain,
         "title": article["title"][:180] or domain or "Primary source",
-        "excerpt": _WS_RE.sub(" ", article["text"])[:4000].strip(),
+        "excerpt": _WS_RE.sub(" ", article["text"])[:_MAX_EXCERPT_CHARS].strip(),
     }
 
 
@@ -113,10 +114,12 @@ def _build_prompt(
     return (
         "You are Broadsheet's research desk. The reader tapped 'Go deeper' and may be new to this topic. "
         "Give them the context they need before they open the original article.\n\n"
+        "Let the material set the length. A short announcement may need a few lines, and a study, court case, or long "
+        "analysis may need many. Include every point that helps the reader understand the topic, and stop when the substance runs out.\n\n"
         "Write one sentence per line. Start every line with its part label, in this order:\n"
-        "BACKGROUND: up to 3 lines. What came before, who is involved, and any term the reader needs explained.\n"
-        "ORIGINAL: up to 3 lines. The original's main finding, with its key numbers and its limits.\n"
-        "DISPUTED: up to 2 lines. Other views, and updates since it was published.\n"
+        "BACKGROUND: What came before, who is involved, and any term the reader needs explained.\n"
+        "ORIGINAL: The original's main finding, how it was reached, its key numbers and examples, and its limits.\n"
+        "DISPUTED: Other views, and updates since it was published.\n"
         f"{read_rule}\n"
         "Rules:\n"
         "- Plain English, at most 28 words a sentence, no markdown.\n"
@@ -314,7 +317,7 @@ def _parse_sourced_parts(
 
         clean = _WS_RE.sub(" ", _MARKER_RE.sub("", body)).replace("**", "").strip()
         lines = out.setdefault(label, [])
-        if clean and sources and len(lines) < _MAX_LINES_PER_PART:
+        if clean and sources:
             lines.append((clean, sources))
     return {k: v for k, v in out.items() if v}
 
