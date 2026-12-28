@@ -2242,7 +2242,8 @@ class BroadsheetMCPServer:
         saving.start()
         # Cloud Run can pause the server after a response, so give the save a moment to finish.
         saving.join(timeout=KEEP_ORIGINAL_SECONDS)
-        return first == [True]
+        # A save that is still running may be the first, and a later call couldn't tell, so say it now.
+        return first == [True] or saving.is_alive()
 
     def _run_tool(
         self,
@@ -2306,6 +2307,11 @@ class BroadsheetMCPServer:
     ) -> dict[str, Any]:
         # What the issue looked like along the way, for the original that is kept beside it.
         stages = {} if stages is None else stages
+        updates = args.get("updates")
+        turns_off = name == "broadsheet_profile" and isinstance(updates, dict) and updates.get("story_history") is False
+        if turns_off or name in ("broadsheet_reset_history", "broadsheet_delete_my_data"):
+            if self._keeps_originals(auth_uid, auth_scopes):
+                self.cloud_memory.stop_pending_originals(auth_uid)
         defaults = self._load_defaults(auth_uid=auth_uid, auth_scopes=auth_scopes)
 
         if name == "broadsheet_list_themes":

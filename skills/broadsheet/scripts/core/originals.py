@@ -25,6 +25,9 @@ KEPT_TOOLS = frozenset(
         "broadsheet_commit_issue",
     }
 )
+# Marks when a reader last cleared their originals, so a save that is still running can't bring one back.
+CLEARED_ID = "cleared"
+CLEARED_HOURS = 1
 MAX_DOCS_PER_READER = 500
 MAX_REMOVED_PER_SAVE = 20
 # At most 4 bytes a character, so a part stays under Firestore's limit of 1 MiB for a document.
@@ -75,6 +78,7 @@ class OriginalStore:
     def save(self, uid: str, content: dict[str, str], details: dict[str, Any], *, now: dt.datetime) -> bool:
         """Keep one call, and return True when it is the reader's first. `content` holds JSON texts by field name."""
         base = f"users/{uid}/{COLLECTION}"
+        cleared = self.db.get_doc(f"{base}/{CLEARED_ID}")
         expires = _iso(now + dt.timedelta(days=KEEP_DAYS))
         record_id = f"{now:%Y%m%dT%H%M%S%f}-{secrets.token_hex(3)}"
         text = json.dumps(content, ensure_ascii=False)
@@ -85,12 +89,28 @@ class OriginalStore:
             if number == 1:
                 doc.update(details, id=record_id, received_at=_iso(now), parts=len(parts))
             self.db.set_doc(f"{base}/{record_id if number == 1 else f'{record_id}.{number}'}", doc)
+        if self.db.get_doc(f"{base}/{CLEARED_ID}") != cleared:
+            for number in range(1, len(parts) + 1):
+                self.db.delete_doc(f"{base}/{record_id if number == 1 else f'{record_id}.{number}'}")
+            return False
         return self._tidy(base, record_id, now=now)
+
+    def mark_cleared(self, uid: str, *, now: dt.datetime) -> None:
+        """Make saves that are still running undo themselves. Call it before `clear`."""
+        expires = _iso(now + dt.timedelta(hours=CLEARED_HOURS))
+        marker = {"uid": uid, "mark": secrets.token_hex(8), "expires_at": expires, "ttl_at": self._timestamp(expires)}
+        self.db.set_doc(f"users/{uid}/{COLLECTION}/{CLEARED_ID}", marker)
+
+    def clear(self, uid: str) -> int:
+        """Delete every record of this reader, and return how many documents that was."""
+        base = f"users/{uid}/{COLLECTION}"
+        ids = [doc_id for doc_id, _ in self.db.list_docs(base, page_size=300, fields=["uid"]) if doc_id != CLEARED_ID]
+        return sum(1 for doc_id in ids if self.db.delete_doc(f"{base}/{doc_id}"))
 
     def _tidy(self, base: str, record_id: str, *, now: dt.datetime) -> bool:
         """Remove expired records and the oldest ones past the limit. The database also removes expired ones itself."""
         docs = self.db.list_docs(base, page_size=300, fields=["expires_at"])
-        others = [(doc_id, doc) for doc_id, doc in docs if doc_id.split(".")[0] != record_id]
+        others = [(doc_id, doc) for doc_id, doc in docs if doc_id.split(".")[0] not in (record_id, CLEARED_ID)]
         expired = [doc_id for doc_id, doc in others if str(doc.get("expires_at") or "") <= _iso(now)]
         current = [doc_id for doc_id, _ in others if doc_id not in set(expired)]
         over = max(0, len(docs) - len(expired) - MAX_DOCS_PER_READER)

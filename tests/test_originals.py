@@ -8,6 +8,7 @@ import io
 import json
 import os
 import sys
+import threading
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
@@ -56,7 +57,7 @@ class OriginalsTests(unittest.TestCase):
         return self.recall(original_id=self.recall(kind="originals")["originals"][0]["id"])["original"]
 
     def kept(self) -> list[str]:
-        return [k for k in self.db._docs if "/issue_originals/" in k]
+        return [k for k in self.db._docs if "/issue_originals/" in k and not k.endswith("/cleared")]
 
     def test_keeps_what_was_sent_unchanged_beside_what_was_shown(self) -> None:
         sent = copy.deepcopy(SENT)
@@ -161,6 +162,36 @@ class OriginalsTests(unittest.TestCase):
             [c["text"] for c in self.call("broadsheet_build", copy.deepcopy(SENT))["content"]] for _ in range(2)
         ]
         self.assertEqual([mcp_server.KEPT_NOTICE in t for t in texts], [True, False])
+
+    def test_a_slow_save_cannot_bring_back_a_deleted_original(self) -> None:
+        for name, args in (
+            ("broadsheet_reset_history", {"confirm": True}),
+            ("broadsheet_delete_my_data", {"confirm": True}),
+            ("broadsheet_profile", {"action": "set", "updates": {"story_history": False}}),
+        ):
+            real, paused, resume = self.db.set_doc, threading.Event(), threading.Event()
+
+            def slow(path: str, data: dict) -> None:
+                if "content" in data:
+                    paused.set()
+                    resume.wait(5)
+                real(path, data)
+
+            with mock.patch.object(self.db, "set_doc", slow), mock.patch.object(mcp_server, "KEEP_ORIGINAL_SECONDS", 0.05):
+                res = self.call("broadsheet_build", copy.deepcopy(SENT))
+                self.assertIn(mcp_server.KEPT_NOTICE, [c["text"] for c in res["content"]])
+                self.assertTrue(paused.wait(5))
+                self.assertFalse(self.call(name, args)["isError"])
+                resume.set()
+                for thread in threading.enumerate():
+                    if thread.name == "broadsheet-originals":
+                        thread.join(5)
+            self.assertEqual(self.kept(), [], name)
+
+    def test_originals_are_kept_again_after_a_reset(self) -> None:
+        self.call("broadsheet_reset_history", {"confirm": True})
+        self.call("broadsheet_build", copy.deepcopy(SENT))
+        self.assertEqual(len(self.recall(kind="originals")["originals"]), 1)
 
     def test_a_failed_save_never_breaks_the_issue_or_logs_content(self) -> None:
         log = io.StringIO()

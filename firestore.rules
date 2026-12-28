@@ -41,6 +41,7 @@ rules_version = '2';
 //      Expires through native TTL on ttl_at, 90 days after it was sent.
 //    - Fields: uid, content, expires_at, ttl_at, and on the first part: id, tool, app, server_version,
 //              received_at, issue_id, headlines, editor_status, warnings, error, parts.
+//    - The document "cleared" marks a recent deletion. Fields: uid, mark, expires_at, ttl_at.
 //
 //    The server writes 6, 7 and 8. Owners can read and delete them.
 //

@@ -1635,6 +1635,9 @@ class FirestoreMemoryStore:
         u = validate_uid(uid)
         return self._history_on(u) and self.originals.save(u, content, details, now=_utc_now())
 
+    def stop_pending_originals(self, uid: str) -> None:
+        self.originals.mark_cleared(validate_uid(uid), now=_utc_now())
+
     def list_originals(self, uid: str, *, limit: int = 10, date_from: str = "", date_to: str = "") -> list[dict[str, Any]]:
         cap = max(1, min(50, int(limit or 10)))
         return self.originals.list(validate_uid(uid), now=_utc_now(), limit=cap, date_from=date_from, date_to=date_to)
@@ -1652,7 +1655,7 @@ class FirestoreMemoryStore:
                 for doc_id, _ in self.db.list_docs(f"users/{u}/{sub}", page_size=20)
                 if self.db.delete_doc(f"users/{u}/{sub}/{doc_id}")
             )
-        counts.update(self._delete_collections(u, (ORIGINALS,)))
+        counts[ORIGINALS] = self.originals.clear(u)
         return counts
 
     # --- Saved Dispatches & Recall ---

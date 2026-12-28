@@ -74,6 +74,7 @@ Broadsheet keeps what your assistant sends for each issue, unchanged, beside the
 - It is stored in your account. The maintainer opens it only when you ask for help with an issue, or to fix a security problem.
 - It is never sent to Gemini, written to logs, or added to the article library.
 - To stop this, turn [story history](#story-history) off. That also deletes the originals that were kept.
+- When you delete originals, a marker with your account ID, but no content, stays for about a day so that a save in progress can't bring one back.
 
 #### Article library
 
