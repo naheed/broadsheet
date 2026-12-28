@@ -30,6 +30,7 @@ Each principle is a choice between two reasonable options. If a feature doesn't 
 | --- | --- | --- |
 | **Catch up on your own schedule** | Unread counts and streaks | Cover the time since your last visit, however long it was. Say so when little has changed. |
 | **Work where you already read** | A separate reading app | Run inside the AI assistants that people already use. |
+| **Deliver the first stories fast** | Everything at once | Show the most important story as soon as it's ready, and add the rest as they arrive. Never hold a finished story back to wait for another one. |
 | **Cut the noise** | Showing everything | Merge repeat coverage into one story. Keep details hidden until you ask for them. |
 | **Show the source** | Answers you can't check | Put papers, filings, and official posts above commentary. Drop any number without a source. |
 | **Remember the whole story** | Starting from zero every day | Skip what you've read, and link follow-up news into a timeline called a **Story Arc**. |
@@ -88,6 +89,7 @@ We still need to [launch in ChatGPT and Gemini](https://github.com/naheed/broads
 
 | Measure | What we look for |
 | --- | --- |
+| **Time to the first story** | The wait from asking for an issue to reading its first story. We also track the first 5 and the first 10. |
 | **Time to catch up** | Most catch-ups take three to five minutes, even after a few days away. |
 | **Return visits** | The share of readers who come back within 7 days without an alert. |
 | **Noise removed** | The share of incoming items that we merge or skip. |

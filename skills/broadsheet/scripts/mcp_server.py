@@ -175,6 +175,7 @@ SERVER_V2_INSTRUCTIONS = (
     "(3) Synthesize up to 6 merged, fluff-free stories from the window following editorial_contract, without padding a quiet day (highlighting where sources "
     "differ and tagging continuing stories with matching `arc` / `arc_id` from hot_roster) and display the "
     "issue with broadsheet_build (preferring typed `stories` JSON or `markdown`). "
+    "Put the story that matters most to the reader first, because some apps show each story as soon as you write it. "
     "Give each story the exact links to its public articles. The server opens them itself, so you don't need to copy their text. "
     "`articles_read` says what it could open. For an email, a paid post, or a link whose status isn't `read`, the server can't "
     "add the substance, so put the evidence, figures, and limits that you can see in `more_details`. "
@@ -1028,7 +1029,7 @@ class BroadsheetMCPServer:
                             "minItems": 1,
                             "maxItems": 12,
                             "description": (
-                                "Preferred structured input: up to 6 merged, distinct stories with zero hype filler, "
+                                "Preferred structured input: up to 6 merged, distinct stories, most important first, with zero hype filler, "
                                 "concise <=45-word `tldr`, concrete role-specific `why_it_matters`, non-repeating `more_details`, "
                                 "optional `arc`/`arc_id` matching `hot_roster`, and verified original HTTP(S) `sources`."
                             ),

@@ -643,6 +643,9 @@
     .bs-empty h2 { font-family: var(--font-display); font-size: 20px; margin: 10px 0 6px; }
     .bs-empty p { font-size: 13.5px; color: var(--muted); margin: 0; }
 
+    /* Shown under the stories while the rest of the issue is on its way */
+    .bs-draft-status { font-size: 13.5px; color: var(--muted); margin: 18px 0; text-align: center; }
+
     .bs-footer {
       margin-top: 22px;
       padding-top: 14px;
@@ -902,7 +905,7 @@
         <circle cx="208.5" cy="165.4" r="11.5" fill="#D93829"/>
       </svg>
       <h2>Broadsheet</h2>
-      <p>Preparing your issue&hellip;</p>
+      <p role="status">Preparing your issue&hellip;</p>
     </div>
   </main>
 
@@ -919,12 +922,21 @@
         "P", "STRONG", "B", "EM", "I", "CODE", "A", "SUP", "UL", "OL", "LI", "BR", "BLOCKQUOTE", "SPAN"
       ]);
 
+      const DRAFT_NOTES = {
+        writing: "Writing more stories\u2026",
+        finishing: "Finishing your issue\u2026",
+        stopped: "This issue wasn't finished. Ask for it again."
+      };
+
       const SUN_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
       const MOON_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
       const state = {
         bundle: null,
+        // "" for a finished issue. While one is being made: "writing", "finishing", or "stopped".
+        draft: "",
         theme: "editorial",
+        themePicked: false,
         mode: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
         modeExplicit: false,
         accountLinked: false,
@@ -1354,7 +1366,7 @@
               </div>
               <span class="bs-meta-right">
                 ${olderDate ? `<span class="bs-story-date">${esc(olderDate)}</span>` : ""}
-                ${isFeedOnlyStub ? "" : `<span>${esc((st && st.read_minutes) || 1)} MIN</span>`}
+                ${isFeedOnlyStub || state.draft ? "" : `<span>${esc((st && st.read_minutes) || 1)} MIN</span>`}
               </span>
             </div>
             <h2 class="bs-headline">
@@ -1666,16 +1678,16 @@
         ` : "";
 
         const customLens = lens && lens.toLowerCase() !== "strategic lens" ? lens.toUpperCase() : "";
-        const metaParts = [
+        const metaParts = state.draft ? [ed.date_display].filter(Boolean) : [
           isMultiDay ? `${editions.length} ISSUES` : `ISSUE ${issueNum}`,
           ed.date_display || ed.date_short || "",
           customLens,
           `${allStories.length} ${allStories.length === 1 ? "STORY" : "STORIES"}`,
         ].filter(Boolean);
-        if (ed.feed_count && Number(ed.feed_count) > 0) {
+        if (!state.draft && ed.feed_count && Number(ed.feed_count) > 0) {
           metaParts.push(`${ed.feed_count} ${Number(ed.feed_count) === 1 ? "FEED" : "FEEDS"}`);
         }
-        metaParts.push(`${ed.total_read_minutes || 1} MIN READ`);
+        if (!state.draft) metaParts.push(`${ed.total_read_minutes || 1} MIN READ`);
 
         const safeIntro = sanitizeHtml(ed.intro_html);
         const safeHousekeeping = sanitizeHtml(ed.housekeeping_html);
@@ -1731,6 +1743,7 @@
           ${ribbonHtml}
           ${devIndexHtml}
           <section>${bodyHtml}</section>
+          ${state.draft ? `<p class="bs-draft-status" role="status">${esc(DRAFT_NOTES[state.draft])}</p>` : ""}
           ${inBriefHtml}
           ${safeHousekeeping ? `<footer class="bs-footer"><div class="bs-housekeeping"><strong>Note:</strong> ${safeHousekeeping}</div></footer>` : ""}
         `;
@@ -1871,11 +1884,14 @@
         if (!sc) return;
         state.accountLinked = Boolean(sc.account_linked === true);
         const incomingTheme = sc.theme || (sc.bundle && sc.bundle.theme);
-        if (incomingTheme && VALID_THEMES.has(incomingTheme)) {
+        if (incomingTheme && VALID_THEMES.has(incomingTheme) && !(state.draft && state.themePicked)) {
           state.theme = incomingTheme;
         }
-        if (sc.bundle && Array.isArray(sc.bundle.editions)) {
-          state.bundle = sc.bundle;
+        const bundle = sc.bundle && Array.isArray(sc.bundle.editions) ? sc.bundle : (Array.isArray(sc.editions) ? sc : null);
+        if (bundle) {
+          const openedDrafts = state.draft ? draftStories().filter((st, i) => state.expanded.has(`${draftIssueNumber()}:${i + 1}`)) : [];
+          state.draft = "";
+          state.bundle = bundle;
           state.inBriefExpanded = false;
           state.expanded.clear();
           state.deeperExpanded.clear();
@@ -1888,25 +1904,117 @@
           state.readKeys.clear();
           state.readError.clear();
           state.pendingReadRpc.clear();
+          reopenStories(openedDrafts);
           render();
-        } else if (Array.isArray(sc.editions)) {
-          state.bundle = sc;
-          state.inBriefExpanded = false;
-          state.expanded.clear();
-          state.deeperExpanded.clear();
-          state.deeperData.clear();
-          state.deeperLoading.clear();
-          state.deeperError.clear();
-          state.arcExpanded.clear();
-          state.savedKeys.clear();
-          state.savingKeys.clear();
-          state.readKeys.clear();
-          state.readError.clear();
-          state.pendingReadRpc.clear();
-          render();
+        } else if (state.draft || (sc.message && !state.bundle)) {
+          // Nothing new, or the reader has already marked every story read.
+          showNote(String(sc.message || DRAFT_NOTES.stopped));
         } else if (incomingTheme && VALID_THEMES.has(incomingTheme)) {
           render();
         }
+      }
+
+      function draftIssueNumber() {
+        return state.bundle.editions[0].issue_number;
+      }
+
+      function draftStories() {
+        return state.bundle.editions[0].stories;
+      }
+
+      function linkKeys(st) {
+        return (Array.isArray(st && st.links) ? st.links : []).map(l => {
+          try {
+            const u = new URL(String((l && l.url) || ""));
+            for (const name of Array.from(u.searchParams.keys())) if (/^utm_/i.test(name)) u.searchParams.delete(name);
+            return u.host + u.pathname.replace(/\/+$/, "") + u.search;
+          } catch (_) {
+            return "";
+          }
+        }).filter(Boolean);
+      }
+
+      // The checked issue can merge or reorder stories, so find an opened story by its links, not its place.
+      function reopenStories(opened) {
+        if (!opened.length) return;
+        const keys = new Set(opened.flatMap(linkKeys));
+        state.bundle.editions.forEach(ed => (Array.isArray(ed.stories) ? ed.stories : []).forEach((st, i) => {
+          const num = st && st.number != null ? st.number : i + 1;
+          if (linkKeys(st).some(k => keys.has(k))) state.expanded.add(`${ed.issue_number || 1}:${num}`);
+        }));
+      }
+
+      function draftHtml(text) {
+        return String(text || "").split(/\n{2,}/).map(part => part.trim()).filter(Boolean)
+          .map(part => `<p>${esc(part.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")}</p>`)
+          .join("");
+      }
+
+      // Copies only what the reader may see. `evidence` holds private quotes that must never be shown or kept.
+      function draftStory(st, index) {
+        const sources = Array.isArray(st.sources) ? st.sources : [];
+        return {
+          number: index + 1,
+          headline: String(st.headline || ""),
+          rubric: String(st.rubric || ""),
+          arc: String(st.arc || ""),
+          published: String(st.published || ""),
+          tldr_html: draftHtml(st.tldr),
+          why_html: draftHtml(st.why_it_matters),
+          details_html: draftHtml(st.more_details),
+          pull_quote: String(st.pull_quote || ""),
+          keep_reading_hint: String(st.keep_reading_hint || ""),
+          stats: (Array.isArray(st.stats) ? st.stats : []).filter(Boolean).map(x => ({ value: x.value, label: x.label })),
+          links: sources.filter(l => l && safeHref(l.url)).map((l, i) => ({
+            index: i + 1,
+            label: String(l.label || ""),
+            url: String(l.url),
+            domain: (String(l.url).match(/^https?:\/\/(?:www\.)?([^/?#:]+)/i) || [])[1] || "",
+            role: String(l.role || ""),
+            access: String(l.access || "")
+          }))
+        };
+      }
+
+      // Shows stories from the build call while it's still being written (`complete` is false) or checked.
+      function ingestDraft(args, complete) {
+        if (!args || !Array.isArray(args.stories) || (state.bundle && !state.draft) || state.draft === "stopped") return;
+        // The host closes unfinished JSON itself, so the last story may be cut off until the next one starts.
+        const ready = (complete ? args.stories : args.stories.slice(0, -1)).filter(st => st && st.headline);
+        const phase = complete ? "finishing" : "writing";
+        const shown = state.draft ? draftStories().length : 0;
+        if (!ready.length || (phase === state.draft && ready.length <= shown)) return;
+        if (VALID_THEMES.has(args.theme) && !state.themePicked) state.theme = args.theme;
+        state.draft = phase;
+        state.bundle = {
+          publication: String(args.publication || "BROADSHEET"),
+          subtitle: String(args.subtitle || ""),
+          reader_lens: String(args.reader_lens || ""),
+          editions: [{
+            issue_number: Number(args.issue_number) || 1,
+            date_iso: new Date().toISOString().slice(0, 10),
+            intro_html: complete ? draftHtml(args.intro) : "",
+            stories: ready.map(draftStory)
+          }]
+        };
+        render();
+      }
+
+      function stopDraft() {
+        if (state.draft) {
+          state.draft = "stopped";
+          render();
+        } else if (!state.bundle) {
+          showNote(DRAFT_NOTES.stopped);
+        }
+      }
+
+      function showNote(text) {
+        state.draft = "";
+        state.bundle = null;
+        document.getElementById("appRoot").innerHTML =
+          `<div class="bs-empty"><h2>Broadsheet</h2><p role="status">${esc(text)}</p></div>`;
+        notifySize();
       }
 
       // Sandbox-safe custom theme menu controls
@@ -1934,6 +2042,7 @@
           const picked = btn.dataset.themePick;
           if (VALID_THEMES.has(picked)) {
             state.theme = picked;
+            state.themePicked = true;
             closeThemeMenu();
             render();
           }
@@ -1978,8 +2087,15 @@
             } else {
               applyDeeperResult(deeperKey, data.result);
             }
+          } else if (data.method === "ui/notifications/tool-input-partial" && data.params) {
+            ingestDraft(data.params.arguments, false);
+          } else if (data.method === "ui/notifications/tool-input" && data.params) {
+            ingestDraft(data.params.arguments, true);
+          } else if (data.method === "ui/notifications/tool-cancelled") {
+            stopDraft();
           } else if (data.method === "ui/notifications/tool-result" && data.params) {
-            ingestPayload(data.params);
+            if (data.params.isError) stopDraft();
+            else ingestPayload(data.params);
           } else if (data.method === "ui/notifications/host-context-changed" && data.params) {
             if (data.params.theme === "dark" || data.params.theme === "light") {
               state.mode = data.params.theme;
@@ -2004,10 +2120,14 @@
       // ChatGPT Apps SDK bridge (window.openai)
       if (window.openai && window.openai.toolOutput) {
         ingestPayload(window.openai.toolOutput);
+      } else if (window.openai && window.openai.toolInput) {
+        ingestDraft(window.openai.toolInput, true);
       }
       window.addEventListener("openai:set_globals", () => {
         if (window.openai && window.openai.toolOutput) {
           ingestPayload(window.openai.toolOutput);
+        } else if (window.openai && window.openai.toolInput) {
+          ingestDraft(window.openai.toolInput, true);
         }
         if (window.openai && (window.openai.theme === "dark" || window.openai.theme === "light")) {
           state.mode = window.openai.theme;

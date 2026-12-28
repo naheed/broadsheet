@@ -28,6 +28,7 @@ SCRIPTS_DIR = REPO_ROOT / "skills" / "broadsheet" / "scripts"
 WIDGET_HTML = REPO_ROOT / "skills" / "broadsheet" / "assets" / "mcp_app" / "magazine.html"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from core.editor import ingest_stories  # noqa: E402
 from core.schema import validate_bundle  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
 from ingest.rss_adapter import ingest_rss  # noqa: E402
@@ -403,6 +404,109 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             self.assertEqual(s1.locator(".bs-save-btn.is-saved").count(), 1)
             self.assertEqual(s1.locator(".bs-save-btn").get_attribute("aria-pressed"), "true")
             self.assertIn("SAVED", s1.locator(".bs-save-btn").inner_text().upper())
+        finally:
+            page.close()
+
+    def _notify(self, page, method: str, params: dict[str, Any]) -> None:
+        page.evaluate(
+            "([method, params]) => window.postMessage({ jsonrpc: '2.0', method, params }, '*')",
+            [f"ui/notifications/{method}", params],
+        )
+        page.wait_for_timeout(40)
+
+    def _draft_stories(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "headline": f"Draft headline {n}",
+                "tldr": f"Summary {n} with **bold** and <img src=x onerror=alert(1)>.",
+                "why_it_matters": f"Reason {n}.",
+                "more_details": f"Extra reporting {n}.",
+                "evidence": [f"PRIVATE QUOTE {n}"],
+                "sources": [{"label": f"Source {n}", "url": f"https://example.com/story-{n}?utm_source=mail"}],
+            }
+            for n in (1, 2, 3)
+        ]
+
+    def test_stories_show_while_the_issue_is_still_being_written(self) -> None:
+        page, errors = self._open_widget({}, bridge="mcp-jsonrpc")
+        try:
+            drafts = self._draft_stories()
+            # The last story may be cut off, so it waits until the next one starts.
+            self._notify(page, "tool-input-partial", {"arguments": {"stories": [{"headline": "Draft head"}]}})
+            self.assertEqual(page.locator(".bs-story").count(), 0)
+            self._notify(page, "tool-input-partial", {"arguments": {"stories": [drafts[0], {"headline": "Dra"}]}})
+            self.assertEqual(page.locator(".bs-story").count(), 1)
+            self.assertIn("Writing more stories", page.locator(".bs-draft-status").inner_text())
+            self.assertEqual(page.locator("#story-1 strong").inner_text(), "bold")
+            self.assertEqual(page.locator("#appRoot img").count(), 0)
+
+            page.locator("#story-1 [data-toggle]").click()
+            self._notify(page, "tool-input-partial", {"arguments": {"stories": [*drafts[:2], {"headline": "Dra"}]}})
+            self.assertEqual(page.locator(".bs-story").count(), 2)
+            self.assertIn("Extra reporting 1", page.locator("#story-1").inner_text())
+            self._notify(page, "tool-input", {"arguments": {"stories": drafts}})
+            self.assertEqual(page.locator(".bs-story").count(), 3)
+            self.assertIn("Finishing your issue", page.locator(".bs-draft-status").inner_text())
+            self.assertEqual(page.locator("[data-save], [data-read], [data-deeper-fetch]").count(), 0)
+            self.assertNotIn("PRIVATE QUOTE", page.content())
+
+            # The checked issue moves the opened story to second place. It stays open there.
+            final = ingest_stories([
+                {"headline": "Checked B", "tldr": "B.", "more_details": "Final reporting B.",
+                 "sources": [{"label": "B", "url": "https://example.com/story-2"}]},
+                {"headline": "Checked A", "tldr": "A.", "more_details": "Final reporting A.",
+                 "sources": [{"label": "A", "url": "https://example.com/story-1"}]},
+            ])
+            self._notify(page, "tool-result", {"structuredContent": {"account_linked": True, "bundle": final}})
+            self.assertEqual(page.locator(".bs-draft-status").count(), 0)
+            self.assertIn("Final reporting A", page.locator("#story-2").inner_text())
+            self.assertNotIn("Final reporting B", page.locator("#story-1").inner_text())
+            self.assertEqual(page.locator("[data-save]").count(), 2)
+
+            # Late input must not replace the checked issue.
+            self._notify(page, "tool-input", {"arguments": {"stories": drafts}})
+            self.assertEqual(page.locator(".bs-story").count(), 2)
+            self.assertEqual(errors, [])
+        finally:
+            page.close()
+
+    def test_an_unfinished_issue_never_leaves_a_loading_message(self) -> None:
+        drafts = {"arguments": {"stories": self._draft_stories()}}
+        error = {"isError": True, "content": [{"type": "text", "text": "{}"}]}
+        quiet = {"structuredContent": {"issue_id": "", "theme": "editorial", "message": "Little has changed."}}
+        cases = [
+            ("tool-result", error, "wasn't finished"),
+            ("tool-cancelled", {"reason": "user"}, "wasn't finished"),
+            ("tool-result", quiet, "Little has changed."),
+        ]
+        for method, params, expected in cases:
+            for drafted in (True, False):
+                with self.subTest(method=method, expected=expected, drafted=drafted):
+                    page, errors = self._open_widget({}, bridge="mcp-jsonrpc")
+                    try:
+                        if drafted:
+                            self._notify(page, "tool-input", drafts)
+                        self._notify(page, method, params)
+                        text = page.locator("#appRoot").inner_text()
+                        self.assertIn(expected, text)
+                        self.assertNotIn("Finishing", text)
+                        self.assertNotIn("Preparing", text)
+                        self.assertEqual(errors, [])
+                    finally:
+                        page.close()
+
+    def test_chatgpt_tool_input_shows_the_draft_before_the_result(self) -> None:
+        page = self._browser.new_page()
+        try:
+            page.add_init_script(f"window.openai = {{ toolInput: {json.dumps({'stories': self._draft_stories()})} }};")
+            page.goto(self._widget_uri, wait_until="load")
+            self.assertEqual(page.locator(".bs-story").count(), 3)
+            page.evaluate(
+                """(out) => { window.openai.toolOutput = out; window.dispatchEvent(new Event("openai:set_globals")); }""",
+                {"theme": "editorial", "bundle": self._rich_bundle()},
+            )
+            self.assertEqual(page.locator(".bs-draft-status").count(), 0)
+            self.assertNotIn("Draft headline", page.locator("#appRoot").inner_text())
         finally:
             page.close()
 
