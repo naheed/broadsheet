@@ -13,6 +13,8 @@ Use the reader's saved feeds, the links or text they give you, or a starter topi
 3. Show the returned `html` in the space without changing it.
 4. Record the issue with `broadsheet_commit_issue`. To correct it later, record it again with `replaces` set to the `saved_issue_id` it returned.
 
+Don't repeat or summarize the stories in chat. Add only what the page can't show, such as a source you couldn't check.
+
 Replace the page with each new issue, and show its date. When nothing is new, say so in the space, and keep the last issue under its own date.
 
 Saved stories, past stories, and Story Arcs stay in the reader's Broadsheet account. Look them up with `broadsheet_recall` instead of keeping a copy in the space. The page has no **Save** button, so the reader asks you to save a story.

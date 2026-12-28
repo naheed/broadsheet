@@ -131,7 +131,12 @@ SERVER_INSTRUCTIONS = (
     "you choose into a single calm reading issue with clean links to original "
     "sources and three reading modes (Brief, Editorial, and In-Depth). Use it "
     "when the reader wants to format notes or digests into an issue, combine "
-    "public feeds they choose, or switch between Brief, Editorial, and In-Depth."
+    "public feeds they choose, or switch between Brief, Editorial, and In-Depth. "
+    "Once the reader can see the page, don't summarize it in chat. Add only what it can't show."
+)
+NO_RECAP_GUIDE = (
+    "Once the reader can see the page, don't repeat or summarize its stories in chat. Add only what it can't show, "
+    "such as a source you couldn't check. If this app can't show the page, give the issue as text."
 )
 FIRST_ISSUE_GUIDE = (
     "This reader is new. Unless they asked for guided setup, deliver an issue before you ask any setup question. "
@@ -1019,7 +1024,8 @@ class BroadsheetMCPServer:
                     "(3) public `rss_urls` to combine feeds with repeated links dropped and links to originals, OR "
                     "(4) a curated starter `topic_pack` ('ai-frontier', 'systems-engineering', 'markets-macro', 'founders', or 'biotech'). "
                     "The hosted server opens each story's main public links to add substance and check figures. "
-                    "`articles_read` lists what it opened. It follows robots.txt and doesn't open email links or read past paywalls."
+                    "`articles_read` lists what it opened. It follows robots.txt and doesn't open email links or read past paywalls. "
+                    + NO_RECAP_GUIDE
                 ),
                 "annotations": {
                     "title": "Build Broadsheet Magazine Issue",
@@ -1214,7 +1220,8 @@ class BroadsheetMCPServer:
                     "retention: pass structured markdown for a full issue with your own summaries "
                     "and notes, or pass public rss_urls to combine the public feeds you choose into "
                     "one issue, with short previews, repeated links dropped, and links to the "
-                    "original sources. Pass include_html=true to also inspect HTML."
+                    "original sources. Pass include_html=true to also inspect HTML. "
+                    + NO_RECAP_GUIDE
                 ),
             }
             for t in tools:
