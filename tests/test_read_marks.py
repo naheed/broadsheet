@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import json
 import sys
 import tempfile
 import unittest
@@ -371,6 +372,44 @@ class TestWarnings(ToolCase):
         self.call("broadsheet_mark_read", {"stories": [story("Chips", CHIPS)], "read": True})
         res = self.call("broadsheet_filter_digested", links)
         self.assertEqual([res["new"], res["already_digested"]], [[GRID], [CHIPS]])
+
+    def test_a_built_issue_has_no_search_redirect_link(self) -> None:
+        dirty = {
+            "headline": "Chips",
+            "tldr": f"Prices rose [1]. {REDIRECT} Sources: [1] example.com",
+            "why_it_matters": f"See [the report]({REDIRECT}) and [the data]({GRID}).",
+            "sources": [{"label": "example.com", "url": REDIRECT}, {"label": "Data", "url": GRID}],
+        }
+        only_redirect = {"headline": "Water", "tldr": "Levels fell.", "sources": [{"label": "a", "url": REDIRECT}]}
+        markdown = f"## 1. Chips\n**What's the TL;DR**\nPrices rose.\n**Sources**\n1. [a]({REDIRECT})\n"
+        built = self.call("broadsheet_build", {"stories": [dirty, only_redirect]})
+        self.assertNotIn("grounding-api-redirect", json.dumps(built))
+        chips, water = built["bundle"]["editions"][0]["stories"]
+        self.assertEqual(chips["tldr_html"], "Prices rose.")
+        self.assertIn("See the report and <a href=", chips["why_html"])
+        self.assertEqual([[lk["url"] for lk in st["links"]] for st in (chips, water)], [[GRID], []])
+        warnings = built["editorial_quality"]["warnings"]
+        self.assertTrue(any('"Water": removed a search redirect link' in w for w in warnings), warnings)
+
+        for name, args in (
+            ("broadsheet_build", {"markdown": markdown}),
+            ("broadsheet_ingest_markdown", {"markdown": markdown}),
+            ("broadsheet_render", {"bundle": self.with_redirect(built["bundle"])}),
+        ):
+            with self.subTest(tool=name, args=list(args)):
+                self.assertNotIn("grounding-api-redirect", json.dumps(self.call(name, args)))
+
+    @staticmethod
+    def with_redirect(source: dict[str, Any]) -> dict[str, Any]:
+        out = json.loads(json.dumps(source))
+        out["editions"][0]["stories"][0]["links"].append({"index": 9, "label": "a", "url": REDIRECT})
+        return out
+
+    def test_a_go_deeper_link_from_google_search_is_kept(self) -> None:
+        built = self.call("broadsheet_build", {"stories": [story("Chips", CHIPS)]})["bundle"]
+        built["editions"][0]["stories"][0]["links"].append({"index": 9, "label": "a", "url": REDIRECT, "is_deeper": True})
+        res = self.call("broadsheet_render", {"bundle": built, "include_html": False})
+        self.assertIn(REDIRECT, [lk["url"] for lk in res["bundle"]["editions"][0]["stories"][0]["links"]])
 
     def test_an_unknown_issue_id_adds_the_issue_with_a_warning(self) -> None:
         self.commit(story("Chips", CHIPS))
