@@ -26,6 +26,7 @@ from core.editor import (  # noqa: E402
 from core.sanitize import clean_coverage, clean_differences, sanitize_bundle_for_render  # noqa: E402
 from core.urls import article_key  # noqa: E402
 from ingest.rss_adapter import MAX_FEEDS, NothingNewError, ingest_rss  # noqa: E402
+import mcp_server  # noqa: E402
 from mcp_server import SERVER_V2_INSTRUCTIONS, BroadsheetMCPServer  # noqa: E402
 from render.engine import render_bundle  # noqa: E402
 
@@ -135,6 +136,13 @@ class LongFeedListTests(unittest.TestCase):
             out = srv._dispatch_tool("broadsheet_ingest_rss", {"urls": feed_urls(100), "max_stories": 25, "since_hours": 72})
         self.assertEqual(out["coverage"]["unchecked"], 400 - 25 - rss.MAX_WAITING)
         self.assertEqual(len(out["waiting"]), rss.MAX_WAITING)
+
+    def test_the_sample_says_how_many_articles_it_read(self) -> None:
+        srv = BroadsheetMCPServer(remote_mode=True)
+        sample = {"ai-tech": {**mcp_server.DEMO_FEED_PRESETS["ai-tech"], "urls": feed_urls(4)}}
+        with fake_feeds(), mock.patch.dict(mcp_server.DEMO_FEED_PRESETS, sample):
+            out = srv._dispatch_tool("broadsheet_ingest_rss", {"demo": True})
+        self.assertIn("scanned 12 articles across 4 overlapping feeds", out["synthesis_guidance"])
 
     def test_a_feed_build_counts_its_own_articles(self) -> None:
         srv = BroadsheetMCPServer(remote_mode=True)
