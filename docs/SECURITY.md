@@ -50,10 +50,11 @@ When it builds an issue, the hosted server opens the public links in each story.
 
 ### Quotes from emails and paid posts
 
-The server can't open these sources, so the assistant sends short exact quotes in a story's `evidence` field. The server checks the story's figures against them. It can't check a quote against the original email.
+The server can't open these sources, so the assistant sends exact quotes in a story's `evidence` field. The server checks the story's figures against them. It can't check a quote against the original email.
 
 - Quotes are never copied into the issue, the reader's account, the logs, or the call to Gemini.
-- The server ignores a quote that is longer than 25 words, or that contains an email or web address.
+- The server removes email and web addresses from each quote.
+- The assistant is told not to send the whole email, or the reader's name, email address, or personal links. This is guidance to an AI model, not a technical barrier.
 
 ## Untrusted content
 

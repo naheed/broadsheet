@@ -258,8 +258,8 @@ def build_editorial_contract(
             "Reading modes show different fields: Brief shows `tldr` and `why_it_matters`; Editorial and In-Depth also show `pull_quote`, `more_details`, and `go_deeper`. Fill them from the source, and leave out what it doesn't have.",
             "Put sources only in the story's source links, with the publisher's own address. Never write a web address, a [1] marker, or a source list in story text, and never use a search redirect link.",
             "For a paid post, use only the title and the public preview, say that the post is paid, set the source's `access` to `paid` or `preview`, and never guess the rest.",
-            "Our server opens public links itself, but not emails. For an email, write `more_details` as 2-4 short paragraphs, 120-220 words, each with a bold lead-in: how it works, the strongest evidence with its figures, one concrete example, and the limits or objections that the source states. Write less when the source has less.",
-            "For a story from an email or a paid post, also send `evidence`: a short exact quote from the source for each figure and main claim, at most 25 words each. Copy it word for word. Leave out the reader's name, email address, and personal links.",
+            "Our server opens public links itself, but not emails. For an email, write `more_details` in short paragraphs, each with a bold lead-in, as long as the substance is useful to the reader: how it works, the strongest evidence with its figures, one concrete example, and the limits or objections that the source states. Write less when the source has less.",
+            "For a story from an email or a paid post, also send `evidence`: the exact passage from the source behind each figure and main claim, long enough to show that it is true. Copy it word for word, and don't send the whole email. Leave out the reader's name, email address, and personal links.",
             "If a story continues an active Story Arc from `hot_roster`, set matching `arc` title and `arc_id` plus a 1-sentence `delta`.",
         ],
         "active_arcs": roster_hint,
@@ -778,39 +778,34 @@ def source_warnings(bundle: dict[str, Any], articles: Articles) -> list[str]:
     ]
 
 
-MAX_QUOTE_WORDS = 25
-MAX_QUOTES_PER_STORY = 8
-# A quote with an email or web address in it could identify the reader.
-_ADDRESS_RE = re.compile(r"https?://|www\.|\S@\S+\.\w")
-
-
 def _story_key(story: dict[str, Any]) -> str:
     """Identify one story by its content, because two stories can have the same headline."""
     links = [str(lk.get("url") or "") for lk in story.get("links") or [] if isinstance(lk, dict)]
     return json.dumps([_story_text(story), links])
 
 
-def collect_quotes(stories_in: list[Any], bundle: dict[str, Any]) -> tuple[dict[str, list[str]], list[str]]:
-    """Return each story's usable quotes, by `_story_key`, and the headlines that had a quote we can't use.
+# An email or web address could identify the reader, so it is removed from a quote.
+_ADDRESS_RE = re.compile(r"(?:https?://|www\.)\S+|\S+@\S+\.\w+")
+
+
+def collect_quotes(stories_in: list[Any], bundle: dict[str, Any]) -> dict[str, list[str]]:
+    """Return each story's quotes, by `_story_key`.
 
     `bundle` is what `ingest_stories` made from `stories_in`. The quotes are never copied into it, so they
     can't be saved, shown, or sent to the Managing Editor.
     """
     inputs = [st for st in stories_in if isinstance(st, dict) and str(st.get("headline") or "").strip()]
     quotes: dict[str, list[str]] = {}
-    rejected: list[str] = []
     for given, story in zip(inputs, (bundle.get("editions") or [{}])[0].get("stories") or []):
         sent = given.get("evidence")
-        sent = [" ".join(q.split()) for q in sent if isinstance(q, str) and q.strip()] if isinstance(sent, list) else []
-        usable = [q for q in sent if len(q.split()) <= MAX_QUOTE_WORDS and not _ADDRESS_RE.search(q)]
-        if len(usable) < len(sent):
-            rejected.append(_plain_text(str(story.get("headline") or "")))
-        quotes[_story_key(story)] = usable[:MAX_QUOTES_PER_STORY]
-    return quotes, rejected
+        quotes[_story_key(story)] = (
+            [_ADDRESS_RE.sub(" ", q) for q in sent if isinstance(q, str) and q.strip()] if isinstance(sent, list) else []
+        )
+    return quotes
 
 
 def quote_warnings(
-    collected: tuple[dict[str, list[str]], list[str]],
+    quotes_by_story: dict[str, list[str]],
     draft: dict[str, Any],
     delivered: dict[str, Any],
     articles: Articles,
@@ -820,7 +815,6 @@ def quote_warnings(
     The Managing Editor can merge stories, so the draft shows which quotes belong to which figures. A figure
     that the editor removed isn't reported.
     """
-    quotes_by_story, rejected = collected
     delivered_figures: set[str] = set()
     for edition in delivered.get("editions") or []:
         for story in edition.get("stories") or []:
@@ -857,12 +851,7 @@ def quote_warnings(
                 )
     if unquoted:
         names = ", ".join(f'"{h}"' for h in unquoted)
-        warnings.append(f"The server can't open the source of {names}. Send short exact quotes in `evidence`.")
-    if rejected:
-        names = ", ".join(f'"{h}"' for h in rejected)
-        warnings.append(
-            f"Ignored some quotes for {names}. Keep each one to {MAX_QUOTE_WORDS} words, without email or web addresses."
-        )
+        warnings.append(f"The server can't open the source of {names}. Send exact quotes in `evidence`.")
     return warnings
 
 

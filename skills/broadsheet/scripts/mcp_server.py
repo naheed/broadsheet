@@ -177,7 +177,7 @@ SERVER_V2_INSTRUCTIONS = (
     "Give each story the exact links to its public articles. The server opens them itself, so you don't need to copy their text. "
     "`articles_read` says what it could open. For an email, a paid post, or a link whose status isn't `read`, the server can't "
     "add the substance, so put the evidence, figures, and limits that you can see in `more_details`. "
-    "For an email or a paid post, also send `evidence`: a short exact quote for each figure and main claim. "
+    "For an email or a paid post, also send `evidence`: the exact passage behind each figure and main claim. "
     "When you write a story's Go Deeper yourself, give context before the original, in this order: background, "
     "what the original shows, what's disputed or new, then what to read in it. Leave out any part you can't source. "
     "(4) Immediately after delivery (or after a quiet window with 0 new items), call broadsheet_commit_issue "
@@ -1006,11 +1006,10 @@ class BroadsheetMCPServer:
                                     "pull_quote": {"type": "string"},
                                     "evidence": {
                                         "type": "array",
-                                        "maxItems": 8,
                                         "items": {"type": "string"},
                                         "description": (
-                                            "For a story from an email or a paid post, which the server can't open: a short exact quote "
-                                            "for each figure and main claim, at most 25 words each. Used only to check the story, then "
+                                            "For a story from an email or a paid post, which the server can't open: the exact passage "
+                                            "behind each figure and main claim, not the whole email. Used only to check the story, then "
                                             "deleted. Never include the reader's name, email address, or personal links."
                                         ),
                                     },
@@ -2299,7 +2298,7 @@ class BroadsheetMCPServer:
                     quiet_res["account_linked"] = True
                 return quiet_res
 
-            quotes: tuple[dict[str, list[str]], list[str]] | None = None
+            quotes: dict[str, list[str]] = {}
             if stories_arg:
                 bundle = ingest_stories(
                     stories_arg,

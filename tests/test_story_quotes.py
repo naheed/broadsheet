@@ -48,12 +48,16 @@ class QuoteWarningTests(unittest.TestCase):
         read = {article.article_key(PUBLIC): {"url": PUBLIC, "status": "read", "title": "", "text": "38 percent", "words": 2}}
         self.assertEqual(_warnings(_story(url=PUBLIC), read), [])
 
-    def test_long_or_personal_quotes_are_ignored(self) -> None:
-        for bad in ("38 " + "word " * 25, "38 percent, sent to reader@example.com", "38 percent https://example.com/u/1"):
-            got = " ".join(_warnings(_story([bad])))
-            self.assertIn("Ignored some quotes", got, bad)
-            self.assertIn("can't open", got, bad)
-            self.assertNotIn(bad, got)
+    def test_addresses_are_removed_and_the_passage_kept(self) -> None:
+        story = _story(["Sent to reader@example.com: revenue rose 38 percent, see https://example.com/u/991"])
+        bundle = ingest_stories([story], timestamp_iso="2026-12-26")
+        (quotes,) = collect_quotes([story], bundle).values()
+        self.assertIn("revenue rose 38 percent", quotes[0])
+        self.assertNotIn("example.com", quotes[0])
+        self.assertNotIn("991", quotes[0])
+
+    def test_a_long_passage_is_used(self) -> None:
+        self.assertEqual(_warnings(_story(["word " * 200 + "38 percent"])), [])
 
     def test_malformed_evidence_does_not_break_the_check(self) -> None:
         for bad in ("text", {"a": 1}, [None, 3, ""]):
