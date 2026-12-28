@@ -32,9 +32,10 @@ When you write the stories:
 ## Catch the reader up
 
 1. Call `broadsheet_catchup_state` to get the reader's feeds, preferences, and the time since their last visit.
-2. If the reader named the sources to use, such as "from my saved feeds", use only those. Otherwise, call `broadsheet_ingest_rss` with their saved feeds, and add anything they shared in this chat. If they have no other source, use a `topic_pack`.
+2. If the reader named the sources to use, such as "from my saved feeds", use only those. Otherwise, use their saved feeds, and add anything they shared in this chat. If they have no other source, use a `topic_pack`.
+   - For feeds, call `broadsheet_ingest_rss` with `since_hours` set to the feeds' value in `source_windows`, or to the period the reader named. Without it, old articles come back.
    - Search Gmail only if it is already connected in this app, the reader didn't name other sources, and `use_gmail` is true. If `use_gmail` is null, ask "Should I include newsletters from your Gmail? I'll only read them." Wait for the answer, and save it as `use_gmail` with `broadsheet_profile`.
-   - From Gmail, include only newsletters that match `gmail_query`. Only search and read. Never send, label, archive, or delete. Pass on only what the stories need, and leave out personal details.
+   - From Gmail, include only newsletters that match Gmail's `gmail_query` in `source_windows`. Only search and read. Never send, label, archive, or delete. Pass on only what the stories need, and leave out personal details.
    - Call `broadsheet_filter_digested` to skip emails that an earlier issue covered.
    - If Gmail isn't connected, continue without it, and don't ask them to connect it.
 3. Call `broadsheet_build` with the merged stories.
