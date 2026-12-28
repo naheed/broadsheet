@@ -1,4 +1,4 @@
-# Add to ~/.codex/config.toml to connect Broadsheet via local stdio MCP
+# Add this to ~/.codex/config.toml, and set the path to your clone.
 [mcp_servers.broadsheet]
 command = "python3"
 args = ["/ABSOLUTE/PATH/TO/broadsheet/skills/broadsheet/scripts/mcp_server.py"]

@@ -2,11 +2,11 @@
 
 **Status:** Draft. These ideas aren't on the roadmap, except topic packs, which have shipped.
 
-This page lists what heavy readers say they need, our ideas for them, and a small test for each idea. We build an idea only after a one- to two-week test shows that readers want it. [#51](https://github.com/naheed/broadsheet/issues/51) tracks the tests.
+This page lists what heavy readers need, our ideas, and a small test for each. We build an idea only after a one- to two-week test shows that readers want it. [#51](https://github.com/naheed/broadsheet/issues/51) tracks the tests.
 
 ## What heavy readers say
 
-We read threads from 2024 to 2026 on Hacker News and in six Reddit communities: `r/digitalminimalism`, `r/productivity`, `r/getdisciplined`, `r/PKMS`, `r/ObsidianMD`, and `r/ExperiencedDevs`. Five patterns came up.
+These five patterns come from threads on Hacker News and six Reddit communities, from 2024 to 2026.
 
 1. **People miss having an ending.** A top comment on [r/digitalminimalism](https://www.reddit.com/r/digitalminimalism/comments/1pd4uuw/does_anyone_else_struggle_w_information_overload/) said: *"Buy a newspaper. It has a beginning, a middle and an end, and once you've finished reading it, that's your news done for the day."* Inboxes and feeds never end, so [readers quit](https://www.reddit.com/r/productivity/comments/1qbe5tv/im_officially_giving_up_on_newsletters_my_inbox/).
 
@@ -22,15 +22,11 @@ We read threads from 2024 to 2026 on Hacker News and in six Reddit communities: 
 
 ### Ask your unread archive
 
-**What people do:** They skip reading for three weeks. Then they have a decision to make, and they want to know what the writers they trust said about it.
-
-**The idea:** Broadsheet indexes facts, numbers, and original links from the writers you follow, including emails you never opened. You ask your assistant, "What did the writers I trust say about X in the last 90 days?" Broadsheet builds a short issue with sources.
+Broadsheet indexes facts, numbers, and original links from the writers you follow, including emails you never opened. You ask your assistant, "What did the writers I trust say about X in the last 90 days?" Broadsheet builds a short issue with sources.
 
 ### The 14-day hype filter
 
-**What people do:** Experienced engineers say that most tech news stops mattering within weeks.
-
-**The idea:** Wait 14 days, then publish an issue called "Once the Dust Settles". By then, launches that nobody follows up on have dropped out. The rest have hands-on reviews, test results, and bug reports.
+Wait 14 days, then publish an issue called "Once the Dust Settles". By then, launches that nobody follows up on have dropped out. The rest have hands-on reviews, test results, and bug reports.
 
 A story earns a place if at least one of these is true:
 
@@ -42,9 +38,7 @@ Each story compares the day 1 claim with what was true on day 14, with links to 
 
 ### A "What we left out" footer
 
-**What people say:** They don't trust AI filters that they can't check.
-
-**The idea:** Show what was left out, in small print.
+Show what was left out, in small print.
 
 - **By default**, show one muted line in the footer: "Built from 28 items · 9 repeats merged · 6 promos skipped · View skipped".
 - **When a reader selects "View skipped"**, open a plain list of the skipped titles.
@@ -79,12 +73,10 @@ Scores are in this order: real pain, principle fit, compounding value, growth pu
 
 ## What we test next
 
-This order is approved.
-
 1. **"What we left out" footer:** Add it to a few issues, and share them with 5 to 10 skeptical readers.
 2. **Ask your unread archive:** Run a small local script over 60 days of real newsletters and feeds, with real work questions.
-3. **Share a story, and the source signal report:** Build both alongside phase 2 ([#3](https://github.com/naheed/broadsheet/issues/3)). Neither needs an AI model.
-4. **The 14-day hype filter:** Build one issue by hand, and send it to 15 to 20 engineers. This can run at the same time as the others.
+3. **Share a story, and the source signal report:** Build both alongside phase 2 ([#3](https://github.com/naheed/broadsheet/issues/3)).
+4. **The 14-day hype filter:** Build one issue by hand, and send it to 15 to 20 engineers.
 
 ## Ideas we rejected
 

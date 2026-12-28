@@ -1,8 +1,8 @@
 # Issue Bundle reference
 
-An Issue Bundle is a JSON file that holds everything in a Broadsheet issue except its design. Content adapters create it, and themes display it. If your tool produces a valid bundle, any Broadsheet theme can render it.
+An Issue Bundle is a JSON file that holds everything in a Broadsheet issue except its design. Any Broadsheet theme can render a valid bundle.
 
-This page describes schema version 1.1 (backwards-compatible with `"1.0"` bundles).
+This page describes schema version 1.1. Version 1.0 bundles still work.
 
 ## Example
 
@@ -46,8 +46,8 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.1` (or `v1.0`)
 | --- | --- | --- | --- |
 | `schema_version` | string | Yes | `"1.1"` or `"1.0"`. |
 | `publication` | string | Yes | The title at the top of the issue. |
-| `editions` | [Edition](#edition)[] | Yes | One or more editions, newest first. Multi-day bundles (`len(editions) > 1`) roll up stories sharing an `arc_id` into `Developing this week` and `Also this week`. |
-| `arcs` | object | No | Optional map keyed by `arc_id` projecting active Story Arc timelines into the reader. See [Arc projection](#arc-projection). |
+| `editions` | [Edition](#edition)[] | Yes | One or more editions, newest first. With more than one edition, stories that share an `arc_id` are grouped under `Developing this week`, and the rest under `Also this week`. |
+| `arcs` | object | No | Story Arc timelines, keyed by `arc_id`. See [Story Arcs](#story-arcs). |
 | `subtitle` | string | No | The line under the title. |
 | `reader_lens` | string | No | The role that "Why it matters" is written for. |
 | `source_kind` | string | No | Where the content came from, such as `gmail`, `rss`, `gemini-share`, or `markdown`. |
@@ -68,7 +68,7 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.1` (or `v1.0`)
 | `since` | string | No | The start of the period the issue covers, in UTC, such as `2026-12-22T15:00:00Z`. |
 | `skipped` | object[] | No | What the issue left out. Each has a `title` and a `reason`: `repeat`, `promotion` or `minor`. |
 | `sources` | [Source link](#source-link)[] | No | Every source in the edition, without repeats. |
-| `in_brief` | object[] | No | Optional short one-line items shown in the `In brief` rail below the main stories. Each has `text_html` and `links`. |
+| `in_brief` | object[] | No | One-line items shown under `In brief`, below the main stories. Each has `text_html` and `links`. |
 | `housekeeping_html` | string | No | A closing note, as HTML. |
 | `story_count` | integer | No | The number of stories. |
 | `source_count` | integer | No | The number of sources. |
@@ -85,10 +85,10 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.1` (or `v1.0`)
 | `tldr_html` | string | Yes | What changed, as inline HTML. |
 | `why_html` | string | No | Why it matters to the reader, as inline HTML. |
 | `details_html` | string | No | More details, as HTML paragraphs. |
-| `deeper_html` | string | No | Optional extra web and past-issue reporting revealed under `Go deeper`, as HTML paragraphs. |
+| `deeper_html` | string | No | Background from the web and past issues, shown under `Go deeper`, as HTML paragraphs. |
 | `go_deeper_hint` | string | No | A short question that the `Go deeper` search uses in a chat app. |
 | `arc` | string | No | The title of the Story Arc that this story belongs to. |
-| `arc_id` | string | No | Optional slug identifier (for example, `"agent-containment"`) linking this story to `bundle.arcs[arc_id]` and multi-day rollup. |
+| `arc_id` | string | No | The Story Arc's ID, such as `agent-containment`. It matches a key in the bundle's `arcs`. |
 | `stats` | object[] | No | Up to 3 key numbers. Each has a `value` and a `label`. |
 | `key_figures` | string[] | No | Up to 4 numbers without labels. Themes use them when `stats` is empty. |
 | `pull_quote` | string | No | A short quote to display. If the Markdown digest has none, the adapter might choose a quoted passage or a sentence from the story. |
@@ -97,9 +97,9 @@ If the bundle is valid, the command prints `Valid Issue Bundle v1.1` (or `v1.0`)
 | `published` | string | No | The date the original was published, as `YYYY-MM-DD`. The page shows it when the story is older than the issue. |
 | `read_minutes` | integer | No | The estimated reading time in minutes. |
 
-## Arc projection
+## Story Arcs
 
-Each entry in top-level `arcs` is keyed by `arc_id` and populated automatically at render time from `~/.config/broadsheet/memory.db` (excluding superseded milestones) or synthesized from multi-day bundles when running without a database:
+Broadsheet fills in the bundle's `arcs` when it renders an issue. It uses the reader's history, or the bundle's own editions if there is no history. Each entry looks like this:
 
 ```json
 {
@@ -109,9 +109,9 @@ Each entry in top-level `arcs` is keyed by `arc_id` and populated automatically 
     "status": "active",
     "label": "4 updates · Dec 22–25",
     "milestones": [
-      { "date": "Dec 22", "event_date": "2026-12-22", "text": "1-sentence delta..." }
+      { "date": "Dec 22", "event_date": "2026-12-22", "text": "What changed, in one sentence." }
     ],
-    "question": "Optional single top open question"
+    "question": "The main open question, if there is one"
   }
 }
 ```
@@ -122,11 +122,11 @@ Each entry in top-level `arcs` is keyed by `arc_id` and populated automatically 
 | --- | --- | --- |
 | `index` | integer | The source's number, starting at 1. It matches citations such as `[1]` in the text. |
 | `label` | string | The title of the source. |
-| `short_name` | string | Concise publisher name for single-line source strips. |
+| `short_name` | string | The publisher's short name. |
 | `url` | string | The address, without tracking parameters. |
 | `domain` | string | The publisher's domain, such as `example.org`. |
 | `role` | string | `Primary`, `Paper`, `Reporting`, or `Analysis`. In-Depth mode shows `Primary` and `Paper` links first. RSS stories don't have a role. |
 | `access` | string | `free`, `paid`, or `preview` when only part is public. The page labels the last two. |
-| `is_deeper` | boolean | When `true`, the link was added for `Go deeper` and appears in `More sources` once that layer opens. |
+| `is_deeper` | boolean | When `true`, the link was added for `Go deeper`, and appears in `More sources` when the reader opens it. |
 
 Broadsheet sanitizes every HTML field before it renders an issue. For what it allows, see the [security model](https://github.com/naheed/broadsheet/blob/main/docs/SECURITY.md#untrusted-content).
