@@ -87,17 +87,17 @@ class TestWidgetStaticOfflineAndRSSContract(unittest.TestCase):
         self.assertNotIn("{{", page)
 
     def test_embedded_page_has_no_browser_storage_or_url_state(self) -> None:
-        """Some chat apps refuse a page that mentions browser storage at all."""
+        """Some chat apps refuse a page that mentions browser storage at all, so no build of the page has it."""
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
         bundle = ingest_markdown(md, issue_number=7, timestamp_iso="2026-12-22")
-        pages = [render_bundle(bundle, target="browser", offline=True, embedded=True) for _ in range(2)]
+        pages = [render_bundle(bundle, target="browser", offline=True) for _ in range(2)]
+        plugin_page = render_bundle(bundle, target="antigravity")
         self.assertEqual(pages[0], pages[1])
         self.assertLess(len(pages[0].encode("utf-8")), 150_000)
         self.assertRegex(pages[0], r'<meta name="generator" content="Broadsheet [\d.]+" />')
-        for text in (pages[0], _widget_html()):
+        for text in (pages[0], plugin_page, _widget_html()):
             for banned in ("localStorage", "sessionStorage", "history.", "window.open(", "navigator.clipboard", "location."):
                 self.assertNotIn(banned, text)
-        self.assertIn("localStorage", render_bundle(bundle, target="browser", offline=True))
 
     def test_mcp_build_returns_an_embeddable_page_when_offline(self) -> None:
         from mcp_server import BroadsheetMCPServer
@@ -1170,7 +1170,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         bundle = ingest_markdown(md, issue_number=7, timestamp_iso="2026-12-22")
         first = bundle["editions"][0]["stories"][0]
         first["details_html"] = (first.get("details_html") or "") + "<p>" + "unbroken" * 14 + "</p>"
-        html_out = render_bundle(bundle, target="browser", offline=True, embedded=True)
+        html_out = render_bundle(bundle, target="browser", offline=True)
         host = (
             '<meta name="viewport" content="width=device-width"><style>body{margin:0}'
             "iframe{border:0;width:100%;height:800px;display:block}</style>"
@@ -1223,7 +1223,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                         ctx.close()
             self.assertEqual(len(backgrounds), 2)
 
-    def test_offline_page_keeps_the_text_size_and_has_no_save(self) -> None:
+    def test_offline_page_changes_the_text_size_and_has_no_save(self) -> None:
         """A page outside a chat app can't reach the reader's account, so it never offers Save."""
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as td:
@@ -1235,7 +1235,6 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
                 self.assertNotIn("Save", page.locator("button").all_inner_texts())
                 page.locator("#aaToggleBtn").click()
                 page.locator("[data-size-pick=lg]").click()
-                page.reload(wait_until="load")
                 self.assertEqual(page.locator("body").get_attribute("data-size"), "lg")
             finally:
                 page.close()
@@ -1251,7 +1250,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
         bundle = ingest_stories(stories, timestamp_iso="2026-12-28")
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "dates.html"
-            path.write_text(render_bundle(bundle, target="browser", offline=True, embedded=True), encoding="utf-8")
+            path.write_text(render_bundle(bundle, target="browser", offline=True), encoding="utf-8")
             page = self._browser.new_page()
             try:
                 page.goto(path.resolve().as_uri(), wait_until="load")

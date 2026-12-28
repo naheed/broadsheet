@@ -253,6 +253,34 @@ class TestCoreUtilities(unittest.TestCase):
             self.assertIn("Little has changed", quiet.stderr)
             self.assertFalse(issue.exists())
 
+    def test_plugin_issue_gets_the_same_finish_and_checks_as_the_server(self) -> None:
+        redirect = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc"
+        summary = " ".join(["word"] * 40)
+        md_text = (
+            f"## 1. A story\n\n**What's the TL;DR**\n{summary}.\n\n**Why It Matters**\nIt matters.\n\n"
+            f"**Sources**\n- [A](https://example.com/a) — Reporting\n- [Search]({redirect}) — Reporting"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            md, skipped, issue, page = (Path(td) / n for n in ("digest.md", "skipped.json", "issue.json", "page.html"))
+            md.write_text(md_text, encoding="utf-8")
+            skipped.write_text(json.dumps([{"title": "Big <b>sale</b>", "reason": "promotion"}]), encoding="utf-8")
+            base = ("build", "--from", "markdown", str(md), "--memory", str(Path(td) / "memory.db"), "-o", str(page))
+            run = self._cli(*base, "--save-json", str(issue), "--since", "2026-12-20T18:00:00Z", "--skipped", str(skipped))
+            edition = json.loads(issue.read_text(encoding="utf-8"))["editions"][0]
+            self.assertEqual(edition["since"], "2026-12-20T18:00:00Z")
+            self.assertEqual(edition["skipped"], [{"title": "Big sale", "reason": "promotion"}])
+            self.assertIn("Check: ", run.stderr)
+            self.assertIn("long summary", run.stderr)
+            self.assertNotIn("grounding-api-redirect", page.read_text(encoding="utf-8"))
+            self.assertNotIn("localStorage", page.read_text(encoding="utf-8"))
+
+            skipped.write_text(json.dumps([{"title": "Sale", "reason": "other"}]), encoding="utf-8")
+            for bad in (("--since", "last Tuesday"), ("--skipped", str(skipped)), ("--skipped", str(Path(td) / "none.json"))):
+                with self.subTest(bad=bad):
+                    failed = self._cli(*base, *bad, check=False)
+                    self.assertNotEqual(failed.returncode, 0)
+                    self.assertNotIn("Traceback", failed.stderr)
+
     def test_local_memory_saved_recall_arcs_and_cli(self) -> None:
         md = (REPO_ROOT / "examples" / "sample-digest.md").read_text(encoding="utf-8")
         bundle = ingest_markdown(md, issue_number=7, timestamp_iso="2026-12-22T10:00:00Z")

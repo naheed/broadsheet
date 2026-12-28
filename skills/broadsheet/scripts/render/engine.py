@@ -412,12 +412,6 @@ STANDALONE_BROWSER_TOKENS_SNIPPET = """  <script>
 STANDALONE_BROWSER_HEAD_SNIPPET = f"{STANDALONE_BROWSER_FONTS_SNIPPET}\n{STANDALONE_BROWSER_TOKENS_SNIPPET}"
 
 
-# Some chat apps refuse any page that mentions browser storage, even when the call is guarded.
-_BROWSER_STATE_RE = re.compile(r"/\* browser-state:start.*?browser-state:end \*/", re.S)
-_EMBEDDED_STATE_JS = """function loadPrefs() { return {}; }
-function savePrefs() {}"""
-
-
 def render_bundle(
     bundle: dict[str, Any],
     *,
@@ -425,7 +419,6 @@ def render_bundle(
     theme_dir: str | None = None,
     target: str = "antigravity",
     offline: bool = False,
-    embedded: bool = False,
     publication_override: str | None = None,
     subtitle_override: str | None = None,
     lens_override: str | None = None,
@@ -443,8 +436,6 @@ def render_bundle(
         offline: When True, strips all external CDN scripts (including Tailwind runtime)
             and Google Fonts links, inlines precompiled static utility CSS, and enforces
             zero remaining external resource dependencies.
-        embedded: When True, leaves out browser storage, so a chat app can show the page in a
-            locked-down frame. The text size lasts until the page closes.
         memory_store: Optional open ``TieredMemoryStore`` used to project Story Arc
             timelines into ``bundle["arcs"]``.
         memory_path: Optional explicit path to a local SQLite memory DB when
@@ -460,8 +451,6 @@ def render_bundle(
     template = (tdir / "template.html").read_text(encoding="utf-8")
     styles = (tdir / "styles.css").read_text(encoding="utf-8")
     reader_js = (tdir / "reader.js").read_text(encoding="utf-8")
-    if embedded:
-        reader_js = _BROWSER_STATE_RE.sub(lambda _m: _EMBEDDED_STATE_JS, reader_js)
     issue_end_path = tdir / "issue_end.js"
     issue_end_js = issue_end_path.read_text(encoding="utf-8") if issue_end_path.exists() else ""
     spots_path = tdir / "spots.json"
