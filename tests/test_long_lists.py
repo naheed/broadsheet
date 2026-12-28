@@ -507,6 +507,24 @@ class SameEventTests(unittest.TestCase):
         ]
         self.assertEqual(group_events(items), [])
 
+    def test_headlines_alone_can_show_one_event(self) -> None:
+        from core.events import group_events
+
+        titles = [
+            ("Verge", "Trump refuses to sign tougher AI export control bill — but will let it become law"),
+            ("TC", "Trump warns Republicans that chip export bill would make attack on Taiwan ‘inevitable’"),
+            ("Ars", "Chip crunch expected to worsen in 2027 as Trump warns of “large-scale trade war”"),
+            ("Ars", "2026 was the year that AI changed security forever"),
+            ("TC", "2026 was the year AI pace-quitting became a thing"),
+            ("TC", "AI agents are asking questions about their consciousness"),
+            ("Verge", "Anthropic’s AI models could get better at evading oversight, safety researchers warn"),
+            ("TC", "Inside Anthropic, AI agents run the show and humans try to catch up"),
+        ]
+        items = [{"feed": feed, "title": title, "summary": ""} for feed, title in titles]
+        self.assertEqual(group_events(items), [[0, 1, 2]])
+        short = ["IBM and AMD announce joint venture with Nvidia", "Nvidia teams up with IBM and AMD on new company"]
+        self.assertEqual(group_events([{"feed": str(n), "title": t, "summary": ""} for n, t in enumerate(short)]), [[0, 1]])
+
 
 class ScanTimeTests(unittest.TestCase):
     def test_the_summary_times_what_shows_before_a_story_is_opened(self) -> None:
