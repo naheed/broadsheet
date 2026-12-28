@@ -35,6 +35,8 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from core.clean import drop_redirect_links  # noqa: E402
+from core.editor import lint_bundle  # noqa: E402
 from core.memory import (  # noqa: E402
     clear_memory,
     clear_story_history,
@@ -65,6 +67,7 @@ from core.profile import (  # noqa: E402
     update_last_seen,
     write_profile_template,
 )
+from core.sanitize import SKIP_REASONS, clean_since, clean_skipped  # noqa: E402
 from core.schema import build_bundle, validate_bundle  # noqa: E402
 from ingest.gemini_share_adapter import ingest_gemini_share  # noqa: E402
 from ingest.markdown_adapter import ingest_markdown  # noqa: E402
@@ -170,6 +173,37 @@ def _collate_inputs(
 
 
 def _run_ingest(args: argparse.Namespace, profile: dict) -> dict:
+    """Read the sources, then finish and check the issue the way the MCP server does."""
+    since = clean_since(args.since)
+    if args.since and not since:
+        raise SystemExit("Error: --since must be a past ISO-8601 time, such as 2026-12-26T18:00:00Z.")
+    skipped: list[dict[str, str]] = []
+    if args.skipped:
+        try:
+            raw = json.loads(Path(args.skipped).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"Error: could not read --skipped file: {exc}") from None
+        skipped = clean_skipped(raw)
+        if raw and not skipped:
+            raise SystemExit(
+                f'Error: --skipped needs a list like [{{"title": "...", "reason": "..."}}]. Reasons: {", ".join(SKIP_REASONS)}.'
+            )
+
+    bundle, warnings = drop_redirect_links(_read_sources(args, profile))
+    if bundle["editions"]:
+        if since:
+            bundle["editions"][0]["since"] = since
+        if skipped:
+            bundle["editions"][0]["skipped"] = skipped
+    # Feed items are raw material, so the writing checks apply only to a written digest.
+    if args.source_type == "markdown":
+        warnings += lint_bundle(bundle, hot_roster=get_hot_arc_roster(memory_path=args.memory))["warnings"]
+    for warning in warnings:
+        print(f"Check: {warning}", file=sys.stderr)
+    return bundle
+
+
+def _read_sources(args: argparse.Namespace, profile: dict) -> dict:
     publication = args.title or profile["publication"]
     subtitle = args.subtitle or profile["subtitle"]
     reader_lens = args.lens or profile["reader_lens"]
@@ -286,6 +320,11 @@ def _add_ingest_args(p: argparse.ArgumentParser) -> None:
         help="Leave out stories you have already read. For RSS, also cover the time since your last visit.",
     )
     p.add_argument("--source-kind", help="Optional source_kind tag (e.g., gmail, markdown).")
+    p.add_argument("--since", help="Start of the period you checked, as an ISO-8601 UTC time. The page shows it.")
+    p.add_argument(
+        "--skipped",
+        help=f"JSON file listing what you read and left out, each with a title and a reason ({', '.join(SKIP_REASONS)}).",
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
