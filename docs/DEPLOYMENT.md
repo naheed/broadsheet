@@ -109,9 +109,10 @@ For the full list of controls, see the [security model](SECURITY.md).
 | `BROADSHEET_FIREBASE_API_KEY` | Not set | Firebase Web App API key used by the `/oauth/authorize` Google Sign-In page and server-side `accounts:lookup` token verification. |
 | `BROADSHEET_FIREBASE_AUTH_DOMAIN` | `<project>.firebaseapp.com` | Firebase Auth domain for Google Sign-In popup/redirect flows on `/oauth/authorize`. |
 | `BROADSHEET_OAUTH_ALLOWED_REDIRECT_HOSTS` | Not set | Optional comma-separated extra redirect hosts allowed during RFC 7591 client registration (no wildcards). To find a host that the server refused, search its logs for `refused redirect host`. |
+| `BROADSHEET_READ_ARTICLES` | `on` with `--transport http`, otherwise `off` | Whether the server opens the public articles that stories link to. |
 | `BROADSHEET_EDITOR_MODE` | `off` | Optional server-side Gemini Managing Editor mode: `off` (default, deterministic build + linter only), `shadow` (runs out-of-band in a bounded background worker without blocking build latency and logs anonymized Raw-vs-Edited scorecards; use `--no-cpu-throttling` on Cloud Run), or `on` (applies verified edits passing number & URL preservation guardrails, with automatic fallback). |
 | `BROADSHEET_EDITOR_MODEL` | `gemini-helium` | Gemini model used when `BROADSHEET_EDITOR_MODE` is `shadow` or `on` (called via Interactions v1 with `store: false`). |
-| `BROADSHEET_EDITOR_TIMEOUT` | `10` | Maximum seconds to wait for the Managing Editor call before falling back to the raw issue. |
+| `BROADSHEET_EDITOR_TIMEOUT` | `10` | Maximum seconds to wait for the Managing Editor call before falling back to the raw issue. The wait doubles, up to 30 seconds, when the call includes articles. |
 | `GEMINI_API_KEY` | Not set | Optional Secret Manager–mounted Gemini API key required only when `BROADSHEET_EDITOR_MODE` is `shadow` or `on`. |
 
 ## Rate limits for shared assistant addresses

@@ -24,6 +24,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 if str(REPO_ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "tools"))
+os.environ.setdefault("BROADSHEET_READ_ARTICLES", "off")  # Never open the made-up links in these tests
 
 from core.net import (  # noqa: E402
     URLSecurityError,
@@ -733,17 +734,27 @@ class TestMCPSessionIsolationAndHTTP(unittest.TestCase):
             self.assertIn("overloaded", body_over["error"].lower())
             self.assertEqual(results["first"][0], 200)
 
+            # The server sends a reply just before it frees that request's slot, so with one slot the next
+            # request can still be refused for a moment.
+            def post_when_free(url, body):
+                deadline = time.monotonic() + 3
+                while True:
+                    reply = self._post_mcp(url, body)
+                    if reply[0] != 503 or time.monotonic() > deadline:
+                        return reply
+                    time.sleep(0.01)
+
             # 2) Malformed JSON -> 400 + JSON-RPC -32700
-            st_bad, _, bad_body = self._post_mcp(mcp_url, b"{not valid json")
+            st_bad, _, bad_body = post_when_free(mcp_url, b"{not valid json")
             self.assertEqual(st_bad, 400)
             self.assertEqual(bad_body["error"]["code"], -32700)
 
             # 3) Empty body -> 413
-            st_empty, _, _ = self._post_mcp(mcp_url, b"")
+            st_empty, _, _ = post_when_free(mcp_url, b"")
             self.assertEqual(st_empty, 413)
 
             # 4) Wrong route -> 404
-            st_404, _, _ = self._post_mcp(f"{base}/wrong", {"jsonrpc": "2.0", "id": 3, "method": "ping"})
+            st_404, _, _ = post_when_free(f"{base}/wrong", {"jsonrpc": "2.0", "id": 3, "method": "ping"})
             self.assertEqual(st_404, 404)
         finally:
             httpd.shutdown()

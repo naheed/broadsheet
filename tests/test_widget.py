@@ -1048,7 +1048,7 @@ class TestWidgetAndOfflineStandaloneHeadlessBrowser(unittest.TestCase):
             "<p>Lifecycle analysis across 14 crop pathways shows land-use change dominates net aviation emissions over a 20-year horizon.</p>"
             "</body></html>"
         )
-        with patch("core.go_deeper.safe_fetch_text", return_value=fake_html), patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+        with patch("core.article.safe_fetch_text", return_value=fake_html), patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
             r1 = run_go_deeper(
                 headline="Jet fuel made from crops may not help the climate",
                 urls=["https://example.org/epa-study", "javascript:alert(1)"],
