@@ -712,6 +712,19 @@ class TestMCPv2OAuthAndCloudMemory(unittest.TestCase):
         self.assertIn("arcs", day2["bundle"])
         self.assertIn("open-weight-inference-economics", day2["bundle"]["arcs"])
 
+        # An embedded page can't save, so its result tells the assistant how. The built-in reader has its own Save.
+        for tool, args, told in (
+            ("broadsheet_render", {"bundle": day1["bundle"], "offline": True}, True),
+            ("broadsheet_build", {"markdown": SAMPLE_MD_DAY2, "date": "2026-12-22", "offline": True}, True),
+            ("broadsheet_render", {"bundle": day1["bundle"]}, False),
+            ("broadsheet_render", {"bundle": day1["bundle"], "offline": True, "include_html": False}, False),
+        ):
+            st, _h, resp = self._mcp_call(
+                "/mcp/v2", "tools/call", {"name": tool, "arguments": args}, bearer=a_tok
+            )
+            shown = resp["result"]["structuredContent"]
+            self.assertEqual("broadsheet_save_dispatch" in shown.get("how_to_save", ""), told, (tool, args.keys()))
+
         # 8. Save a dispatch and recall + export snapshot
         story1 = day1["bundle"]["editions"][0]["stories"][0]
         st, _h, resp = self._mcp_call(
