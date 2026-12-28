@@ -10,9 +10,9 @@ from core.metrics import STOPWORDS
 
 # Titles this alike are the same article, published twice.
 SAME_TITLE = 0.7
-# Two reports of one event share at least this many names and figures, and this share of the shorter list.
+# Two reports of one event share at least this many title words, names and figures, and this share of the shorter list.
 MIN_SHARED = 3
-MIN_SHARE = 0.4
+MIN_SHARE = 0.25
 # A name in more than this share of the articles says nothing about one event.
 COMMON_SHARE = 0.15
 MAX_GROUP = 8
@@ -26,16 +26,22 @@ def _title_words(title: str) -> frozenset[str]:
     return frozenset(w.lower() for w in _WORD.findall(title) if w.lower() not in STOPWORDS)
 
 
-def _names_and_figures(text: str) -> set[str]:
-    """Return the capitalized words and the figures of two or more digits, in lower case."""
+def _stem(word: str) -> str:
+    """Drop a possessive or plural ending, so "Trump's" and "warns" match "Trump" and "warn"."""
+    word = re.sub(r"['’]s$", "", word.lower())
+    return word[:-1] if len(word) > 4 and word.endswith("s") and not word.endswith("ss") else word
+
+
+def _key_words(text: str, *, every_word: bool) -> set[str]:
+    """Return the names and the figures of two or more digits, and with `every_word` each word of four letters or more."""
     found = set()
     for word in _WORD.findall(text):
         if word[0].isdigit():
             digits = re.sub(r"\D", "", word)
             if len(digits) >= 2:
                 found.add(digits)
-        elif word[0].isupper() and len(word) >= 3 and word.lower() not in STOPWORDS:
-            found.add(word.lower())
+        elif word.lower() not in STOPWORDS and (len(word) >= 4 if every_word else word[0].isupper() and len(word) >= 3):
+            found.add(_stem(word))
     return found
 
 
@@ -47,7 +53,12 @@ def group_events(items: list[dict[str, Any]]) -> list[list[int]]:
     """
     items = items[:MAX_COMPARED]
     titles = [_title_words(str(it.get("title") or "")) for it in items]
-    keys = [_names_and_figures(f"{it.get('title') or ''}. {str(it.get('summary') or '')[:400]}") for it in items]
+    # A headline is short, so each of its words counts. A summary's first word is capitalized, so it is skipped.
+    keys = [
+        _key_words(str(it.get("title") or ""), every_word=True)
+        | _key_words(" ".join(str(it.get("summary") or "")[:400].split()[1:]), every_word=False)
+        for it in items
+    ]
     seen_in = Counter(k for ks in keys for k in ks)
     limit = max(3, int(len(items) * COMMON_SHARE))
     keys = [{k for k in ks if seen_in[k] <= limit} for ks in keys]
