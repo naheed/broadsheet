@@ -1045,15 +1045,24 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
             )
             with zipfile.ZipFile(remote_zip, "r") as zf:
                 names = set(zf.namelist())
-                self.assertIn(".mcp.json", names)
-                mcp_cfg = json.loads(zf.read(".mcp.json").decode("utf-8"))
+                self.assertIn("mcp.json", names)
+                mcp_cfg = json.loads(zf.read("mcp.json").decode("utf-8"))
                 self.assertEqual(mcp_cfg["mcpServers"]["broadsheet"]["url"], "https://mcp.broadsheet.example/mcp/v2")
                 self.assertEqual(
                     mcp_cfg["mcpServers"]["broadsheet"]["extensions"]["com.openai"]["auth"]["type"],
                     "oauth",
                 )
-                pkg_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
-                self.assertEqual(pkg_manifest["mcpServers"], "./.mcp.json")
+                pkg_manifest = json.loads(zf.read("plugin.json").decode("utf-8"))
+                # The Agent Plugins layout finds skills and servers by itself, and holds the listing under OpenAI's settings.
+                self.assertEqual(
+                    [pkg_manifest["$schema"], mcp_cfg["$schema"]],
+                    [f"https://agent-plugins.org/schemas/1.0.0/{kind}.schema.json" for kind in ("plugin", "mcp")],
+                )
+                self.assertEqual(mcp_cfg["mcpServers"]["broadsheet"]["type"], "streamable-http")
+                self.assertFalse({"interface", "skills", "mcpServers"} & set(pkg_manifest))
+                self.assertEqual(pkg_manifest["extensions"]["com.openai"]["interface"], manifest["interface"])
+                for icon in ("logo", "composerIcon"):
+                    self.assertIn(manifest["interface"][icon].removeprefix("./"), names)
                 review = pkg_manifest["extensions"]["com.openai"]["review"]
                 self.assertNotIn("annotation_justifications", review)
                 self.assertEqual(review["demo_recording_url"], "https://example.com/demo.mp4")
@@ -1068,7 +1077,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 demo_url="https://example.com/demo-v2.mp4",
             )
             with zipfile.ZipFile(remote_v2_zip, "r") as zf:
-                mcp_v2_cfg = json.loads(zf.read(".mcp.json").decode("utf-8"))
+                mcp_v2_cfg = json.loads(zf.read("mcp.json").decode("utf-8"))
                 self.assertEqual(
                     mcp_v2_cfg["mcpServers"]["broadsheet"]["url"],
                     "https://broadsheet-mcp.cloud.run/mcp/v2",
@@ -1077,7 +1086,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                     mcp_v2_cfg["mcpServers"]["broadsheet"]["extensions"]["com.openai"]["auth"]["type"],
                     "oauth",
                 )
-                pkg_v2_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
+                pkg_v2_manifest = json.loads(zf.read("plugin.json").decode("utf-8"))
                 notes = pkg_v2_manifest["extensions"]["com.openai"]["publication"]["release_notes"]
                 self.assertIn("Sign in with Google", notes)
                 auth = mcp_v2_cfg["mcpServers"]["broadsheet"]["extensions"]["com.openai"]["auth"]
@@ -1089,8 +1098,8 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 self.assertEqual(
                     set(zf.namelist()),
                     {
-                        ".codex-plugin/plugin.json",
-                        ".mcp.json",
+                        "plugin.json",
+                        "mcp.json",
                         "skills/broadsheet/SKILL.md",
                         "assets/logo.png",
                         "assets/icon-512.png",
@@ -1101,7 +1110,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                 self.assertIn("If Gmail isn't connected, continue without it", skill)
 
             with zipfile.ZipFile(remote_zip, "r") as zf:
-                pkg_manifest = json.loads(zf.read(".codex-plugin/plugin.json").decode("utf-8"))
+                pkg_manifest = json.loads(zf.read("plugin.json").decode("utf-8"))
                 review = pkg_manifest["extensions"]["com.openai"]["review"]
 
                 # Exact OpenAI review.test_cases schema checks
@@ -1148,7 +1157,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                     self.assertTrue(case["description"].strip())
 
                 # Codex listing interface must not name rival assistants
-                iface_blob = json.dumps(pkg_manifest["interface"])
+                iface_blob = json.dumps(pkg_manifest["extensions"]["com.openai"]["interface"])
                 for forbidden in ("Gemini", "Claude", "Antigravity", "Perplexity"):
                     self.assertNotIn(forbidden, iface_blob)
 
