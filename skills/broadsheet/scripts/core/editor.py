@@ -261,7 +261,7 @@ def build_editorial_contract(
             "When you write `go_deeper`, use this order, each part starting with a bold lead-in: **Background.** (what came before, who is involved, terms to know), **What the original shows.** (main finding, numbers, limits), **What's disputed or new.**, **Read the original.** (link, plus what is worth reading there). Let the sources set the length, and use several paragraphs for a part that needs them. Link a source for every claim and leave out any part you can't source.",
             "Include at least one verified deep HTTP(S) source URL per story—the exact newsletter web post ('View in browser' / blog permalink) and/or primary article or paper URL—never a bare domain homepage. For a Gmail newsletter with no public web post, link a Gmail search instead (https://mail.google.com/mail/u/0/#search/<subject-keywords>), never a raw message ID.",
             "Use `housekeeping` only for what the reader needs to know, such as a source that failed. Don't report what you scanned, skipped, or left unchanged.",
-            "Reading modes show different fields: Brief shows `tldr` and `why_it_matters`; Editorial and In-Depth also show `pull_quote`, `more_details`, and `go_deeper`. Fill them from the source, and leave out what it doesn't have.",
+            "A closed story shows `tldr` and `why_it_matters`. Opening it also shows `pull_quote`, `more_details`, and `go_deeper`. Fill them from the source, and leave out what it doesn't have.",
             "Put sources only in the story's source links, with the publisher's own address. Never write a web address, a [1] marker, or a source list in story text, and never use a search redirect link.",
             "For a paid post, use only the title and the public preview, say that the post is paid, set the source's `access` to `paid` or `preview`, and never guess the rest.",
             "Our server opens public links itself, but not emails. For an email, write `more_details` in short paragraphs, each with a bold lead-in, as long as the substance is useful to the reader: how it works, the strongest evidence with its figures, one concrete example, and the limits or objections that the source states. Write less when the source has less.",
@@ -463,7 +463,7 @@ def _number_list(numbers: list[int]) -> str:
 
 def thin_story_warning(numbers: list[int]) -> str:
     return (
-        f"Nothing to keep reading in story {_number_list(numbers)}, so Editorial and In-Depth look the same. "
+        f"Nothing to keep reading in story {_number_list(numbers)}. "
         "Add `more_details` if the source has more. If it doesn't, leave it as is."
     )
 

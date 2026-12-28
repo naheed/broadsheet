@@ -293,12 +293,12 @@ INITIAL_DEPTH_BY_MODE = {
 
 _ALIAS_METADATA = {
     "brief": {
-        "displayName": "Brief (Starts Compact)",
-        "description": "Starts stories at headline, summary, and Why it matters on the unified layered reader.",
+        "displayName": "Brief (Stories Closed)",
+        "description": "The same page as Editorial. The stories start closed.",
     },
     "in-depth": {
-        "displayName": "In-Depth (Starts Expanded)",
-        "description": "Starts stories open to Keep reading with Go deeper ready on the unified layered reader.",
+        "displayName": "In-Depth (Stories Open)",
+        "description": "The same page as Editorial. The stories start open.",
     },
 }
 

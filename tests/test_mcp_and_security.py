@@ -965,6 +965,14 @@ class TestHostedToolContract(unittest.TestCase):
             self.assertIn("kept in the reader's account for 90 days", tools[name]["description"])
             self.assertTrue(tools[name]["annotations"]["openWorldHint"])
 
+    def test_gmail_question_says_passages_are_kept_only_when_they_are(self) -> None:
+        srv = self._server()
+        for keep in (False, True):
+            srv.keep_originals = keep
+            guide = srv.call_tool("broadsheet_catchup_state", {}, auth_uid=self.UID, auth_scopes=self.SCOPES)["structuredContent"]["gmail_choice"]
+            self.assertEqual("Broadsheet keeps the passages it uses for 90 days." in guide, keep)
+            self.assertIn("updates={'use_gmail': true or false}", guide)
+
 
 class TestOpenAIAndClaudePackaging(unittest.TestCase):
     def test_sample_feeds_have_a_page_for_every_story(self) -> None:

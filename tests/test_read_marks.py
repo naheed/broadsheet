@@ -311,7 +311,7 @@ class TestWarnings(ToolCase):
         )
         warnings = [w for w in built["editorial_quality"]["warnings"] if "keep reading" in w]
         self.assertEqual(len(warnings), 1)
-        self.assertIn("story 2,", warnings[0])
+        self.assertIn("story 2.", warnings[0])
 
     def test_thin_story_is_named_when_an_app_only_commits(self) -> None:
         built = self.call(
@@ -321,7 +321,7 @@ class TestWarnings(ToolCase):
         res = self.call("broadsheet_commit_issue", {"bundle": built["bundle"], "sources_checked": ["feeds"]})
         self.assertEqual(res["stories_recorded"], 2)
         self.assertEqual(len(res["warnings"]), 1)
-        self.assertIn("story 2,", res["warnings"][0])
+        self.assertIn("story 2.", res["warnings"][0])
 
     def commit(self, *stories: dict[str, Any], **extra: Any) -> dict[str, Any]:
         built = self.call("broadsheet_build", {"stories": list(stories)})

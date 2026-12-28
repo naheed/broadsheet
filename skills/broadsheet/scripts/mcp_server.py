@@ -132,20 +132,20 @@ DEMO_FEED_PRESETS: dict[str, dict[str, Any]] = {
 SERVER_INSTRUCTIONS = (
     "Broadsheet turns structured stories, Markdown digests, and public RSS or Atom feeds "
     "you choose into a single calm reading issue with clean links to original "
-    "sources and three reading modes (Brief, Editorial, and In-Depth). Use it "
-    "when the reader wants to format notes or digests into an issue, combine "
-    "public feeds they choose, or switch between Brief, Editorial, and In-Depth. "
+    "sources. Use it when the reader wants to format notes or digests into an "
+    "issue, or combine public feeds they choose. "
     "Once the reader can see the page, don't summarize it in chat. Add only what it can't show."
 )
 NO_RECAP_GUIDE = (
     "Once the reader can see the page, don't repeat or summarize its stories in chat. Add only what it can't show, "
     "such as a source you couldn't check. If this app can't show the page, give the issue as text."
 )
+KEPT_PASSAGES_NOTE = f" Broadsheet keeps the passages it uses for {ORIGINAL_DAYS} days."
 GMAIL_CHOICE_GUIDE = (
     "The reader hasn't said whether Broadsheet may use their Gmail. If Gmail isn't connected in this app, or they named "
     "other sources, don't ask, and don't search it. If they asked for their email, that is a yes. Otherwise, before you "
     "search Gmail or build the issue, ask only this and wait: 'Should I include newsletters from your Gmail? I'll only "
-    "read them.' Save the answer with broadsheet_profile(action='set', updates={'use_gmail': true or false}), so that no "
+    "read them.{kept}' Save the answer with broadsheet_profile(action='set', updates={{'use_gmail': true or false}}), so that no "
     "app asks again. In a scheduled run, where nobody can answer, leave Gmail out."
 )
 FIRST_ISSUE_GUIDE = (
@@ -221,6 +221,10 @@ HOW_TO_SAVE = (
 FEED_ADDRESS_HINT = (
     "For a Substack writer, use the publication's own address with /feed at the end, such as "
     "https://name.substack.com/feed. A profile link (substack.com/@name) has no feed."
+)
+
+THEME_DESCRIPTION = (
+    "How the page opens. 'in-depth' starts with every story open. 'editorial' and 'brief' start with them closed."
 )
 
 READER_TIMEZONE_HINT = (
@@ -856,8 +860,8 @@ class BroadsheetMCPServer:
             {
                 "name": "broadsheet_list_themes",
                 "description": (
-                    "List all 3 built-in Broadsheet reading modes (brief, editorial, in-depth) "
-                    "with descriptions, comprehension fit, and layout features."
+                    "List the ways an issue can open. Every issue uses the same page: 'editorial' and 'brief' start "
+                    "with the stories closed, and 'in-depth' starts with them open."
                 ),
                 "annotations": {
                     "title": "List Broadsheet Themes",
@@ -1022,8 +1026,7 @@ class BroadsheetMCPServer:
                 "name": "broadsheet_render",
                 "description": (
                     "Render an Issue Bundle JSON (supplied directly or referenced by session issue_id) "
-                    "into a sanitized interactive magazine in Brief, Editorial, or In-Depth reading mode "
-                    "and display it in the MCP Apps viewer."
+                    "into a sanitized interactive magazine and display it in the MCP Apps viewer."
                 ),
                 "annotations": {
                     "title": "Render Issue to Interactive Magazine",
@@ -1038,7 +1041,7 @@ class BroadsheetMCPServer:
                     "properties": {
                         "issue_id": {"type": "string", "description": "Session issue_id (or 'latest')."},
                         "bundle": {"type": "object", "description": "Direct Issue Bundle JSON v1.0 object."},
-                        "theme": {"type": "string", "enum": theme_ids, "default": "editorial"},
+                        "theme": {"type": "string", "enum": theme_ids, "default": "editorial", "description": THEME_DESCRIPTION},
                         "target": {"type": "string", "enum": ["browser", "antigravity"], "default": "browser"},
                         "offline": {
                             "type": "boolean",
@@ -1235,7 +1238,7 @@ class BroadsheetMCPServer:
                                 "connecting email or pasting feed URLs."
                             ),
                         },
-                        "theme": {"type": "string", "enum": theme_ids, "default": "editorial"},
+                        "theme": {"type": "string", "enum": theme_ids, "default": "editorial", "description": THEME_DESCRIPTION},
                         "target": {"type": "string", "enum": ["browser", "antigravity"], "default": "browser"},
                         "offline": {
                             "type": "boolean",
@@ -1306,7 +1309,7 @@ class BroadsheetMCPServer:
                 ),
                 "broadsheet_render": (
                     "Render a supplied Issue Bundle JSON into a sanitized interactive magazine "
-                    "in Brief, Editorial, or In-Depth reading mode and display it in the MCP Apps "
+                    "and display it in the MCP Apps "
                     "viewer with zero server retention. Pass include_html=true to also inspect HTML."
                 ),
                 "broadsheet_build": (
@@ -1368,7 +1371,7 @@ class BroadsheetMCPServer:
                             "properties": {
                                 "issue_id": {"type": "string", "default": "latest"},
                                 "format": {"type": "string", "enum": ["summary", "json", "html"], "default": "summary"},
-                                "theme": {"type": "string", "enum": theme_ids},
+                                "theme": {"type": "string", "enum": theme_ids, "description": THEME_DESCRIPTION},
                                 "target": {"type": "string", "enum": ["browser", "antigravity"], "default": "browser"},
                                 "offline": {"type": "boolean", "default": False},
                             },
@@ -1454,7 +1457,7 @@ class BroadsheetMCPServer:
                                     "publication": {"type": "string"},
                                     "subtitle": {"type": "string"},
                                     "reader_lens": {"type": "string"},
-                                    "theme": {"type": "string", "enum": theme_ids},
+                                    "theme": {"type": "string", "enum": theme_ids, "description": THEME_DESCRIPTION},
                                     "rss_feeds": {"type": "array", "items": {"type": "string"}},
                                     "priority_sources": {"type": "array", "items": {"type": "string"}},
                                     "gmail_query": {"type": "string"},
@@ -1995,7 +1998,7 @@ class BroadsheetMCPServer:
                         "name": "broadsheet_profile",
                         "description": (
                             "Read or update the signed-in reader's Broadsheet preferences (publication title, "
-                            "reader lens, reading mode, Gmail query string, whether a catch-up may use Gmail, priority sources, RSS feeds). "
+                            "reader lens, whether stories start open, Gmail query string, whether a catch-up may use Gmail, priority sources, RSS feeds). "
                             "To add or drop some feeds or priority sources, use the add_ and remove_ fields. "
                             "Setting story_history to false permanently deletes the reader's past stories."
                         ),
@@ -2019,7 +2022,7 @@ class BroadsheetMCPServer:
                                         "publication": {"type": "string"},
                                         "subtitle": {"type": "string"},
                                         "reader_lens": {"type": "string"},
-                                        "theme": {"type": "string", "enum": theme_ids},
+                                        "theme": {"type": "string", "enum": theme_ids, "description": THEME_DESCRIPTION},
                                         "rss_feeds": {
                                             "type": "array",
                                             "items": {"type": "string"},
@@ -3054,7 +3057,7 @@ class BroadsheetMCPServer:
                 )
                 state["starter_topic_packs"] = list_topic_packs()
                 if state["use_gmail"] is None:
-                    state["gmail_choice"] = GMAIL_CHOICE_GUIDE
+                    state["gmail_choice"] = GMAIL_CHOICE_GUIDE.format(kept=KEPT_PASSAGES_NOTE if self.keep_originals else "")
                 if not state.get("profile_configured"):
                     state["first_issue"] = FIRST_ISSUE_GUIDE
                 return state
@@ -3302,8 +3305,8 @@ class BroadsheetMCPServer:
             },
             {
                 "uri": "broadsheet://themes",
-                "name": "Broadsheet Reading Modes",
-                "description": "Catalog of all built-in Broadsheet reading modes (brief, editorial, in-depth).",
+                "name": "How a Broadsheet Issue Opens",
+                "description": "The ways an issue can open: with the stories closed or open.",
                 "mimeType": "application/json",
             },
             {
@@ -3392,7 +3395,7 @@ class BroadsheetMCPServer:
                 "arguments": [
                     {
                         "name": "theme",
-                        "description": "Preferred reading mode (brief, editorial, or in-depth).",
+                        "description": THEME_DESCRIPTION,
                         "required": False,
                     },
                     {
@@ -3511,7 +3514,7 @@ class BroadsheetMCPServer:
         lens = args.get("reader_lens") or "Strategic Lens"
         if auth_uid and self.cloud_memory is not None:
             instructions = (
-                f"Run today's Broadsheet catch-up using the '{theme}' reading mode and '{lens}' perspective.\n\n"
+                f"Run today's Broadsheet catch-up using theme '{theme}' and the '{lens}' perspective.\n\n"
                 "Continuity workflow (/mcp/v2):\n"
                 "1. Call broadsheet_catchup_state to fetch the reader's profile, catch-up window, gmail_query, "
                 "source_windows, priority sources, and active Story Arc hot_roster. If it returns `first_issue`, follow "
@@ -3530,7 +3533,7 @@ class BroadsheetMCPServer:
             )
         else:
             instructions = (
-                f"Format today's Broadsheet morning briefing using the '{theme}' reading mode and '{lens}' perspective.\n\n"
+                f"Format today's Broadsheet morning briefing using theme '{theme}' and the '{lens}' perspective.\n\n"
                 "Writing rules:\n"
                 "1. Group related coverage into up to 6 distinct stories with plain headlines.\n"
                 "2. Do not repeat points across sections: What's the TL;DR states facts; Why It Matters states role-specific impact; "
