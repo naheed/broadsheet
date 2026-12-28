@@ -1639,6 +1639,7 @@ class BroadsheetMCPServer:
                     {
                         "name": "broadsheet_commit_issue",
                         "description": (
+                            "Call this right after you deliver an issue, without being asked, unless it's a demo. "
                             "Commit a delivered Broadsheet issue (or a quiet check-in window with 0 new items) "
                             "to the signed-in reader's account: advances last_seen_at, records canonical public "
                             "URL hashes, hashes digested source IDs, appends Story Arc milestones, and adds the stories to the "
