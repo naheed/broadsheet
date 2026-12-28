@@ -2,13 +2,13 @@
 
 **Status:** Draft of the external launch story.
 
-## Know what changed, without reading the same story five times
+## Follow everything you care about. Spend time only on what matters.
 
 **Broadsheet turns the newsletters, blogs, and feeds you follow into one short issue, inside your AI assistant. It links to the original sources and remembers what you've read.**
 
-Some people follow 20 to 50 newsletters, blogs, and research feeds. By Wednesday, half sit unread, and many cover the same few announcements.
+Some people love to read and never have time for it. They follow 30 or more newsletters, blogs, and research feeds. By Wednesday, half sit unread, and many cover the same few announcements.
 
-Check in after one day or five. You see what changed since your last visit, where each fact came from, and where writers disagree.
+Check in after one day or five. You see what changed since your last visit, where each fact came from, and where writers disagree. Then you can move on with your day.
 
 ## What you get in every issue
 
