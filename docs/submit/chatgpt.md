@@ -19,7 +19,7 @@ Follow the steps in order. The ZIP file and the video must match the live server
    ```
 
 2. Run the eight test prompts in [`build_openai_zip.py`](../../tools/build_openai_zip.py), each in a new chat. They use the [sample feeds](https://naheed.github.io/broadsheet/samples/), so the answers don't change.
-3. Fill the account with sample data again.
+3. Fill the account with sample data again. To repeat only the catch-up test, send "Reset my Broadsheet reading history" first.
 
 ## 3. Freeze the server
 

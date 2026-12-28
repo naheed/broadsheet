@@ -28,8 +28,8 @@ INCLUDE_PATHS = [
     ".codex-plugin/plugin.json",
     ".agents/plugins/marketplace.json",
     "skills/broadsheet",
-    "assets/logo.svg",
-    "assets/composer-icon.svg",
+    "assets/logo.png",
+    "assets/icon-512.png",
     "README.md",
     "PRIVACY.md",
     "TERMS.md",
@@ -43,8 +43,8 @@ INCLUDE_PATHS = [
 # Each entry is (path in the repository, path in the ZIP).
 REMOTE_INCLUDE_PATHS = [
     ("openai-plugin/skills/broadsheet", "skills/broadsheet"),
-    ("assets/logo.svg", "assets/logo.svg"),
-    ("assets/composer-icon.svg", "assets/composer-icon.svg"),
+    ("assets/logo.png", "assets/logo.png"),
+    ("assets/icon-512.png", "assets/icon-512.png"),
     ("LICENSE", "LICENSE"),
 ]
 
@@ -121,7 +121,8 @@ POSITIVE_TEST_CASES = [
         "Catch up from saved feeds",
         "Catch me up in Broadsheet from my saved feeds.",
         "Reads the two feeds saved in the review account, and opens an issue with the Orrin Robotics recall, the "
-        "Port of Calder's electric trucks, and the Tallis Energy battery site. Then it records the visit.",
+        "Port of Calder's electric trucks, and the Tallis Energy battery site. Then it records the visit. To run this "
+        "again, first send 'Reset my Broadsheet reading history' and confirm. Feeds and saved stories stay.",
         "broadsheet_catchup_state, broadsheet_ingest_rss, broadsheet_build, broadsheet_commit_issue",
     ),
     _case(

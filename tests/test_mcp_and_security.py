@@ -991,9 +991,10 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         self.assertTrue((REPO_ROOT / "PRIVACY.md").exists())
         self.assertTrue((REPO_ROOT / "TERMS.md").exists())
         self.assertTrue((REPO_ROOT / "docs" / "SECURITY.md").exists())
-        logo_svg = (REPO_ROOT / manifest["interface"]["logo"]).read_text(encoding="utf-8")
-        self.assertIn('width="256"', logo_svg)
-        self.assertIn('height="256"', logo_svg)
+        for field, size in (("logo", 1024), ("composerIcon", 512)):
+            header = (REPO_ROOT / manifest["interface"][field]).read_bytes()[:24]
+            self.assertTrue(header.startswith(b"\x89PNG"), field)
+            self.assertEqual((int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")), (size, size))
 
         with tempfile.TemporaryDirectory() as tmp:
             # 1) Local ZIP
@@ -1001,7 +1002,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
             with zipfile.ZipFile(local_zip, "r") as zf:
                 names = set(zf.namelist())
                 self.assertIn(".codex-plugin/plugin.json", names)
-                self.assertIn("assets/composer-icon.svg", names)
+                self.assertIn("assets/icon-512.png", names)
                 self.assertIn("PRIVACY.md", names)
                 self.assertIn("TERMS.md", names)
                 self.assertIn("docs/SECURITY.md", names)
@@ -1091,8 +1092,8 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
                         ".codex-plugin/plugin.json",
                         ".mcp.json",
                         "skills/broadsheet/SKILL.md",
-                        "assets/logo.svg",
-                        "assets/composer-icon.svg",
+                        "assets/logo.png",
+                        "assets/icon-512.png",
                         "LICENSE",
                     },
                 )
