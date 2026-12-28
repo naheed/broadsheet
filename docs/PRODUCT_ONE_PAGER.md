@@ -86,7 +86,7 @@ So memory comes before better daily summaries, and the page has to show it: what
 | **Version 2.1: show the work** ([#204](https://github.com/naheed/broadsheet/issues/204)) | Next | What changed in a story you follow, where sources differ, and how many articles went into the issue. |
 | **3. Automatic Story Arcs** ([#4](https://github.com/naheed/broadsheet/issues/4)) | Planned | Today your assistant links updates while it writes an issue. Next, Broadsheet groups them in the background. |
 
-We still need to [launch in ChatGPT and Gemini](https://github.com/naheed/broadsheet/issues/5). While OpenAI reviews version 2.0, we plan to watch [five readers](https://github.com/naheed/broadsheet/issues/51) use it for two weeks.
+We still need to [launch in ChatGPT and Gemini](https://github.com/naheed/broadsheet/issues/5). We submit version 2.1 to OpenAI. During its review, we plan to watch [five readers](https://github.com/naheed/broadsheet/issues/51) use it for two weeks.
 
 ## How we measure success
 
