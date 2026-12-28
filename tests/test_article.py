@@ -14,7 +14,7 @@ from unittest import mock
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "skills" / "broadsheet" / "scripts"))
 
-from core import article, net  # noqa: E402
+from core import article, editor, net  # noqa: E402
 from core.editor import ingest_stories, maybe_edit_bundle, source_warnings  # noqa: E402
 from mcp_server import BroadsheetMCPServer  # noqa: E402
 
@@ -127,7 +127,7 @@ class ReadArticleTests(unittest.TestCase):
     def test_robots_txt_server_error_stops_the_read(self) -> None:
         error = urllib.error.HTTPError(URL, 503, "Unavailable", None, None)
         got, opened = self.read({"https://news.example.com/robots.txt": error, URL: PAGE})
-        self.assertEqual(got["status"], "disallowed")
+        self.assertEqual(got["status"], "failed")  # Not "disallowed", which would hide a saved copy
         self.assertNotIn(URL, opened)
 
     def test_a_redirect_is_checked_against_the_new_sites_robots_txt(self) -> None:
@@ -159,6 +159,15 @@ class ReadArticleTests(unittest.TestCase):
             with mock.patch.object(article, "safe_fetch_text", side_effect=fetch):
                 self.assertEqual(article.read_article(URL)["status"], "failed")
             self.assertEqual(followed, [])
+
+    def test_a_huge_page_is_cut_and_the_cache_stays_small(self) -> None:
+        page = PAGE.replace(BODY, "Useful sentence here. " * 60_000)
+        self.assertEqual(len(self.read({URL: page})[0]["text"]), article.MAX_ARTICLE_CHARS)
+        article.clear_cache()
+        with mock.patch.object(article, "_MAX_CACHED_CHARS", 250):
+            for key in "abc":
+                article._remember(article._articles, key, {"text": "x" * 100}, 60)
+            self.assertEqual(sorted(article._articles), ["b", "c"])
 
     def test_text_is_deleted_on_time_without_another_read(self) -> None:
         if article._cleanup is not None:
@@ -252,6 +261,17 @@ class IssueTests(unittest.TestCase):
         self.assertIn("megawatts of new storage", sent["input"])
         self.assertIn("ARTICLES", sent["system_instruction"])
         self.assertEqual(sent["timeout"], 16)
+
+    def test_many_long_articles_share_the_editors_word_limit(self) -> None:
+        bundle = _bundle()
+        read = {
+            article.article_key(url): {"url": url, "status": "read", "title": "", "text": "word " * 5000, "words": 5000}
+            for url in [URL, *(f"https://news.example.com/{n}" for n in range(29))]
+        }
+        payload = editor._bundle_to_editor_payload(bundle, reader_lens="", hot_roster=None, articles=read)
+        (sent,) = payload["draft_stories"][0]["articles"]
+        self.assertEqual(len(sent["text"].split()), editor.MAX_EDITOR_TOTAL_WORDS // 30)
+        self.assertFalse(sent["complete"])
 
     def test_editor_cannot_use_the_article_when_it_was_not_read(self) -> None:
         status, sent = self.edit({"more_details": "The operator added 4,200 megawatts."}, articles={})
