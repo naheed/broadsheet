@@ -11,11 +11,11 @@ This policy explains what Broadsheet reads, stores, and sends. Broadsheet is pub
 - **Gmail:** Your assistant reads your mail through its own connection. Broadsheet has no access to your Gmail account.
 - **Your AI assistant** processes what you share in a conversation, under its own privacy policy.
 
-To find out which version you use, see [Set up Broadsheet](docs/PLATFORM_EXPERIENCE.md).
+You use the hosted server unless you [run Broadsheet locally](docs/LOCAL.md).
 
 ## When you use the hosted server
 
-This section applies when you connect Claude, ChatGPT, Gemini, Muse, or another app to `https://broadsheet-mcp.cloud.run/mcp/v2`.
+This section applies when you connect an app to `https://broadsheet-mcp.cloud.run/mcp/v2`.
 
 You sign in with Google. The sign-in gives Broadsheet your Google identity, and no access to Gmail.
 

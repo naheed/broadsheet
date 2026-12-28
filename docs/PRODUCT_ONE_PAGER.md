@@ -58,10 +58,9 @@ Each story opens in place:
 2. **Keep reading:** the full reporting, with key numbers and a quote when the sources have them.
 3. **Go deeper:** original documents, later updates, and past steps in the Story Arc.
 
-There are two ways to run it. You can move your history between them.
+Connect Claude, ChatGPT, Gemini, Muse, Antigravity, Claude Code, or Codex to the hosted server, and sign in with Google. Your history follows you across apps and devices.
 
-- **Hosted:** Connect Claude, ChatGPT, Gemini, or Muse, and sign in with Google. Your history follows you across devices.
-- **Local:** Install the plugin for Antigravity, Claude Code, or Codex. Your history stays in a file on your computer.
+Developers can also [run Broadsheet locally](LOCAL.md).
 
 ## Why people try it and why they stay
 
@@ -86,7 +85,7 @@ So memory comes before better daily summaries, and the page has to show it: what
 | --- | --- | --- |
 | **1. Clean catch-up** | Shipped | Merged stories, original sources first, clean links, and three levels of detail. |
 | **2. Personal desk** ([#3](https://github.com/naheed/broadsheet/issues/3)) | Mostly shipped | **Shipped:** history across devices, catch-up since your last visit, saved-story search, and starter topic packs. **Next:** scheduled feed updates and merging repeats before they reach the assistant. |
-| **Version 2.1: a catch-up you can trust** ([#204](https://github.com/naheed/broadsheet/issues/204)) | Next | An ending that says what was checked and left out, up to 100 saved feeds, shorter issues when you're short on time, what changed in a story you follow, and where sources differ. |
+| **Version 2.1: a catch-up you can trust** ([#204](https://github.com/naheed/broadsheet/issues/204)) | Shipped | An ending that says what was checked and left out, up to 100 saved feeds, shorter issues when you're short on time, what changed in a story you follow, and where sources differ. |
 | **After 2.1** | Planned | One original worth reading in full, an issue made from saved stories, and sources that are always covered. |
 | **3. Automatic Story Arcs** ([#4](https://github.com/naheed/broadsheet/issues/4)) | Planned | Today your assistant links updates while it writes an issue. Next, Broadsheet groups them in the background. |
 

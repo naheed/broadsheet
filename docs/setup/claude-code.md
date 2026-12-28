@@ -1,15 +1,18 @@
 # Set up Broadsheet in Claude Code
 
-You need Python 3.10 or later.
+## Connect Broadsheet
 
-## Install Broadsheet
+1. In your terminal, run:
 
-```bash
-claude plugin marketplace add naheed/broadsheet
-claude plugin install broadsheet@naheed-broadsheet
-```
+   ```bash
+   claude mcp add --transport http --scope user broadsheet https://broadsheet-mcp.cloud.run/mcp/v2
+   claude mcp login broadsheet
+   ```
 
-Then start a new session. In the plugin's settings, you can choose a reading mode, a reader lens, and a title.
+2. In the browser window that opens, select **Continue with Google**, and sign in. Broadsheet uses this only to identify you.
+3. Start a new session.
+
+If you already use Broadsheet in Claude and sign in to Claude Code with the same account, it's already connected. To check, type `/mcp`.
 
 ## Connect Gmail
 
@@ -19,18 +22,10 @@ Connect **Gmail** in [Connectors](https://claude.ai/customize/connectors), and s
 
 > Set up Broadsheet with my Gmail.
 
-Without Gmail, use feeds:
+Without Gmail, try a sample:
 
-> Build a Broadsheet issue from these RSS feeds: ...
+> Give me a Broadsheet demo.
 
-Claude saves the issue as an HTML file, and offers to open it in your browser.
+The issue appears as text. To save a story, reply "Save the second story."
 
 Next time, ask "Catch me up in Broadsheet."
-
-## Get an issue every morning
-
-Run this command from a `cron` or `launchd` job:
-
-```bash
-claude -p "Catch me up on my Gmail newsletters with Broadsheet since my last visit, and keep Gmail read-only."
-```

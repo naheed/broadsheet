@@ -119,7 +119,7 @@ Your history is in `~/.config/broadsheet/memory.db`. To use a different file, pa
 | Import history | `python3 scripts/cli.py memory-import broadsheet-memory.json --merge` |
 | Delete your history | `python3 scripts/cli.py memory-clear` |
 
-If your assistant's storage doesn't last between runs, use the [hosted server](https://github.com/naheed/broadsheet/blob/main/docs/PLATFORM_EXPERIENCE.md#in-a-chat-app), which keeps your history in your account.
+If your assistant's storage doesn't last between runs, use the [hosted server](https://github.com/naheed/broadsheet/blob/main/docs/PLATFORM_EXPERIENCE.md), which keeps your history in your account.
 
 The **Save** button on an issue page works separately. It remembers your choice in that browser, and doesn't add the story to this file.
 

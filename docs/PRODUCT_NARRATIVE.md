@@ -72,7 +72,4 @@ You can change the text size and choose light or dark mode. There is one layout.
 
 ### Where is my reading history kept?
 
-- **Hosted version:** In your account, so it follows you across devices.
-- **Local plugin:** In a file on your computer.
-
-You can export or delete it at any time. For details, see the [privacy policy](../PRIVACY.md).
+In your account, so it follows you across apps and devices. You can export or delete it at any time. For details, see the [privacy policy](../PRIVACY.md).
