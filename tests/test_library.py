@@ -78,6 +78,34 @@ class ArticleLibraryTests(unittest.TestCase):
         self.deliver(PAID)
         self.assertEqual(self.db.list_docs("articles"), [])
 
+    def test_an_article_that_becomes_paid_is_kept_but_hidden(self) -> None:
+        self.deliver()
+        self.assertEqual(len(self.search("zirconium shortage")), 1)
+        article.clear_cache()
+        self.deliver(PAID)
+        self.assertEqual(self.search("zirconium shortage"), [])
+        self.assertIn(FACT, self.db.list_docs("articles")[0][1]["text"])
+        article.clear_cache()
+        self.deliver()
+        self.assertEqual(len(self.search("zirconium shortage")), 1)
+
+    def test_a_page_made_for_one_subscriber_is_not_saved(self) -> None:
+        hidden = PAGE.replace("</title>", '</title><meta name="robots" content="noindex, follow">')
+        clean = PAGE.replace("</title>", f'</title><link rel="canonical" href="{URL}">')
+        numbered = PAGE.replace("</title>", f'</title><link rel="canonical" href="{URL}?id=7">')
+        cases = ((URL, hidden, 0), (URL + "?subscriber=abc123", PAGE, 0), (URL + "?subscriber=abc123", clean, 0),
+                 (URL + "?id=7", numbered, 1), (URL, clean, 1))
+        for url, page, saved in cases:
+            with self.subTest(url=url, page=page[:120]):
+                article.clear_cache()
+                fetch = mock.patch.object(
+                    article, "safe_fetch_text", side_effect=lambda u, **_: "" if u.endswith("robots.txt") else page
+                )
+                with fetch:
+                    read = article.read_article(url)
+                self.assertEqual(read["status"], "read")
+                self.assertEqual(self.store.library.save([read]), saved)
+
     def test_public_articles_are_saved_for_every_issue(self) -> None:
         self.call("broadsheet_profile", {"action": "set", "updates": {"story_history": False}})
         self.deliver()
@@ -97,7 +125,7 @@ class ArticleLibraryTests(unittest.TestCase):
 
     def test_a_long_history_is_searched_a_few_articles_at_a_time(self) -> None:
         urls = [f"https://news.example.com/{n}" for n in range(60)]
-        self.store.library.save([{"url": u, "status": "read", "title": "", "text": FACT} for u in urls])
+        self.store.library.save([{"url": u, "status": "read", "public": True, "title": "", "text": FACT} for u in urls])
         real, sizes = self.db.batch_get_docs, []
         with mock.patch.object(self.db, "batch_get_docs", side_effect=lambda p: sizes.append(len(p)) or real(p)):
             found, complete = self.store.library.search(urls, ["zirconium"])

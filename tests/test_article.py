@@ -127,7 +127,7 @@ class ReadArticleTests(unittest.TestCase):
     def test_robots_txt_server_error_stops_the_read(self) -> None:
         error = urllib.error.HTTPError(URL, 503, "Unavailable", None, None)
         got, opened = self.read({"https://news.example.com/robots.txt": error, URL: PAGE})
-        self.assertEqual(got["status"], "disallowed")
+        self.assertEqual(got["status"], "failed")  # Not "disallowed", which would hide a saved copy
         self.assertNotIn(URL, opened)
 
     def test_a_redirect_is_checked_against_the_new_sites_robots_txt(self) -> None:

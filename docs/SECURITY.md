@@ -46,8 +46,8 @@ When it builds an issue, the hosted server opens the public links in each story.
 | Paid posts | When a publisher marks a page as paid, uses only its public description. |
 | Limits | Stops after 6 seconds in total and 3 MiB for each page. |
 | Copied text | Rejects an edit that copies 25 or more words in a row from an article. |
-| Storage | Saves each public article to `articles/` in Firestore, with no record of the reader ([`core/library.py`](../skills/broadsheet/scripts/core/library.py)). |
-| Search | Returns passages only from articles that the reader's own past stories link to. |
+| Storage | Saves each public article to `articles/` in Firestore, with no record of the reader. Skips a page that is marked `noindex` or `noarchive`, or whose address has a parameter that its canonical address leaves out, because it could be made for one subscriber ([`core/library.py`](../skills/broadsheet/scripts/core/library.py)). |
+| Search | Returns passages only from articles that the reader's own past stories link to. Hides a saved article once a later read finds it paid, disallowed by `robots.txt`, or marked `noindex` or `noarchive`. |
 
 ### Quotes from emails and paid posts
 

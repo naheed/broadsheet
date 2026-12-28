@@ -191,7 +191,9 @@ def _check_robots(url: str, deadline: float) -> None:
             robots_txt = "" if 400 <= exc.code < 500 and exc.code != 429 else None
         # Other errors, such as a timeout, end this read. They aren't remembered, so the next one tries again.
         _remember(_robots, origin, robots_txt, _ROBOTS_TTL_SECONDS)
-    if robots_txt is None or not robots_allows(robots_txt, url):
+    if robots_txt is None:
+        raise OSError("robots.txt had a server error")
+    if not robots_allows(robots_txt, url):
         raise RobotsDisallowed(url)
 
 
@@ -217,6 +219,8 @@ class _PageParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.title = ""
         self.description = ""
+        self.canonical = ""
+        self.unlisted = False
         self.json_ld: list[str] = []
         self.blocks: list[tuple[str, bool]] = []
         self._stack: list[str] = []
@@ -243,7 +247,12 @@ class _PageParser(HTMLParser):
                 self.title = attr["content"].strip()
             elif name in ("description", "og:description") and not self.description:
                 self.description = _WS_RE.sub(" ", attr.get("content", "")).strip()
+            elif name in ("robots", ROBOTS_AGENT):
+                rules = set(re.findall(r"[a-z]+", attr.get("content", "").lower()))
+                self.unlisted = self.unlisted or bool(rules & {"noindex", "noarchive", "none"})
             return
+        if tag == "link" and "canonical" in attr.get("rel", "").lower().split() and not self.canonical:
+            self.canonical = attr.get("href", "").strip()
         if tag == "title" and not self._capture and "svg" not in self._stack:
             self._capture, self._buffer = "title", []
         elif tag == "script" and attr.get("type", "").lower() == "application/ld+json":
@@ -342,7 +351,26 @@ def extract_article(page_html: str) -> dict[str, Any]:
         structured = max(bodies, key=len, default="")
         if len(structured) > len(text) * 1.5:
             text = structured
-    return {"title": parser.title[:300], "description": parser.description[:1000], "text": text, "paid": paid}
+    return {
+        "title": parser.title[:300],
+        "description": parser.description[:1000],
+        "text": text,
+        "paid": paid,
+        "canonical": parser.canonical,
+        "unlisted": parser.unlisted,
+    }
+
+
+def _is_public_copy(url: str, found: dict[str, Any]) -> bool:
+    """Return whether a page is the same for everyone, so it can go in the shared library.
+
+    An email's "View in browser" page can be made for one subscriber. Such a page is usually hidden from search
+    engines, or has an ID in its address that its canonical address leaves out.
+    """
+    query = set(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query, keep_blank_values=True))
+    canonical = urllib.parse.urlsplit(urllib.parse.urljoin(url, found["canonical"])) if found["canonical"] else None
+    listed = set(urllib.parse.parse_qsl(canonical.query, keep_blank_values=True)) if canonical else set()
+    return not found["unlisted"] and query <= listed
 
 
 # Opening one of these could act for the reader, or show a page that is only theirs.
@@ -360,8 +388,8 @@ def limit_words(text: str, limit: int) -> str:
     return text
 
 
-def _result(url: str, status: str, *, title: str = "", text: str = "") -> dict[str, Any]:
-    return {"url": url, "status": status, "title": title, "text": text, "words": len(text.split())}
+def _result(url: str, status: str, *, title: str = "", text: str = "", public: bool = False) -> dict[str, Any]:
+    return {"url": url, "status": status, "title": title, "text": text, "words": len(text.split()), "public": public}
 
 
 def can_read(url: str) -> bool:
@@ -418,7 +446,8 @@ def read_article(url: str, *, deadline: float | None = None) -> dict[str, Any]:
             else:
                 text = found["text"][:MAX_ARTICLE_CHARS]
                 status = "read" if len(text.split()) >= MIN_ARTICLE_WORDS else "short"
-                result = _result(clean, status, title=found["title"], text=text or found["description"])
+                public = _is_public_copy(clean, found)
+                result = _result(clean, status, title=found["title"], text=text or found["description"], public=public)
     except RobotsDisallowed:
         result = _result(clean, "disallowed")
     except Exception:

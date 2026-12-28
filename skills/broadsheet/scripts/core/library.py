@@ -34,25 +34,35 @@ class ArticleLibrary:
         self.db = db
 
     def save(self, articles: list[dict[str, Any]]) -> int:
-        """Save each public article that was read in full, replacing an older copy. Never saves a paid one."""
-        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-        docs = [
-            (
-                _path(a["url"]),
-                {
-                    "url": article_key(a["url"]),
-                    "title": a["title"],
-                    "text": a["text"].encode("utf-8")[:MAX_TEXT_BYTES].decode("utf-8", "ignore"),
-                    "fetched_at": now,
-                },
-            )
-            for a in articles
-            if a.get("status") == "read"
-        ]
-        if docs:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(docs))) as pool:
-                list(pool.map(lambda doc: self.db.set_doc(*doc), docs))
-        return len(docs)
+        """Save each public article that was read in full, replacing an older copy, and return how many.
+
+        Never saves a paid article, or a page that could be personal (see `article._is_public_copy`). When a saved
+        article is no longer public, keeps its text but hides it from search, until it is read as public again.
+        """
+        public = [a for a in articles if a["status"] == "read" and a.get("public")]
+        closed = [a for a in articles if a["status"] in ("read", "paid", "disallowed") and a not in public]
+        if public or closed:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+                list(pool.map(self._write, public))
+                list(pool.map(self._hide, closed))
+        return len(public)
+
+    def _write(self, article: dict[str, Any]) -> None:
+        self.db.set_doc(
+            _path(article["url"]),
+            {
+                "url": article_key(article["url"]),
+                "title": article["title"],
+                "text": article["text"].encode("utf-8")[:MAX_TEXT_BYTES].decode("utf-8", "ignore"),
+                "fetched_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+            },
+        )
+
+    def _hide(self, article: dict[str, Any]) -> None:
+        path = _path(article["url"])
+        saved = self.db.get_doc(path)
+        if saved and not saved.get("hidden"):
+            self.db.set_doc(path, {**saved, "hidden": True})
 
     def search(self, urls: list[str], terms: list[str], *, seconds: float = SEARCH_SECONDS) -> tuple[dict[str, str], bool]:
         """Return the matching passage of each saved article, by `article_key`, and whether there was time for all.
@@ -66,7 +76,7 @@ class ArticleLibrary:
             if time.monotonic() >= deadline:
                 return None
             docs = self.db.batch_get_docs(batch).values()
-            return {doc["url"]: passage for doc in docs if (passage := find_passage(doc, terms))}
+            return {doc["url"]: passage for doc in docs if not doc.get("hidden") and (passage := find_passage(doc, terms))}
 
         batches = [paths[i : i + _READ_BATCH] for i in range(0, len(paths), _READ_BATCH)]
         results = list(_search_pool.map(search_batch, batches))
