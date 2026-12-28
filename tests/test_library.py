@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import sys
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -13,7 +15,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "skills" / "broadsheet" / "scripts"))
 
 from core import article  # noqa: E402
-from core.cloud_memory import FirestoreError, FirestoreMemoryStore, InMemoryFirestoreClient  # noqa: E402
+from core.cloud_memory import (  # noqa: E402
+    FirestoreError,
+    FirestoreMemoryStore,
+    InMemoryFirestoreClient,
+    MetadataTokenProvider,
+    RestFirestoreClient,
+)
 from core.library import PASSAGE_WORDS, find_passage  # noqa: E402
 from mcp_server import BroadsheetMCPServer  # noqa: E402
 
@@ -116,6 +124,68 @@ class ArticleLibraryTests(unittest.TestCase):
         with mock.patch.object(article, "safe_fetch_text", side_effect=lambda url, **_: "" if url.endswith("robots.txt") else PAGE):
             self.server.call_tool("broadsheet_build", {"stories": STORIES})  # Not signed in
         self.assertEqual(len(self.db.list_docs("articles")), 1)
+
+    def totals(self) -> dict:
+        days = self.db.list_docs("library_totals")
+        return days[0][1] if days else {}
+
+    def test_totals_count_another_reader_but_not_the_same_one(self) -> None:
+        self.deliver()
+        self.assertEqual((self.totals()["articles"], self.totals()["already_saved"]), (1, 0))
+        self.deliver()
+        self.assertEqual((self.totals()["already_saved"], self.totals()["from_others"]), (1, 0))
+        self.deliver(uid=OTHER)
+        totals = self.totals()
+        self.assertEqual((totals["issues"], totals["already_saved"], totals["from_others"]), (3, 2, 1))
+        self.assertEqual(totals["from_others_last_hour"], 1)
+
+    def test_an_article_saved_long_ago_is_not_counted_as_the_last_hour(self) -> None:
+        self.deliver()
+        doc_id, saved = self.db.list_docs("articles")[0]
+        self.db.set_doc(f"articles/{doc_id}", {**saved, "fetched_at": "2026-01-01T00:00:00Z"})
+        self.deliver(uid=OTHER)
+        self.assertEqual((self.totals()["from_others"], self.totals()["from_others_last_hour"]), (1, 0))
+
+    def test_totals_hold_only_numbers_and_nothing_is_logged(self) -> None:
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as log:
+            self.deliver()
+            self.deliver(uid=OTHER)
+        totals = self.totals()
+        self.assertRegex(totals.pop("id"), r"^\d{4}-\d{2}-\d{2}$")
+        self.assertTrue(all(type(v) is int for v in totals.values()), totals)
+        self.assertNotIn("broadsheet-library", log.getvalue())
+
+    def test_paid_and_personal_pages_are_not_counted(self) -> None:
+        self.deliver(PAID)
+        self.assertEqual(self.totals()["articles"], 0)
+
+    def test_an_article_is_saved_when_counting_fails(self) -> None:
+        with mock.patch.object(self.db, "add_to_doc", side_effect=FirestoreError("down")):
+            self.deliver()
+        self.assertEqual(len(self.db.list_docs("articles")), 1)
+
+    def test_a_slow_count_does_not_stop_a_save(self) -> None:
+        release = threading.Event()
+        self.addCleanup(release.set)
+        with (
+            mock.patch("mcp_server.LIBRARY_COUNT_SECONDS", 0.05),
+            mock.patch.object(self.store, "library_use", side_effect=lambda *_a, **_k: release.wait(10)),
+        ):
+            self.deliver()
+        self.assertEqual(len(self.db.list_docs("articles")), 1)
+        self.assertEqual(self.totals(), {})
+
+    def test_the_live_client_adds_numbers_in_one_step_and_leaves_out_the_text(self) -> None:
+        client = RestFirestoreClient("p", "d", token_provider=MetadataTokenProvider(static_token="t"))
+        with mock.patch.object(client, "_request", return_value=[]) as request:
+            client.add_to_doc("library_totals/2026-12-28", {"issues": 1})
+            client.batch_get_docs(["articles/a"], fields=["fetched_at"])
+        commit, get = (c.kwargs["body"] for c in request.call_args_list)
+        (write,) = commit["writes"]
+        self.assertEqual(write["update"]["name"], "projects/p/databases/d/documents/library_totals/2026-12-28")
+        self.assertEqual(write["updateMask"], {"fieldPaths": ["id"]})
+        self.assertEqual(write["updateTransforms"], [{"fieldPath": "issues", "increment": {"integerValue": "1"}}])
+        self.assertEqual(get["mask"], {"fieldPaths": ["fetched_at"]})
 
     def test_a_library_error_does_not_stop_a_build_or_a_search(self) -> None:
         with mock.patch.object(self.store.library, "save", side_effect=FirestoreError("down")):

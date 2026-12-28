@@ -47,6 +47,14 @@ class ArticleLibrary:
                 list(pool.map(self._hide, closed))
         return len(public)
 
+    def saved_at(self, urls: list[str]) -> dict[str, str]:
+        """Return when each of `urls` was last saved, without its text. Leaves out hidden and missing articles."""
+        paths = {url: _path(url) for url in urls}
+        docs = self.db.batch_get_docs(list(paths.values()), fields=["fetched_at", "hidden"])
+        return {
+            url: docs[path]["fetched_at"] for url, path in paths.items() if path in docs and not docs[path].get("hidden")
+        }
+
     def _write(self, article: dict[str, Any]) -> None:
         self.db.set_doc(
             _path(article["url"]),

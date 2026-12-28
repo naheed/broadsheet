@@ -288,6 +288,7 @@ MAX_IMPORT_ITEMS_PER_CALL = 200
 MAX_HISTORY_DOC_BYTES = 400_000
 HISTORY_FULL = "delivered_stories"  # one document per issue day, expires on `ttl_at`
 HISTORY_LINES = "story_history"  # one document per month, kept until the reader deletes it
+LIBRARY_TOTALS = "library_totals"  # one document per day, with numbers only
 _HEX16_RE = re.compile(r"^[a-f0-9]{16}$")
 
 
@@ -514,11 +515,28 @@ class RestFirestoreClient:
                 break
         return out
 
-    def batch_get_docs(self, paths: list[str]) -> dict[str, dict[str, Any]]:
+    def add_to_doc(self, path: str, amounts: dict[str, int]) -> None:
+        """Add to the numbers in a document in one step, creating it if needed, so that no count is lost."""
+        clean = path.strip("/")
+        write = {
+            "update": {
+                "name": f"{self.base_doc_prefix}/{clean}",
+                **to_firestore_fields({"id": clean.rsplit("/", 1)[-1]}),
+            },
+            # Without the mask, the write would replace the whole document.
+            "updateMask": {"fieldPaths": ["id"]},
+            "updateTransforms": [{"fieldPath": k, "increment": to_firestore_value(v)} for k, v in amounts.items()],
+        }
+        self._request("POST", f"{self.base_url}:commit", body={"writes": [write]})
+
+    def batch_get_docs(self, paths: list[str], *, fields: list[str] | None = None) -> dict[str, dict[str, Any]]:
+        """Return the documents that exist, by path. `fields` leaves out the other fields, such as a long text."""
         if not paths:
             return {}
-        full_names = [f"{self.base_doc_prefix}/{p.strip('/')}" for p in paths]
-        res = self._request("POST", f"{self.base_url}:batchGet", body={"documents": full_names})
+        body: dict[str, Any] = {"documents": [f"{self.base_doc_prefix}/{p.strip('/')}" for p in paths]}
+        if fields:
+            body["mask"] = {"fieldPaths": fields}
+        res = self._request("POST", f"{self.base_url}:batchGet", body=body)
         found: dict[str, dict[str, Any]] = {}
         if isinstance(res, list):
             for entry in res:
@@ -602,13 +620,23 @@ class InMemoryFirestoreClient:
                     out.append((doc_id, self._clone(v)))
             return out
 
-    def batch_get_docs(self, paths: list[str]) -> dict[str, dict[str, Any]]:
+    def add_to_doc(self, path: str, amounts: dict[str, int]) -> None:
+        key = self._norm(path)
+        with self._lock:
+            self._seq += 1
+            doc = self._docs.setdefault(key, {"id": key.rsplit("/", 1)[-1]})
+            for field, amount in amounts.items():
+                doc[field] = doc.get(field, 0) + amount
+            self._versions[key] = self._seq
+
+    def batch_get_docs(self, paths: list[str], *, fields: list[str] | None = None) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}
         with self._lock:
             for p in paths:
                 k = self._norm(p)
                 if k in self._docs:
-                    out[k] = self._clone(self._docs[k])
+                    doc = self._clone(self._docs[k])
+                    out[k] = {f: v for f, v in doc.items() if f in fields} if fields else doc
         return out
 
 
@@ -1463,6 +1491,30 @@ class FirestoreMemoryStore:
             return self.library.search(urls, query_terms(query, has_dates=bool(date_from or date_to)))
         except FirestoreError:
             return {}, False
+
+    def library_use(self, articles: list[dict[str, Any]], *, uid: str = "", read_ms: int = 0) -> dict[str, int]:
+        """Count how many of an issue's articles were already saved. Call it before saving them.
+
+        The counts are only numbers. They never hold an address, a reader, or an issue.
+        """
+        now = _utc_now()
+        public = {canonical_url_hash(a["url"]): a["url"] for a in articles if a["status"] == "read" and a.get("public")}
+        saved = self.library.saved_at(list(public.values()))
+        totals = {"issues": 1, "read_ms": read_ms, "articles": len(public), "already_saved": len(saved)}
+        if uid:
+            base = f"users/{validate_uid(uid)}/seen_urls"
+            own = self.db.batch_get_docs([f"{base}/{h}" for h in public], fields=["seen_at"])
+            others = [saved[url] for h, url in public.items() if url in saved and f"{base}/{h}" not in own]
+            hour_ago = now - dt.timedelta(hours=1)
+            totals["signed_in_articles"] = len(public)
+            totals["from_others"] = len(others)
+            # The same reader may be building an issue again before saving it, so these are counted apart too.
+            totals["from_others_last_hour"] = sum(1 for at in others if (_parse_utc_dt(at) or now) > hour_ago)
+        return totals
+
+    def add_library_totals(self, counts: dict[str, int]) -> None:
+        """Add one issue's counts to the day's totals for all readers."""
+        self.db.add_to_doc(f"{LIBRARY_TOTALS}/{_utc_now().date().isoformat()}", counts)
 
     def _history_on(self, uid: str) -> bool:
         return self.get_profile(uid)[0].get("story_history") is not False
