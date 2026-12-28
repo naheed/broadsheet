@@ -122,5 +122,5 @@ Every section has **one job**—never echo facts across layers right next to eac
    ```bash
    python3 <skill_dir>/scripts/cli.py mark-seen issue.json --source-id <ID1> --source-id <ID2>
    ```
-   This saves only hashes and verified public milestones into `~/.config/broadsheet/memory.db` (never raw Gmail IDs or email bodies) and runs lifecycle/non-destructive compaction automatically (safe to run more than once—it will not create duplicates). Scheduled runs do the same once the issue is delivered.
+   This saves only hashes and verified public milestones into `~/.config/broadsheet/memory.db` and runs lifecycle/non-destructive compaction automatically (safe to run more than once—it will not create duplicates). Scheduled runs do the same once the issue is delivered.
 3. **Never modify Gmail.** Do not apply Gmail labels, archive threads, or mark messages as read—digested tracking stays strictly local.

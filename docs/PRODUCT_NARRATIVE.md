@@ -76,6 +76,6 @@ You can change the text size and choose light or dark mode. There is one layout.
 It depends on how you run Broadsheet:
 
 - **On your computer:** The local plugin keeps your history, saved stories, and Story Arcs in a file on your computer.
-- **In your account:** The hosted version keeps them in your account, so they follow you across devices. It doesn't store the text of your emails.
+- **In your account:** The hosted version keeps them in your account, so they follow you across devices.
 
 You can export or delete your history at any time. Your AI assistant processes what you share with it under its own privacy policy. For details, see the [Broadsheet privacy policy](../PRIVACY.md).

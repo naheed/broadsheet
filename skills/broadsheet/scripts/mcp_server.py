@@ -1360,7 +1360,7 @@ class BroadsheetMCPServer:
                     "name": "broadsheet_profile",
                     "description": (
                         "Read or update local Broadsheet display and feed preferences in "
-                        "~/.config/broadsheet/profile.json (never stores credentials or email bodies)."
+                        "~/.config/broadsheet/profile.json."
                     ),
                     "annotations": {
                         "title": "Manage Local Broadsheet Profile",
@@ -1416,8 +1416,8 @@ class BroadsheetMCPServer:
                     "description": (
                         "Manage local-only tiered SQLite FTS5 reading memory, catch-up window since your last check-in, "
                         "bi-temporal Story Arcs, saved stories, and depth-adaptive Go Deeper slices in "
-                        "~/.config/broadsheet/memory.db (auto-migrates legacy memory.json; never stores email "
-                        "bodies or credentials; local stdio mode only)."
+                        "~/.config/broadsheet/memory.db (auto-migrates legacy memory.json; "
+                        "local stdio mode only)."
                     ),
                     "annotations": {
                         "title": "Manage Local Broadsheet Memory",
@@ -1916,8 +1916,7 @@ class BroadsheetMCPServer:
                         "description": (
                             "Read or update the signed-in reader's Broadsheet preferences (publication title, "
                             "reader lens, reading mode, Gmail query string, priority sources, RSS feeds). "
-                            "To add or drop some feeds or priority sources, use the add_ and remove_ fields. "
-                            "Never stores credentials or email bodies."
+                            "To add or drop some feeds or priority sources, use the add_ and remove_ fields."
                         ),
                         "annotations": {
                             "title": "Manage Broadsheet Preferences",

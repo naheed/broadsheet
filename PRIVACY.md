@@ -7,7 +7,7 @@ Broadsheet is an open-source plugin, Agent Skill, and Model Context Protocol (MC
 ## Summary
 
 - **On your computer:** Broadsheet's scripts send no analytics, telemetry, or content to the maintainer.
-- **On the hosted server (`/mcp/v2` — primary signed-in personal desk):** When you connect with Google Sign-In, Broadsheet stores only your personal reading desk (preferences, catch-up timestamp, one-way SHA-256 hashes of digested source IDs, canonical public URL hashes, saved stories, story history, and Story Arc milestones) isolated under your account ID (`users/{uid}`). You can export a portable JSON snapshot or delete everything in one step at any time.
+- **On the hosted server (`/mcp/v2` — primary signed-in personal desk):** When you connect with Google Sign-In, we keep the content you share with us to serve you (including preferences, catch-up timestamp, one-way SHA-256 hashes of digested source IDs, canonical public URL hashes, saved stories, story history, and Story Arc milestones) isolated under your account ID (`users/{uid}`). You can export a portable JSON snapshot or delete everything in one step at any time.
 - **On legacy stateless endpoints (`/mcp` and `/mcp/v1`):** Kept online for backward compatibility. The server processes the content you send in memory and discards it after it responds, without writing to disk or a database.
 - **In your AI assistant:** Your AI provider processes whatever you share in a conversation. Its privacy policy applies to that content, not this one.
 - **Gmail (read-only):** Broadsheet has no Gmail OAuth scopes, never receives your Gmail credentials, and never modifies Gmail labels or read status.
@@ -25,9 +25,9 @@ Broadsheet stores two files on your computer:
 | File | Contains | Written when |
 | --- | --- | --- |
 | `~/.config/broadsheet/profile.json` | Your display preferences, feeds, preferred publication names (never email addresses), read-only Gmail search text, Gemini share link, and the time of your last visit | You run `init-profile` or `mark-seen`, or your assistant saves your preferences |
-| `~/.config/broadsheet/memory.db` | Local SQLite FTS5 database (auto-migrates legacy `memory.json`). For links you've seen: a hash of the link, its canonical public URL, domain, headline fingerprint, extracted entities, and date. For digested emails: one-way SHA-256 hashes of processed message IDs (never raw IDs, subjects, bodies, or addresses). For saved stories and Story Arcs: short verified summaries, key numbers, writer stances, aliases, and source links. For delivered stories: the same [story history](#story-history) as the hosted server. Also the time of your last visit. | You or your assistant run `mark-seen`, `mark-digested`, `save`, or `arcs`, or use the reading memory tool |
+| `~/.config/broadsheet/memory.db` | Local SQLite FTS5 database (auto-migrates legacy `memory.json`). For links you've seen: a hash of the link, its canonical public URL, domain, headline fingerprint, extracted entities, and date. For digested emails: one-way SHA-256 hashes of processed message IDs. For saved stories and Story Arcs: short verified summaries, key numbers, writer stances, aliases, and source links. For delivered stories: the same [story history](#story-history) as the hosted server. Also the time of your last visit. | You or your assistant run `mark-seen`, `mark-digested`, `save`, or `arcs`, or use the reading memory tool |
 
-These files never contain email bodies, raw Gmail message IDs, personal email addresses, passwords, API keys, or sign-in tokens. Seen links and digested-email hashes expire automatically after 180 days; idle Story Arcs move to `dormant` after 21 days and `archived` after 90 days while keeping verified milestones intact until you delete them with `memory-clear`.
+These files never contain passwords, API keys, or sign-in tokens. Seen links and digested-email hashes expire automatically after 180 days; idle Story Arcs move to `dormant` after 21 days and `archived` after 90 days while keeping verified milestones intact until you delete them with `memory-clear`.
 
 ## When you use the hosted server
 
@@ -40,7 +40,7 @@ When you connect your assistant to `https://broadsheet-mcp.cloud.run/mcp/v2`, yo
 - **Identity only (zero Gmail scopes):** Sign-in verifies only your Google identity (Firebase Auth UID). Broadsheet never requests Gmail permissions, never accesses your inbox directly, and never receives Gmail tokens.
 - **What is stored in Firestore (`users/{uid}/...`):**
   - Your reading preferences (publication title, subtitle, reading lens, preferred mode, priority publication names, RSS feed URLs, read-only Gmail search string, `last_seen_at`, and when Gmail, Outlook, and your feeds were last checked).
-  - One-way SHA-256 hashes of digested external source IDs (`digested_sources`, automatically removed after 180 days via native Firestore TTL on `ttl_at`) — raw Gmail message IDs, email subjects, senders, and bodies are never stored.
+  - One-way SHA-256 hashes of digested external source IDs (`digested_sources`, automatically removed after 180 days via native Firestore TTL on `ttl_at`).
   - Which stories you mark read, as one-way SHA-256 hashes of their links, or of the headline when a story has no link. These are also removed after 180 days.
   - Canonical public HTTP(S) URLs already covered (`seen_urls`, automatically removed after 180 days via native Firestore TTL on `ttl_at`).
   - Developing Story Arc titles, concise deltas, and public source links (`story_arcs`, soft-capped at 200 per reader with automatic pruning of oldest non-active arcs).
@@ -59,7 +59,6 @@ Broadsheet keeps the stories it delivers so that you can find them later and so 
 | Full story | Headline, topic, summary, "Why it matters", key numbers, public source links, Story Arc, and issue date | 90 days |
 | Short line | Headline, the first 30 words of the summary, up to 3 links, Story Arc, and issue date | Until you delete it |
 
-- Story history never includes email text or Gmail links.
 - Fixed rules shorten the stories. They aren't sent to an AI model for this.
 - To turn story history off, ask your assistant to set `story_history` to false in your Broadsheet profile. This also deletes the history that was kept.
 
@@ -69,7 +68,7 @@ When the hosted server builds an issue, it saves the public articles behind the 
 
 - The library holds each article's address, title, text, and the time it was read. It doesn't record who read it.
 - All readers share the library, but a search covers only the articles that your own past stories link to.
-- It never includes emails, the text of paid posts, or web pages that look made for one subscriber.
+- It holds only public articles, and leaves out the text of paid posts and pages that look made for one subscriber.
 - If Broadsheet later finds that an article is no longer public, search stops showing its text.
 - Broadsheet counts how many of an issue's articles were already in the library, and how many of those aren't in your own history. It adds the numbers to one set of daily totals for all readers, with no address, reader, or issue.
 - Articles stay in the library when you delete your data, because nothing in them is linked to you.
@@ -112,7 +111,7 @@ Two log streams are recorded on Google Cloud Run for uptime, rate limiting, and 
 | **Check articles** (optional) | Your assistant builds an issue from Gmail, can browse the web, and you haven't asked it not to | Usually 3 to 5 publisher pages linked from your newsletters | Broadsheet tells the assistant to remove tracking parameters first. If an email hides the address behind a tracking redirect, that tracking service might see the assistant's visit. |
 | **Link to an email** | A Gmail newsletter has no public web post | A Gmail search link with words from the email's subject, inside the issue | Broadsheet never saves the link to reading memory or opens it. Anyone you share the issue file with can see the words in the link. |
 | **Read articles** (hosted server) | You build an issue | The public pages that your stories link to, up to 30 for each issue | The publisher sees a request from Broadsheet, not from you. Broadsheet follows `robots.txt`, and never opens email links or reads past a paywall. It saves the article in the [article library](#article-library). |
-| **Check stories from email** | Your assistant builds a story from an email or a paid post | The exact passages behind the story's figures and main claims | Broadsheet uses the quotes only to check the story, then deletes them. It never saves them, shows them, or sends them to Gemini. It asks your assistant not to send the whole email. |
+| **Check stories from email** | Your assistant builds a story from an email or a paid post | The exact passages behind the story's figures and main claims | Broadsheet uses the quotes only to check the story, then deletes them. It doesn't show them or send them to Gemini. It asks your assistant not to send the whole email. |
 | **Fetch feeds** | You supply feed addresses or save them in your profile | The public RSS or Atom feeds at those addresses | Broadsheet blocks private network addresses and limits redirects and size. |
 | **Fetch a Gemini shared digest** (optional) | You supply a public Gemini share link or save one in your profile | The public page at `share.gemini.google`, `gemini.google.com`, or `g.co` | HTTPS only, limited to those hosts, with limits on redirects and size. |
 | **Clean links** | Broadsheet processes a story's sources | The text of each link | Broadsheet removes tracking parameters without contacting the tracking service. |

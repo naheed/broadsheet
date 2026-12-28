@@ -121,7 +121,7 @@ python3 <skill_dir>/scripts/cli.py build --from markdown digest.md \
 
 ## Saved Stories & Story Arcs (Local Mode)
 
-When running locally, `~/.config/broadsheet/memory.db` (SQLite FTS5; auto-migrates legacy `memory.json`) stores only canonical public URLs/hashes, one-way SHA-256 hashes of digested email IDs, headline fingerprints, concise verified summaries, checked stat cards, entities, writer stances, clean original links, and bi-temporal Story Arc milestones (never raw Gmail IDs, email bodies, or credentials):
+When running locally, `~/.config/broadsheet/memory.db` (SQLite FTS5; auto-migrates legacy `memory.json`) stores only canonical public URLs/hashes, one-way SHA-256 hashes of digested email IDs, headline fingerprints, concise verified summaries, checked stat cards, entities, writer stances, clean original links, and bi-temporal Story Arc milestones:
 
 - **Hot Arc Roster (Stage 1):** `python3 <skill_dir>/scripts/cli.py catchup-window --json` returns `profile_configured`, `priority_sources`, and a compact, prompt-cacheable `hot_roster` of active arcs.
 - **Filter digested email IDs (Stage 1):** `python3 <skill_dir>/scripts/cli.py filter-digested --source-id <ID1> --source-id <ID2> --json`

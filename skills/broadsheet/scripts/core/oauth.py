@@ -460,8 +460,8 @@ class BroadsheetOAuthServer:
     <p class="sub">Sign in so that <strong>{client_name_esc}</strong> can pick up where you left off.</p>
     <ul class="list">
       <li>Signing in doesn't let Broadsheet open your Gmail.</li>
-      <li>Broadsheet keeps your preferences, the stories in your issues and how they develop, the stories you save, and what you mark read.</li>
-      <li>It also keeps a record of which links and emails it has covered, and when your sources were last checked. It never keeps the text of your emails.</li>
+      <li>We keep the content you share with us to serve you, including your preferences, the stories in your issues and how they develop, the stories you save, and what you mark read.</li>
+      <li>We also keep a record of which links and emails we've covered, and when your sources were last checked.</li>
       <li>To delete it all, ask your assistant to delete your Broadsheet data. <a href="https://github.com/naheed/broadsheet/blob/main/PRIVACY.md" target="_blank" rel="noopener">Read the privacy policy</a>.</li>
     </ul>
     <button id="signInBtn" class="btn" type="button">Continue with Google</button>
