@@ -644,6 +644,10 @@ class InMemoryFirestoreClient:
 # User-partitioned Cloud Memory Store (domain parity with local memory.db)
 # ---------------------------------------------------------------------------
 
+# What a reader has read or been shown, besides story history.
+READING_COLLECTIONS = ("digested_sources", "seen_urls", "story_arcs")
+
+
 class FirestoreMemoryStore:
     """Strictly user-partitioned cloud reading memory backed by Firestore."""
 
@@ -2212,17 +2216,37 @@ class FirestoreMemoryStore:
             "last_seen_at": effective_seen,
         }
 
+    def _delete_collections(self, u: str, names: tuple[str, ...]) -> dict[str, int]:
+        return {
+            name: sum(
+                1
+                for doc_id, _ in self.db.list_docs(f"users/{u}/{name}", page_size=250)
+                if self.db.delete_doc(f"users/{u}/{name}/{doc_id}")
+            )
+            for name in names
+        }
+
+    def reset_reading_history(self, uid: str) -> dict[str, Any]:
+        """Forget what the reader has read and been shown. Preferences, feeds, and saved stories stay."""
+        u = validate_uid(uid)
+        counts = self._delete_collections(u, READING_COLLECTIONS)
+        counts.update(self.delete_story_history(u))
+        # Last, so a reset that fails partway can be run again before the next issue starts over.
+        self._clear_visits(u)
+        return {"reset": True, "counts": counts}
+
+    @_retry_conflicts
+    def _clear_visits(self, u: str) -> None:
+        stored, version = self.db.get_doc_with_meta(f"users/{u}")
+        if stored is None:
+            return
+        cleared = {**stored, "last_seen_at": "", "source_checks": {}, "updated_at": _utc_iso()}
+        self._write_if_unchanged(f"users/{u}", cleared, version=version)
+
     def delete_all_user_data(self, uid: str) -> dict[str, Any]:
         """Permanently purge all Broadsheet data belonging to `uid`."""
         u = validate_uid(uid)
-        deleted_counts: dict[str, int] = {}
-        for sub in ("digested_sources", "seen_urls", "story_arcs", "saved_dispatches"):
-            docs = self.db.list_docs(f"users/{u}/{sub}", page_size=250)
-            cnt = 0
-            for doc_id, _ in docs:
-                if self.db.delete_doc(f"users/{u}/{sub}/{doc_id}"):
-                    cnt += 1
-            deleted_counts[sub] = cnt
+        deleted_counts = self._delete_collections(u, (*READING_COLLECTIONS, "saved_dispatches"))
         deleted_counts.update(self.delete_story_history(u))
         root_deleted = self.db.delete_doc(f"users/{u}")
         deleted_counts["profile"] = 1 if root_deleted else 0

@@ -95,7 +95,7 @@ Data-handling and compliance answers:
 
 - *Reads or stores personal data?* **Yes (opt-in via Claude's Gmail connector + identity-only Google Sign-In for `/mcp/v2`):** Gmail content is read only when explicitly requested through Claude's Gmail connector and treated strictly as untrusted data. On `/mcp/v2`, Broadsheet stores only the reader's personal desk (preferences, catch-up timestamp, one-way SHA-256 hashes of digested source IDs, canonical public URL hashes, story history, saved stories, and Story Arc milestones) partitioned under `users/{uid}` in Firestore. It also keeps a shared library of the public articles behind stories, with no record of who read them. Broadsheet has zero Gmail OAuth scopes and never stores raw Gmail IDs, email bodies, or credentials.
 - *Sends data to external services?* **Declared Broadsheet remote MCP + user-specified public RSS URLs + optional canonical link verification:** Synthesized digests, Issue Bundle JSON, and user-provided public RSS/Atom URLs are sent over HTTPS to the declared Broadsheet MCP v2 server (`https://broadsheet-mcp.cloud.run/mcp/v2`). RSS fetching is DNS-pinned and blocks private/metadata networks. In Gmail mode, Claude may optionally verify 3–5 canonical primary publisher links.
-- *Performs write actions?* **Personal reading desk only (strictly read-only Gmail):** Broadsheet never modifies Gmail labels or read status. `/mcp/v2` write tools (`broadsheet_profile`, `broadsheet_commit_issue`, `broadsheet_save_story`, `broadsheet_import_snapshot`, `broadsheet_delete_my_data`) require the `broadsheet:write` OAuth scope and modify only the authenticated user's own `users/{uid}` reading desk.
+- *Performs write actions?* **Personal reading desk only (strictly read-only Gmail):** Broadsheet never modifies Gmail labels or read status. `/mcp/v2` write tools (`broadsheet_profile`, `broadsheet_commit_issue`, `broadsheet_save_story`, `broadsheet_import_snapshot`, `broadsheet_reset_history`, `broadsheet_delete_my_data`) require the `broadsheet:write` OAuth scope and modify only the authenticated user's own `users/{uid}` reading desk.
 - *Data retention:* **180-day native Firestore TTL on seen URLs and digested-source hashes; 90 days for past stories in full, then one short line each until the reader deletes it; instant 1-click deletion.** Readers can export a full JSON snapshot (`broadsheet_recall(export_snapshot=true)`) or permanently erase all cloud data and revoke all tokens at any time (`broadsheet_delete_my_data(confirm=true)`).
 - *Intended for users under 18?* **No.** General-purpose productivity and newsletter-reading tool for adult professionals.
 
@@ -116,7 +116,7 @@ The OpenAI directory covers ChatGPT on the web and Codex.
 2. Connect to `https://broadsheet-mcp.cloud.run/mcp/v2` over Streamable HTTP with OAuth 2.1 + PKCE enabled.
 3. Check that:
    - Unauthenticated `POST /mcp/v2` returns `401` with `WWW-Authenticate` pointing to `/.well-known/oauth-protected-resource/mcp/v2`.
-   - After Google Sign-In, `tools/list` returns 13 tools (5 core rendering/RSS tools + 8 personal continuity tools).
+   - After Google Sign-In, `tools/list` returns 16 tools (5 core rendering/RSS tools + 11 personal continuity tools).
    - `resources/read` returns `ui://broadsheet/magazine`.
    - `broadsheet_build`, `broadsheet_render`, `broadsheet_commit_issue`, and `broadsheet_save_story` work end-to-end.
    - A feed at a private network address is rejected.

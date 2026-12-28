@@ -144,7 +144,7 @@ AI assistants make mistakes. Before you rely on a number, open the source linked
 - **Your assistant:** Your AI provider processes whatever you share in a conversation, under its own terms.
 - **Gmail:** Your assistant reads your mail through its own connection. Broadsheet has no access to your account, and it tells your assistant never to change labels or mark messages as read.
 - **On your computer:** The plugin keeps your reading history in `~/.config/broadsheet/memory.db`. It stores past stories, saved stories, Story Arcs, and links you've seen, but not the text of your emails. The scripts send us no analytics and no content. To delete the history, run `python3 skills/broadsheet/scripts/cli.py memory-clear`.
-- **On the hosted server:** Your account holds your preferences, past stories, saved stories, Story Arcs, and links you've seen, but not the text of your emails. The server sends each issue's draft to Google's Gemini API for editing, with storage turned off. Request logs are kept for 30 days. To delete your data, ask your assistant to "delete my Broadsheet data".
+- **On the hosted server:** Your account holds your preferences, past stories, saved stories, Story Arcs, and links you've seen, but not the text of your emails. The server sends each issue's draft to Google's Gemini API for editing, with storage turned off. Request logs are kept for 30 days. To start over but keep your preferences and saved stories, ask your assistant to "reset my reading history". To delete everything, ask it to "delete my Broadsheet data".
 
 For details, see the [privacy policy](PRIVACY.md), the [security model](docs/SECURITY.md), and the [terms of service](TERMS.md).
 
