@@ -95,6 +95,15 @@ class ArticleLibraryTests(unittest.TestCase):
         with mock.patch.object(self.db, "batch_get_docs", side_effect=FirestoreError("down")):
             self.assertEqual(len(self.search("batteries demand")), 1)
 
+    def test_a_long_history_is_searched_a_few_articles_at_a_time(self) -> None:
+        urls = [f"https://news.example.com/{n}" for n in range(60)]
+        self.store.library.save([{"url": u, "status": "read", "title": "", "text": FACT} for u in urls])
+        real, sizes = self.db.batch_get_docs, []
+        with mock.patch.object(self.db, "batch_get_docs", side_effect=lambda p: sizes.append(len(p)) or real(p)):
+            found, complete = self.store.library.search(urls, ["zirconium"])
+        self.assertEqual((len(found), complete, max(sizes)), (60, True, 5))
+        self.assertEqual(self.store.library.search(urls, ["zirconium"], seconds=0), ({}, False))
+
     def test_long_paragraph_gives_the_part_around_the_match(self) -> None:
         text = "before " * 300 + "the zirconium shortage " + "after " * 300
         passage = find_passage({"title": "", "text": text}, ["zirconium", "shortage"])

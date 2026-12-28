@@ -1718,7 +1718,8 @@ class BroadsheetMCPServer:
                         "name": "broadsheet_recall",
                         "description": (
                             "Search the signed-in reader's past issues (delivered_stories, by topic and date_from/date_to) "
-                            "and the public articles behind them (each match has its passage and link in article_matches), "
+                            "and the public articles behind them (each match has its passage and link in article_matches; when searched_all_articles is false, "
+                            "narrow the dates to reach older ones), "
                             "saved stories, and Story Arcs, or export a portable "
                             "v2.0 JSON snapshot compatible with local `cli.py memory-import`."
                         ),

@@ -15,7 +15,6 @@ import re
 from typing import Any
 
 from .clean import clean_story_text
-from .library import find_passage
 from .sanitize import is_safe_http_url
 from .schema import normalize_access, normalize_source_role, slugify_arc_id
 from .urls import article_key, is_unstorable_url, publisher_from_url, unwrap_url
@@ -228,16 +227,21 @@ def is_expired(story: dict[str, Any], *, now: str | None = None) -> bool:
     return end is None or end <= (_parse_time(now) or dt.datetime.now(dt.timezone.utc))
 
 
-def _article_matches(
-    story: dict[str, Any], terms: list[str], articles: dict[str, dict[str, Any]]
-) -> list[dict[str, str]]:
+def _article_matches(story: dict[str, Any], passages: dict[str, str]) -> list[dict[str, str]]:
     out: list[dict[str, str]] = []
     for source in story.get("sources") or []:
-        saved = articles.get(article_key(str(source.get("url") or "")))
-        passage = find_passage(saved, terms) if saved else ""
+        passage = passages.get(article_key(str(source.get("url") or "")), "")
         if passage and not _INJECTION_RE.search(passage):
             out.append({"label": str(source.get("label") or ""), "url": source["url"], "passage": passage})
     return out
+
+
+def query_terms(query: str, *, has_dates: bool = False) -> list[str]:
+    """Return the words of a query to search for, without words like "the" unless there is nothing else."""
+    words = re.findall(r"[a-z0-9.%$-]+", str(query or "").lower())
+    words = list(dict.fromkeys(w for w in (w.strip(".-") for w in words) if len(w) >= 2))
+    terms = [w for w in words if w not in _QUERY_STOPWORDS]
+    return terms if terms or has_dates else words
 
 
 def search_stories(
@@ -247,18 +251,14 @@ def search_stories(
     date_from: str = "",
     date_to: str = "",
     limit: int = 10,
-    articles: dict[str, dict[str, Any]] | None = None,
+    passages: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Find delivered stories by topic and issue date, best match first, then newest.
 
-    With `articles` (see `ArticleLibrary.load`), a story also matches when an article that it links to contains
-    every search word. The story then has `article_matches`, with the passage from each article.
+    With `passages` (see `ArticleLibrary.search`), a story also matches when an article that it links to does.
+    The story then has `article_matches`, with the passage from each article.
     """
-    words = re.findall(r"[a-z0-9.%$-]+", str(query or "").lower())
-    words = list(dict.fromkeys(w for w in (w.strip(".-") for w in words) if len(w) >= 2))
-    terms = [w for w in words if w not in _QUERY_STOPWORDS]
-    if words and not terms and not (date_from or date_to):
-        terms = words
+    terms = query_terms(query, has_dates=bool(date_from or date_to))
     scored: list[tuple[float, str, dict[str, Any]]] = []
     for story in stories:
         day = str(story.get("issue_date") or "")
@@ -277,7 +277,7 @@ def search_stories(
         ).lower()
         in_title = sum(1 for t in terms if t in title)
         in_body = sum(1 for t in terms if t not in title and t in body)
-        matches = _article_matches(story, terms, articles or {})
+        matches = _article_matches(story, passages or {})
         # Half of the words must match, so one common word doesn't pull in unrelated stories.
         if terms and (in_title + in_body) * 2 < len(terms) and not matches:
             continue

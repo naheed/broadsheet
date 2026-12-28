@@ -10,6 +10,7 @@ import concurrent.futures
 import datetime as dt
 import hashlib
 import re
+import time
 from typing import Any
 
 from .urls import article_key
@@ -17,9 +18,10 @@ from .urls import article_key
 COLLECTION = "articles"
 # Firestore refuses a document over 1 MiB.
 MAX_TEXT_BYTES = 900_000
-# Keeps a search of a long history to a few seconds. The newest stories come first.
-MAX_SEARCHED = 400
-_READ_BATCH = 50
+SEARCH_SECONDS = 4.0
+# All searches share these threads, so the server never holds more than 20 articles for them at once.
+_READ_BATCH = 5
+_search_pool = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="library-search")
 PASSAGE_WORDS = 80
 
 
@@ -52,14 +54,24 @@ class ArticleLibrary:
                 list(pool.map(lambda doc: self.db.set_doc(*doc), docs))
         return len(docs)
 
-    def load(self, urls: list[str]) -> dict[str, dict[str, Any]]:
-        """Return the saved articles for up to MAX_SEARCHED of `urls`, keyed by `article_key`."""
-        paths = list(dict.fromkeys(_path(u) for u in urls))[:MAX_SEARCHED]
+    def search(self, urls: list[str], terms: list[str], *, seconds: float = SEARCH_SECONDS) -> tuple[dict[str, str], bool]:
+        """Return the matching passage of each saved article, by `article_key`, and whether there was time for all.
+
+        Articles are read in the order of `urls`. Only the passages are kept, so a long history doesn't fill memory.
+        """
+        paths = list(dict.fromkeys(_path(u) for u in urls)) if terms else []
+        deadline = time.monotonic() + seconds
+
+        def search_batch(batch: list[str]) -> dict[str, str] | None:
+            if time.monotonic() >= deadline:
+                return None
+            docs = self.db.batch_get_docs(batch).values()
+            return {doc["url"]: passage for doc in docs if (passage := find_passage(doc, terms))}
+
         batches = [paths[i : i + _READ_BATCH] for i in range(0, len(paths), _READ_BATCH)]
-        if not batches:
-            return {}
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(batches)) as pool:
-            return {doc["url"]: doc for found in pool.map(self.db.batch_get_docs, batches) for doc in found.values()}
+        results = list(_search_pool.map(search_batch, batches))
+        found = {url: passage for result in results if result for url, passage in result.items()}
+        return found, all(result is not None for result in results)
 
 
 def find_passage(article: dict[str, Any], terms: list[str]) -> str:

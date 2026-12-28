@@ -36,6 +36,7 @@ from .history import (
     expires_at,
     is_expired,
     parse_day,
+    query_terms,
     recent_headlines,
     search_stories,
     short_line,
@@ -1450,17 +1451,18 @@ class FirestoreMemoryStore:
 
     # --- Story History ---
 
-    def _articles_behind(
-        self, stories: list[dict[str, Any]], *, date_from: str = "", date_to: str = ""
-    ) -> dict[str, dict[str, Any]]:
-        """Return the saved articles that these stories link to. A search still works without them."""
+    def _search_articles(
+        self, stories: list[dict[str, Any]], query: str, *, date_from: str = "", date_to: str = ""
+    ) -> tuple[dict[str, str], bool]:
+        """Search the saved articles that these stories link to, newest first. A search still works without them."""
         days = [(str(s.get("issue_date") or ""), s) for s in stories]
         in_range = [(d, s) for d, s in days if (not date_from or d >= date_from) and (not date_to or d <= date_to)]
         in_range.sort(key=lambda row: row[0], reverse=True)
+        urls = [lk["url"] for _, s in in_range for lk in s.get("sources") or [] if lk.get("url")]
         try:
-            return self.library.load([lk["url"] for _, s in in_range for lk in s.get("sources") or [] if lk.get("url")])
+            return self.library.search(urls, query_terms(query, has_dates=bool(date_from or date_to)))
         except FirestoreError:
-            return {}
+            return {}, False
 
     def _history_on(self, uid: str) -> bool:
         return self.get_profile(uid)[0].get("story_history") is not False
@@ -1677,11 +1679,12 @@ class FirestoreMemoryStore:
             saved_docs = [d for d in saved_docs if _in_range(d.get("issue_date"))]
             arc_docs = [a for a in arc_docs if any(_in_range(m.get("event_date")) for m in a.get("milestones") or [])]
         delivered: list[dict[str, Any]] = []
+        searched_all = True
         if want in ("all", "delivered"):
             history = self._load_history(u)
-            articles = self._articles_behind(history, date_from=day_from, date_to=day_to) if tokens else {}
+            passages, searched_all = self._search_articles(history, query, date_from=day_from, date_to=day_to)
             delivered = search_stories(
-                history, query, date_from=day_from, date_to=day_to, limit=cap, articles=articles
+                history, query, date_from=day_from, date_to=day_to, limit=cap, passages=passages
             )
 
         if not tokens:
@@ -1745,6 +1748,8 @@ class FirestoreMemoryStore:
             "saved_dispatches": [d for _, d in scored_saved[:cap]],
             "story_arcs": [d for _, d in scored_arcs[:cap]],
             "delivered_stories": delivered,
+            # False when older articles were left out. A narrower date range reaches them.
+            "searched_all_articles": searched_all,
         }
 
     def export_snapshot(self, uid: str) -> dict[str, Any]:
