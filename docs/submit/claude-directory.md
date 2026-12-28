@@ -13,7 +13,7 @@ Claude has two listings: a connector (the hosted server) and a plugin (the skill
 | Personal health data | No |
 | Sponsored content | No |
 
-To edit the listing, open it, save your changes, and submit them for review. If the portal doesn't let you change the server URL, email `mcp-review@anthropic.com`.
+To edit the listing, open it, save your changes, and submit them for review. To change the server URL, email `mcp-review@anthropic.com`.
 
 ## Plugin
 
