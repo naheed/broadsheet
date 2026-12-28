@@ -2612,7 +2612,9 @@ class BroadsheetMCPServer:
                 out["topic_pack"] = topic_pack_id
                 out["feed_urls"] = list(urls)
             if preset_key and preset_meta:
-                scanned = len(bundle.get("stories") or [])
+                scanned = (fetched.get("coverage") or {}).get("articles") or sum(
+                    len(ed.get("stories") or []) for ed in bundle.get("editions") or [bundle]
+                )
                 out["demo_preset"] = preset_key
                 out["feed_urls"] = list(urls)
                 out["synthesis_guidance"] = (
