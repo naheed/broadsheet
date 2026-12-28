@@ -36,9 +36,15 @@ rules_version = '2';
 //      Kept until the owner deletes it.
 //    - Fields: uid, period, stories, updated_at.
 //
-//    The server writes 6 and 7. Owners can read and delete them.
+// 8. users/{userId}/issue_originals/{originalId}
+//    - Owner: {userId}. Stores what an assistant sent for an issue, unchanged, and what was shown.
+//      Expires through native TTL on ttl_at, 90 days after it was sent.
+//    - Fields: uid, content, expires_at, ttl_at, and on the first part: id, tool, app, server_version,
+//              received_at, issue_id, headlines, editor_status, warnings, error, parts.
 //
-// 8. Server-only OAuth 2.1 collections (accessed strictly by Cloud Run backend IAM):
+//    The server writes 6, 7 and 8. Owners can read and delete them.
+//
+// 9. Server-only OAuth 2.1 collections (accessed strictly by Cloud Run backend IAM):
 //    - oauth_clients/{clientId}
 //    - oauth_codes/{codeHash}
 //    - oauth_tokens/{tokenHash}
@@ -276,6 +282,11 @@ service cloud.firestore {
       }
 
       match /delivered_stories/{day} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if false;
+      }
+
+      match /issue_originals/{originalId} {
         allow read, delete: if isOwner(userId);
         allow create, update: if false;
       }

@@ -65,6 +65,34 @@ jobs:
         with:
           install_components: alpha
 
+      # Originals can hold email passages, so the server keeps them only once the database deletes expired ones.
+      - name: Turn on expiry for original content
+        id: originals
+        if: steps.freshness.outputs.should_deploy == 'true'
+        continue-on-error: true
+        run: |
+          ttl_state() {
+            gcloud firestore fields ttls list \
+              --collection-group=issue_originals \
+              --database=broadsheet-db \
+              --project="${{ secrets.GCP_PROJECT_ID }}" \
+              --format='value(ttlConfig.state)' --quiet
+          }
+          if [ -z "$(ttl_state)" ]; then
+            gcloud firestore fields ttls update ttl_at \
+              --collection-group=issue_originals \
+              --database=broadsheet-db \
+              --project="${{ secrets.GCP_PROJECT_ID }}" \
+              --enable-ttl --async --quiet
+            sleep 10
+          fi
+          STATE=$(ttl_state)
+          echo "Expiry for issue_originals: ${STATE:-off}"
+          case "${STATE}" in
+            CREATING|ACTIVE) echo "env_flags=--update-env-vars=BROADSHEET_KEEP_ORIGINALS=on" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::warning::Expiry for issue_originals is not on, so the server won't start keeping originals."; exit 1 ;;
+          esac
+
       - name: Deploy broadsheet-mcp to Cloud Run
         if: steps.freshness.outputs.should_deploy == 'true'
         env:
@@ -81,6 +109,7 @@ jobs:
             --command=python3 \
             --args=skills/broadsheet/scripts/mcp_server.py,--transport,http,--host,0.0.0.0 \
             --labels=managed-by=github-actions \
+            ${{ steps.originals.outputs.env_flags }} \
             --quiet
 
       - name: Verify Cloud Run readiness and live /health

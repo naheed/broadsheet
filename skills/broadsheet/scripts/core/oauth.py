@@ -335,6 +335,13 @@ class BroadsheetOAuthServer:
             raise OAuthError("invalid_client", "Client is not registered.")
         return doc
 
+    def client_name(self, client_id: str) -> str:
+        """Return the name that an app registered with, or an empty string."""
+        try:
+            return str(self._get_client(client_id).get("client_name") or "")
+        except OAuthError:
+            return ""
+
     # --- Signed stateless consent transaction token ---
 
     def _sign_tx(self, data: dict[str, Any]) -> str:

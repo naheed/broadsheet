@@ -1,6 +1,6 @@
 # Broadsheet privacy policy
 
-*Last updated: December 27, 2026*
+*Last updated: December 28, 2026*
 
 Broadsheet is an open-source plugin, Agent Skill, and Model Context Protocol (MCP) server, maintained at [github.com/naheed/broadsheet](https://github.com/naheed/broadsheet). This policy explains what Broadsheet reads, stores, and sends.
 
@@ -46,6 +46,7 @@ When you connect your assistant to `https://broadsheet-mcp.cloud.run/mcp/v2`, yo
   - Developing Story Arc titles, concise deltas, and public source links (`story_arcs`, soft-capped at 200 per reader with automatic pruning of oldest non-active arcs).
   - Stories you explicitly save (`saved_dispatches`, soft-capped at 500 per reader).
   - The stories in the issues you receive (`delivered_stories` and `story_history`). See [Story history](#story-history).
+  - What your assistant sends for each issue (`issue_originals`). See [Original content](#original-content).
 - **Portability:** You can move your reading desk freely between Local (`cli.py memory-export` / `memory-import`) and Hosted MCP v2 (`broadsheet_recall(export_snapshot=true)` / `broadsheet_import_snapshot`).
 - **OAuth token safety:** Authorization codes, access tokens (1-hour lifetime), and rotating refresh tokens (30-day lifetime) are stored only as one-way SHA-256 hashes and expire automatically via native Firestore TTL. Reusing a rotated refresh token immediately revokes the entire token family.
 - **Isolation:** Every `/mcp/v2` tool call derives your account ID strictly from your verified Bearer token, enforces OAuth scopes (`broadsheet:read` / `broadsheet:write`), and scopes all reads and writes to `users/{uid}/...`.
@@ -61,6 +62,18 @@ Broadsheet keeps the stories it delivers so that you can find them later and so 
 
 - Fixed rules shorten the stories. They aren't sent to an AI model for this.
 - To turn story history off, ask your assistant to set `story_history` to false in your Broadsheet profile. This also deletes the history that was kept.
+
+#### Original content
+
+Broadsheet keeps what your assistant sends for each issue, unchanged, beside the issue it showed you. We use it to find out what went wrong in an issue, and to improve how issues look and read.
+
+- It holds the stories, Markdown, feed addresses, links, and titles of skipped emails that your assistant sent, and the exact passages it quoted from your emails or paid posts. For feeds, it also holds the stories that Broadsheet made from them.
+- It also holds the app's name, the time, and any warnings or errors.
+- Broadsheet deletes it after 90 days.
+- To see it, ask your assistant to show the original for an issue.
+- It is stored in your account. The maintainer opens it only when you ask for help with an issue, or to fix a security problem.
+- It is never sent to Gemini, written to logs, or added to the article library.
+- To stop this, turn [story history](#story-history) off. That also deletes the originals that were kept.
 
 #### Article library
 
@@ -111,7 +124,7 @@ Two log streams are recorded on Google Cloud Run for uptime, rate limiting, and 
 | **Check articles** (optional) | Your assistant builds an issue from Gmail, can browse the web, and you haven't asked it not to | Usually 3 to 5 publisher pages linked from your newsletters | Broadsheet tells the assistant to remove tracking parameters first. If an email hides the address behind a tracking redirect, that tracking service might see the assistant's visit. |
 | **Link to an email** | A Gmail newsletter has no public web post | A Gmail search link with words from the email's subject, inside the issue | Broadsheet never saves the link to reading memory or opens it. Anyone you share the issue file with can see the words in the link. |
 | **Read articles** (hosted server) | You build an issue | The public pages that your stories link to, up to 30 for each issue | The publisher sees a request from Broadsheet, not from you. Broadsheet follows `robots.txt`, and never opens email links or reads past a paywall. It saves the article in the [article library](#article-library). |
-| **Check stories from email** | Your assistant builds a story from an email or a paid post | The exact passages behind the story's figures and main claims | Broadsheet uses the quotes only to check the story, then deletes them. It doesn't show them or send them to Gemini. It asks your assistant not to send the whole email. |
+| **Check stories from email** | Your assistant builds a story from an email or a paid post | The exact passages behind the story's figures and main claims | Broadsheet uses the quotes to check the story, and keeps them with the [original content](#original-content) for 90 days. It doesn't show them in the issue or send them to Gemini. It asks your assistant not to send the whole email. |
 | **Fetch feeds** | You supply feed addresses or save them in your profile | The public RSS or Atom feeds at those addresses | Broadsheet blocks private network addresses and limits redirects and size. |
 | **Fetch a Gemini shared digest** (optional) | You supply a public Gemini share link or save one in your profile | The public page at `share.gemini.google`, `gemini.google.com`, or `g.co` | HTTPS only, limited to those hosts, with limits on redirects and size. |
 | **Clean links** | Broadsheet processes a story's sources | The text of each link | Broadsheet removes tracking parameters without contacting the tracking service. |
@@ -151,8 +164,8 @@ If you set a different location with `--profile`, `--memory`, `BROADSHEET_PROFIL
 **Data on the hosted server (`/mcp/v2` and legacy `/mcp/v1`)**
 
 - **Remove one saved story (`/mcp/v2`):** Press **Saved** on the story, or ask your assistant to remove it from your saved stories. If story history is on, the story stays there.
-- **Reset your reading history (`/mcp/v2`):** Ask your assistant to "reset my reading history". This permanently clears read marks, digested hashes, seen URLs, story history, Story Arcs, and catch-up times in every app. Your profile and saved stories stay.
-- **Delete your Broadsheet cloud desk (`/mcp/v2`):** Ask your assistant to delete all your Broadsheet cloud data (which calls `broadsheet_delete_my_data(confirm=true)`). That permanently deletes your profile, digested hashes, seen URLs, Story Arcs, saved stories, and story history from Firestore and immediately revokes all active OAuth tokens. You can export a portable JSON snapshot first via `broadsheet_recall(export_snapshot=true)` to import into a local `memory.db`. Story history exports one month at a time, with `history_month`.
+- **Reset your reading history (`/mcp/v2`):** Ask your assistant to "reset my reading history". This permanently clears read marks, digested hashes, seen URLs, story history, original content, Story Arcs, and catch-up times in every app. Your profile and saved stories stay.
+- **Delete your Broadsheet cloud desk (`/mcp/v2`):** Ask your assistant to delete all your Broadsheet cloud data (which calls `broadsheet_delete_my_data(confirm=true)`). That permanently deletes your profile, digested hashes, seen URLs, Story Arcs, saved stories, story history, and original content from Firestore and immediately revokes all active OAuth tokens. You can export a portable JSON snapshot first via `broadsheet_recall(export_snapshot=true)` to import into a local `memory.db`. Story history exports one month at a time, with `history_month`.
 - **Legacy stateless endpoints (`/mcp` and `/mcp/v1`):** There is no account and no stored content to delete. If a self-hosted server uses `--stateful-sessions`, clear a session at once with `broadsheet_delete_issue(issue_id="all")`, or send `DELETE` to `/mcp` or `/mcp/v1`.
 - **Cloud Run logs:** Request logs expire automatically after 30 days.
 
