@@ -526,12 +526,19 @@ class BroadsheetMCPServer:
                 hot_roster = None
 
         articles: dict[str, dict[str, Any]] = {}
+        read_started = time.monotonic()
         if self.read_articles:
             articles = read_story_sources(((bundle.get("editions") or [{}])[0]).get("stories") or [])
+        read_ms = int((time.monotonic() - read_started) * 1000)
         saving: threading.Thread | None = None
         if articles and self.cloud_memory is not None:
             # Articles are public, so keep them for every issue. Save while the editor works, so nobody waits for it.
-            saving = threading.Thread(target=self._save_articles, args=(list(articles.values()),), daemon=True)
+            saving = threading.Thread(
+                target=self._save_articles,
+                args=(list(articles.values()),),
+                kwargs={"uid": auth_uid if can_read_cloud and auth_uid else "", "read_ms": read_ms},
+                daemon=True,
+            )
             saving.start()
 
         editor_applied = False
@@ -562,7 +569,11 @@ class BroadsheetMCPServer:
             saving.join(timeout=5.0)
         return bundle, hot_roster, editor_applied, editor_status, articles
 
-    def _save_articles(self, articles: list[dict[str, Any]]) -> None:
+    def _save_articles(self, articles: list[dict[str, Any]], *, uid: str, read_ms: int) -> None:
+        try:
+            self.cloud_memory.count_library_use(articles, uid=uid, read_ms=read_ms)
+        except Exception as exc:
+            print(f"[broadsheet-library] use not counted: {type(exc).__name__}", file=sys.stderr)
         try:
             self.cloud_memory.library.save(articles)
         except Exception as exc:

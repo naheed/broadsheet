@@ -71,6 +71,7 @@ When the hosted server builds an issue, it saves the public articles behind the 
 - All readers share the library, but a search covers only the articles that your own past stories link to.
 - It never includes emails, the text of paid posts, or web pages that look made for one subscriber.
 - If Broadsheet later finds that an article is no longer public, search stops showing its text.
+- Broadsheet counts how many of an issue's articles were already in the library, and how many of those aren't in your own history. It adds the numbers to one set of daily totals for all readers, with no address, reader, or issue.
 - Articles stay in the library when you delete your data, because nothing in them is linked to you.
 
 ### Automated editorial pass (Gemini Managing Editor)
