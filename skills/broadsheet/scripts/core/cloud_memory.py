@@ -176,13 +176,13 @@ def _source_checks(doc: dict[str, Any] | None) -> dict[str, str]:
 
 
 def _gmail_choice(doc: dict[str, Any] | None) -> bool | None:
-    """Return whether the reader lets a catch-up search their connected Gmail, or None if they haven't said."""
-    doc = doc or {}
-    if isinstance(doc.get("use_gmail"), bool):
-        return doc["use_gmail"]
-    # A reader whose issues already used Gmail before Broadsheet asked doesn't need the question.
-    checks = doc.get("source_checks")
-    return True if isinstance(checks, dict) and checks.get("gmail") else None
+    """Return the reader's answer on whether a catch-up may search their connected Gmail, or None if they haven't said.
+
+    Past Gmail checks don't count as an answer, because profiles from before sources were tracked have one time for
+    every source.
+    """
+    choice = (doc or {}).get("use_gmail")
+    return choice if isinstance(choice, bool) else None
 
 
 def _feed_key(url: str) -> str:
@@ -886,7 +886,7 @@ class FirestoreMemoryStore:
             "gemini_share_url": str(prof.get("gemini_share_url") or "")[:300],
             "issue_count": int(prof.get("issue_count") or 5),
             "story_history": prof.get("story_history") is not False,
-            "use_gmail": _gmail_choice({**existing_doc, "source_checks": merged}),
+            "use_gmail": _gmail_choice(stored),
             "last_seen_at": _ts_max(last_seen, now) if visited else last_seen,
             "source_checks": merged,
             "created_at": str(existing_doc.get("created_at") or now),
@@ -2301,7 +2301,7 @@ class FirestoreMemoryStore:
         stored, version = self.db.get_doc_with_meta(f"users/{u}")
         if stored is None:
             return
-        cleared = {**stored, "use_gmail": _gmail_choice(stored), "last_seen_at": "", "source_checks": {}, "updated_at": _utc_iso()}
+        cleared = {**stored, "last_seen_at": "", "source_checks": {}, "updated_at": _utc_iso()}
         self._write_if_unchanged(f"users/{u}", cleared, version=version)
 
     def delete_all_user_data(self, uid: str) -> dict[str, Any]:
