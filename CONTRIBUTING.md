@@ -118,7 +118,7 @@ These paths are relative to `skills/broadsheet/scripts/`.
 | --- | --- |
 | `skills/broadsheet/SKILL.md` | Instructions that AI assistants follow |
 | `skills/broadsheet/assets/themes/` | The three reading modes |
-| `skills/broadsheet/assets/mcp_app/magazine.html` | The magazine viewer shown in chat |
+| `skills/broadsheet/assets/mcp_app/magazine.html` | The magazine viewer shown in chat. It shares `themes/editorial/styles.css` with the offline reader. |
 | `skills/broadsheet/references/` | Guides for the schema, themes, personalization, and content gathering |
 | `plugin.json` | The Antigravity plugin manifest |
 | `.claude-plugin/` | The Claude Code manifest and marketplace listing |

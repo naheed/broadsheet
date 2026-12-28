@@ -3,950 +3,90 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Broadsheet — Interactive Magazine</title>
+  <title>Broadsheet</title>
+  <!-- The same stylesheet as the offline reader. The server fills it in, so the two pages can't drift apart. -->
   <style>
-    *, *::before, *::after { box-sizing: border-box; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      -webkit-font-smoothing: antialiased;
-      font-feature-settings: "kern" 1, "liga" 1;
-      overflow-x: hidden;
-    }
-
-    /* Three functional comprehension modes — zero external network requests */
-    html[data-theme="editorial"] {
-      --bg: #faf7f0; --surface: #f2ede1; --surface-hover: #eae3d4;
-      --fg: #141413; --muted: #5c5b55; --border: #e2dcd0;
-      --accent: #b91c1c; --link: #141413;
-      --font-display: "Charter", "Iowan Old Style", "Georgia", "Times New Roman", serif;
-      --font-body: "Charter", "Iowan Old Style", "Georgia", serif;
-      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
-      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
-    }
-    html[data-theme="editorial"][data-mode="dark"] {
-      --bg: #121210; --surface: #1c1c19; --surface-hover: #252521;
-      --fg: #eceae2; --muted: #9c9a90; --border: #2c2b26;
-      --accent: #f87171; --link: #eceae2;
-    }
-
-    html[data-theme="brief"] {
-      --bg: #ffffff; --surface: #f5f7fa; --surface-hover: #eaedf2;
-      --fg: #111318; --muted: #596070; --border: #e4e7ec;
-      --accent: #1d4ed8; --link: #1d4ed8;
-      --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
-      --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
-      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
-      --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
-    }
-    html[data-theme="brief"][data-mode="dark"] {
-      --bg: #101216; --surface: #181b21; --surface-hover: #222630;
-      --fg: #edf0f5; --muted: #949ba8; --border: #282c36;
-      --accent: #60a5fa; --link: #93c5fd;
-    }
-
-    html[data-theme="in-depth"] {
-      --bg: #faf7f0; --surface: #f2ede1; --surface-hover: #eae3d4;
-      --fg: #141413; --muted: #5c5b55; --border: #e2dcd0;
-      --accent: #b91c1c; --link: #141413;
-      --font-display: "Charter", "Iowan Old Style", "Georgia", "Times New Roman", serif;
-      --font-body: "Charter", "Iowan Old Style", "Georgia", serif;
-      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
-      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
-    }
-    html[data-theme="in-depth"][data-mode="dark"] {
-      --bg: #121210; --surface: #1c1c19; --surface-hover: #252521;
-      --fg: #eceae2; --muted: #9c9a90; --border: #2c2b26;
-      --accent: #f87171; --link: #eceae2;
-    }
-
-    body {
-      background: var(--bg);
-      color: var(--fg);
-      font-family: var(--font-sans);
-      line-height: 1.55;
-    }
-
-    /* Accessible keyboard focus indicator */
-    :focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-      border-radius: 4px;
-    }
-
-    /* Ultra-quiet 44px sticky bar — just 2 controls (Custom Theme Popover + Light/Dark) */
-    .bs-header {
-      position: sticky;
-      top: 0;
-      z-index: 30;
-      background: color-mix(in srgb, var(--bg) 95%, transparent);
-      backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border);
-    }
-    .bs-header-inner {
-      max-width: 680px;
-      margin: 0 auto;
-      padding: 0 18px;
-      height: 44px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .bs-brand {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-      flex: 1 1 auto;
-    }
-    .bs-brand-label {
-      font-size: 12.5px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .bs-controls {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-      position: relative;
-    }
-
-    /* Sandbox-safe custom theme menu button (avoids native select dropdown clipping in iframes) */
-    .bs-theme-wrap { position: relative; }
-    .bs-theme-trigger {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      height: 28px;
-      padding: 0 9px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--fg);
-      font-family: var(--font-sans);
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background 120ms ease, border-color 120ms ease;
-    }
-    .bs-theme-trigger:hover { background: var(--surface-hover); }
-    .bs-theme-menu {
-      position: absolute;
-      top: calc(100% + 6px);
-      right: 0;
-      min-width: 168px;
-      padding: 4px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
-      z-index: 50;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .bs-theme-menu[hidden] { display: none; }
-    .bs-theme-opt {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      width: 100%;
-      padding: 6px 9px;
-      border: 0;
-      border-radius: 5px;
-      background: transparent;
-      color: var(--fg);
-      font-family: var(--font-sans);
-      font-size: 12px;
-      text-align: left;
-      cursor: pointer;
-    }
-    .bs-theme-opt:hover { background: var(--surface); }
-    .bs-theme-opt.active {
-      background: var(--surface);
-      font-weight: 600;
-      color: var(--accent);
-    }
-    .bs-swatch {
-      width: 10px;
-      height: 10px;
-      border-radius: 999px;
-      border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent);
-      flex-shrink: 0;
-    }
-
-    .bs-icon-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 28px;
-      height: 28px;
-      padding: 0;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--fg);
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: background 120ms ease;
-    }
-    .bs-icon-btn:hover { background: var(--surface-hover); }
-
-    /* Single-column mobile-first editorial container */
-    .bs-main {
-      max-width: 680px;
-      margin: 0 auto;
-      padding: 22px 18px 40px;
-    }
-    @media (max-width: 480px) {
-      .bs-header-inner { padding: 0 14px; }
-      .bs-main { padding: 18px 14px 32px; }
-    }
-
-    /* Calm Masthead */
-    .bs-masthead {
-      padding-bottom: 16px;
-      margin-bottom: 20px;
-      border-bottom: 1px solid var(--fg);
-    }
-    .bs-masthead-meta {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 4px 12px;
-      font-family: var(--font-sans);
-      font-size: 11px;
-      font-weight: 500;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--muted);
-      margin-bottom: 7px;
-      line-height: 1.45;
-      font-variant-numeric: tabular-nums;
-    }
-    .bs-masthead-title {
-      font-family: var(--font-display);
-      font-size: clamp(24px, 5vw, 34px);
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      line-height: 1.1;
-      margin: 0;
-      text-wrap: balance;
-      overflow-wrap: break-word;
-    }
-    .bs-masthead-sub {
-      margin: 6px 0 0;
-      font-family: var(--font-body);
-      font-style: italic;
-      font-size: 14.5px;
-      color: var(--muted);
-      overflow-wrap: break-word;
-    }
-    html[data-theme="brief"] .bs-masthead-sub {
-      font-style: normal;
-    }
-    .bs-intro {
-      margin: 11px 0 0;
-      font-size: 14px;
-      line-height: 1.55;
-      color: var(--fg);
-      opacity: 0.9;
-      overflow-wrap: break-word;
-    }
-
-    /* Key figures strip (shown only when stories have verified stats) */
-    .bs-ribbon {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 18px;
-    }
-    .bs-chip {
-      display: inline-flex;
-      align-items: baseline;
-      gap: 6px;
-      padding: 4px 9px;
-      border-radius: 6px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      font-size: 11.5px;
-      cursor: pointer;
-      color: var(--fg);
-      max-width: 100%;
-    }
-    .bs-chip:hover { border-color: var(--accent); }
-    .bs-chip-val {
-      font-family: var(--font-sans);
-      font-weight: 700;
-      color: var(--accent);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .bs-chip-lbl {
-      font-size: 10.5px;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--muted);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      max-width: 180px;
-    }
-
-    /* In-Depth Mode Story Index */
-    .bs-index {
-      margin-bottom: 20px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: var(--surface);
-      overflow: hidden;
-    }
-    .bs-index-hdr {
-      padding: 7px 12px;
-      border-bottom: 1px solid var(--border);
-      font-family: var(--font-sans);
-      font-size: 10.5px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--muted);
-      display: flex;
-      justify-content: space-between;
-    }
-    .bs-index-row {
-      width: 100%;
-      display: grid;
-      grid-template-columns: 20px minmax(0, 1fr) auto auto;
-      gap: 8px;
-      align-items: baseline;
-      padding: 8px 12px;
-      border: 0;
-      border-bottom: 1px solid var(--border);
-      background: transparent;
-      color: var(--fg);
-      text-align: left;
-      cursor: pointer;
-      font-family: var(--font-sans);
-      font-size: 12.5px;
-    }
-    .bs-index-row:last-child { border-bottom: 0; }
-    .bs-index-row:hover { background: var(--surface-hover); }
-    .bs-index-num { font-family: var(--font-sans); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
-    .bs-index-title { font-weight: 500; overflow-wrap: break-word; }
-    .bs-index-meta { font-family: var(--font-sans); font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
-    .bs-index-chev { font-family: var(--font-sans); font-size: 13px; color: var(--muted); line-height: 1; }
-
-    /* Single-Column Story Flow */
-    .bs-story {
-      padding: 20px 0 22px;
-      border-bottom: 1px solid var(--border);
-      scroll-margin-top: 56px;
-    }
-    .bs-story:first-child { padding-top: 2px; }
-    .bs-story:last-child { border-bottom: 0; }
-
-    .bs-story-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      flex-wrap: wrap;
-      gap: 6px 8px;
-      margin-bottom: 7px;
-      font-family: var(--font-sans);
-      font-size: 11px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-    .bs-kicker-group {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 5px 8px;
-      min-width: 0;
-    }
-    .bs-kicker { color: var(--accent); font-weight: 600; min-width: 0; overflow-wrap: break-word; }
-    .bs-arc-badge {
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      font-family: var(--font-sans);
-      font-size: 10px;
-      font-weight: 500;
-      letter-spacing: 0.06em;
-      line-height: 1.3;
-      max-width: 100%;
-      overflow-wrap: break-word;
-    }
-    .bs-meta-right {
-      color: var(--muted);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .bs-headline {
-      font-family: var(--font-display);
-      font-size: clamp(19px, 3.6vw, 24px);
-      font-weight: 700;
-      letter-spacing: -0.015em;
-      line-height: 1.22;
-      margin: 0 0 10px;
-      text-wrap: balance;
-      overflow-wrap: break-word;
-    }
-    .bs-headline-link {
-      color: inherit;
-      text-decoration: none;
-    }
-    .bs-headline-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-
-    /* Inline Horizontal Stats Strip */
-    .bs-stats-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-      gap: 8px;
-      margin: 12px 0 14px;
-    }
-    .bs-stat-card {
-      padding: 9px 11px;
-      border-radius: 6px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-    }
-    .bs-stat-val {
-      font-family: var(--font-display);
-      font-size: 18px;
-      font-weight: 700;
-      line-height: 1.2;
-      font-variant-numeric: tabular-nums;
-      overflow-wrap: break-word;
-    }
-    .bs-stat-lbl {
-      margin-top: 2px;
-      font-family: var(--font-sans);
-      font-size: 10.5px;
-      font-weight: 500;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      color: var(--muted);
-      overflow-wrap: break-word;
-    }
-
-    /* Calm Editorial Prose (no drop caps in compact chat widget) */
-    .bs-prose {
-      font-family: var(--font-body);
-      font-size: 15.5px;
-      line-height: 1.65;
-      color: var(--fg);
-      overflow-wrap: break-word;
-      word-break: break-word;
-    }
-    .bs-prose p { margin: 0 0 10px; }
-    .bs-prose p:last-child { margin-bottom: 0; }
-
-    .bs-sb-lead {
-      font-weight: 700;
-      color: var(--fg);
-      margin-right: 4px;
-    }
-
-    .bs-stub-note {
-      margin: 0 0 10px;
-      font-size: 13px;
-      color: var(--muted);
-      font-style: italic;
-    }
-
-    /* Why It Matters Inset (flat, no colored left border) */
-    .bs-why {
-      margin-top: 13px;
-      padding: 0;
-    }
-    .bs-why-lbl {
-      font-family: var(--font-sans);
-      font-size: 10.5px;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--accent);
-      font-weight: 600;
-      margin-bottom: 3px;
-    }
-    .bs-why-body {
-      font-family: var(--font-body);
-      font-style: italic;
-      font-size: 14.5px;
-      line-height: 1.6;
-      overflow-wrap: break-word;
-    }
-    html[data-theme="brief"] .bs-why-body {
-      font-style: normal;
-    }
-
-    .bs-quote {
-      margin: 14px 0 0;
-      padding: 10px 0 0;
-      border-top: 1px solid var(--border);
-      font-family: var(--font-display);
-      font-style: italic;
-      font-size: 16px;
-      line-height: 1.44;
-      overflow-wrap: break-word;
-    }
-
-    /* Progressive Disclosure Details */
-    .bs-details-toggle {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      margin-top: 12px;
-      padding: 4px 0;
-      border: 0;
-      background: transparent;
-      color: var(--accent);
-      font-family: var(--font-sans);
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.03em;
-      cursor: pointer;
-    }
-    .bs-details-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
-    .bs-details {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
-      font-size: 14.5px;
-    }
-
-    /* Compact Bottom Source Pills */
-    .bs-sources-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 7px;
-      margin-top: 14px;
-    }
-    .bs-source-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      min-height: 32px;
-      padding: 5px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--fg);
-      text-decoration: none;
-      font-size: 12px;
-      line-height: 1.25;
-      max-width: 100%;
-      transition: border-color 120ms ease, background 120ms ease;
-    }
-    .bs-source-pill:hover {
-      border-color: var(--accent);
-      background: var(--surface-hover);
-    }
-    .bs-source-pill.is-highlighted {
-      border-color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 13%, var(--surface));
-    }
-    .bs-source-num {
-      font-family: var(--font-sans);
-      font-size: 11px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      color: var(--accent);
-      flex-shrink: 0;
-    }
-    .bs-source-label {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      max-width: 280px;
-    }
-    @media (max-width: 480px) {
-      .bs-source-label { max-width: 190px; }
-    }
-    .bs-source-dom {
-      font-family: var(--font-sans);
-      font-size: 11.5px;
-      color: var(--muted);
-      overflow-wrap: anywhere;
-    }
-    .bs-role-tag, .bs-access-tag {
-      font-family: var(--font-sans);
-      font-size: 10px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--accent);
-      flex-shrink: 0;
-    }
-    .bs-access-tag { color: var(--muted); }
-    .bs-source-arrow {
-      font-family: var(--font-sans);
-      font-size: 11px;
-      color: var(--muted);
-      flex-shrink: 0;
-    }
-
-    /* Inline links & interactive citation superscripts */
-    .bs-link {
-      color: var(--link);
-      text-decoration: underline;
-      text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
-      text-underline-offset: 3px;
-      overflow-wrap: anywhere;
-    }
-    .bs-cite {
-      font-family: var(--font-sans);
-      font-size: 0.7em;
-      font-weight: 700;
-      color: var(--accent);
-      vertical-align: super;
-      line-height: 0;
-      margin-left: 1px;
-      padding: 0 2px;
-      cursor: pointer;
-      border-radius: 3px;
-    }
-    .bs-cite:hover { background: color-mix(in srgb, var(--accent) 15%, transparent); }
-    .bs-code {
-      font-family: var(--font-mono);
-      font-size: 0.85em;
-      padding: 1px 4px;
-      border-radius: 4px;
-      background: var(--surface);
-      overflow-wrap: anywhere;
-    }
-
-    /* Empty / loading state */
-    .bs-empty {
-      max-width: 440px;
-      margin: 40px auto;
-      text-align: center;
-      padding: 26px 20px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface);
-    }
-    .bs-empty h2 { font-family: var(--font-display); font-size: 20px; margin: 10px 0 6px; }
-    .bs-empty p { font-size: 13.5px; color: var(--muted); margin: 0; }
-
-    /* Shown under the stories while the rest of the issue is on its way */
-    .bs-draft-status { font-size: 13.5px; color: var(--muted); margin: 18px 0; text-align: center; }
-
-    .bs-footer {
-      margin-top: 22px;
-      padding-top: 14px;
-      border-top: 1px solid var(--border);
-      font-size: 12.5px;
-      color: var(--muted);
-    }
-    .bs-housekeeping {
-      padding: 10px 12px;
-      background: var(--surface);
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      overflow-wrap: break-word;
-    }
-    .bs-deeper-wrap {
-      margin-top: 14px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-    }
-    .bs-deeper-kicker {
-      margin: 0 0 8px;
-      font-family: var(--font-sans);
-      font-size: 10.5px;
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-    .bs-deeper-toggle {
-      margin-top: 12px;
-      display: inline-flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 4px;
-      padding: 0;
-      border: 0;
-      background: transparent;
-      color: var(--accent);
-      font-family: var(--font-sans);
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      text-align: left;
-    }
-    .bs-deeper-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
-    .bs-deeper-toggle:disabled { opacity: 0.6; cursor: default; text-decoration: none; }
-    .bs-deeper-hint {
-      color: var(--muted);
-      font-weight: 400;
-    }
-    .bs-deeper-error {
-      margin: 8px 0 0;
-      font-size: 12.5px;
-      color: var(--muted);
-    }
-    .bs-in-brief {
-      margin-top: 22px;
-      padding-top: 16px;
-      border-top: 1px solid var(--border);
-    }
-    .bs-in-brief-lbl {
-      display: block;
-      margin-bottom: 8px;
-      font-family: var(--font-sans);
-      font-size: 10.5px;
-      font-weight: 600;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-    .bs-in-brief-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
-    .bs-in-brief-list li {
-      padding: 8px 0;
-      border-bottom: 1px solid var(--border);
-      font-family: var(--font-body);
-      font-size: 14px;
-      line-height: 1.55;
-      color: var(--fg);
-    }
-    .bs-in-brief-list li:last-child { border-bottom: 0; }
-    .bs-in-brief-list a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
-    .bs-show-more {
-      margin-top: 10px;
-      padding: 4px 0;
-      border: 0;
-      background: transparent;
-      color: var(--accent);
-      font-family: var(--font-sans);
-      font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .bs-show-more:hover { text-decoration: underline; text-underline-offset: 3px; }
-
-    /* v2.1 Left-aligned action rail, inline Story Arc timeline, and multi-day section rules */
-    .bs-section-rule {
-      margin: 0;
-      padding: 20px 0 8px;
-      border-bottom: 1px solid var(--border);
-      font-family: var(--font-sans);
-      font-size: 10.5px;
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-    .bs-story.is-developing .bs-headline {
-      font-size: clamp(20px, 3.9vw, 26px);
-    }
-    .bs-story.is-also .bs-headline {
-      font-size: clamp(18px, 3.2vw, 22px);
-    }
-    .bs-action-rail {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      justify-content: flex-start;
-      gap: 8px 18px;
-      margin-top: 12px;
-    }
-    .bs-action-rail .bs-details-toggle {
-      margin-top: 0;
-    }
-    .bs-arc-trigger {
-      display: inline-flex;
-      align-items: baseline;
-      gap: 4px;
-      padding: 4px 0;
-      border: 0;
-      background: transparent;
-      color: var(--accent);
-      font-family: var(--font-sans);
-      font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-      text-align: left;
-    }
-    .bs-arc-trigger:hover { text-decoration: underline; text-underline-offset: 3px; }
-    .bs-arc-panel {
-      margin-top: 12px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-    }
-    .bs-timeline {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .bs-timeline-row {
-      display: grid;
-      grid-template-columns: 56px minmax(0, 1fr);
-      gap: 3px 12px;
-      align-items: baseline;
-    }
-    .bs-tl-date {
-      font-family: var(--font-sans);
-      font-size: 11.5px;
-      font-weight: 500;
-      font-variant-numeric: tabular-nums;
-      color: var(--muted);
-      white-space: nowrap;
-    }
-    .bs-tl-text {
-      font-family: var(--font-body);
-      font-size: 14px;
-      line-height: 1.5;
-      color: var(--fg);
-      overflow-wrap: break-word;
-    }
-    .bs-arc-question {
-      margin: 9px 0 0;
-      padding-top: 8px;
-      border-top: 1px solid var(--border);
-      font-family: var(--font-body);
-      font-style: italic;
-      font-size: 13.5px;
-      color: var(--muted);
-    }
-    .bs-save-btn, .bs-read-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 4px 0;
-      border: 0;
-      background: transparent;
-      color: var(--muted);
-      font-family: var(--font-sans);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .bs-save-btn:hover, .bs-read-btn:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-    .bs-save-btn.is-saved { color: var(--accent); }
-    .bs-save-btn:disabled { opacity: 0.6; cursor: default; text-decoration: none; }
-    .bs-story.is-read .bs-headline { color: var(--muted); }
-    .bs-read-note {
-      color: var(--muted);
-      font-family: var(--font-sans);
-      font-size: 12px;
-    }
-    @media (pointer: coarse) {
-      .bs-action-rail { align-items: center; margin-top: 4px; }
-      .bs-details-toggle, .bs-deeper-toggle, .bs-arc-trigger, .bs-save-btn, .bs-read-btn, .bs-source-pill {
-        min-height: 44px;
-        align-items: center;
-      }
-      .bs-theme-trigger, .bs-icon-btn, .bs-save-btn {
-        min-width: 44px;
-        min-height: 44px;
-        justify-content: center;
-      }
-    }
-    @media (max-width: 560px) {
-      .bs-timeline-row { grid-template-columns: 1fr; gap: 2px; }
-    }
+{{READER_STYLES}}
+  </style>
+  <!-- Only what the offline reader doesn't have. -->
+  <style>
+    html, body { overflow-x: hidden; }
+    .reading-column { padding-bottom: 32px; }
+    .unpacked, .arc-panel { animation: none; }
+    .unpacked:focus { outline: none; }
+    .source-line a.is-highlighted { color: var(--bs-accent); border-bottom-color: var(--bs-accent); }
+    .access-tag { margin-left: 5px; color: var(--bs-accent); }
+    .bs-cite { cursor: pointer; }
+    .less-btn:disabled, .unpack-btn:disabled { cursor: default; opacity: 0.6; }
+    .status-note { margin: 8px 0 0; font-size: 0.84rem; color: var(--bs-muted); }
+    .story.is-read h2.headline { color: var(--bs-muted); }
   </style>
 </head>
-<body>
-  <header class="bs-header">
-    <div class="bs-header-inner">
-      <div class="bs-brand">
-        <svg width="22" height="22" viewBox="0 0 256 256" aria-hidden="true" style="flex-shrink:0">
-          <rect x="8" y="8" width="240" height="240" rx="52" fill="#161618"/>
-          <rect x="20" y="20" width="216" height="216" rx="40" fill="none" stroke="#FAF7F0" stroke-opacity="0.2" stroke-width="2.5"/>
-          <path d="M92.8 125.3Q119.6 130.9 119.6 149.8Q119.6 161.6 108.9 168.7Q98.3 175.9 80.6 175.9L36.0 175.9L36.0 172.4Q43.6 171.6 45.9 169.7Q48.2 167.8 48.2 162.6L48.2 95.4Q48.2 90.2 45.7 88.1Q43.2 86.0 36.0 85.6L36.0 82.1L78.8 82.1Q96.2 82.1 105.5 87.9Q114.9 93.6 114.9 104.3Q114.9 112.2 109.9 117.0Q104.9 121.8 92.8 125.3ZM70.4 128.3L70.4 163.0Q70.4 167.6 72.3 169.5Q74.3 171.5 78.8 171.5Q95.8 171.5 95.8 151.1Q95.8 128.3 74.5 128.3ZM70.4 93.1L70.4 124.1Q83.1 123.9 87.6 120.1Q92.0 116.2 92.0 105.3Q92.0 95.4 88.5 90.8Q85.1 86.3 77.9 86.3Q73.8 86.3 72.1 87.8Q70.4 89.3 70.4 93.1Z" fill="#FAF7F0"/>
-          <path d="M159.3 80.0Q166.0 80.0 173.2 82.3Q180.4 84.6 181.4 84.6Q183.2 84.6 184.2 83.6Q185.2 82.5 185.8 79.9L190.0 79.9L190.0 110.0L186.1 110.0Q182.1 96.8 175.0 90.6Q167.8 84.3 159.3 84.3Q152.3 84.3 148.2 88.1Q144.1 91.8 144.1 98.2Q144.1 103.2 147.1 106.5Q150.1 109.7 158.4 113.9L178.8 124.0Q185.4 127.3 189.7 134.4Q194.0 141.5 194.0 149.3Q194.0 162.3 184.5 170.4Q175.0 178.5 159.6 178.5Q152.1 178.5 144.7 176.2Q137.3 173.8 135.9 173.8Q132.9 173.8 131.7 178.5L127.7 178.5L127.7 144.3L131.7 144.3Q139.0 173.9 160.0 173.9Q168.1 173.9 172.8 169.6Q177.5 165.3 177.5 158.1Q177.5 152.7 174.3 149.3Q171.1 145.8 162.0 141.5L152.7 137.0Q140.3 131.1 134.7 124.2Q129.0 117.3 129.0 108.2Q129.0 95.0 137.1 87.5Q145.2 80.0 159.3 80.0Z" fill="#FAF7F0"/>
-          <circle cx="208.5" cy="165.4" r="11.5" fill="#D93829"/>
-        </svg>
-        <span id="headerIssue" class="bs-brand-label">Broadsheet</span>
-      </div>
-
-      <div class="bs-controls">
-        <div class="bs-theme-wrap">
-          <button id="themeMenuBtn" class="bs-theme-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="themeMenu">
-            <span id="themeCurrentLabel">Editorial</span>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-          </button>
-          <div id="themeMenu" class="bs-theme-menu" role="radiogroup" aria-label="Reading mode" hidden>
-            <button class="bs-theme-opt" data-theme-pick="brief" role="radio" aria-checked="false" type="button"><span>Brief</span><span class="bs-swatch" style="background:#ffffff;border-color:#1d4ed8"></span></button>
-            <button class="bs-theme-opt active" data-theme-pick="editorial" role="radio" aria-checked="true" type="button"><span>Editorial</span><span class="bs-swatch" style="background:#faf7f0;border-color:#b91c1c"></span></button>
-            <button class="bs-theme-opt" data-theme-pick="in-depth" role="radio" aria-checked="false" type="button"><span>In-Depth</span><span class="bs-swatch" style="background:#faf7f0;border-color:#10b981"></span></button>
+<body data-size="md">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="issue-nav"><span class="issue-date-pill" id="issueDate"></span></div>
+      <div class="utility-actions">
+        <button type="button" class="util-btn" id="expandAllBtn" hidden>Expand all</button>
+        <button type="button" class="util-btn aa" id="aaToggleBtn" aria-expanded="false" aria-controls="aaPopover" aria-label="Text size and theme">Aa</button>
+        <div class="popover" id="aaPopover" role="dialog" aria-label="Reading preferences">
+          <div class="pop-row">
+            <span class="pop-label">Text size</span>
+            <div class="seg" role="group" aria-label="Text size">
+              <button type="button" data-size-pick="sm">Small</button>
+              <button type="button" data-size-pick="md">Default</button>
+              <button type="button" data-size-pick="lg">Large</button>
+            </div>
+          </div>
+          <div class="pop-row">
+            <span class="pop-label">Theme</span>
+            <div class="seg" role="group" aria-label="Theme">
+              <button type="button" data-mode-pick="auto">Auto</button>
+              <button type="button" data-mode-pick="light">Light</button>
+              <button type="button" data-mode-pick="dark">Dark</button>
+            </div>
           </div>
         </div>
-        <button id="modeBtn" class="bs-icon-btn" type="button" aria-label="Switch color mode" title="Toggle light or dark mode"></button>
       </div>
     </div>
   </header>
 
-  <main id="appRoot" class="bs-main">
-    <div class="bs-empty">
-      <svg width="36" height="36" viewBox="0 0 256 256" aria-hidden="true">
-        <rect x="8" y="8" width="240" height="240" rx="52" fill="#161618"/>
-        <path d="M92.8 125.3Q119.6 130.9 119.6 149.8Q119.6 161.6 108.9 168.7Q98.3 175.9 80.6 175.9L36.0 175.9L36.0 172.4Q43.6 171.6 45.9 169.7Q48.2 167.8 48.2 162.6L48.2 95.4Q48.2 90.2 45.7 88.1Q43.2 86.0 36.0 85.6L36.0 82.1L78.8 82.1Q96.2 82.1 105.5 87.9Q114.9 93.6 114.9 104.3Q114.9 112.2 109.9 117.0Q104.9 121.8 92.8 125.3ZM70.4 128.3L70.4 163.0Q70.4 167.6 72.3 169.5Q74.3 171.5 78.8 171.5Q95.8 171.5 95.8 151.1Q95.8 128.3 74.5 128.3ZM70.4 93.1L70.4 124.1Q83.1 123.9 87.6 120.1Q92.0 116.2 92.0 105.3Q92.0 95.4 88.5 90.8Q85.1 86.3 77.9 86.3Q73.8 86.3 72.1 87.8Q70.4 89.3 70.4 93.1Z" fill="#FAF7F0"/>
-        <path d="M159.3 80.0Q166.0 80.0 173.2 82.3Q180.4 84.6 181.4 84.6Q183.2 84.6 184.2 83.6Q185.2 82.5 185.8 79.9L190.0 79.9L190.0 110.0L186.1 110.0Q182.1 96.8 175.0 90.6Q167.8 84.3 159.3 84.3Q152.3 84.3 148.2 88.1Q144.1 91.8 144.1 98.2Q144.1 103.2 147.1 106.5Q150.1 109.7 158.4 113.9L178.8 124.0Q185.4 127.3 189.7 134.4Q194.0 141.5 194.0 149.3Q194.0 162.3 184.5 170.4Q175.0 178.5 159.6 178.5Q152.1 178.5 144.7 176.2Q137.3 173.8 135.9 173.8Q132.9 173.8 131.7 178.5L127.7 178.5L127.7 144.3L131.7 144.3Q139.0 173.9 160.0 173.9Q168.1 173.9 172.8 169.6Q177.5 165.3 177.5 158.1Q177.5 152.7 174.3 149.3Q171.1 145.8 162.0 141.5L152.7 137.0Q140.3 131.1 134.7 124.2Q129.0 117.3 129.0 108.2Q129.0 95.0 137.1 87.5Q145.2 80.0 159.3 80.0Z" fill="#FAF7F0"/>
-        <circle cx="208.5" cy="165.4" r="11.5" fill="#D93829"/>
-      </svg>
-      <h2>Broadsheet</h2>
-      <p role="status">Preparing your issue&hellip;</p>
-    </div>
+  <main id="appRoot" class="reading-column">
+    <div class="empty-state" role="status">Preparing your issue&hellip;</div>
   </main>
 
   <script>
     (function () {
-      const THEME_LABELS = {
-        "brief": "Brief",
-        "editorial": "Editorial",
-        "in-depth": "In-Depth"
-      };
-      const VALID_THEMES = new Set(Object.keys(THEME_LABELS));
+      // "in-depth" opens every story. "brief" and "editorial" start at the summary.
+      const VALID_THEMES = new Set(["brief", "editorial", "in-depth"]);
 
       const ALLOWED_TAGS = new Set([
         "P", "STRONG", "B", "EM", "I", "CODE", "A", "SUP", "UL", "OL", "LI", "BR", "BLOCKQUOTE", "SPAN"
       ]);
 
+      const SAVE_ERROR = "Couldn't save that right now. Try again.";
       const DRAFT_NOTES = {
         writing: "Writing more stories\u2026",
         finishing: "Finishing your issue\u2026",
         stopped: "This issue wasn't finished. Ask for it again."
       };
 
-      const SUN_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
-      const MOON_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+      const bookmarkIcon = saved => `<svg viewBox="0 0 24 24" fill="${saved ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`;
 
       const state = {
         bundle: null,
         // "" for a finished issue. While one is being made: "writing", "finishing", or "stopped".
         draft: "",
         theme: "editorial",
-        themePicked: false,
         mode: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
-        modeExplicit: false,
+        // "auto" follows the app. "light" or "dark" is the reader's own choice.
+        modePick: "auto",
+        size: "md",
+        aaOpen: false,
         accountLinked: false,
         inBriefExpanded: false,
         expanded: new Set(),
+        collapsed: new Set(),
         deeperExpanded: new Set(),
         deeperData: new Map(),
         deeperLoading: new Set(),
@@ -955,7 +95,7 @@
         savedKeys: new Set(),
         savingKeys: new Set(),
         readKeys: new Set(),
-        readError: new Map(),
+        actionError: new Map(),
         storyByKey: new Map(),
         pendingSaveRpc: new Map(),
         pendingReadRpc: new Map(),
@@ -1053,40 +193,38 @@
         return tpl.innerHTML.trim();
       }
 
-      function closeThemeMenu() {
-        const menu = document.getElementById("themeMenu");
-        const btn = document.getElementById("themeMenuBtn");
-        if (menu) menu.hidden = true;
-        if (btn) btn.setAttribute("aria-expanded", "false");
-      }
-
       function applySurface() {
         const root = document.documentElement;
+        const mode = state.modePick === "auto" ? state.mode : state.modePick;
         root.setAttribute("data-theme", state.theme);
-        const effectiveMode = state.mode;
-        root.setAttribute("data-mode", effectiveMode);
+        root.setAttribute("data-mode", mode);
+        document.body.setAttribute("data-theme", mode);
+        document.body.setAttribute("data-size", state.size);
+        const press = (btn, on) => {
+          btn.classList.toggle("active", on);
+          btn.setAttribute("aria-pressed", String(on));
+        };
+        document.querySelectorAll("[data-size-pick]").forEach(btn => press(btn, btn.dataset.sizePick === state.size));
+        document.querySelectorAll("[data-mode-pick]").forEach(btn => press(btn, btn.dataset.modePick === state.modePick));
+        document.getElementById("aaPopover").classList.toggle("open", state.aaOpen);
+        const aaBtn = document.getElementById("aaToggleBtn");
+        aaBtn.classList.toggle("active", state.aaOpen);
+        aaBtn.setAttribute("aria-expanded", String(state.aaOpen));
+      }
 
-        const lbl = document.getElementById("themeCurrentLabel");
-        if (lbl) lbl.textContent = THEME_LABELS[state.theme] || "Editorial";
+      function isExpanded(key) {
+        return state.theme === "in-depth" ? !state.collapsed.has(key) : state.expanded.has(key);
+      }
 
-        document.querySelectorAll("[data-theme-pick]").forEach(btn => {
-          const active = btn.dataset.themePick === state.theme;
-          btn.classList.toggle("active", active);
-          btn.setAttribute("aria-checked", active ? "true" : "false");
-        });
-
-        const modeBtn = document.getElementById("modeBtn");
-        if (modeBtn) {
-          modeBtn.innerHTML = effectiveMode === "dark" ? SUN_ICON : MOON_ICON;
-          const label = effectiveMode === "dark" ? "Switch to light mode" : "Switch to dark mode";
-          modeBtn.setAttribute("aria-label", label);
-          modeBtn.setAttribute("title", label);
-        }
+      function setExpanded(key, open) {
+        state.expanded[open ? "add" : "delete"](key);
+        state.collapsed[open ? "delete" : "add"](key);
+        if (!open) state.deeperExpanded.delete(key);
       }
 
       const ACCESS_LABELS = { paid: "Paid", preview: "Preview only" };
 
-      // Shown only for a story that came out before the day before its issue.
+      // The original's date, for a story that came out before the day before its issue.
       function olderDateLabel(st, issueNum) {
         const published = String((st && st.published) || "");
         const edition = ((state.bundle && state.bundle.editions) || []).find(e => String(e && e.issue_number) === String(issueNum));
@@ -1099,45 +237,60 @@
         });
       }
 
-      function renderSourcesBar(primaryFirst, issueNum, storyNum, headline) {
-        if (!primaryFirst.length) return "";
+      function shortDate(iso, withYear) {
+        const at = Date.parse(`${String(iso || "").slice(0, 10)}T00:00:00Z`);
+        if (!Number.isFinite(at)) return "";
+        return new Date(at).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", ...(withYear ? { year: "numeric" } : {}) });
+      }
+
+      // One date, or a range such as "Dec 22\u201325, 2026".
+      function issueDates(editions) {
+        const newest = editions[0];
+        const oldest = editions[editions.length - 1];
+        const last = shortDate(newest.date_iso, true) || String(newest.date_short || newest.date_display || "");
+        const from = String(oldest.date_iso || "").slice(0, 10);
+        const to = String(newest.date_iso || "").slice(0, 10);
+        const first = shortDate(from, from.slice(0, 4) !== to.slice(0, 4));
+        if (!first || from === to) return last;
+        return `${first}\u2013${from.slice(0, 7) === to.slice(0, 7) ? last.replace(/^\S+ /, "") : last}`;
+      }
+
+      function renderSources(links, issueNum, storyNum, headline) {
+        if (!links.length) return "";
         const normHead = normCompare(headline);
-
         return `
-          <div class="bs-sources-bar" aria-label="Sources">
-            ${primaryFirst.map((lk, idx) => {
+          <p class="source-line">
+            ${links.map((lk, idx) => {
               const srcIdx = lk.index || idx + 1;
-              const role = lk.role || "";
-              const isPrimary = /^(primary|paper)$/i.test(role);
-              const access = ACCESS_LABELS[lk.access] || "";
-              const accessTag = access ? `<span class="bs-access-tag">${esc(access)}</span>` : "";
-              const citeKey = `${issueNum}:${storyNum}:${srcIdx}`;
               const label = String(lk.label || "").trim();
-              const domain = String(lk.domain || "").trim();
-              const isSingleEcho = primaryFirst.length === 1 && (!label || normCompare(label) === normHead);
-
-              if (isSingleEcho) {
-                return `
-                  <a class="bs-source-pill" data-source-key="${esc(citeKey)}" data-story-src="${esc(storyNum)}:${esc(srcIdx)}" href="${esc(safeHref(lk.url))}" target="_blank" rel="noopener noreferrer">
-                    <span class="bs-source-dom">${esc(domain || "Read original")}</span>
-                    ${accessTag}
-                    <span class="bs-source-arrow" aria-hidden="true">&#8599;</span>
-                  </a>
-                `;
-              }
-
-              return `
-                <a class="bs-source-pill" data-source-key="${esc(citeKey)}" data-story-src="${esc(storyNum)}:${esc(srcIdx)}" href="${esc(safeHref(lk.url))}" target="_blank" rel="noopener noreferrer">
-                  <span class="bs-source-num">${esc(srcIdx)}</span>
-                  <span class="bs-source-label">${esc(label || domain || "Source")}</span>
-                  ${role ? `<span class="bs-role-tag">${esc(role)}</span>` : ""}
-                  ${accessTag}
-                  <span class="bs-source-arrow" aria-hidden="true">&#8599;</span>
-                </a>
-              `;
+              const ownLabel = label && normCompare(label) !== normHead ? label : "";
+              const text = (ownLabel && lk.short_name) || ownLabel || lk.domain || "Read original";
+              const access = ACCESS_LABELS[lk.access] || "";
+              const title = [label || text, lk.role].filter(Boolean).join(", ");
+              return `<a data-source-key="${esc(`${issueNum}:${storyNum}:${srcIdx}`)}" data-story-src="${esc(storyNum)}:${esc(srcIdx)}" href="${esc(safeHref(lk.url))}" title="${esc(title)}" target="_blank" rel="noopener noreferrer">${esc(text)}${access ? `<span class="access-tag">${esc(access)}</span>` : ""}<span aria-hidden="true"> &#8599;&#xFE0E;</span></a>`;
             }).join("")}
-          </div>
+          </p>
         `;
+      }
+
+      // The section name, without a leading "RISK", "WATCH", "SHIP" or "Ongoing" tag.
+      function formatBeat(rubric) {
+        const raw = String(rubric || "").trim().replace(/^(?:RISK|WATCH|SHIP|Ongoing)\s*[\u00b7|\u2014:-]\s*/i, "").trim();
+        return /^(?:RISK|WATCH|SHIP)$/i.test(raw) ? "" : raw;
+      }
+
+      // The timeline already says that a Story Arc is an update.
+      function leadHtml(st) {
+        const text = String((st && st.tldr_html) || "");
+        return st && (st.arc || st.arc_id) ? text.replace(/^(\s*(?:<p[^>]*>\s*)?(?:<strong>)?\s*)Update:\s*(?:<\/strong>\s*)?/i, "$1") : text;
+      }
+
+      function renderQuote(raw) {
+        const cleaned = String(raw || "").trim().replace(/^[\u201c"]+/, "").trim();
+        if (!cleaned) return "";
+        const parts = cleaned.match(/^(.*?)\s+[\u2014\u2013]\s+(.+)$/);
+        const text = (parts ? parts[1] : cleaned).replace(/[\u201d"]+$/, "").trim();
+        return `<blockquote class="pullquote">&ldquo;${esc(text)}&rdquo;${parts ? `<cite>&mdash; ${esc(parts[2].trim())}</cite>` : ""}</blockquote>`;
       }
 
       function slugifyArc(raw) {
@@ -1176,14 +329,9 @@
         const key = `${issueNum}:${num}`;
         const domId = `story-${num}`;
         const headline = String((st && st.headline) || "Untitled story");
-        const isBriefMode = state.theme === "brief";
-        const arcTitle = st && st.arc ? String(st.arc).trim() : "";
         const arcObj = resolveArcForStory(st);
-        const arcBadgeHtml = arcTitle
-          ? `<span class="bs-arc-badge">${esc(arcTitle)}</span>`
-          : "";
 
-        const rawTldr = sanitizeHtml(st && st.tldr_html);
+        const rawTldr = sanitizeHtml(leadHtml(st));
         const rawWhy = sanitizeHtml(st && st.why_html);
         const rawDetails = sanitizeHtml(st && st.details_html);
         const fetchedDeeper = state.deeperData.get(key) || null;
@@ -1197,7 +345,6 @@
         const tldrPlain = plainText(rawTldr);
         const normTldr = normCompare(tldrPlain);
         const showTldr = Boolean(rawTldr && normTldr && normTldr !== normHead);
-        const tldrHtml = showTldr ? rawTldr : "";
 
         const detailsPlain = plainText(rawDetails);
         const normDetails = normCompare(detailsPlain);
@@ -1212,13 +359,14 @@
         const isDeeperLoading = state.deeperLoading.has(key);
         const deeperErr = state.deeperError.get(key) || "";
         const canFetchDeeper = Boolean(state.accountLinked && !hasDeeper);
-        const isOpen = (showDetails || hasDeeper) && state.expanded.has(key);
         const isDeeperOpen = hasDeeper && state.deeperExpanded.has(key);
         const isArcOpen = Boolean(arcObj && state.arcExpanded.has(key));
 
         const stats = Array.isArray(st && st.stats)
           ? st.stats.filter(item => item && item.value != null && String(item.value).trim())
           : [];
+        const canExpand = Boolean(showDetails || hasDeeper || stats.length || pullQuote);
+        const isOpen = canExpand && isExpanded(key);
         const allLinks = Array.isArray(st && st.links)
           ? st.links.filter(l => l && safeHref(l.url))
           : [];
@@ -1228,166 +376,119 @@
           : [];
         const deeperLinks = fetchedDeeperLinks.length ? fetchedDeeperLinks : allLinks.filter(l => l.is_deeper);
 
-        const primaryFirst = state.theme === "in-depth"
-          ? [...links].sort((a, b) => {
-              const pa = /^(primary|paper)$/i.test(a.role || "") ? 0 : 1;
-              const pb = /^(primary|paper)$/i.test(b.role || "") ? 0 : 1;
-              return pa - pb;
-            })
-          : links;
-
-        const olderDate = olderDateLabel(st, issueNum);
-        const isFeedOnlyStub = !showTldr && !rawWhy && !pullQuote && !showDetails && !hasDeeper;
-        const primaryUrl = primaryFirst[0] ? safeHref(primaryFirst[0].url) : "";
-
-        const statsHtml = stats.length ? `
-          <div class="bs-stats-grid" aria-label="Key figures">
-            ${stats.map(item => `
-              <div class="bs-stat-card">
-                <div class="bs-stat-val">${esc(item.value)}</div>
-                ${item.label ? `<div class="bs-stat-lbl">${esc(item.label)}</div>` : ""}
-              </div>
-            `).join("")}
-          </div>
-        ` : "";
-
-        const tldrBlock = showTldr ? (
-          isBriefMode
-            ? `<div class="bs-prose"><span class="bs-sb-lead">The big picture:</span>${tldrHtml}</div>`
-            : `<div class="bs-prose">${tldrHtml}</div>`
-        ) : (isFeedOnlyStub ? `<p class="bs-stub-note">Feed-only entry — open source for full article.</p>` : "");
-
-        const whyBlock = rawWhy ? (
-          isBriefMode
-            ? `<div class="bs-why"><div class="bs-why-body"><span class="bs-sb-lead">Why it matters:</span>${rawWhy}</div></div>`
-            : `
-              <div class="bs-why">
-                <div class="bs-why-lbl">Why it matters</div>
-                <div class="bs-why-body">${rawWhy}</div>
-              </div>
-            `
-        ) : "";
-
-        const quoteBlock = (pullQuote && !isBriefMode)
-          ? `<blockquote class="bs-quote">&ldquo;${esc(pullQuote)}&rdquo;</blockquote>`
-          : "";
-
-        const deeperInnerHtml = hasDeeper ? `
-          <button class="bs-deeper-toggle" data-deeper-toggle="${esc(key)}" type="button" aria-expanded="${isDeeperOpen ? "true" : "false"}">
-            <span>${isDeeperOpen ? "Hide web check &#9652;" : "Go deeper"}</span>${!isDeeperOpen && deeperHint ? `<span class="bs-deeper-hint">&mdash; From the web: ${esc(deeperHint)} &#9662;</span>` : (!isDeeperOpen ? `<span>&#9662;</span>` : "")}
-          </button>
-          ${isDeeperOpen ? `
-            <div class="bs-deeper-wrap">
-              <p class="bs-deeper-kicker">${(arcTitle || arcObj) ? "From the web &amp; past issues" : "From the web"}</p>
-              <div class="bs-prose">${rawDeeper}</div>
-              ${deeperLinks.length ? renderSourcesBar(deeperLinks, issueNum, num, headline) : ""}
-            </div>
-          ` : ""}
-        ` : (canFetchDeeper ? `
-          <button class="bs-deeper-toggle" data-deeper-fetch="${esc(key)}" type="button"${isDeeperLoading ? " disabled" : ""}>
-            <span>${isDeeperLoading ? "Checking sources&hellip;" : "Go deeper"}</span>${!isDeeperLoading && deeperHint ? `<span class="bs-deeper-hint">&mdash; ${esc(deeperHint)}</span>` : ""}
-          </button>
-          ${deeperErr ? `<p class="bs-deeper-error" role="status">${esc(deeperErr)}</p>` : ""}
-        ` : "");
-
-        const detailsId = `details-${issueNum}-${num}`;
-        const railBtns = [];
-        if (showDetails || hasDeeper) {
-          railBtns.push(`
-            <button class="bs-details-toggle" data-toggle="${esc(key)}" type="button" aria-expanded="${isOpen ? "true" : "false"}" aria-controls="${esc(detailsId)}">
-              ${isOpen ? "Show less &#9652;" : ("Keep reading" + (keepHint ? " &mdash; " + esc(keepHint) : "") + " &#9662;")}
-            </button>
-          `);
-        } else if (canFetchDeeper) {
-          railBtns.push(`
-            <button class="bs-deeper-toggle" style="margin-top:0" data-deeper-fetch="${esc(key)}" type="button"${isDeeperLoading ? " disabled" : ""}>
-              <span>${isDeeperLoading ? "Checking sources&hellip;" : "Go deeper"}</span>
-            </button>
-          `);
-        }
-        if (arcObj && arcObj.label) {
-          railBtns.push(`
-            <button class="bs-arc-trigger" data-arc-toggle="${esc(key)}" type="button" aria-expanded="${isArcOpen ? "true" : "false"}">
-              <span>${esc(arcObj.label)}</span><span aria-hidden="true">${isArcOpen ? "&#9652;" : "&#9662;"}</span>
-            </button>
-          `);
-        }
-        if (state.accountLinked) {
-          const isSaved = state.savedKeys.has(key);
-          const isSaving = state.savingKeys.has(key);
-          const saveLabel = isSaving ? "Saving&hellip;" : (isSaved ? "Saved &#10003;" : "Save");
-          railBtns.push(`
-            <button class="bs-save-btn${isSaved ? " is-saved" : ""}" data-save="${esc(key)}" type="button" aria-pressed="${isSaved ? "true" : "false"}"${isSaving ? " disabled" : ""}>
-              ${saveLabel}
-            </button>
-          `);
-          railBtns.push(`<button class="bs-read-btn" data-read="${esc(key)}" type="button">Mark read</button>`);
-        }
-        const actionRailHtml = railBtns.length ? `<div class="bs-action-rail">${railBtns.join("")}</div>` : "";
-        const arcPanelHtml = (arcObj && isArcOpen) ? `
-          <div class="bs-arc-panel">
-            <ol class="bs-timeline">
-              ${(arcObj.milestones || []).map(m => `
-                <li class="bs-timeline-row">
-                  <span class="bs-tl-date">${esc(m.date || "")}</span>
-                  <span class="bs-tl-text">${esc(m.text || "")}</span>
-                </li>
-              `).join("")}
-            </ol>
-            ${arcObj.question ? `<p class="bs-arc-question">${esc(arcObj.question)}</p>` : ""}
-          </div>
-        ` : "";
-        const inlineErrOnly = (!showDetails && !hasDeeper && deeperErr)
-          ? `<p class="bs-deeper-error" role="status">${esc(deeperErr)}</p>`
-          : "";
-        const detailsPanelHtml = (showDetails || hasDeeper) && isOpen
-          ? `<div id="${esc(detailsId)}" class="bs-prose bs-details">${detailsHtml}${deeperInnerHtml}</div>`
-          : inlineErrOnly;
-
-        const rubricLabel = (st && st.rubric) ? String(st.rubric).trim() : "STORY";
-        const storyCls = sectionClass ? `bs-story ${sectionClass}` : "bs-story";
-        const readErr = state.readError.get(key) || "";
-        const readErrHtml = readErr ? `<p class="bs-deeper-error" role="status">${esc(readErr)}</p>` : "";
+        const edition = state.bundle.editions.find(e => String((e && e.issue_number) || 1) === String(issueNum));
+        const storyDate = olderDateLabel(st, issueNum) || (state.bundle.editions.length > 1 ? shortDate(edition && edition.date_iso) : "");
+        const kickerHtml = [
+          formatBeat(st && st.rubric) ? `<span>${esc(formatBeat(st.rubric))}</span>` : "",
+          storyDate ? `<span class="kicker-date">${esc(storyDate)}</span>` : ""
+        ].join("");
+        const storyCls = sectionClass ? `story ${sectionClass}` : "story";
+        const errHtml = msg => msg ? `<p class="status-note" role="status">${esc(msg)}</p>` : "";
+        const actionErrHtml = errHtml(state.actionError.get(key));
 
         if (state.readKeys.has(key)) {
           return `
             <article class="${storyCls} is-read" id="${esc(domId)}">
-              <h2 class="bs-headline">${esc(headline)}</h2>
-              <div class="bs-action-rail">
-                <span class="bs-read-note" role="status">Marked read</span>
-                <button class="bs-read-btn" data-read="${esc(key)}" type="button">Undo</button>
+              <h2 class="headline">${esc(headline)}</h2>
+              <div class="action-rail">
+                <span class="unpack-hint" role="status">Marked read</span>
+                <button class="less-btn" data-read="${esc(key)}" type="button">Undo</button>
               </div>
-              ${readErrHtml}
+              ${actionErrHtml}
             </article>
           `;
         }
 
+        const isStub = !showTldr && !rawWhy && !canExpand;
+        const hintHtml = text => text ? ` <span class="unpack-hint">&mdash; ${esc(text)}</span>` : "";
+        const ctaHtml = (label, hint, arrow) => `<span class="cta-primary">${label}</span>${hintHtml(hint)}${arrow ? `<span class="unpack-arrow" aria-hidden="true">${arrow}</span>` : ""}`;
+        const readBtn = state.accountLinked
+          ? `<button class="less-btn" data-read="${esc(key)}" type="button">Mark read</button>`
+          : "";
+        const deeperBtn = hasDeeper
+          ? `<button class="unpack-btn deeper" data-deeper-toggle="${esc(key)}" type="button" aria-expanded="false">${ctaHtml("Go deeper", deeperHint ? `From the web: ${deeperHint}` : "", "&darr;")}</button>`
+          : (canFetchDeeper
+              ? `<button class="unpack-btn deeper" data-deeper-fetch="${esc(key)}" type="button"${isDeeperLoading ? " disabled" : ""}>${isDeeperLoading ? "Checking sources&hellip;" : ctaHtml("Go deeper", deeperHint, "&darr;")}</button>`
+              : "");
+
+        const railBtns = [];
+        if (canExpand && !isOpen) {
+          railBtns.push(`<button class="unpack-btn" data-toggle="${esc(key)}" type="button" aria-expanded="false">${ctaHtml("Keep reading", keepHint, "&darr;")}</button>`);
+        } else if (!canExpand) {
+          railBtns.push(deeperBtn);
+        }
+        if (arcObj && arcObj.label) {
+          railBtns.push(`<button class="unpack-btn arc-trigger" data-arc-toggle="${esc(key)}" type="button" aria-expanded="${isArcOpen}">${ctaHtml(esc(arcObj.label), "", isArcOpen ? "&uarr;" : "&darr;")}</button>`);
+        }
+        if (!isOpen) railBtns.push(readBtn);
+        const railHtml = railBtns.some(Boolean) ? `<div class="action-rail">${railBtns.join("")}</div>` : "";
+
+        const isSaved = state.savedKeys.has(key);
+        const isSaving = state.savingKeys.has(key);
+        const saveHtml = state.accountLinked ? `
+          <button class="save-btn${isSaved ? " saved" : ""}" data-save="${esc(key)}" type="button" aria-pressed="${isSaved}"${isSaving ? " disabled" : ""}>
+            ${bookmarkIcon(isSaved)}
+            <span>${isSaving ? "Saving&hellip;" : (isSaved ? "Saved" : "Save")}</span>
+          </button>` : "";
+
+        const arcPanelHtml = isArcOpen ? `
+          <div class="arc-panel">
+            <ol class="timeline">
+              ${arcObj.milestones.map(m => `
+                <li class="timeline-row">
+                  <span class="tl-date">${esc(m.date || "")}</span>
+                  <span class="tl-text">${esc(m.text || "")}</span>
+                </li>
+              `).join("")}
+            </ol>
+            ${arcObj.question ? `<p class="arc-question">${esc(arcObj.question)}</p>` : ""}
+          </div>
+        ` : "";
+
+        const numbersHtml = stats.length ? `
+          <div class="numbers-strip">
+            ${stats.map(item => `
+              <div class="num-item">
+                <div class="num-val">${esc(item.value)}</div>
+                <div class="num-lbl">${esc(item.label)}</div>
+              </div>
+            `).join("")}
+          </div>` : "";
+        const footerHtml = `
+          <div class="action-rail unpacked-footer">
+            ${isDeeperOpen ? "" : deeperBtn}
+            <button class="less-btn" data-toggle="${esc(key)}" type="button" aria-expanded="true">Show less</button>
+            ${readBtn}
+          </div>
+          ${actionErrHtml}`;
+        const panelHtml = isOpen ? `
+          <div class="unpacked" data-panel="${esc(key)}" tabindex="-1">
+            ${numbersHtml}
+            ${renderQuote(pullQuote)}
+            ${detailsHtml ? `<div class="prose">${detailsHtml}</div>` : ""}
+            ${isDeeperOpen ? `
+              <div class="unpacked">
+                <p class="deeper-kicker">${(st.arc || arcObj) ? "From the web &amp; past issues" : "From the web"}</p>
+                <div class="prose">${rawDeeper}</div>
+                ${renderSources(deeperLinks, issueNum, num, headline)}
+                ${footerHtml}
+              </div>` : `${errHtml(deeperErr)}${footerHtml}`}
+          </div>` : (canExpand ? "" : errHtml(deeperErr));
+
         return `
           <article class="${storyCls}" id="${esc(domId)}">
-            <div class="bs-story-top">
-              <div class="bs-kicker-group">
-                <span class="bs-kicker">${esc(rubricLabel)}</span>
-                ${arcBadgeHtml}
-              </div>
-              <span class="bs-meta-right">
-                ${olderDate ? `<span class="bs-story-date">${esc(olderDate)}</span>` : ""}
-                ${isFeedOnlyStub || state.draft ? "" : `<span>${esc((st && st.read_minutes) || 1)} MIN</span>`}
-              </span>
+            <div class="story-meta">
+              <div class="kicker-line">${kickerHtml}</div>
+              ${saveHtml}
             </div>
-            <h2 class="bs-headline">
-              ${primaryUrl
-                ? `<a class="bs-headline-link" href="${esc(primaryUrl)}" target="_blank" rel="noopener noreferrer">${esc(headline)}</a>`
-                : esc(headline)}
-            </h2>
-            ${statsHtml}
-            ${tldrBlock}
-            ${whyBlock}
-            ${quoteBlock}
-            ${actionRailHtml}
-            ${readErrHtml}
+            <h2 class="headline">${esc(headline)}</h2>
+            ${showTldr ? `<div class="lead">${rawTldr}</div>` : (isStub ? `<div class="lead">This feed has only the headline. Open the source to read more.</div>` : "")}
+            ${rawWhy ? `<div class="takeaway"><span class="why-label">Why it matters:</span>${rawWhy}</div>` : ""}
+            ${renderSources(links, issueNum, num, headline)}
+            ${railHtml}
+            ${isOpen ? "" : actionErrHtml}
             ${arcPanelHtml}
-            ${detailsPanelHtml}
-            ${renderSourcesBar(primaryFirst, issueNum, num, headline)}
+            ${panelHtml}
           </article>
         `;
       }
@@ -1397,6 +498,7 @@
         const entry = state.storyByKey.get(key);
         if (!entry || !entry.st) return;
         const st = entry.st;
+        state.actionError.delete(key);
         const toolArgs = {
           story: {
             headline: String(st.headline || ""),
@@ -1415,15 +517,8 @@
           state.savingKeys.add(key);
           render();
           Promise.resolve(window.openai.callTool("broadsheet_save_dispatch", toolArgs))
-            .then(() => {
-              state.savingKeys.delete(key);
-              state.savedKeys.add(key);
-              render();
-            })
-            .catch(() => {
-              state.savingKeys.delete(key);
-              render();
-            });
+            .then(res => finishSave(key, !(res && res.isError)))
+            .catch(() => finishSave(key, false));
           return;
         }
         if (window.parent && window.parent !== window) {
@@ -1442,7 +537,13 @@
           }, "*");
           return;
         }
-        state.savedKeys.add(key);
+        finishSave(key, false);
+      }
+
+      function finishSave(key, saved) {
+        state.savingKeys.delete(key);
+        if (saved) state.savedKeys.add(key);
+        else state.actionError.set(key, SAVE_ERROR);
         render();
       }
 
@@ -1474,14 +575,14 @@
       }
 
       function applyStoryRead(key, read) {
-        state.readError.delete(key);
+        state.actionError.delete(key);
         if (read) state.readKeys.add(key); else state.readKeys.delete(key);
         render();
       }
 
       function undoStoryRead(key, read) {
         applyStoryRead(key, !read);
-        state.readError.set(key, "Couldn't save that right now. Try again.");
+        state.actionError.set(key, SAVE_ERROR);
         render();
       }
 
@@ -1586,6 +687,17 @@
         render();
       }
 
+      // Rendering replaces the pressed button, so a keyboard reader needs a new place to continue from.
+      function focusStory(key, open) {
+        const panels = document.querySelectorAll(`[data-panel="${CSS.escape(key)}"], [data-panel="${CSS.escape(key)}"] .unpacked`);
+        const target = open ? panels[panels.length - 1] : document.querySelector(`[data-toggle="${CSS.escape(key)}"]`);
+        if (!target) return;
+        if (panels.length > 1) target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+        const story = target.closest(".story");
+        if (!open && story.getBoundingClientRect().top < 64) story.scrollIntoView({ block: "start" });
+      }
+
       function render() {
         applySurface();
 
@@ -1605,7 +717,6 @@
         const ed = editions[0] || {};
         const issueNum = ed.issue_number || 1;
         const pub = String(state.bundle.publication || "BROADSHEET");
-        const sub = String(state.bundle.subtitle || "");
         const lens = String(state.bundle.reader_lens || "Strategic Lens");
 
         state.storyByKey.clear();
@@ -1645,54 +756,9 @@
           });
         }
 
-        const allStories = rolledEntries.map(e => e.st);
-        document.getElementById("headerIssue").textContent = pub;
-
-        const ribbonItems = allStories
-          .map(s => (s && Array.isArray(s.stats) && s.stats[0] && s.stats[0].value
-            ? { num: s.number, val: s.stats[0].value, lbl: s.stats[0].label || "" }
-            : null))
-          .filter(Boolean)
-          .slice(0, 5);
-
-        const ribbonHtml = ribbonItems.length ? `
-          <div class="bs-ribbon" aria-label="Key figures">
-            ${ribbonItems.map(it => `
-              <button class="bs-chip" data-jump="${esc(it.num)}" type="button">
-                <span class="bs-chip-val">${esc(it.val)}</span>
-                ${it.lbl ? `<span class="bs-chip-lbl">${esc(it.lbl)}</span>` : ""}
-              </button>
-            `).join("")}
-          </div>
-        ` : "";
-
-        const devIndexHtml = (state.theme === "in-depth" && allStories.length > 1) ? `
-          <nav class="bs-index" aria-label="Story index">
-            <div class="bs-index-hdr">
-              <span>STORIES (${allStories.length})</span>
-            </div>
-            ${allStories.map(s => `
-              <button class="bs-index-row" data-jump="${esc(s.number)}" type="button">
-                <span class="bs-index-num">${esc(s.number || 1)}</span>
-                <span class="bs-index-title">${esc(s.headline || "Untitled")}</span>
-                <span class="bs-index-meta">${esc(s.read_minutes || 1)}m</span>
-                <span class="bs-index-chev" aria-hidden="true">&#8250;</span>
-              </button>
-            `).join("")}
-          </nav>
-        ` : "";
-
-        const customLens = lens && lens.toLowerCase() !== "strategic lens" ? lens.toUpperCase() : "";
-        const metaParts = state.draft ? [ed.date_display].filter(Boolean) : [
-          isMultiDay ? `${editions.length} ISSUES` : `ISSUE ${issueNum}`,
-          ed.date_display || ed.date_short || "",
-          customLens,
-          `${allStories.length} ${allStories.length === 1 ? "STORY" : "STORIES"}`,
-        ].filter(Boolean);
-        if (!state.draft && ed.feed_count && Number(ed.feed_count) > 0) {
-          metaParts.push(`${ed.feed_count} ${Number(ed.feed_count) === 1 ? "FEED" : "FEEDS"}`);
-        }
-        if (!state.draft) metaParts.push(`${ed.total_read_minutes || 1} MIN READ`);
+        const dates = issueDates(editions);
+        const customLens = lens.toLowerCase() !== "strategic lens" ? lens : "";
+        document.getElementById("issueDate").textContent = dates;
 
         const safeIntro = sanitizeHtml(ed.intro_html);
         const safeHousekeeping = sanitizeHtml(ed.housekeeping_html);
@@ -1707,30 +773,28 @@
           : briefItems;
         const hiddenBriefCount = briefItems.length - visibleBriefItems.length;
         const inBriefHtml = briefItems.length
-          ? `<section class="bs-in-brief" aria-label="In brief">
-               <span class="bs-in-brief-lbl">In brief</span>
-               <ul class="bs-in-brief-list">
+          ? `<section class="in-brief-section" aria-label="In brief">
+               <span class="in-brief-label">In brief</span>
+               <ul class="in-brief-list">
                  ${visibleBriefItems.map(h => `<li>${h}</li>`).join("")}
                </ul>
-               ${hiddenBriefCount > 0
-                 ? `<button class="bs-show-more" data-show-more-brief type="button">Show more (${hiddenBriefCount})</button>`
-                 : (briefItems.length > BRIEF_CAP
-                     ? `<button class="bs-show-more" data-show-more-brief type="button">Show less</button>`
-                     : "")}
+               ${briefItems.length > BRIEF_CAP
+                 ? `<button class="show-more-btn" data-show-more-brief type="button">${hiddenBriefCount > 0 ? `Show more (${hiddenBriefCount})` : "Show less"}</button>`
+                 : ""}
              </section>`
           : "";
 
         let bodyHtml = "";
         if (!rolledEntries.length) {
-          bodyHtml = `<div class="bs-empty"><h2>No stories in this issue</h2><p>Provide Markdown notes or RSS feed URLs to build an issue.</p></div>`;
+          bodyHtml = `<div class="empty-state">No stories in this issue.</div>`;
         } else if (isMultiDay) {
           const chunks = [];
           if (devEntries.length) {
-            chunks.push(`<h3 class="bs-section-rule">Developing this week</h3>`);
+            chunks.push(`<h3 class="section-rule">Developing this week</h3>`);
             chunks.push(devEntries.map(e => renderStory(e.st, e.issueNum, "is-developing")).join(""));
           }
           if (alsoEntries.length) {
-            chunks.push(`<h3 class="bs-section-rule">Also this week</h3>`);
+            chunks.push(`<h3 class="section-rule">Also this week</h3>`);
             chunks.push(alsoEntries.map(e => renderStory(e.st, e.issueNum, "is-also")).join(""));
           }
           bodyHtml = chunks.join("");
@@ -1739,19 +803,26 @@
         }
 
         root.innerHTML = `
-          <section class="bs-masthead">
-            <div class="bs-masthead-meta">${metaParts.map(p => `<span>${esc(p)}</span>`).join("")}</div>
-            <h1 class="bs-masthead-title">${esc(pub)}</h1>
-            ${sub ? `<p class="bs-masthead-sub">${esc(sub)}</p>` : ""}
-            ${safeIntro ? `<div class="bs-intro">${safeIntro}</div>` : ""}
-          </section>
-          ${ribbonHtml}
-          ${devIndexHtml}
+          <header class="masthead">
+            <h1 class="wordmark">${esc(pub)}</h1>
+            <p class="dateline">${[dates, customLens].filter(Boolean).map(p => `<span>${esc(p)}</span>`).join("")}</p>
+          </header>
+          ${safeIntro ? `<div class="editors-note"><div class="note-text">${safeIntro}</div></div>` : ""}
           <section>${bodyHtml}</section>
-          ${state.draft ? `<p class="bs-draft-status" role="status">${esc(DRAFT_NOTES[state.draft])}</p>` : ""}
+          ${state.draft ? `<p class="status-note" id="draftStatus" role="status">${esc(DRAFT_NOTES[state.draft])}</p>` : ""}
           ${inBriefHtml}
-          ${safeHousekeeping ? `<footer class="bs-footer"><div class="bs-housekeeping"><strong>Note:</strong> ${safeHousekeeping}</div></footer>` : ""}
+          ${safeHousekeeping ? `<div class="notes-section"><span class="notes-label">Notes:</span>${safeHousekeeping}</div>` : ""}
         `;
+
+        const expandable = Array.from(root.querySelectorAll("[data-toggle]"), btn => btn.dataset.toggle);
+        const anyOpen = expandable.some(isExpanded);
+        const expandAllBtn = document.getElementById("expandAllBtn");
+        expandAllBtn.hidden = !expandable.length;
+        expandAllBtn.textContent = anyOpen ? "Collapse all" : "Expand all";
+        expandAllBtn.onclick = () => {
+          expandable.forEach(k => setExpanded(k, !anyOpen));
+          render();
+        };
 
         root.querySelectorAll("[data-show-more-brief]").forEach(btn => {
           btn.addEventListener("click", () => {
@@ -1763,13 +834,10 @@
         root.querySelectorAll("[data-toggle]").forEach(btn => {
           btn.addEventListener("click", () => {
             const k = btn.dataset.toggle;
-            if (state.expanded.has(k)) {
-              state.expanded.delete(k);
-              state.deeperExpanded.delete(k);
-            } else {
-              state.expanded.add(k);
-            }
+            const open = !isExpanded(k);
+            setExpanded(k, open);
             render();
+            focusStory(k, open);
           });
         });
 
@@ -1779,6 +847,7 @@
             if (state.arcExpanded.has(k)) state.arcExpanded.delete(k);
             else state.arcExpanded.add(k);
             render();
+            root.querySelector(`[data-arc-toggle="${CSS.escape(k)}"]`).focus({ preventScroll: true });
           });
         });
 
@@ -1796,9 +865,9 @@
         root.querySelectorAll("[data-deeper-toggle]").forEach(btn => {
           btn.addEventListener("click", () => {
             const k = btn.dataset.deeperToggle;
-            if (state.deeperExpanded.has(k)) state.deeperExpanded.delete(k);
-            else state.deeperExpanded.add(k);
+            state.deeperExpanded.add(k);
             render();
+            focusStory(k, true);
           });
         });
 
@@ -1808,17 +877,10 @@
           });
         });
 
-        root.querySelectorAll("[data-jump]").forEach(btn => {
-          btn.addEventListener("click", () => {
-            const el = document.getElementById("story-" + btn.dataset.jump);
-            if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-          });
-        });
-
         root.querySelectorAll(".bs-cite").forEach(sup => {
           sup.addEventListener("click", () => {
             const ref = sup.getAttribute("data-cite-ref") || "";
-            const article = sup.closest(".bs-story");
+            const article = sup.closest(".story");
             let target = ref ? root.querySelector(`[data-source-key="${CSS.escape(ref)}"]`) : null;
             if (!target && article) {
               const numText = (sup.textContent || "").trim();
@@ -1828,7 +890,7 @@
               }
             }
             if (target) {
-              root.querySelectorAll(".bs-source-pill.is-highlighted").forEach(el => el.classList.remove("is-highlighted"));
+              root.querySelectorAll(".source-line .is-highlighted").forEach(el => el.classList.remove("is-highlighted"));
               target.classList.add("is-highlighted");
               target.scrollIntoView({ behavior: "smooth", block: "nearest" });
               setTimeout(() => target.classList.remove("is-highlighted"), 2200);
@@ -1894,7 +956,7 @@
         if (!sc) return;
         state.accountLinked = Boolean(sc.account_linked === true);
         const incomingTheme = sc.theme || (sc.bundle && sc.bundle.theme);
-        if (incomingTheme && VALID_THEMES.has(incomingTheme) && !(state.draft && state.themePicked)) {
+        if (incomingTheme && VALID_THEMES.has(incomingTheme)) {
           state.theme = incomingTheme;
         }
         const bundle = sc.bundle && Array.isArray(sc.bundle.editions) ? sc.bundle : (Array.isArray(sc.editions) ? sc : null);
@@ -1904,6 +966,7 @@
           state.bundle = bundle;
           state.inBriefExpanded = false;
           state.expanded.clear();
+          state.collapsed.clear();
           state.deeperExpanded.clear();
           state.deeperData.clear();
           state.deeperLoading.clear();
@@ -1912,7 +975,7 @@
           state.savedKeys.clear();
           state.savingKeys.clear();
           state.readKeys.clear();
-          state.readError.clear();
+          state.actionError.clear();
           state.pendingReadRpc.clear();
           reopenStories(openedDrafts);
           render();
@@ -1994,7 +1057,7 @@
         const phase = complete ? "finishing" : "writing";
         const shown = state.draft ? draftStories().length : 0;
         if (!ready.length || (phase === state.draft && ready.length <= shown)) return;
-        if (VALID_THEMES.has(args.theme) && !state.themePicked) state.theme = args.theme;
+        if (VALID_THEMES.has(args.theme)) state.theme = args.theme;
         state.draft = phase;
         state.bundle = {
           publication: String(args.publication || "BROADSHEET"),
@@ -2023,47 +1086,32 @@
         state.draft = "";
         state.bundle = null;
         document.getElementById("appRoot").innerHTML =
-          `<div class="bs-empty"><h2>Broadsheet</h2><p role="status">${esc(text)}</p></div>`;
+          `<div class="empty-state" role="status">${esc(text)}</div>`;
+        document.getElementById("issueDate").textContent = "";
+        document.getElementById("expandAllBtn").hidden = true;
         notifySize();
       }
 
-      // Sandbox-safe custom theme menu controls
-      const themeMenuBtn = document.getElementById("themeMenuBtn");
-      const themeMenu = document.getElementById("themeMenu");
-      if (themeMenuBtn && themeMenu) {
-        themeMenuBtn.addEventListener("click", e => {
-          e.stopPropagation();
-          const willOpen = themeMenu.hidden;
-          themeMenu.hidden = !willOpen;
-          themeMenuBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
-        });
-        document.addEventListener("click", e => {
-          if (!themeMenu.hidden && !themeMenu.contains(e.target) && e.target !== themeMenuBtn) {
-            closeThemeMenu();
-          }
-        });
-        document.addEventListener("keydown", e => {
-          if (e.key === "Escape") closeThemeMenu();
-        });
-      }
-
-      document.querySelectorAll("[data-theme-pick]").forEach(btn => {
-        btn.addEventListener("click", () => {
-          const picked = btn.dataset.themePick;
-          if (VALID_THEMES.has(picked)) {
-            state.theme = picked;
-            state.themePicked = true;
-            closeThemeMenu();
-            render();
-          }
-        });
+      const setAa = open => {
+        if (state.aaOpen === open) return;
+        state.aaOpen = open;
+        applySurface();
+      };
+      document.getElementById("aaToggleBtn").addEventListener("click", e => {
+        e.stopPropagation();
+        setAa(!state.aaOpen);
       });
-
-      document.getElementById("modeBtn").addEventListener("click", () => {
-        const cur = document.documentElement.getAttribute("data-mode") || "light";
-        state.mode = cur === "dark" ? "light" : "dark";
-        state.modeExplicit = true;
-        render();
+      document.getElementById("aaPopover").addEventListener("click", e => {
+        e.stopPropagation();
+        const { sizePick, modePick } = e.target.dataset;
+        if (sizePick) state.size = sizePick;
+        if (modePick) state.modePick = modePick;
+        applySurface();
+        notifySize();
+      });
+      document.addEventListener("click", () => setAa(false));
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape") setAa(false);
       });
 
       if (typeof ResizeObserver !== "undefined" && document.body) {
@@ -2078,11 +1126,7 @@
           if (data.id != null && state.pendingSaveRpc.has(data.id)) {
             const savedKey = state.pendingSaveRpc.get(data.id);
             state.pendingSaveRpc.delete(data.id);
-            state.savingKeys.delete(savedKey);
-            if (!data.error && !(data.result && data.result.isError)) {
-              state.savedKeys.add(savedKey);
-            }
-            render();
+            finishSave(savedKey, !data.error && !(data.result && data.result.isError));
           } else if (data.id != null && state.pendingReadRpc.has(data.id)) {
             const mark = state.pendingReadRpc.get(data.id);
             state.pendingReadRpc.delete(data.id);
@@ -2108,7 +1152,6 @@
           } else if (data.method === "ui/notifications/host-context-changed" && data.params) {
             if (data.params.theme === "dark" || data.params.theme === "light") {
               state.mode = data.params.theme;
-              state.modeExplicit = true;
               render();
             }
           } else if (data.id === 1 && data.result) {
@@ -2140,7 +1183,6 @@
         }
         if (window.openai && (window.openai.theme === "dark" || window.openai.theme === "light")) {
           state.mode = window.openai.theme;
-          state.modeExplicit = true;
           render();
         }
       });

@@ -144,7 +144,7 @@ POSITIVE_TEST_CASES = [
     _case(
         "Build a Broadsheet magazine in the editorial theme from this newsletter digest:\n\n" + SAMPLE_DIGEST,
         "Calls broadsheet_build once with the digest as markdown and theme='editorial'. The magazine viewer "
-        "shows two stories, each with key figures, a Why It Matters takeaway, and numbered "
+        "shows two stories, each with a Why It Matters takeaway, key numbers under Keep reading, and "
         "source links.",
         "broadsheet_build",
     ),
@@ -334,7 +334,7 @@ def build_zip(
             release_notes = (
                 f"Broadsheet v{version}: stateless multi-instance Streamable HTTP MCP server, "
                 "interactive 3-mode magazine viewer (brief, editorial, in-depth at ui://broadsheet/magazine-v2), "
-                "unified calm serif in-depth mode with Story Index, additive Go Deeper (Layer 3) support, "
+                "one calm single-column design in every mode, additive Go Deeper (Layer 3) support, "
                 "Story Arc badges, local SQLite FTS5 tiered reading memory (CLI/local MCP), DNS-pinned SSRF protection, "
                 "safe proxy-chain rate limiting, HTML/URL sanitization, and offline rendering."
             )

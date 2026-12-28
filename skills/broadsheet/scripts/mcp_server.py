@@ -249,6 +249,7 @@ MCP_APP_URI = "ui://broadsheet/magazine-v2"
 LEGACY_MCP_APP_URI = "ui://broadsheet/magazine"
 MCP_APP_MIME = "text/html;profile=mcp-app"
 MCP_APP_HTML_PATH = SKILL_ROOT / "assets" / "mcp_app" / "magazine.html"
+READER_STYLES_PATH = SKILL_ROOT / "assets" / "themes" / "editorial" / "styles.css"
 
 ALLOWED_PROFILE_KEYS = {
     "publication",
@@ -2967,7 +2968,9 @@ class BroadsheetMCPServer:
     # ------------------------------------------------------------------
     def _load_mcp_app_html(self) -> str:
         if MCP_APP_HTML_PATH.exists():
-            return MCP_APP_HTML_PATH.read_text(encoding="utf-8")
+            # The chat reader and the offline reader share one stylesheet.
+            page = MCP_APP_HTML_PATH.read_text(encoding="utf-8")
+            return page.replace("{{READER_STYLES}}", READER_STYLES_PATH.read_text(encoding="utf-8"))
         raise FileNotFoundError(f"MCP Apps UI template missing: {MCP_APP_HTML_PATH}")
 
     def list_resources(self, *, session_id: str | None = None) -> list[dict[str, Any]]:
@@ -2976,9 +2979,8 @@ class BroadsheetMCPServer:
                 "uri": MCP_APP_URI,
                 "name": "Broadsheet Interactive Magazine Viewer",
                 "description": (
-                    "MCP Apps interactive magazine widget supporting all 3 Broadsheet reading modes "
-                    "(Brief, Editorial, In-Depth), Focus Mode, Compact view, key figures, Story Arc "
-                    "badges, and primary source citations."
+                    "Shows a Broadsheet issue as a single column. Each story opens from its summary to "
+                    "the full reporting, then to background from the original sources."
                 ),
                 "mimeType": MCP_APP_MIME,
                 "_meta": {

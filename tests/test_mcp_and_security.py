@@ -1190,7 +1190,6 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
         ui_html = (REPO_ROOT / "skills" / "broadsheet" / "assets" / "mcp_app" / "magazine.html").read_text(encoding="utf-8")
         self.assertNotIn("<select", ui_html)
         self.assertNotIn("min-height: 100vh", ui_html)
-        self.assertIn("data-theme-pick=", ui_html)
         self.assertIn("extractToolObject", ui_html)
         self.assertIn("ui/notifications/size-changed", ui_html)
         self.assertTrue("&#8599;" in ui_html or "&nearr;" in ui_html)
@@ -1280,7 +1279,7 @@ class TestOpenAIAndClaudePackaging(unittest.TestCase):
             "res = srv.read_resource(mcp_server.MCP_APP_URI); "
             "html = res[0]['text']; "
             "assert len(tools) == 5, tools; "
-            "assert 'bs-deeper-toggle' in html and 'bs-in-brief' in html; "
+            "assert 'data-deeper-toggle' in html and 'in-brief-list' in html; "
             "assert '2.0.0' in html; "
             "print(json.dumps({'ok': True, 'version': mcp_server.SERVER_VERSION, 'tools': tools}))"
         )
