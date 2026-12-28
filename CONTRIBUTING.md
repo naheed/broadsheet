@@ -156,6 +156,7 @@ These files support the hosted server:
 | `.claude-plugin/` | The Claude Code manifest and marketplace listing |
 | `.codex-plugin/`, `.agents/plugins/` | The Codex manifest and marketplace listing |
 | `claude-directory-plugin/` | The version published in the Claude directory. [Each change starts a new review](docs/submit/claude-directory.md#publish-a-new-version). |
+| `openai-plugin/` | The skill in the OpenAI submission package |
 | `tools/build_openai_zip.py` | Builds and checks the OpenAI submission package |
 | `docs/try/` | The [Try Broadsheet](https://naheed.github.io/broadsheet/) page |
 | `evals/` | [Content quality checks](evals/README.md) |

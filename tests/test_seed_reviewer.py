@@ -26,7 +26,7 @@ class TestSeedReviewer(unittest.TestCase):
         prof1 = seed_reviewer.build_reviewer_profile()
         prof2 = seed_reviewer.build_reviewer_profile()
         self.assertEqual(prof1, prof2)
-        self.assertEqual(len(prof1["rss_feeds"]), 8)
+        self.assertEqual(len(prof1["rss_feeds"]), 2)
         self.assertTrue(all(u.startswith("https://") for u in prof1["rss_feeds"]))
 
         snap1 = seed_reviewer.build_reviewer_snapshot()
@@ -42,7 +42,7 @@ class TestSeedReviewer(unittest.TestCase):
         uid = "reviewer_test_uid_001"
 
         res1 = seed_reviewer.seed_reviewer_account(store, uid, reset=True)
-        self.assertEqual(res1["profile_feeds"], 8)
+        self.assertEqual(res1["profile_feeds"], 2)
         self.assertEqual(res1["saved_dispatches_imported"], 4)
         self.assertEqual(res1["story_arcs_imported"], 2)
         self.assertEqual(res1["seen_urls_imported"], 5)
@@ -64,7 +64,7 @@ class TestSeedReviewer(unittest.TestCase):
 
         # Run a second time and verify identical resulting account state
         res2 = seed_reviewer.seed_reviewer_account(store, uid, reset=True)
-        self.assertEqual(res2["profile_feeds"], 8)
+        self.assertEqual(res2["profile_feeds"], 2)
         self.assertEqual(res2["saved_dispatches_imported"], 4)
         state_after_run_2 = _normalized_state()
         self.assertEqual(state_after_run_1, state_after_run_2)
@@ -72,7 +72,7 @@ class TestSeedReviewer(unittest.TestCase):
         # Verify catch-up state, persisted tldr/why summaries, and recall work cleanly
         state = store.get_catchup_state(uid)
         self.assertTrue(state["profile_configured"])
-        self.assertEqual(len(state_after_run_2["profile"]["rss_feeds"]), 8)
+        self.assertEqual(len(state_after_run_2["profile"]["rss_feeds"]), 2)
         self.assertEqual(len(state["hot_roster"]), 2)
         saved_items = state_after_run_2["snapshot"]["saved_dispatches"]
         self.assertEqual(len(saved_items), 4)
@@ -114,7 +114,7 @@ class TestSeedReviewer(unittest.TestCase):
             check=True,
         )
         data = json.loads(proc.stdout)
-        self.assertEqual(len(data["profile"]["rss_feeds"]), 8)
+        self.assertEqual(len(data["profile"]["rss_feeds"]), 2)
         self.assertEqual(len(data["snapshot"]["saved_dispatches"]), 4)
 
 

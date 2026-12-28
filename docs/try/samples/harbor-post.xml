@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up stories for testing Broadsheet. They have no dates, so every catch-up includes them. -->
+<rss version="2.0">
+  <channel>
+    <title>Harbor Post (sample)</title>
+    <link>https://naheed.github.io/broadsheet/samples/</link>
+    <description>Made-up stories for testing Broadsheet</description>
+    <item>
+      <title>Orrin Robotics recalls 3,100 warehouse arms over a brake fault</title>
+      <link>https://naheed.github.io/broadsheet/samples/orrin-recall.html</link>
+      <description>Orrin Robotics is recalling 3,100 warehouse arms after a brake failed to hold in cold storage. No injuries were reported.</description>
+    </item>
+    <item>
+      <title>Port of Calder tests 18 electric yard trucks through the winter</title>
+      <link>https://naheed.github.io/broadsheet/samples/calder-trucks.html</link>
+      <description>The Port of Calder will run 18 electric yard trucks through the winter to measure their range in the cold. Results are due in April.</description>
+    </item>
+  </channel>
+</rss>

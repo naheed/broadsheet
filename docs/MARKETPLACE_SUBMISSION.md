@@ -5,7 +5,7 @@ Each platform has its own page, with the steps and the text to paste.
 | Platform | Status | Next step |
 | --- | --- | --- |
 | [Claude](submit/claude-directory.md) | Live, on the older `/mcp` server | Move the connector to `/mcp/v2` |
-| [ChatGPT](submit/chatgpt.md) | Not submitted | Record the demo video |
+| [ChatGPT](submit/chatgpt.md) | Not submitted | Verify the publisher, and create the review account |
 | [Gemini](submit/gemini-app.md) | Not submitted | Apply for console access |
 | [Antigravity](submit/antigravity.md) | Submitted and validated | None |
 
