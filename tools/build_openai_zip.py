@@ -117,7 +117,8 @@ POSITIVE_TEST_CASES = [
         f"{SAMPLE_FEEDS[0]} and {SAMPLE_FEEDS[1]}",
         "Opens a Broadsheet issue with three stories from four articles: the Orrin Robotics recall, the Port of "
         "Calder's electric trucks, and the Tallis Energy battery site. The recall appears once, links to both "
-        "articles, and gives both counts (3,100 and 2,900 arms).",
+        "articles, and gives both counts (3,100 and 2,900 arms). A story marked read is left out of later issues. To "
+        "bring it back, send 'Reset my Broadsheet reading history' and confirm.",
         "broadsheet_ingest_rss, broadsheet_build",
     ),
     _case(

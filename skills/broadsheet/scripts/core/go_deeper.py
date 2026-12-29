@@ -397,6 +397,15 @@ def _trim_sentence(text: str, max_chars: int = 380) -> str:
     return cut.rstrip(" ,;:-") + "…"
 
 
+def _without_title(ex: dict[str, str]) -> str:
+    """Return the excerpt without the title that many pages repeat as their first line."""
+    title = _WS_RE.sub(" ", ex["title"]).strip()
+    text = ex["excerpt"]
+    if title and text[: len(title)].lower() == title.lower() and text[len(title) : len(title) + 1] == " ":
+        return text[len(title) :].strip()
+    return text
+
+
 def run_go_deeper(
     *,
     headline: str,
@@ -532,7 +541,7 @@ def run_go_deeper(
             mode = "arc_context"
         if primary_excerpts:
             parts["ORIGINAL"] = [
-                (f"From {ex['domain']}: {_trim_sentence(ex['excerpt'], 340)}", [primary_links[i]])
+                (f"From {ex['domain']}: {_trim_sentence(_without_title(ex), 340)}", [primary_links[i]])
                 for i, ex in enumerate(primary_excerpts)
             ]
             mode = "primary_source"

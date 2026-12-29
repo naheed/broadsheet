@@ -183,6 +183,13 @@ class GoDeeperTests(unittest.TestCase):
         self.assertLess(text.index("Airlines lobbied"), text.index("land-use change"))
         self.assertIn("(Past issue Dec 18)", text)
 
+    def test_fallback_leaves_out_a_title_repeated_in_the_text(self) -> None:
+        ex = {"title": "Orrin recalls arms", "excerpt": "Orrin recalls arms Orrin Robotics is recalling 3,100 arms."}
+        self.assertEqual(go_deeper._without_title(ex), "Orrin Robotics is recalling 3,100 arms.")
+        # Text that only starts like the title stays whole.
+        ex = {"title": "Orrin", "excerpt": "Orrin's recall covers 3,100 arms."}
+        self.assertEqual(go_deeper._without_title(ex), ex["excerpt"])
+
     def test_nothing_readable_says_so(self) -> None:
         res, _ = self._run(page=None, urls=[PAPER])
         self.assertEqual(res["mode"], "unavailable")
