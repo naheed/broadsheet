@@ -320,6 +320,33 @@ class EmptySearchTests(unittest.TestCase):
         self.assertEqual((found["saved_dispatches"], found["delivered_stories"]), ([], []))
         self.assertIn("no saved stories or past issues yet", found["message"])
 
+    def test_an_empty_account_answers_every_kind_of_search(self) -> None:
+        srv = BroadsheetMCPServer(remote_mode=True, cloud_memory=self.store)
+        for kind in ("all", "saved", "arcs", "delivered"):
+            for query in (None, "", " ", "x", "zeppelin"):
+                with self.subTest(kind=kind, query=query):
+                    args = {"kind": kind} | ({} if query is None else {"query": query})
+                    out = srv._dispatch_tool("broadsheet_recall", args, auth_uid=UID, auth_scopes=SCOPES)
+                    self.assertIn("no saved stories or past issues yet", out["message"])
+                    self.assertEqual((out["saved_dispatches"], out["story_arcs"], out["delivered_stories"]), ([], [], []))
+                    self.assertIs(out["searched_all_articles"], True)
+
+    def test_a_list_of_saved_stories_with_none_saved_offers_past_issues(self) -> None:
+        self.commit("Chip exports face new limits")
+        for query in ("", "x"):
+            found = self.store.search(UID, query, kind="saved")
+            self.assertIn("no saved stories yet", found["message"])
+            self.assertEqual(len(found["delivered_stories"]), 1)
+        self.assertIn("no Story Arcs yet", self.store.search(UID, kind="arcs")["message"])
+        # With dates, an empty list doesn't mean that nothing was ever saved.
+        dated = self.store.search(UID, kind="saved", date_from=NOW.date().isoformat())
+        self.assertIn("No saved story matches", dated["message"])
+        # Removing the last saved story leaves the same answer.
+        self.store.save_dispatch(UID, {"headline": "Port tests a battery truck", "tldr": "Eighteen trucks.", "links": []})
+        self.assertNotIn("message", self.store.search(UID, kind="saved"))
+        self.assertEqual(self.store.remove_saved(UID, "Port tests a battery truck"), 1)
+        self.assertIn("no saved stories yet", self.store.search(UID, kind="saved")["message"])
+
     def test_no_saved_match_offers_matching_past_stories(self) -> None:
         self.commit("Chip exports face new limits")
         found = self.store.search(UID, "chip exports", kind="saved")
