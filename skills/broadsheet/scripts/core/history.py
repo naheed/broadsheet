@@ -236,12 +236,31 @@ def _article_matches(story: dict[str, Any], passages: dict[str, str]) -> list[di
     return out
 
 
+def search_root(word: str) -> str:
+    """Return the part of a word that its singular and plural share, so "batteries" finds "battery".
+
+    Text is searched for the root anywhere in it. Short words, and words with digits or signs, stay whole.
+    """
+    if len(word) <= 4 or not word.isalpha():
+        return word
+    if word.endswith("ies"):
+        return word[:-3]
+    if word.endswith(("ches", "shes", "sses", "xes", "zes")):
+        return word[:-2]
+    if word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        return word[:-1]
+    return word[:-1] if word.endswith("y") else word
+
+
 def query_terms(query: str, *, has_dates: bool = False) -> list[str]:
-    """Return the words of a query to search for, without words like "the" unless there is nothing else."""
+    """Return the words of a query to search for, without words like "the" unless there is nothing else.
+
+    Each word is cut to its `search_root`.
+    """
     words = re.findall(r"[a-z0-9.%$-]+", str(query or "").lower())
     words = list(dict.fromkeys(w for w in (w.strip(".-") for w in words) if len(w) >= 2))
     terms = [w for w in words if w not in _QUERY_STOPWORDS]
-    return terms if terms or has_dates else words
+    return list(dict.fromkeys(search_root(w) for w in (terms if terms or has_dates else words)))
 
 
 def search_stories(
