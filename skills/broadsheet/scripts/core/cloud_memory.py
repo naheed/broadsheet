@@ -1935,7 +1935,8 @@ class FirestoreMemoryStore:
             str(kind or "all").lower(), ("", "")
         )
         past = self.recall(uid, query, kind="delivered", **filters)["delivered_stories"] if what else []
-        asked = bool(re.search(r"[a-z0-9]{2}", str(query or "").lower()))
+        # With words or dates, nothing found means nothing matched, not that the reader has none.
+        asked = bool(re.search(r"[a-z0-9]{2}", str(query or "").lower()) or filters.get("date_from") or filters.get("date_to"))
         if past and not asked:
             message = (
                 f"This reader has no {many} yet. Say so, then offer `delivered_stories`, "

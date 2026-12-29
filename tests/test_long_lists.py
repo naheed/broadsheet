@@ -338,6 +338,9 @@ class EmptySearchTests(unittest.TestCase):
             self.assertIn("no saved stories yet", found["message"])
             self.assertEqual(len(found["delivered_stories"]), 1)
         self.assertIn("no Story Arcs yet", self.store.search(UID, kind="arcs")["message"])
+        # With dates, an empty list doesn't mean that nothing was ever saved.
+        dated = self.store.search(UID, kind="saved", date_from=NOW.date().isoformat())
+        self.assertIn("No saved story matches", dated["message"])
         # Removing the last saved story leaves the same answer.
         self.store.save_dispatch(UID, {"headline": "Port tests a battery truck", "tldr": "Eighteen trucks.", "links": []})
         self.assertNotIn("message", self.store.search(UID, kind="saved"))
