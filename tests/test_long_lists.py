@@ -350,6 +350,21 @@ class EmptySearchTests(unittest.TestCase):
         self.assertNotIn("6 at most", editor._EDITOR_SYSTEM_INSTRUCTION)
         self.assertIn("Keep every distinct input story", editor._EDITOR_SYSTEM_INSTRUCTION)
 
+    def test_singular_and_plural_find_the_same_stories(self) -> None:
+        from core.history import search_root
+
+        roots = {w: search_root(w) for w in "battery batteries recall recalls policy policies boxes box chips chip".split()}
+        self.assertEqual(roots["battery"], roots["batteries"])
+        self.assertEqual(roots["policy"], roots["policies"])
+        self.assertEqual((roots["recalls"], roots["boxes"], roots["chips"]), ("recall", "box", "chip"))
+        self.assertEqual([search_root(w) for w in ("ai", "news", "analysis", "3,100", "$14")], ["ai", "news", "analysis", "3,100", "$14"])
+        self.commit("Tallis Energy will build a 400 MWh battery site in Ohio")
+        self.store.save_dispatch(UID, {"headline": "Port tests a battery truck", "tldr": "Eighteen trucks.", "links": []})
+        for word in ("battery", "batteries"):
+            for kind, field in (("saved", "saved_dispatches"), ("delivered", "delivered_stories")):
+                with self.subTest(word=word, kind=kind):
+                    self.assertEqual(len(self.store.search(UID, word, kind=kind)[field]), 1)
+
     def test_a_match_has_no_message(self) -> None:
         self.commit("Chip exports face new limits")
         self.assertNotIn("message", self.store.search(UID, "chip exports"))

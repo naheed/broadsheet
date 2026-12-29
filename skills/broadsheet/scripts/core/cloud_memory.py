@@ -38,6 +38,7 @@ from .history import (
     is_expired,
     parse_day,
     query_terms,
+    search_root,
     recent_headlines,
     search_stories,
     short_line,
@@ -1833,7 +1834,7 @@ class FirestoreMemoryStore:
         day_to = parse_day(date_to, field="date_to")
         cap = max(1, min(50, int(limit or 10)))
         profile, _ = self.get_profile(u)
-        tokens = [t for t in re.findall(r"[a-z0-9.%$-]+", str(query or "").lower()) if len(t) >= 2]
+        tokens = [search_root(t) for t in re.findall(r"[a-z0-9.%$-]+", str(query or "").lower()) if len(t) >= 2]
 
         saved_docs = [d for _, d in self.db.list_docs(f"users/{u}/saved_dispatches")] if want in ("all", "saved") else []
         arc_docs = [d for _, d in self.db.list_docs(f"users/{u}/story_arcs")] if want in ("all", "arcs") else []
