@@ -1865,6 +1865,7 @@ class FirestoreMemoryStore:
                 "saved_dispatches": saved_docs[:cap],
                 "story_arcs": arc_docs[:cap],
                 "delivered_stories": delivered,
+                "searched_all_articles": searched_all,
             }
 
         def _score(blob: str, title: str) -> float:
@@ -1930,9 +1931,17 @@ class FirestoreMemoryStore:
         found = self.recall(uid, query, kind=kind, **filters)
         if any_found(found):
             return found
-        what = {"saved": "saved story", "arcs": "Story Arc"}.get(str(kind or "all").lower())
+        what, many = {"saved": ("saved story", "saved stories"), "arcs": ("Story Arc", "Story Arcs")}.get(
+            str(kind or "all").lower(), ("", "")
+        )
         past = self.recall(uid, query, kind="delivered", **filters)["delivered_stories"] if what else []
-        if past:
+        asked = bool(re.search(r"[a-z0-9]{2}", str(query or "").lower()))
+        if past and not asked:
+            message = (
+                f"This reader has no {many} yet. Say so, then offer `delivered_stories`, "
+                "which come from past issues that the reader didn't save."
+            )
+        elif past:
             message = (
                 f"No {what} matches. Say so, then offer `delivered_stories`: "
                 "they match, and they come from past issues that the reader didn't save."
@@ -1941,7 +1950,7 @@ class FirestoreMemoryStore:
             message = "This reader has no saved stories or past issues yet. Say so, and offer to build an issue."
         else:
             message = "Nothing in the reader's saved stories or past issues matches. Say so, and don't answer from anything else."
-        if not found["searched_all_articles"]:
+        if not found.get("searched_all_articles", True):
             message += " Older articles weren't searched, so say that too, and offer to search a narrower date range."
         return {**found, "delivered_stories": past, "message": message}
 
