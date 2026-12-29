@@ -75,7 +75,10 @@ body[data-size="lg"] { --bs-body-size: 1.16rem; --bs-lead-size: 1.21rem; }
   appearance: none;
   border: 0;
   background: transparent;
+  min-width: 28px;
+  min-height: 28px;
   padding: 0;
+  text-align: right;
   color: var(--bs-muted);
   font-family: var(--bs-font-serif);
   font-size: 0.98rem;
@@ -600,7 +603,6 @@ blockquote.pullquote cite {
     min-height: 44px;
   }
   .action-rail, .masthead-row { align-items: center; }
-  .aa-btn { text-align: right; }
   .masthead-row { margin-top: 0; }
   .masthead { padding-bottom: 2px; }
   .arc-btn { margin: -12px 0 2px; }
